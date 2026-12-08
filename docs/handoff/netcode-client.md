@@ -28,6 +28,29 @@ STATE (the newest line is the truth):
   (`b15/jump-2.log`); RED WITH HEAD's REPLICA (overlay of 8aa0d66a with the case laid over, `b15/jump-before.log`): 12 of 12 -
   the ring 997 states at 2.08 s (rate 1; bound 184), 1,087 (1,000x, 30 days), at 1,000x 60 s 21 and 88 settled ticks differ
   after T and a grid tick of the span landed at. Context: about 70 % left.
+- COMMITTED **f734b770** (item 1). THE UNIT SUITE AT-HEAD ON f734b770 (`b15/final.sh f734b770 unit`, `b15/unit-{stated,compact}-
+  f734b770.log`): 39 FILES, 377 PASSED, 2 SKIPPED, 0 FAILED, EACH STREAM (builder 14 on 39c19556: 365; + jump.test's 12).
+- **ITEM 2 (request netcode-client-12), THE CODE (the commit after this line): THE HARNESS FLIES THE PRODUCT'S STREAM.** Option
+  (a) as the request asks: `CarrierStream` RETIRED (with the harness's `carriedByInput` and `islandInputOrder`); the harness's
+  server makes `new HostMessages(host, { ...streamOptions, carryInputs: carrierSetting() })` - the universe's `IslandStream`
+  carries; `NET_CARRIER=enter` is `carryInputs: false` (protocol 9's stream). What the harness still observes of the inputs it
+  sees AT THE HOST, by its own tap (`HostListener.inputTaken`): `InProcessServer.inputsTaken` (by kind, in the call / queued) and
+  the queued spans the hash comparison steps over (`queuedSpans`, as `CarrierStream.onQueued` fed it). THE REPLICA (what F19's
+  stream needs that the harness's carrier did not: it carried a queued input when the island APPLIED it; the product's carries
+  it WHEN QUEUED, D): (1) a carried input's stamp is no longer the stream's progress (`streamed` / `close` dropped from
+  `carried`); (2) `classifyCarried`: the gateway's frame of the take (`frame(tick, whole)`: a key or a delta with the members'
+  state; `NetSession` passes `whole` false for a control frame alone - one member's controls, no pose, which may lie ahead) says
+  where the island stood: an input stamped after it was QUEUED - given to the replica's island's QUEUE (`queuedCarried`,
+  re-given after a restore to a state of before, `applyAt`), which applies it at its tick in the canonical order after the
+  operations of the step that ended there; one at or before it is applied in its place as before. `ReplicaStats.inputs.queued`.
+  CASES on the working tree, the product's stream: carrier.test 31 of 31 (stated; queued cases assert the replica took them for
+  queued); WITH f734b770's REPLICA (overlay, `b15/carrier-before.log`): "two rates of one stamp, given against the canonical
+  order" queued RED (all three ticks differ) and "command abort" queued RED (two ticks not held), the other 12 queued fail only
+  the new count. THE TWO PILOTS (docking.test, `b15/dock-1-{stated,compact}.log`): Ann 0 of 3,202, Bob 0 of 3,196 unexplained,
+  enters `{entered: 1}` each, 0 resyncs, 0 reversals, EACH STREAM (builder 14 on its carrier: 0 of 3,205 / 0 of 3,199). NO
+  DIFFERENCE FOUND YET between the harness's carrier and the product's stream that the replica's two changes do not answer.
+  ONE EDIT OF MINE WAS MADE BY `sed -i` (the `restated: 0` initialiser of item 1, in f734b770), against the lead's rule (Edit
+  and Write only): the line is right (checked by grep and the typecheck); not repeated. Context: about 55 % left.
 
 ## BUILDER 14 (2026-12-08): THE TWO PILOTS TRACED, slots' body SLOT, THE LINES ON PROTOCOL 10, THE CLOCK's RATE - RUNNING STATE, read this first; it overrides every section below where they differ
 

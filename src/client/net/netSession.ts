@@ -2010,8 +2010,11 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
             if (kv && dequantizePose(kv, m.tick - key.tick, v.pose, pose)) this.replica.pose(m.tick, v.slot, pose.pos, pose.vel, pose.att, pose.rate);
           }
         }
-        // (A frame of the server of this tick: every operation of the ticks up to it stood before it in the stream.)
-        if (m.island === this.replica.islandNumber) this.replica.frame(m.tick);
+        // (A frame of the server of this tick: every operation of the ticks up to it stood before it in the stream. A control
+        // frame alone - one member's control state, no pose: the universe's `controlFrameOf` - may lie ahead of the island by its
+        // input's margin, and does not say where the island stood at the take: `PredictingReplica.frame`'s `whole`.)
+        const controlFrame = m.vessels.length === 1 && m.vessels[0]!.pose === null && m.vessels[0]!.contact === null && m.vessels[0]!.partFast === null && m.vessels[0]!.controls !== null;
+        if (m.island === this.replica.islandNumber) this.replica.frame(m.tick, !controlFrame);
         this.towardsSeat(m.tick);
         return;
       }

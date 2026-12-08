@@ -3,10 +3,11 @@
  * KIND OF INPUT THE OPERATION CARRIES, A SERVER UNDER THE CANONICAL CUT AND A REPLICA FED ONLY THE WIRE ARE ONE REPLICATED HASH
  * at the first landing after the input, at the next control tick and a second later, and NO ISLAND IS SENT FOR IT.
  *
- * THE SERVER is the client's harness server (tests/net/client/harness/server.ts) with the carrier the universe's stream is
- * asked for (request universe-directory-43; `CarrierStream`): the host's island is given the input as the directory or the
- * host gives it - through the island the host journals (`UniverseHost.journaled`: a journal row, then the call) - and the
- * stream sends it as the island applies it. THE CLIENT is a `NetSession` behind a link of 50 ms round trip: its replica hears
+ * THE SERVER is the client's harness server (tests/net/client/harness/server.ts) with THE UNIVERSE'S OWN STREAM AND ITS CARRIER
+ * (`MessagesOptions.carryInputs`, request universe-directory-43 as amended A to D; builder 15, request netcode-client-12): the
+ * host's island is given the input as the directory or the host gives it - through the island the host journals
+ * (`UniverseHost.journaled`: a journal row, then the call) - and the stream sends it when the island takes it (one applied in
+ * the call at its stamp, one queued WHEN IT IS QUEUED). THE CLIENT is a `NetSession` behind a link of 50 ms round trip: its replica hears
  * nothing but the wire's messages. The scene is the shared one (`pileAHostWelds` through a host by value; the inputs are given
  * seconds before its first touch at 45.5 s): ann's capsule and six covers admitted to her island as copies.
  *
@@ -26,7 +27,7 @@ import type { DefLibrary } from '@/core/contracts/defs';
 import { TICKS_PER_SECOND } from '@/core/contracts/net';
 import { CONTROL_TICKS } from '@/sim/clock';
 import { decodeIsland, type IslandInput } from '@/sim/island';
-import { carriedByInput } from '../../net/client/harness/server';
+import { carriedByInput } from '@/universe/messages';
 import { library, profileOf } from '../../net/client/harness/world';
 import { weldWorld } from './weldScene';
 
@@ -82,6 +83,8 @@ interface Flown {
   heard: number;
   applied: number;
   refused: number;
+  /** Of those heard, the inputs the replica took for its server's queued ones (`ReplicaStats.inputs.queued`): given to its island's queue. */
+  queued: number;
   enters: Record<string, number>;
   resyncs: number;
   carried: Record<string, number>;
@@ -123,7 +126,7 @@ async function fly(c: Case, queued: boolean, word: { rate: number } | null = nul
   for (const { i, account } of made) give(i, account, T);
   if (word) replica.clockRate(T, word.rate);
   // THE THREE TICKS: the server's first landing after T, the next control tick, a second after it.
-  const out: Flown = { T, at: [], heard: 0, applied: 0, refused: 0, enters: {}, resyncs: 0, carried: {}, rateWords: {}, reasons: [] };
+  const out: Flown = { T, at: [], heard: 0, applied: 0, refused: 0, queued: 0, enters: {}, resyncs: 0, carried: {}, rateWords: {}, reasons: [] };
   const control = (Math.floor(T / CONTROL_TICKS) + 1) * CONTROL_TICKS;
   let targets: number[] | null = null;
   bot.onFrame = () => {
@@ -150,11 +153,12 @@ async function fly(c: Case, queued: boolean, word: { rate: number } | null = nul
   out.heard = replica.stats.inputs.heard;
   out.applied = replica.stats.inputs.applied;
   out.refused = replica.stats.inputs.refused;
+  out.queued = replica.stats.inputs.queued ?? 0;
   out.enters = Object.fromEntries(server.feed.stream.entersOf('ann'));
   out.resyncs = bot.stats.resyncsAsked;
   out.rateWords = { ...replica.stats.rateWords };
   out.reasons = [...bot.stats.resyncReasons];
-  out.carried = { ...server.carrierStream!.counts.byKind };
+  out.carried = { ...server.inputsTaken.byKind };
   bot.session.stop();
   return out;
 }
@@ -164,7 +168,7 @@ describe('the island inputs protocol 10 carries, end to end: a server under the 
     for (const queued of [false, true]) {
       it(`${c.name} ${queued ? 'queued 9 ticks ahead' : 'at once'}: one replicated hash at the first landing after it, the next control tick and a second later; no island sent for it`, async () => {
         const f = await fly(c, queued);
-        const line = `[carrier] ${c.name} ${queued ? 'queued' : 'at once'} at ${f.T}: ${JSON.stringify(f.at.map((x) => ({ tick: x.tick, same: x.server === x.replica, held: x.replica !== null, opAt: x.opAt })))}; inputs heard ${f.heard}, applied ${f.applied}, refused ${f.refused}; carried ${JSON.stringify(f.carried)}; enters ${JSON.stringify(f.enters)}; resyncs ${f.resyncs}`;
+        const line = `[carrier] ${c.name} ${queued ? 'queued' : 'at once'} at ${f.T}: ${JSON.stringify(f.at.map((x) => ({ tick: x.tick, same: x.server === x.replica, held: x.replica !== null, opAt: x.opAt })))}; inputs heard ${f.heard}, applied ${f.applied}, refused ${f.refused}, taken for queued ${f.queued}; carried ${JSON.stringify(f.carried)}; enters ${JSON.stringify(f.enters)}; resyncs ${f.resyncs}`;
         console.log(line);
         expect(f.at.length, line).toBe(3);
         for (const x of f.at) {
@@ -180,6 +184,8 @@ describe('the island inputs protocol 10 carries, end to end: a server under the 
         expect(f.resyncs, line).toBe(0);
         expect(f.heard, line).toBeGreaterThanOrEqual(2);
         expect(f.refused, line).toBe(0);
+        // (Carried when queued, request netcode-client-12: the replica took it for one its server queued, into its island's queue.)
+        if (queued) expect(f.queued, line).toBeGreaterThanOrEqual(1);
         // (No word of the clock was given here but the session's own, which the host's plans carry as inputs: none disagrees.)
         expect(f.rateWords['unmatched'], line).toBe(0);
         expect(f.rateWords['contradicted'], line).toBe(0);

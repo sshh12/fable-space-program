@@ -505,8 +505,8 @@ describe('two pilots through a hard dock and an undock over the wire, each a Net
     // lights': Ann's first undock costs Bob one, Bob's undock costs Ann one). THESE COUNTS ARE EXACT ON PURPOSE: the
     // day the wire carries a seat or an undock the count falls and this case turns red, to be restated with the
     // request's commit named. RESTATED (builder 13): PROTOCOL 10 CARRIES THEM (THE WIRE CHANGES: PROTOCOL 10, a0b3442c; the
-    // replica's apply in the commit after it) and the harness's stream sends them as the universe's is asked to (request
-    // universe-directory-43, `CarrierStream`): THE ENTERS FALL FROM 3 TO 1 FOR ANN AND FROM 2 TO 1 FOR BOB (each her first),
+    // replica's apply in the commit after it) and the universe's own stream sends them (request universe-directory-43,
+    // `MessagesOptions.carryInputs`; builder 15): THE ENTERS FALL FROM 3 TO 1 FOR ANN AND FROM 2 TO 1 FOR BOB (each her first),
     // as request netcode-client-8 asked; `NET_CARRIER=enter` flies the stream of before, and the counts of before hold there.
     // A SESSION SENDS NO INPUT ITS ISLAND WILL REFUSE: no reference of a pilot who is not at the helm (Bob's seat gave one every
     // 150 ms while he sat aboard, until builder 9's cure; each made the server's island step where Ann's replica railed).

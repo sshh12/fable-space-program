@@ -14,19 +14,17 @@
  * called by the suites' loop (./world.ts), never from inside a timer.
  */
 import type { DefLibrary } from '@/core/contracts/defs';
-import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type ClientMessage, type ClockState, type IslandOpMessage, type ServerMessage, type UniverseRules, type WireCommand } from '@/core/contracts/net';
-import type { JournalRow } from '@/core/contracts/universe';
+import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type ClientMessage, type ClockState, type ServerMessage, type UniverseRules, type WireCommand } from '@/core/contracts/net';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { nearAttitude, quantizePose, ServerDriver, type IdentityProof, type Scheduler, type ServerHost, type Transport } from '@/net';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { tickOfInstant, utOfTick } from '@/sim/clock';
 import { awaitStartTerrain, placeStart, scenarioOf, settleLanded, warmStartSurface } from '@/sim/island/start';
-import { encodeIslandInput, INPUT_REPLICATION, type AdvanceReport, type AppliedOp, type Island, type IslandInput } from '@/sim/island';
+import type { Island } from '@/sim/island';
 import { seededCraftIds, type CraftIdSource, type Vessel } from '@/sim/vessel';
 import { UniverseHost, type SeatInput } from '@/universe/host';
 import { MemoryStorage } from '@/universe/memory';
-import { clockMessageOf, commandResultOf, controlsOfWire, DirectoryDocuments, HostMessages, islandNumber, islandOpOf, IslandStream, timeResultOf, type SessionFrames, type SessionKey, type StreamTake } from '@/universe/messages';
-import { localDirectory } from '@/universe/port';
+import { carriedByInput, clockMessageOf, commandResultOf, controlsOfWire, HostMessages, islandNumber, timeResultOf, type SessionKey } from '@/universe/messages';
 import { Universe } from '@/universe/universe';
 
 export interface ServerOptions {
@@ -149,194 +147,18 @@ export function cutSetting(): boolean {
 }
 
 /**
- * THE SUITES' STREAM CARRIES THE ISLAND'S INPUTS (protocol 10; the lead's decision on requests universe-directory-6 and
- * netcode-client-8: one `input` operation in the island's own encoding, in place of the island said again), AS THE HOST'S
- * STREAM IS ASKED TO (request universe-directory-43, the universe's next round): `CarrierStream`. `NET_CARRIER=enter` flies
- * the stream as the universe's is today (every such input costs the sessions aboard the island again), for a comparison.
+ * THE SUITES FLY THE PRODUCT'S STREAM, AND IT CARRIES THE ISLAND'S INPUTS (protocol 10; the lead's decision on requests
+ * universe-directory-6 and netcode-client-8: one `input` operation in the island's own encoding, in place of the island said
+ * again): the universe's own `IslandStream` with `MessagesOptions.carryInputs` (request universe-directory-43 as amended A to
+ * D, built by the universe's F19; request netcode-client-12, builder 15: the harness's own carrier, `CarrierStream`, which
+ * carried a queued input when the island APPLIED it, is retired). `NET_CARRIER=enter` flies the stream of protocol 9 (every
+ * such input costs the sessions aboard the island again), for a comparison.
  */
 export function carrierSetting(): boolean {
   const stated = typeof process !== 'undefined' && process.env ? process.env['NET_CARRIER'] : undefined;
   return stated !== 'enter';
 }
 
-/**
- * THE KINDS THE `input` OPERATION CARRIES (request universe-directory-43, 1, and its section of builder 14): every kind
- * `INPUT_REPLICATION` marks 'apply' but the levers and the reference (the control frames: they live in the helm's seat, which
- * goes with its craft) and `stage` and `legs` (the events `stageFired`, `legsToggled`); never an authoritative-only kind (a
- * destruct: its `destroy` operation). THE HELM'S FOUR COMMANDS (`sas`, `sasMode`, `rcs`, `fineControl`) ARE CARRIED TOO
- * (builder 14, the two pilots' trace): the control frames state the helm's SAS, RCS and fine control as the state a tick
- * leaves, which a replica can only set after the operations of that tick; the island applies the command in its order among
- * the inputs of the stamp, and these are the VESSEL's (a division gives them to both pieces). Ann's `sas` and her `undock` at
- * one stamp: the server's island switched the pair's SAS on and then parted it (both pieces hold it), Bob's replica parted it
- * and then had no pair to switch on - 2,351 of 3,199 ticks unexplained. The frames still foretell them; where the log holds
- * the command the frame's state is the island's already and nothing is derived from it.
- */
-export function carriedByInput(input: IslandInput): boolean {
-  if (INPUT_REPLICATION[input.kind].replica !== 'apply' || input.kind === 'controls' || input.kind === 'reference') return false;
-  if (input.kind !== 'command') return true;
-  const k = input.command.kind;
-  return k !== 'stage' && k !== 'legs';
-}
-
-/** The island's canonical order of inputs (ARCHITECTURE 6.1; `inputOrder` of src/sim/island/island.ts): tick, account id, sequence. */
-export const islandInputOrder = (a: IslandInput, b: IslandInput): number => a.tick - b.tick || (a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0) || a.seq - b.seq;
-
-/** What of the universe's stream the carrier reaches (its log's operations and uncarried calls: the universe keeps them private). */
-interface StreamLog {
-  ops: { push(m: IslandOpMessage): void };
-  uncarried: { readonly end: number; items: unknown[] };
-}
-
-/** A carried input queued for a later tick: sent when the island applies it (`CarrierStream`). */
-interface QueuedCarried {
-  input: IslandInput;
-  /** The count of the queueings when it was queued (a session whose island was taken after it holds it: `enteredAt`). */
-  queuedAt: number;
-  /** Seen in the island's queue after the call that gave it (one the call refused never is: it is not sent). */
-  seen: boolean;
-}
-
-/**
- * THE HOST'S STREAM WITH THE CARRIER (request universe-directory-43, built here as the universe is asked to build it): the
- * universe's `IslandStream`, and for every input row the host journals that the operation carries (`carriedByInput`):
- *  - NO ISLAND SAID AGAIN for it: the stream's own mark of it (`UNCARRIED`) is taken back as it is made;
- *  - AN `input` OPERATION AS THE ISLAND APPLIES IT, in the island's log with its operations (one `seq` count): an input applied
- *    in the call (the island stands at or past its tick) at once, stamped at the island's tick (the input restamped there),
- *    before every operation its call makes; a queued one when the island has applied it (no longer in its queue, the island at
- *    or past its tick: at the head of the advance from its tick, or in a call at that tick), stamped at its tick, before any
- *    operation of that advance or call - each tap of the host is looked at for that first. One the call refused (never queued)
- *    and one dropped from the queue before its tick (its vessel left) are not sent;
- *  - TO WHOM: not to a session whose island was taken after the input was queued (its bytes hold it), not to the author of a
- *    command (her replica applies her own).
- */
-export class CarrierStream extends IslandStream {
-  private readonly queued = new Map<string, QueuedCarried[]>();
-  private queueings = 0;
-  /** The count of the queueings when each session was last handed its island. */
-  private readonly enteredAt = new Map<string, number>();
-  /** Of every operation the carrier made: its input's author when it is a command, and the queueing it was (null: applied in the call). */
-  private readonly made = new WeakMap<IslandOpMessage, { author: string | null; queuedAt: number | null }>();
-  /** Told of every carried input the island queued, from the tick it stood at to the input's: its bytes hold one input more than a replica's there (`InProcessServer.queuedSpans`). */
-  onQueued: ((islandId: string, from: number, to: number) => void) | null = null;
-  /** The carried inputs by kind, applied in the call and queued (a line's count). */
-  readonly counts = { atOnce: 0, queued: 0, refusedInCall: 0, dropped: 0, notToAuthor: 0, heldByIsland: 0, byKind: {} as Record<string, number> };
-
-  private logOf(islandId: string): StreamLog | null {
-    return (this as unknown as { logs: Map<string, StreamLog> }).logs.get(islandId) ?? null;
-  }
-
-  /** (Not `carry`: the universe's `IslandStream` takes that name for its own carrier, request universe-directory-43.) */
-  private carryInput(islandId: string, input: IslandInput, queuedAt: number | null): void {
-    const h = this.host.islands.get(islandId);
-    const log = this.logOf(islandId);
-    if (!h || !log) return;
-    const body = { op: 'input' as const, input: encodeIslandInput(input) };
-    const m = islandOpOf(this.host, islandId, { tick: input.tick, vesselId: 'vesselId' in input ? input.vesselId : '', body, checksum: null } as unknown as AppliedOp, ++h.opSeq);
-    log.ops.push(m);
-    this.made.set(m, { author: input.kind === 'command' ? input.accountId : null, queuedAt });
-    const name = input.kind === 'command' ? `command ${input.command.kind}` : input.kind;
-    this.counts.byKind[name] = (this.counts.byKind[name] ?? 0) + 1;
-  }
-
-  /** The queued carried inputs of an island the island has applied since the last look: sent now, before whatever the host tells next. */
-  private look(islandId: string): void {
-    const list = this.queued.get(islandId);
-    const h = this.host.islands.get(islandId);
-    if (!list || list.length === 0) return;
-    if (!h) {
-      this.queued.delete(islandId);
-      return;
-    }
-    const inQueue = this.inQueue(h.island);
-    const left: QueuedCarried[] = [];
-    const applied: QueuedCarried[] = [];
-    for (const q of list) {
-      if (inQueue(q.input)) {
-        q.seen = true;
-        left.push(q);
-      } else if (!q.seen) this.counts.refusedInCall++;
-      else if (h.island.tick < q.input.tick) this.counts.dropped++;
-      else applied.push(q);
-    }
-    this.queued.set(islandId, left);
-    // IN THE ISLAND'S ORDER: it applied them in the canonical order, not in the order they were given (builder 14).
-    applied.sort((a, b) => islandInputOrder(a.input, b.input));
-    for (const q of applied) this.carryInput(islandId, q.input, q.queuedAt);
-  }
-
-  private inQueue(island: Island): (i: IslandInput) => boolean {
-    const queue = (island as unknown as { queue: readonly IslandInput[] }).queue;
-    return (i) => queue.some((q) => q.kind === i.kind && q.tick === i.tick && q.accountId === i.accountId && q.seq === i.seq);
-  }
-
-  override journal(islandId: string, row: JournalRow): void {
-    this.look(islandId);
-    const input = row.kind === 'input' ? (row.input as IslandInput) : null;
-    if (input === null || !carriedByInput(input)) {
-      super.journal(islandId, row);
-      return;
-    }
-    const before = this.logOf(islandId)?.uncarried.end ?? 0;
-    super.journal(islandId, row);
-    const log = this.logOf(islandId);
-    // (The island said again in its place is not: the stream's mark of this call is taken back as it is made.)
-    if (log && log.uncarried.end === before + 1) log.uncarried.items.pop();
-    const h = this.host.islands.get(islandId);
-    if (!h) return;
-    if (input.tick <= h.island.tick) {
-      this.counts.atOnce++;
-      // A CALL WHERE INPUTS ARE QUEUED FOR THE ISLAND'S TICK APPLIES THEM TOGETHER WITH THE GIVEN ONE, in the canonical order
-      // (`Island.applyInput`; the given one by its own tick): carried so, each at the island's tick (builder 14).
-      const inQueue = this.inQueue(h.island);
-      const list = this.queued.get(islandId) ?? [];
-      const due = list.filter((q) => q.input.tick <= h.island.tick && inQueue(q.input));
-      if (due.length === 0) this.carryInput(islandId, { ...input, tick: h.island.tick }, null);
-      else {
-        this.queued.set(islandId, list.filter((q) => !due.includes(q)));
-        const all: { input: IslandInput; queuedAt: number | null }[] = [...due, { input, queuedAt: null }];
-        all.sort((a, b) => islandInputOrder(a.input, b.input));
-        for (const q of all) this.carryInput(islandId, q.queuedAt === null ? { ...q.input, tick: h.island.tick } : q.input, q.queuedAt);
-      }
-    } else {
-      this.counts.queued++;
-      const list = this.queued.get(islandId) ?? [];
-      list.push({ input, queuedAt: ++this.queueings, seen: false });
-      this.queued.set(islandId, list);
-      this.onQueued?.(islandId, h.island.tick, input.tick);
-    }
-  }
-
-  override ops(islandId: string, ops: readonly AppliedOp[]): void {
-    this.look(islandId);
-    super.ops(islandId, ops);
-  }
-
-  override advanced(islandId: string, report?: AdvanceReport): void {
-    this.look(islandId);
-    super.advanced(islandId, report);
-  }
-
-  override take(accountId: string, frames: SessionFrames | null = null): StreamTake {
-    for (const islandId of this.queued.keys()) this.look(islandId);
-    const out = super.take(accountId, frames);
-    if (out.entries.some((e) => e.message.type === 'islandEnter')) this.enteredAt.set(accountId, this.queueings);
-    const entered = this.enteredAt.get(accountId) ?? -1;
-    const entries = out.entries.filter((e) => {
-      const of = e.message.type === 'islandOp' ? this.made.get(e.message) : undefined;
-      if (!of) return true;
-      if (of.author === accountId) {
-        this.counts.notToAuthor++;
-        return false;
-      }
-      if (of.queuedAt !== null && of.queuedAt <= entered) {
-        this.counts.heldByIsland++;
-        return false;
-      }
-      return true;
-    });
-    return { ...out, entries };
-  }
-}
 
 export class InProcessServer implements ServerHost {
   readonly defs: DefLibrary;
@@ -428,9 +250,13 @@ export class InProcessServer implements ServerHost {
   readonly contact: { compact: boolean; withhold: boolean };
   /** THE CANONICAL CUT on every island the host runs (`cutSetting`; `pump`), and on the sessions it serves (`Bot`). */
   readonly cut: boolean = cutSetting();
-  /** THE CARRIER (`carrierSetting`): the stream sends the island's inputs as the `input` operation; its stream, null without it. */
+  /** THE CARRIER (`carrierSetting`): the universe's stream sends the island's inputs as the `input` operation (`MessagesOptions.carryInputs`). */
   readonly carrier: boolean = carrierSetting();
-  readonly carrierStream: CarrierStream | null = null;
+  /**
+   * The inputs the host's islands took of a kind the operation carries (the universe's `carriedByInput`; the island's answer,
+   * `HostListener.inputTaken`), by kind - in the call and queued: what the stream carried (a line's count; seen at the host).
+   */
+  readonly inputsTaken = { atOnce: 0, queued: 0, byKind: {} as Record<string, number> };
   /** The stream follows a session out of the island that ended its pilot's vessel (`ServerOptions.followOut`); undefined: the universe's own default. */
   readonly followOut: boolean | undefined;
   /** Members the island was told it no longer knows a replica's state of (`Island.replicaLost`, and `Island.outcomeLost` below), counted. */
@@ -475,15 +301,23 @@ export class InProcessServer implements ServerHost {
     // (The host's own withheld-pose rule is its option since the universe's 0a3bc5f7: on with the session layer's.)
     this.followOut = opts.followOut ?? followOutSetting();
     const streamOptions = { withholdDuePoses: this.contact.withhold, ...(this.followOut !== undefined ? { followOut: this.followOut } : {}) };
-    if (this.carrier) {
-      // THE CARRIER (`carrierSetting`): the universe's stream with the `input` operation, made as `HostMessages` makes its own.
-      const documents = new DirectoryDocuments(localDirectory(this.host));
-      this.carrierStream = new CarrierStream(this.host, { ...streamOptions, told: (e, at) => documents.effect(e, at) });
-      // (A carried input waits in the island's queue until its tick, sent as applied: the hashes of that span are not the replica's to match.)
-      this.carrierStream.onQueued = (islandId, from, to) => void this.queuedSpans.push({ islandId, from, to });
-      this.feed = new HostMessages(this.carrierStream, documents);
-    } else this.feed = new HostMessages(this.host, streamOptions);
+    // THE PRODUCT'S STREAM (`carrierSetting`; request netcode-client-12): the universe's `IslandStream` with its own carrier on.
+    this.feed = new HostMessages(this.host, { ...streamOptions, carryInputs: this.carrier });
     this.host.taps.push({
+      // (What the island took of a kind the operation carries, seen at the host. One it queued waits in its queue - and in its
+      // bytes and hash - from the tick it stood at to its own: `queuedSpans`, where a replica's ring may hold it at other ticks.)
+      inputTaken: (islandId, input, receipt) => {
+        if (!this.carrier || !receipt.accepted || !carriedByInput(input)) return;
+        const h = this.host.islands.get(islandId);
+        if (!h) return;
+        const name = input.kind === 'command' ? `command ${input.command.kind}` : input.kind;
+        this.inputsTaken.byKind[name] = (this.inputsTaken.byKind[name] ?? 0) + 1;
+        if (input.tick > h.island.tick) {
+          this.inputsTaken.queued++;
+          this.queuedSpans.push({ islandId, from: h.island.tick, to: input.tick });
+          if (this.queuedSpans.length > 4096) this.queuedSpans.splice(0, 2048);
+        } else this.inputsTaken.atOnce++;
+      },
       // (THE CANONICAL CUT on an island the host opens within a pass, before its first advance: `pump`.)
       islandOpened: (islandId) => {
         const h = this.host.islands.get(islandId);

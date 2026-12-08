@@ -76,9 +76,13 @@
  *
  * THE ISLAND'S INPUTS (protocol 10; the lead's decision on requests universe-directory-6 and netcode-client-8: ONE operation
  * carries every island input a replica must apply that no other message carries, in the island's own encoding). An `input`
- * operation is the input as the authoritative island applied it, stamped at the tick it applied it at, in the island's order
- * (after the operations of the step that ended there, before those its application made). The replica keeps it in its log
- * with the operations and, standing at its stamp, applies it in `seq` order among them: `applyInput(decodeIslandInput(..))`,
+ * operation is an input the authoritative island TOOK, sent when it took it (the universe's stream, request
+ * universe-directory-43 as amended A to D): ONE APPLIED IN THE CALL stamped at the island's tick, before the operations its
+ * call made - the replica keeps it in its log with the operations and, standing at its stamp, applies it in `seq` order among
+ * them; ONE THE ISLAND QUEUED, carried when it was queued, stamped at its own tick - the replica tells it by the gateway's
+ * frame of the take that carried it (stamped after where the island stood: `classifyCarried`, builder 15, request
+ * netcode-client-12) and gives it to its own island's QUEUE, which applies it at its tick in the canonical order with every
+ * input due there, after the operations of the step that ended there, as the server's did. `applyInput(decodeIslandInput(..))`,
  * at once where the island stands - accepted or refused alike, as the server's island judged it on the same state; what its
  * application makes the island makes itself, so the server's copy of it that follows is its own (`applyReported`). A kind
  * `INPUT_REPLICATION` marks authoritative-only (a destruct: its `destroy` operation tells it) is REFUSED, counted and never
@@ -188,8 +192,10 @@ export interface ReplicaStats {
    * THE ISLAND'S INPUTS CARRIED (protocol 10, the header): `input` operations heard; inputs given to the island at their stamp
    * (`applied`, every time a replay stands there again); and those REFUSED, never applied - an authoritative-only kind, bytes
    * that do not read, a stamp that is not their tick - with the newest reasons (`refusals`, at most `REFUSALS_KEPT`).
+   * `queued`: of those heard, the inputs the server's island QUEUED (stamped after the gateway's frame of the take that carried
+   * them, `classifyCarried`): given to the replica's island's queue, applied by it at their tick in the canonical order.
    */
-  inputs: { heard: number; applied: number; refused: number; refusals: string[] };
+  inputs: { heard: number; applied: number; refused: number; queued: number; refusals: string[] };
   /** Operations after which the replica's vessel was not the one the server's checksum states (each asks for the island). */
   checksumMismatches: number;
   /** `islandSlow` messages compared with the replica's state at their tick, values that differed beyond the wire's grid, and the times that asked for the island. */
@@ -541,6 +547,8 @@ const SLOW_FRACTION_GRID = 65535;
 const SLOW_KELVIN_GRID = 10;
 
 const byTickSeq = (a: IslandOpMessage, b: IslandOpMessage): number => a.tick - b.tick || a.seq - b.seq;
+/** The island's canonical order of inputs (ARCHITECTURE 6.1; `Island.applyInput`): tick, account id, sequence. */
+const islandInputOrder = (a: IslandInput, b: IslandInput): number => a.tick - b.tick || (a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0) || a.seq - b.seq;
 
 export class PredictingReplica {
   island: Island | null = null;
@@ -565,7 +573,7 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0, landings: { rails: 0, offCut: 0, left: 0, replays: 0, ringRails: 0, guarded: 0 } }, ticksHeld: 0, inputs: { heard: 0, applied: 0, refused: 0, refusals: [] }, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, rateWords: { told: 0, agreed: 0, unmatched: 0, contradicted: 0, above: 0, restated: 0 }, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0 };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0, landings: { rails: 0, offCut: 0, left: 0, replays: 0, ringRails: 0, guarded: 0 } }, ticksHeld: 0, inputs: { heard: 0, applied: 0, refused: 0, queued: 0, refusals: [] }, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, rateWords: { told: 0, agreed: 0, unmatched: 0, contradicted: 0, above: 0, restated: 0 }, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0 };
 
   /**
    * THE FORESEEN OUTCOME (`standsBefore`). `foresee`: the caller's switch (the session: on while the link is up
@@ -652,6 +660,14 @@ export class PredictingReplica {
   private lastWord = '';
   /** The island input each carried `input` operation of the log holds, decoded once (`carried`). */
   private readonly inputOf = new WeakMap<IslandOpMessage, IslandInput>();
+  /** The carried inputs heard since the gateway's last frame of the island (`classifyCarried`): queued by the server or applied in its call. */
+  private unclassified: IslandOpMessage[] = [];
+  /**
+   * THE CARRIED INPUTS THE SERVER'S ISLAND QUEUED (`classifyCarried`), each with the tick the replica's island stood at when it
+   * was given to its queue (null: not in its queue now - not yet, or a state of before that was restored: `restore`). The ring's
+   * state of a tick is taken before what is done there, so it holds one given to the queue at an earlier tick only.
+   */
+  private readonly queuedCarried = new Map<IslandOpMessage, number | null>();
   /** THE FRAME STANDS OFF THE CUT at this tick (the header, rule 1): its state is in no ring and nothing is carried from it. Null: it stands on a landing. */
   private offCut: number | null = null;
   /** The oldest tick `ownSteps` still knows (it is trimmed with the ring: no replay reaches further back). */
@@ -938,8 +954,15 @@ export class PredictingReplica {
     this.close(Infinity);
   }
 
-  /** A frame of the server of `tick` has arrived (a key, a delta): every operation of the ticks up to it stood before it in the stream. */
-  frame(tick: number): void {
+  /**
+   * A frame of the server of `tick` has arrived (a key, a delta): every operation of the ticks up to it stood before it in the
+   * stream. `whole` (default true): the gateway's own frame of the island where it stands at the take - a key, or a delta with
+   * the members' state - which tells where the server's island stood when the carried inputs before it were taken
+   * (`classifyCarried`); false: a control frame alone (`controlFrameOf` of the universe: one member's control state, which
+   * may lie ahead of the island by its input's margin).
+   */
+  frame(tick: number, whole = true): void {
+    if (whole) this.classifyCarried(tick);
     if (tick > this.heard) this.heard = tick;
     this.streamed(tick);
     this.learnSchedule(tick);
@@ -1167,6 +1190,9 @@ export class PredictingReplica {
     this.made.clear();
     this.reported.clear();
     this.ops = [];
+    // (An input its server queued before the island's bytes were written is in their queue: the stream sends it no more.)
+    this.unclassified = [];
+    this.queuedCarried.clear();
     this.runs = [];
     // (The island is the server's through its tick: its schedule from there on is what the stream says next, and so are
     // its operations: one stamped with its tick that comes after it is applied there, as ever.)
@@ -1316,7 +1342,8 @@ export class PredictingReplica {
       this.stats.opsBeforeEnter++;
       return;
     }
-    this.streamed(m.tick);
+    // (NOT THE STREAM'S PROGRESS - request netcode-client-12: an input the server's island queued is carried WHEN IT IS QUEUED,
+    // stamped at its own tick, ahead of everything else the stream has said; its stamp closes nothing, `classifyCarried`.)
     let input: IslandInput | null = null;
     let refusal: string | null = null;
     try {
@@ -1331,10 +1358,10 @@ export class PredictingReplica {
       this.stats.inputs.refused++;
       this.stats.inputs.refusals.push(refusal ?? 'no input');
       if (this.stats.inputs.refusals.length > REFUSALS_KEPT) this.stats.inputs.refusals.shift();
-      this.close(m.tick - 1);
       return;
     }
     this.inputOf.set(m, input);
+    this.unclassified.push(m);
     // (It may change the member list, as an operation: a frame's slots are read before or after it by its count.)
     if (m.seq > this.opsHeard) this.opsHeard = m.seq;
     if (input.kind === 'rate') this.noteRate(m.tick, input.rate);
@@ -1344,7 +1371,40 @@ export class PredictingReplica {
       // HELD as every operation of a tick the stream has not come past (the header: THE OPERATIONS OF ONE TICK ARE ONE EVENT).
       if (m.tick <= island.tick) this.heldAt.add(m.tick);
     } else this.mark(m.tick, 'input');
-    this.close(m.tick - 1);
+  }
+
+  /**
+   * WHICH CARRIED INPUTS THE SERVER'S ISLAND QUEUED (request netcode-client-12; universe-directory-43 D, built by the universe's
+   * F19): on protocol 10 an input the island QUEUED and one it APPLIED IN THE CALL are the same operation, and the island
+   * applied them differently - the one in the call where its stamp stands among the operations (before those its call made),
+   * the queued one AT THE HEAD OF THE ADVANCE FROM ITS TICK, after the operations of the step that ended there, with every
+   * input due there in the canonical order (tick, account, sequence). The gateway's frame of the island at the take that
+   * carried them (`frame`'s `whole`: a key, a delta with the members' state - the harness's server and the shard send one at
+   * the island's tick after each take) says where the island stood: an input stamped AFTER it was queued. Such an input goes
+   * into the replica's island's QUEUE (`queuedCarried`, `applyAt`), which applies it at its tick in the canonical order as the
+   * server's does; one stamped at or before it is applied at its stamp in its place among the operations, as before. (Exact
+   * while the server has not passed a queued input's tick before the take that carried it: a queueing lead shorter than the
+   * time to the next take - the universe's hand-off F19, item 1.)
+   */
+  private classifyCarried(tick: number): void {
+    if (this.unclassified.length === 0) return;
+    const island = this.island;
+    for (const m of this.unclassified) {
+      if (m.tick <= tick || !island) continue;
+      this.queuedCarried.set(m, null);
+      this.stats.inputs.queued++;
+      // (Into the island's queue now, where it stands before the stamp; one it has passed is held or replayed as any operation.)
+      if (island.tick < m.tick) this.queueCarried(m, island.tick);
+    }
+    this.unclassified = [];
+  }
+
+  /** A carried input its server queued, given to the replica's island's queue where it stands at `tick` (before its stamp). */
+  private queueCarried(m: IslandOpMessage, tick: number): void {
+    const input = this.inputOf.get(m);
+    if (!input) return;
+    this.island!.applyInput(input);
+    this.queuedCarried.set(m, tick);
   }
 
   /** The carried input of the log's `m` given to the island standing at its stamp, as the server's island applied it; what it made is the island's own (`noteMade`). */
@@ -1904,6 +1964,8 @@ export class PredictingReplica {
     for (const t of [...this.ownLandings.keys()]) if (t > at) this.ownLandings.delete(t);
     this.offCut = null;
     for (const t of [...this.heldAt]) if (t >= at) this.heldAt.delete(t);
+    // (A carried input given to the island's queue at `at` or later is not in the state restored: given again, `applyAt`.)
+    for (const [m, q] of this.queuedCarried) if (q !== null && q >= at) this.queuedCarried.set(m, null);
     // (What an advance from `at` or later made is made again by the replay; what the advance that ended at `at` made stays.)
     for (const [t, list] of [...this.made]) {
       const kept = list.filter((x) => x.from < at);
@@ -1948,6 +2010,8 @@ export class PredictingReplica {
       if (open) break;
       if (m.tick !== tick) continue;
       if (m.body.op === 'input') {
+        // (One its server QUEUED is the island's queue's to apply, at the head of the advance from here: below.)
+        if (this.queuedCarried.has(m)) continue;
         // AN ISLAND INPUT, CARRIED: in its place among the operations (`carried`); a vessel it took out has no checksum to compare.
         if (m.seq > through) framesBefore(m.seq);
         this.applyCarried(m, tick);
@@ -1985,6 +2049,23 @@ export class PredictingReplica {
     }
     if (last) this.compareChecksums(tick, last);
     framesBefore(Infinity);
+    // THE CARRIED INPUTS ITS SERVER QUEUED (`classifyCarried`): into the island's queue while it stands before their stamp (the
+    // island applies them at the head of the advance from there, in the canonical order with every input due there, as the
+    // server's did); at their stamp, where the island does not hold one (the state restored here was taken before it was given
+    // to the queue), applied now, after the operations of the stamp, in the canonical order.
+    if (this.queuedCarried.size > 0) {
+      const due: IslandOpMessage[] = [];
+      for (const [m, at] of this.queuedCarried) {
+        if (at !== null) continue;
+        if (m.tick > tick) this.queueCarried(m, tick);
+        else if (m.tick === tick && !open) due.push(m);
+      }
+      due.sort((a, b) => islandInputOrder(this.inputOf.get(a)!, this.inputOf.get(b)!));
+      for (const m of due) {
+        this.applyCarried(m, tick);
+        this.queuedCarried.set(m, tick);
+      }
+    }
     // The clock's rate the session heard from this tick (`clockRate`, a prediction): not where the log holds the server's own
     // `rate` input, carried (applied above, in its place among the operations).
     if (!this.ops.some((m) => m.tick === tick && this.inputOf.get(m)?.kind === 'rate')) for (const r of this.clockRates) if (r.tick === tick && r.tick > this.enteredTick && island.rate !== r.rate) island.applyInput({ kind: 'rate', rate: r.rate, tick, accountId: '', seq: 0 });
@@ -2264,6 +2345,7 @@ export class PredictingReplica {
     const horizon = Math.min(keep === -Infinity ? oldest : keep, first);
     for (const t of this.made.keys()) if (t < Math.min(oldest, horizon)) this.made.delete(t);
     if (this.ops.length > 0 && this.ops[0]!.tick < horizon) this.ops = this.ops.filter((m) => m.tick >= horizon);
+    for (const m of this.queuedCarried.keys()) if (m.tick < horizon) this.queuedCarried.delete(m);
     if (this.runs.length > 0 && this.runs[0]!.first + this.runs[0]!.count <= horizon) this.runs = this.runs.filter((r) => r.first + r.count > horizon);
     for (const t of this.ownSteps) if (t < horizon) this.ownSteps.delete(t);
     for (const t of this.ownLandings.keys()) if (t < horizon) this.ownLandings.delete(t);
