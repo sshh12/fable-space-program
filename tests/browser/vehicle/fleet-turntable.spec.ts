@@ -17,9 +17,15 @@ test.skip(process.env.FLEET_TURNTABLE !== '1', 'set FLEET_TURNTABLE=1');
 /** `FLEET_TURNTABLE_ONLY=<vehicle,...>`: a picture of these crafts only; `FLEET_TURNTABLE_DIR=<dir>`: under out/screens/<dir>/<vehicle>/ instead. */
 const ONLY = (process.env.FLEET_TURNTABLE_ONLY ?? '').split(',').filter((s) => s.length > 0);
 const DIR = process.env.FLEET_TURNTABLE_DIR ?? '';
+/**
+ * `FLEET_TURNTABLE_STILL=1`: the page prefers reduced motion, so the turntable does not drift by day and every craft
+ * is seen as the menu first opens on it (the drift of 3 degrees a second runs on across the crafts of the list).
+ */
+const STILL = process.env.FLEET_TURNTABLE_STILL === '1';
 
 test('every craft of the menu on its turntable', async ({ page }) => {
   test.setTimeout(900_000);
+  if (STILL) await page.emulateMedia({ reducedMotion: 'reduce' });
   await openPage(page, '/?mute=1&calibrate=0', { timeoutMs: 300_000 });
   await key(page, 'Enter', 'hub/play');
   await key(page, 'Enter', 'deploy/vehicle');

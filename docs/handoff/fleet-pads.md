@@ -99,6 +99,13 @@ data/defs/parts/kestrel-les-lf.json, its visual (les.tower with `plateRecess` "0
 TWR at sea level 1.3216 -> 1.3215 (out/scratch/fleet-pads/b3/numbers-item2.txt: builder 2's numbers to the digit);
 the definitions' hash after it d585565042d5d2a6. Models: the two of kestrel-les-lf added, every other model of the
 eight vehicles (the lunar stack's kestrel-les included) hashes as before.
+PICTURES (fleet-staging.spec.ts, FLEET_STAGING=solstice-kestrel, gpu-shared, pages of 109c7f98 which holds
+c9b6ff59; 1 passed), looked at: out/screens/fleet-pads/staging/solstice-kestrel/staging-00..07 (the new),
+builder 1's before kept in out/screens/fleet-pads/b3-kestrel-tower/before-builder1/; crop-staging-02-cover.png (3x,
+before | after): BEFORE the boost cover's skirt floats over the service-module fairing with a dark gap under it,
+AFTER it comes down onto the fairing's top, the cover's straight upper part closed over the port, no gap;
+staging-03-before-after.png: the tower and fairing jettisoned, the capsule with its port on top, the tower
+flying off at the frame's top - as before.
 THE CORPUS (the lead's word: solstice-kestrel was neither presentable nor flyable from the menu before 2026-12-07,
 no saved state of it exists): codec.test.ts went red on two blobs of that vehicle - fleet-pad-solstice-kestrel
 (decodes to 4e84e0f4453c2890, its scene was dd7b6c9e8198d7e6) and, under the restyled library, fleet-orbit-kestrel-lf
