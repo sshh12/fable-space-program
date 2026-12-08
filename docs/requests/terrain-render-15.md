@@ -68,3 +68,16 @@ LC-1, 20 m up, fov 16) failed after 36 s on the pages of 2ae6d958 with the same 
 (`terrain.mipgen.terrain.normals`, colorAttachments[5], then the invalid "terrain.upload" command buffer;
 out/scratch/picture-stability-2/logs/j2d-low-limb-liftoff.log), where the same scene flew without an error on
 the pages of fff85740 an hour before (out/scratch/picture-stability-2/logs/j2c-day-entry-night-liftoff.log).
+
+## 2026-12-08, the owner (second-site builder 2): BUILT in 681f6ba4, headless; the flight pending
+
+The causes and the rules now: docs/handoff/second-site.md B2.2. In short: a tile of a level LOADED AHEAD counted as
+always resident - uploaded among a view's tiles and its layer taken again in the same pass (one layer twice: two
+attachments of one mip pass, the frame's whole upload invalid) and, in pools a long lens had filled, failing the
+page after 20 s as an always-resident tile with no room. Now a tile loaded ahead is held ahead; a tile keeps its
+layers in the pass that wrote them; the always-resident tiles' layers are kept free (and they may take a view's);
+the fit's floor follows the lens (K's own floor at any lens) and a rising K is taken when the view at the K in use
+has streamed in, no further than the pools have room for. `tests/unit/terrain-render/lens.test.ts` (9; 8 red on
+the old code): the settled demand at 55 / 25 / 16 / 8 / 4 degrees under the fit's band in three scenes, a zoom in
+steps, the validating device, the always-resident tiles. The two pages flown: `tests/browser/terrain/lens.spec.ts`
+(class gpu-shared), its result in the hand-off. Status stays open until it has flown green.
