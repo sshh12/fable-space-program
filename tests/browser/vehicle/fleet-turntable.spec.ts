@@ -22,6 +22,11 @@ const DIR = process.env.FLEET_TURNTABLE_DIR ?? '';
  * is seen as the menu first opens on it (the drift of 3 degrees a second runs on across the crafts of the list).
  */
 const STILL = process.env.FLEET_TURNTABLE_STILL === '1';
+/**
+ * `FLEET_TURNTABLE_LATER_MS=<ms>`: a second picture of each craft that much later (`menu-turntable-later.png`): what
+ * of the first is a transition still under way (the previous craft fading out where the new one stands).
+ */
+const LATER_MS = Number(process.env.FLEET_TURNTABLE_LATER_MS ?? 0);
 
 test('every craft of the menu on its turntable', async ({ page }) => {
   test.setTimeout(900_000);
@@ -46,6 +51,11 @@ test('every craft of the menu on its turntable', async ({ page }) => {
     }
     const s = await saveScreenshot(page, DIR ? `${DIR}/${vehicle}` : `fleet-models/${vehicle}`, 'menu-turntable');
     console.log(`[turntable] ${vehicle} on ${h.display!.padId}: ${s.file} mean ${s.stats.meanLuma.toFixed(1)} (focus ${h.focus})`);
+    if (LATER_MS > 0) {
+      await page.waitForTimeout(LATER_MS);
+      const later = await saveScreenshot(page, DIR ? `${DIR}/${vehicle}` : `fleet-models/${vehicle}`, 'menu-turntable-later');
+      console.log(`[turntable] ${vehicle} ${LATER_MS} ms later: ${later.file} mean ${later.stats.meanLuma.toFixed(1)}`);
+    }
     await key(page, 'ArrowDown');
   }
   console.log(`[turntable] crafts offered: ${seen.join(', ')}`);
