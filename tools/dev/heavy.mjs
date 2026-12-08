@@ -26,8 +26,8 @@
  *             and tripled under three vitest runs (the lighting pipeline 12.2 s where it is 3.7 to 4.6 s on a
  *             quiet machine, 2026-12-07). It waits until every such slot is free; a job of another class that
  *             comes AFTER it waits behind it (so it cannot be starved), a job that came before it finishes
- *             first. While ANOTHER stack is up it cannot start and lets later cpu, gpu and bake jobs go (a
- *             stack's run lasts up to half an hour); a later stack always waits behind it. It may run INSIDE
+ *             first. While ANOTHER stack is up, or a job that has held its slot for more than twenty minutes,
+ *             it cannot start and lets later cpu, gpu and bake jobs go; a later stack always waits behind it. It may run INSIDE
  *             its own stack (the stack outside, the quiet job inside). Everything else stands still while it
  *             runs: keep it short (under ten minutes), one at a time.
  *   bake   1  Python or Node data bakes with worker pools (keep each pool at 6 workers or fewer)
@@ -308,6 +308,21 @@ const TICKET_STALE_MS = 30_000;
 const queueKey = QUEUE_OF[cls] ?? cls;
 const ticketName = `queue-${queueKey}-${String(t0).padStart(15, '0')}-${process.pid}.ticket`;
 const ticketFile = path.join(lockDir, ticketName);
+/** A slot held longer than this is a long job's: a quiet waiter does not hold the line back for it. */
+const LONG_HOLD_MS = Number(process.env.HEAVY_LONG_HOLD_MIN ?? 20) * 60_000;
+/** The slot of an excluding class (not an ancestor's) whose live holder has held it for more than LONG_HOLD_MS, or null. */
+function longHolder(cls) {
+  for (const other of EXCLUDES[cls] ?? []) {
+    for (let i = 0; i < CAPS[other]; i++) {
+      const file = slotFile(other, i);
+      if (HELD_BY_ANCESTORS.includes(path.basename(file)) || !fs.existsSync(file)) continue;
+      const h = readHolder(file);
+      if (!h || typeof h.pid !== 'number' || typeof h.since !== 'string') continue;
+      if (Date.now() - Date.parse(h.since) > LONG_HOLD_MS && holderState(file, h) !== 'dead') return `${other}[${i}]`;
+    }
+  }
+  return null;
+}
 /** Second line of a quiet waiter's ticket while another stack stands in its way (see the waiting loop). */
 const YIELDS = 'YIELDS: a stack is up';
 function touchTicket(note = '') {
@@ -386,7 +401,10 @@ for (;;) {
   // that is not its own is up, the quiet waiter's ticket says YIELDS and later cpu, gpu and bake jobs go; from
   // the poll that finds no such stack its ticket holds them back, and it starts when those then running end.
   // A LATER STACK always waits behind a quiet waiter (or the stacks of a series would starve it).
-  touchTicket(cls === QUIET && excludedBy(cls, ['stack']) !== null ? YIELDS : '');
+  // THE SAME FOR ANY JOB THAT HAS HELD ITS SLOT FOR MORE THAN TWENTY MINUTES (the rule is that a job lasts less;
+  // one that lasts longer ends nobody knows when - the same evening a forty-minute fuzz run stood in front of a
+  // quiet job and the whole line behind it). The quiet job itself still starts only when that job has ended.
+  touchTicket(cls === QUIET && (excludedBy(cls, ['stack']) !== null || longHolder(cls) !== null) ? YIELDS : '');
   // The line: a nested job in the quiet class does not stand in it (its parent holds a slot the others of
   // that line wait for; the slot's exclusive creation still admits one). A job of another class that is not
   // nested waits behind every quiet waiter that came before it and holds.
