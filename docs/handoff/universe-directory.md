@@ -20,6 +20,30 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F18 (2026-12-08): THE TREE MADE SAFE, WHY F17's CASE NEVER ENDED, THE HOST'S PASS BOUNDED. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **REQUEST universe-directory-42 (BLOCKING server-persistence-17; the lead's word: first), BOTH CURED, COMMIT "universe-
+  directory: (F18) request universe-directory-42 ..." (its hash in the next STATE commit).** (1) THE TRACE: the bucket
+  was emptied by a call that refilled nothing. `runAwaited` runs `run` again at the SAME up-time after a terrain answer
+  (and the shard's trailing lane calls it at an earlier one); every call refilled and CAPPED the bucket at `max(given,
+  step)`, so a call that gave nothing cut what the pass had been given down to one step's worth. The server's probe line
+  says exactly that: "bucket 0 step 1 at 671 upTick 671" - the last refill at the very up-time of the call; its first
+  round waited for ground at 667 (no step), the next gave nothing and kept 3 units: 3 steps of a unit, short, behind.
+  CURE: a call at or before the up-time of the last refill gives nothing and takes nothing (`host.run`, switch
+  `host.work.refill`). CASE tests/universe/pad-bound.test.ts: Ann's Meridian on Ka Lae's LC-1 with its clamp (the clamp a
+  member of her island), a shared host, full throttle and stage, eight seconds in passes of a control tick: never short
+  of its due tick, never behind, never told; HER ISLAND'S JOURNAL AND HASH EQUAL THOSE OF THE SAME FLIGHT WITH THE BOUND
+  OFF (`host.work.rules`): the bound costs it nothing. Twin red. Both rig shapes (in process; `HOST_RIG_PORT=mirror`).
+  (2) An island's own situation names no vessel in its clock's limit (`fallBehind` and clockPlan's 'held'; `TimeLimit`:
+  "empty when it is the pilot's own situation"): an island of 201 that falls behind stated 201 vessels and the wire's 64
+  threw the shard's pass. CASE: tests/universe/step-bound.test.ts's 200 craft - Ann's own clock message `limitedBy`
+  'held' with 0 vessels, and `encodeMessage` encodes it. Proof on an export of 81123c91 with the six files laid over
+  (f18/e2.log): typecheck:paths 0 errors; tests/universe, tests/unit/session, boundaries 1,215 passed, 3 skipped, 0 red;
+  HOST_RIG_PORT=mirror pad-bound and step-bound 9 passed; THE GOLDEN FLIGHT 38 of 39, d534fd6218d2189d at 596,915.
+  (3) THE CUT'S 131 MORE BATCHES OF THE ORDINARY FLIGHT (1,340 -> 1,471 words): NOT TRACED BY ME. What the law requires,
+  by reading: under the cut an island on rails that does not rest (two members or more - a pilot's craft and its clamp
+  on the pad are two - or an event of its own) lands at every tick of its grid (every control tick at rate 1), each
+  landing a journaled `advance` and so a write; without the cut it landed once a pass at most and, in the trailing lane,
+  once a batch. A pass that writes nothing without the cut and one landing with it is a landing the law requires; I have
+  not counted the server's 131 to say that each is one.
 - **REQUEST universe-directory-41 (the lead's word at 13:47Z: before what was not begun):** CHANGE 1 COMMITTED 985aee7d
   (src/universe type-checks again: 'input settle' and 'input clearing' in `UNCARRIED`). CHANGE 2 COMMITTED b48328d4: the
   journaled `settle` (a session's) and the 'clearing' effect give the island the INPUT (DIRECTORY_ACCOUNT,

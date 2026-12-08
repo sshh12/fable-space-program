@@ -43,7 +43,11 @@ export function fallBehind(u: UniverseCore, islandId: string, rate: number, why:
       : why === 'host'
         ? 'Held: the server that flies this flight failed, and the flight is being restored from its last save'
         : `Behind: held for ${why === 'pilots' ? 'its pilots' : why === 'merge' ? 'a merge' : why === 'terrain' ? 'terrain' : 'a reservation answer'}`;
-  const held = limit('held', text, [...island.vessels].sort());
+  // (THE ISLAND'S OWN SITUATION: no vessel and no account outside it causes it, so the limit names none - `TimeLimit`:
+  // "empty when it is the pilot's own situation". It named every vessel of the island, and the wire carries at most 64:
+  // an island of more that fell behind threw the shard's pass, request universe-directory-42. Its pilots' notice names
+  // the island's vessels; the notice's message carries none.)
+  const held = limit('held', text);
   const alone = [...u.islands.values()].every((i) => i === island || i.clockId !== from.id);
   if (from.kind === 'private' && alone) {
     // The clock is this island's alone: it is the clock that runs below 1x.

@@ -238,7 +238,8 @@ function situation(u: UniverseCore, clock: ClockRec, tick: number): Situation {
     }
   };
   // U18: an island that is behind runs at what its executor achieves.
-  if (clock.behindRate !== null) lower(clock.behindRate, limit('held', 'Behind: this island does not hold real time', [...clock.vessels].sort()));
+  // (The island's own situation: the limit names no vessel - as `fallBehind`'s; request universe-directory-42.)
+  if (clock.behindRate !== null) lower(clock.behindRate, limit('held', 'Behind: this island does not hold real time'));
   // (By vessel id: of two vessels that allow the same rate the limit names the same one, whatever order they came in.)
   for (const id of [...clock.vessels].sort()) {
     const rec = u.vessels.get(id);

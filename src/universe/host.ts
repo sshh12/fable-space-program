@@ -4217,9 +4217,17 @@ export class UniverseHost {
       if (bucketed) {
         const now = Math.floor((budget.upMs * TPS) / 1000);
         const w = (h.work ??= { bucket: 0, at: now - Math.max(1, plan.dueTick - from), step: h.island.members.length });
-        const given = workPerTick * Math.max(0, now - w.at);
-        w.bucket = Math.min(w.bucket + given, Math.max(given, w.step));
-        w.at = now;
+        // A CALL THAT GIVES NOTHING TAKES NOTHING (request universe-directory-42): a call at the up-time of the last
+        // refill, or before it - `runAwaited`'s next round after a terrain answer, the shard's trailing lane behind its
+        // real-time lane - leaves the bucket as the last refill left it. (Capped there to its next step, it cut what the
+        // pass had been given: a launch from a pad that waited for ground in its first round made 3 of its 4 steps in
+        // the next and fell behind, its steps costing a unit each.) The cap is of what a refill adds. Switch
+        // `host.work.refill`.
+        if (now > w.at || ruleOff('host.work.refill')) {
+          const given = workPerTick * Math.max(0, now - w.at);
+          w.bucket = Math.min(w.bucket + given, Math.max(given, w.step));
+          w.at = now;
+        }
       }
       const work0 = workPerTick !== null ? workOf(h.island, contact) : 0;
       const workLimit = workPerTick !== null && !bucketed ? workPerTick * Math.max(1, plan.dueTick - from) : Infinity;

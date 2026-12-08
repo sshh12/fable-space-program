@@ -21,7 +21,9 @@ import { describe, expect } from 'vitest';
 import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
 import { Prng } from '@/core/math/hash';
 import { v3 } from '@/core/math/vec3';
+import { encodeMessage } from '@/net/codec/framing';
 import { replayJournal, workOf } from '@/universe/host';
+import { clockMessageOf } from '@/universe/messages';
 import { TPS } from '@/universe/records';
 import { debrisOf, shedPieces } from '../unit/docking/wreckScenes';
 import { controls, setup } from '../unit/sim-island/helpers';
@@ -50,6 +52,8 @@ interface Flight {
   clockText: string | null;
   live: string;
   replayed: string;
+  /** Ann's own clock as the wire states it after the flight (`clockMessageOf`): its limit's vessels, and whether it encodes. */
+  clock: { limitedBy: string | null; vessels: number; encodes: string };
 }
 
 async function flight(scene: 'pieces' | 'craft', passes: number): Promise<Flight> {
@@ -82,7 +86,7 @@ async function flight(scene: 'pieces' | 'craft', passes: number): Promise<Flight
   expect(rg.host.input('bob', { kind: 'controls', vesselId: 'gamma', controls: controls({ throttle: 0.1 }), sasHold: null }).acceptance.accepted).toBe(true);
   const checkpoint = rg.host.checkpoint(a.islandId)!;
   const contact = rg.u.rules.contact;
-  const out: Flight = { passes: [], perTick: contact.islandWorkPerTick, clockText: null, live: '', replayed: '' };
+  const out: Flight = { passes: [], perTick: contact.islandWorkPerTick, clockText: null, live: '', replayed: '', clock: { limitedBy: null, vessels: 0, encodes: '' } };
   const upTick = (): number => Math.floor((rg.time.upMs() * TPS) / 1000);
   let given: number | null = null;
   for (let k = 0; k < passes; k++) {
@@ -106,6 +110,17 @@ async function flight(scene: 'pieces' | 'craft', passes: number): Promise<Flight
   // WHAT ANN IS TOLD (U18): the notice of her island's falling behind, as the directory said it to her.
   const told = (rg.seen as readonly { kind: string; notice?: string; text?: string; accountIds?: readonly string[] }[]).find((e) => e.kind === 'notice' && e.notice === 'behind' && e.accountIds?.includes('ann'));
   out.clockText = told?.text ?? null;
+  // HER CLOCK ON THE WIRE (request universe-directory-42 (2)): an island of more than 64 vessels that fell behind named
+  // every one in its clock's limit, and the wire's `TimeLimit` carries 64 at most - the shard's pass threw encoding it.
+  const own = clockMessageOf(rg.u, 'ann', 'own');
+  out.clock.limitedBy = own?.clock.limitedBy?.kind ?? null;
+  out.clock.vessels = own?.clock.limitedBy?.vesselIds.length ?? 0;
+  try {
+    if (own) encodeMessage(own);
+    out.clock.encodes = 'encodes';
+  } catch (e) {
+    out.clock.encodes = String(e);
+  }
   const h = rg.host.islands.get(a.islandId)!;
   out.live = h.island.hash();
   out.replayed = replayJournal(rg.host.islandDeps, checkpoint.bytes, rg.host.journalOf(a.islandId, checkpoint.journalIndex), { canonicalCut: h.island.canonicalCut }).hash();
@@ -145,6 +160,9 @@ describe('the rules\' bound of an island\'s work on a host of a shared universe 
     console.log(`step-bound, the 200 craft: ${says(f)}`);
     expect(f.passes[0]!.members, 'the pile is admitted at the first pass').toBeGreaterThanOrEqual(201);
     expect(f.clockText).toBe('Behind: this island cannot hold real time');
+    // AN ISLAND OF MORE THAN 64 VESSELS BEHIND: its clock's limit is its own situation and names no vessel; the clock
+    // message encodes (request universe-directory-42 (2): it named all 201, and the wire's 64 threw the shard's pass).
+    expect(f.clock).toEqual({ limitedBy: 'held', vessels: 0, encodes: 'encodes' });
     const step = holds(f);
     // NO FLOOR OF A STEP A PASS: a step of the pile is more than ten passes' allowance, and it steps no oftener.
     expect(step).toBeGreaterThan(10 * Math.max(...f.passes.map((p) => p.allowance)));
