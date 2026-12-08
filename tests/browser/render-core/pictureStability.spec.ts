@@ -1040,6 +1040,32 @@ test('k-cabin-later: the cabin at the second stage\'s separation (lunar-direct, 
   await expectNoErrors(page, pageLog);
 });
 
+/**
+ * REQUEST core-16 (the planets' builder): the full disc of each giant from 20 radii at phase 0, fov 7, as the giants'
+ * spec takes it (settled 48 frames in deterministic mode): the exposure, its read-outs and what the meter metered, for
+ * the replay of its rules (why Uranus and Neptune settle 0.4 EV brighter than sunny 16 while Jupiter is at the bound).
+ */
+test('c16-giants: the meter beside each giant\'s full disc (request core-16)', async ({ page, pageLog }) => {
+  test.skip(!curveWanted('c16-giants'), 'not in STABILITY_SCENES (named whole: c16-giants)');
+  for (const giant of ['jupiter', 'saturn', 'uranus', 'neptune']) {
+    await openPage(page, `/labs/giants/?giant=${giant}&paused=1&hud=0&coredebug=1`, { timeoutMs: 180_000 });
+    await assertDiscreteGpu(page);
+    await page.evaluate(() => window.__test!.setDeterministic(true));
+    await page.evaluate(() => (window as unknown as { __giants: { view(v: unknown): void } }).__giants.view({ radii: 20, phaseDeg: 0, fovDeg: 7 }));
+    await page.waitForFunction(() => window.__test !== undefined && window.__test.isIdle(), undefined, { timeout: 120_000 });
+    await frames(page, 48);
+    const file = path.join(OUT, `c16-${giant}.png`);
+    await page.screenshot({ path: file });
+    const meter = await page.evaluate(() => {
+      const r = (globalThis as unknown as { __core: { renderer: { meterInput(): unknown; exposureInfo(): unknown } } }).__core.renderer;
+      return { info: r.exposureInfo(), input: r.meterInput() };
+    });
+    fs.writeFileSync(path.join(OUT, `c16-${giant}-meter.json`), JSON.stringify(meter));
+    console.log(`[core-16] ${giant}: ${JSON.stringify(meter.info)} -> ${path.relative(repoRoot, file)}`);
+  }
+  await expectNoErrors(page, pageLog);
+});
+
 test('c4-splash: the splashdown (qa-drogues flown down by the pilot) 0.2 s after the splash, the chase camera (item 1)', async ({ page, pageLog }) => {
   test.skip(!curveWanted('c4-splash'), 'not in STABILITY_SCENES (named whole: c4-splash)');
   await openPage(page, url('scenario=qa-drogues&pilot=1&view=chase'), { timeoutMs: 300_000 });
