@@ -6,6 +6,20 @@ before the key), cockpit-23 (the cabin's shake at the entry's peak).
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-08, step 2: ITEM 2 (shell-menu-12) BUILT AND COMMITTED, NOT YET FLOWN (the GPU slot holds j2, item 1's
+  after-run). shell.ts `warmAhead`: once, while the title stands with the scene's first frame drawn
+  (`deps.snapshot()`), the two screens the key leads to (hub/play, deploy/vehicle) are BUILT BY THEIR OWN FUNCTIONS
+  on a copy of the selection, framed as the shell frames them (bar tabs/steps via the shared `fillBar`, rail, foot,
+  stage, prompts via `promptButtons`, the focus ring where the screen puts it, the scroll cues), their pictures
+  decoded, and put into the page in roots of their own BESIDE the shell's root (`.sh-root.sh-warm`: opacity 0 with
+  `will-change: opacity` - Blink paints such a layer whatever its opacity and the compositor rasters it ahead and
+  draws none of it -, `contain: strict`, inert, aria-hidden, no focus id / test id / scrim / id) for WARM_FRAMES = 3
+  displayed frames, then removed. `deps.warmAhead` false leaves it out (the lab's `&warm=0`). Hook:
+  `hooks().warm`. Unit: tests/unit/shell, fakes, src/input, boundaries 348 passed. THE PROOF TO FLY:
+  tests/browser/menu/warmAhead.spec.ts (two browsers, arm off and on, traced: every raster pipeline the key
+  compiles in the arm off is compiled before the key in the arm on; and a warm root moves no pixel of a
+  frame-exact title). WHETHER CHROME RASTERS AN OPACITY-0 will-change LAYER IS THE QUESTION THAT RUN ANSWERS.
+
 - 2026-12-08, step 1: ITEM 1 (cockpit-24) BUILT AND COMMITTED, NOT YET FLOWN AFTER. THE BEFORE (job j1, class gpu,
   tests/browser/cockpit/upload.perf.spec.ts, UPLOAD_TAG=before-head, pages of 4444148d - the cockpit as at
   644eedca; log out/scratch/first-leg/logs/j1-upload-before.log, record out/cockpit/upload-before-head.json): the

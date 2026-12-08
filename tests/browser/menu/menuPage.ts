@@ -12,6 +12,8 @@ export interface Hooks {
   side: string[];
   focus: string | null;
   scrimRects: number;
+  /** The next screens rastered ahead while the title stands (shell-menu-12; shell.ts `warmAhead`). */
+  warm: { state: string; screens: string[]; pictures: number; shownAt: number | null; removedAt: number | null };
   spawn: string;
   practice: boolean;
   textRefreshes: number;

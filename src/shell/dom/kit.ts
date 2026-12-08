@@ -104,6 +104,9 @@ const SHELL_CSS = `
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; user-select: none; z-index: 20;
 }
 .sh-root[data-motion="reduced"] { --t-fast: 0ms; --t-base: 160ms; --t-exit: 120ms; --t-screen: 200ms; }
+/* The next screens rastered ahead while the title stands (shell-menu-12, shell.ts warmAhead): Chrome paints and
+   rasters a layer with will-change: opacity whatever its opacity, and draws nothing of it at opacity 0. */
+.sh-root.sh-warm { opacity: 0; will-change: opacity; contain: strict; z-index: 19; }
 .sh-root[hidden] { display: none; }
 /* The hidden attribute hides, whatever display a class gives the element. */
 .sh-root [hidden] { display: none !important; }

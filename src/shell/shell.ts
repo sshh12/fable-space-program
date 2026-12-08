@@ -118,7 +118,7 @@ export interface Shell {
   /** The element id that has the focus (test hook). */
   focused(): string | null;
   /** State, focus, the scrim rectangles last published, the open card (test hook: window.__shell). */
-  hooks(): { state: string; main: string; side: readonly string[]; focus: string | null; scrimRects: number; spawn: string; practice: boolean; textRefreshes: number; screenChanges: number; rebuilds: number; modal: string | null; /** False while the open card takes no key yet (a card the menu opened by itself, in its first moment) or waits for its command's answer. */ modalReady: boolean; /** A seat waits for the player to go to it (the ready pad: state, whether or not its card is open). */ padReady: boolean; lock: string | null; chip: boolean; /** The page of Settings in view ('list' = its list), or null when Settings is not. */ settings: string | null };
+  hooks(): { state: string; main: string; side: readonly string[]; focus: string | null; scrimRects: number; spawn: string; practice: boolean; textRefreshes: number; screenChanges: number; rebuilds: number; modal: string | null; /** False while the open card takes no key yet (a card the menu opened by itself, in its first moment) or waits for its command's answer. */ modalReady: boolean; /** A seat waits for the player to go to it (the ready pad: state, whether or not its card is open). */ padReady: boolean; lock: string | null; chip: boolean; /** The page of Settings in view ('list' = its list), or null when Settings is not. */ settings: string | null; /** The next screens rastered ahead while the title stands (shell-menu-12): 'off' (the host said no), 'waiting' (for the title and the scene's first frame), 'loading' (their pictures), 'shown' (in the page, rastered and not drawn), 'done'; the screens, their pictures, and when (the page's clock, ms) they went in and came out. */ warm: { state: string; screens: string[]; pictures: number; shownAt: number | null; removedAt: number | null } };
   dispose(): void;
 }
 
@@ -200,6 +200,15 @@ export function createShell(deps: ShellDeps): Shell {
   /** The calibration while it runs: its last progress in words. */
   let calibrating: { words: string } | null = null;
   let lastPrefs = '';
+  /** The next screens rastered ahead (`warmAhead`, request shell-menu-12): where that stands, for the test hook. */
+  const warm = {
+    state: (deps.warmAhead === false ? 'off' : 'waiting') as 'off' | 'waiting' | 'loading' | 'shown' | 'done',
+    screens: [] as string[],
+    pictures: 0,
+    frames: [] as HTMLElement[],
+    shownAt: null as number | null,
+    removedAt: null as number | null,
+  };
   const savePrefs = (): void => {
     const st = machine.state();
     const prefs: Partial<MenuPrefs> = { tab: st.main === 'hub' ? st.tab : (stored.tab ?? 'play'), startView: sel.startView, craftName: sel.craftName.slice(0, S.NAME_MAX), uiScale };
@@ -961,36 +970,40 @@ export function createShell(deps: ShellDeps): Shell {
   const keyOf = (table: 'menu' | 'transit', action: string): string | null => deps.keys[table].find((k) => k.action === action)?.code ?? null;
 
   // ------------------------------------------------------------------------------------------ chrome, patched in place
-  const renderBar = (v: S.ScreenView, st: ShellState): void => {
-    const key = `${v.bar}|${st.main}|${st.tab}|${st.step}`;
-    if (key === barKey) return;
-    barKey = key;
-    barLeft.replaceChildren();
-    barLeft.removeAttribute('role');
-    if (v.bar === 'tabs') {
-      barLeft.setAttribute('role', 'tablist');
+  /** The top bar's left side of a screen into `target`: the hub's tabs, the deploy flow's steps, or nothing. */
+  const fillBar = (target: HTMLElement, bar: S.ScreenView['bar'], st: ShellState): void => {
+    target.replaceChildren();
+    target.removeAttribute('role');
+    if (bar === 'tabs') {
+      target.setAttribute('role', 'tablist');
       const q = keyOf('menu', 'menu:prevTab');
       const e = keyOf('menu', 'menu:nextTab');
-      if (q) barLeft.append(keyCap(deps.keys.label(q)));
+      if (q) target.append(keyCap(deps.keys.label(q)));
       for (const tab of HUB_TABS) {
         const b = focusable(el('button', 'sh-tab', S.TAB_WORDS[tab]), `tab-${tab}`, () => send({ type: 'tab', tab }));
         b.setAttribute('role', 'tab');
         b.setAttribute('aria-selected', String(st.tab === tab));
-        barLeft.append(b);
+        target.append(b);
       }
-      if (e) barLeft.append(keyCap(deps.keys.label(e)));
-    } else if (v.bar === 'steps') {
+      if (e) target.append(keyCap(deps.keys.label(e)));
+    } else if (bar === 'steps') {
       // The deploy flow is three steps, not tabs: where the player is, and nothing a key could jump away by.
       DEPLOY_STEPS.forEach((step, i) => {
-        if (i > 0) barLeft.append(el('span', 'sh-step-sep', '›'));
+        if (i > 0) target.append(el('span', 'sh-step-sep', '›'));
         const s = el('span', 'sh-tab sh-step', el('i', '', String(i + 1)), S.STEP_WORDS[step]);
         if (st.step === step) {
           s.setAttribute('aria-current', 'step');
           s.setAttribute('aria-selected', 'true');
         }
-        barLeft.append(s);
+        target.append(s);
       });
     }
+  };
+  const renderBar = (v: S.ScreenView, st: ShellState): void => {
+    const key = `${v.bar}|${st.main}|${st.tab}|${st.step}`;
+    if (key === barKey) return;
+    barKey = key;
+    fillBar(barLeft, v.bar, st);
   };
 
   const whoName = el('b', 'sh-clip', '');
@@ -1073,7 +1086,11 @@ export function createShell(deps: ShellDeps): Shell {
     const key = `${table}|${list.map((p) => `${p.action}:${p.text}`).join('|')}`;
     if (key === promptKey) return;
     promptKey = key;
-    prompts.replaceChildren();
+    prompts.replaceChildren(...promptButtons(list, table));
+  };
+  /** The bottom bar's key prompts of a screen (its first five whose key the table has). */
+  const promptButtons = (list: ReturnType<S.ScreenView['prompts']>, table: 'menu' | 'transit'): HTMLElement[] => {
+    const out: HTMLElement[] = [];
     for (const p of list) {
       const code = keyOf(table, p.action);
       if (!code) continue;
@@ -1085,8 +1102,9 @@ export function createShell(deps: ShellDeps): Shell {
         if (p.run) p.run();
         else runAction(p.action);
       });
-      prompts.append(b);
+      out.push(b);
     }
+    return out;
   };
 
   // The pending request as a chip that follows the player: craft, site, place, estimated wait, Leave.
@@ -1361,6 +1379,92 @@ export function createShell(deps: ShellDeps): Shell {
     refreshScrollCues(root);
     frameHero(false);
     if (view.key && view.key() !== builtKey) dirty = true;
+    warmAhead();
+  };
+
+  // ------------------------------------------------------------------------------------------ the next screens, rastered ahead
+  /**
+   * CHROME'S RASTER PIPELINES FOR THE NEXT SCREENS EXIST BEFORE THE KEY (request shell-menu-12). Chrome's GPU
+   * process compiles a raster pipeline (Skia Graphite on D3D11) for each kind of paint the first time a frame
+   * rasters it - a rounded box with a picture, a picture in a rounded clip, a gradient in a rounded box - and its
+   * raster WAITS for the compile: at the title's key the hub and "Choose a craft" stood 50 to 100 ms three times
+   * (app-integration-1, run l2t: 62 to 101 ms of the GPU process's main thread in `DoEndRasterCHROMIUM`).
+   * So ONCE, while the title stands with the scene drawn behind it (`deps.snapshot()` is there), the two screens
+   * the key leads to - hub/play and deploy/vehicle, built by their own functions on a COPY of the selection, in
+   * the frame the menu shows them in (the bar's tabs or steps, the rail, its foot, the stage, the prompts, the
+   * focus where the screen puts it, the scroll cues) - go into the page in roots of their own beside the shell's
+   * (`.sh-warm`), their pictures decoded first, and come out again after WARM_FRAMES displayed frames. A warm root
+   * is RASTERED AND NEVER DRAWN: opacity 0 with `will-change: opacity`, the way Chrome keeps content rastered
+   * ahead of its reveal (Blink paints such a layer whatever its opacity; the compositor rasters its tiles and
+   * draws none of them), so no pixel of the menu moves. It is inert and hidden from assistive technology, carries
+   * no focus id, test id or scrim (none of the shell's queries, hooks or scrim rectangles can meet it: they look
+   * inside the shell's root), and is contained (`contain: strict`: its layout is its own). `deps.warmAhead` false
+   * leaves it out (the A/B of the lab, `&warm=0`).
+   */
+  const warmAhead = (): void => {
+    if (warm.state !== 'waiting') return;
+    const st = machine.state();
+    if ((st.main !== 'boot' && st.main !== 'gate' && st.main !== 'title') || calibrating || modal || deps.snapshot() === null) return;
+    warm.state = 'loading';
+    const copy: S.Selection = { ...sel };
+    const base = ctx();
+    const screens: { st: ShellState; build: (c: S.ScreenCtx) => S.ScreenView }[] = [
+      { st: { ...st, main: 'hub', tab: 'play', overlay: null }, build: (c) => S.playScreen(c) },
+      { st: { ...st, main: 'deploy', step: 'vehicle', overlay: null }, build: (c) => S.vehicleScreen(c, true) },
+    ];
+    warm.screens = screens.map((s) => stateName(s.st));
+    const frames = screens.map((s) => warmFrame(s.build({ ...base, state: s.st, sel: copy }), s.st));
+    const pictures = [...new Set(frames.flatMap(pictureUrls))];
+    warm.pictures = pictures.length;
+    // A picture that cannot be had is drawn by neither the screen nor its warm copy: the copy goes on without it.
+    void Promise.all(pictures.map((url) => decodePicture(url).catch(() => undefined))).then(() => {
+      if (warm.state !== 'loading') return;
+      for (const f of frames) deps.root.append(f);
+      for (const f of frames) refreshScrollCues(f);
+      warm.state = 'shown';
+      warm.frames = frames;
+      warm.shownAt = performance.now();
+      let n = 0;
+      const next = (): void => {
+        if (warm.state !== 'shown') return;
+        if (++n < WARM_FRAMES) {
+          requestAnimationFrame(next);
+          return;
+        }
+        for (const f of frames) f.remove();
+        warm.frames = [];
+        warm.state = 'done';
+        warm.removedAt = performance.now();
+      };
+      requestAnimationFrame(next);
+    });
+  };
+
+  /** A screen in a warm root of its own: the frame the shell's root gives it, nothing of it findable. */
+  const warmFrame = (v: S.ScreenView, st: ShellState): HTMLElement => {
+    const f = el('div', 'sh-root sh-warm');
+    f.dataset['chrome'] = v.chrome;
+    f.dataset['motion'] = root.dataset['motion'] ?? 'full';
+    f.style.setProperty('--sh-scale', String(uiScale));
+    f.setAttribute('aria-hidden', 'true');
+    f.inert = true;
+    const tabs = el('div', 'sh-tabs');
+    fillBar(tabs, v.bar, st);
+    const bar = el('div', 'sh-topbar', tabs, who.cloneNode(true));
+    const railOf = el('div', 'sh-rail', el('div', 'sh-rail-body', v.main), el('div', 'sh-rail-foot', ...(v.foot ? [v.foot] : [])));
+    const stageOf = el('div', 'sh-stage', el('div', '', ...(v.stage ? [v.stage] : [])), el('div', 'sh-side'));
+    const bottom = el('div', 'sh-bottombar', status.cloneNode(true), el('div', 'sh-prompts', ...promptButtons(v.prompts().slice(0, 5), 'menu')));
+    f.append(el('div', 'sh-shade'), stageOf, bar, railOf, bottom);
+    // The focus where the screen would put it (its look is part of the screen's first frame).
+    const focusOn = v.focus ?? railOf.querySelector<HTMLElement>('[data-focus]')?.dataset['focus'];
+    for (const e of Array.from(f.querySelectorAll<HTMLElement>('[data-focus]'))) if (e.dataset['focus'] === focusOn) e.classList.add('is-focus');
+    for (const e of [f, ...Array.from(f.querySelectorAll<HTMLElement>('*'))]) {
+      delete e.dataset['focus'];
+      delete e.dataset['testid'];
+      delete e.dataset['scrim'];
+      e.removeAttribute('id');
+    }
+    return f;
   };
 
   const moveMarkers = (): void => {
@@ -1921,7 +2025,7 @@ export function createShell(deps: ShellDeps): Shell {
     focused: () => focusId,
     hooks: () => {
       const st = machine.state();
-      return { state: stateName(st), main: st.main, side: st.side, focus: focusId, scrimRects: lastScrimCount, spawn: flow().phase().kind, practice: practiceOn(), textRefreshes, screenChanges, rebuilds, modal: modal?.spec.name ?? null, modalReady: modal === null || (armed(modal) && !modal.busy), padReady: padReady !== null, lock: st.lock, chip: chip.root !== null, settings: settingsShown(st) ? (settingsPage ?? 'list') : null };
+      return { state: stateName(st), main: st.main, side: st.side, focus: focusId, scrimRects: lastScrimCount, spawn: flow().phase().kind, practice: practiceOn(), textRefreshes, screenChanges, rebuilds, modal: modal?.spec.name ?? null, modalReady: modal === null || (armed(modal) && !modal.busy), padReady: padReady !== null, lock: st.lock, chip: chip.root !== null, settings: settingsShown(st) ? (settingsPage ?? 'list') : null, warm: { state: warm.state, screens: warm.screens.slice(), pictures: warm.pictures, shownAt: warm.shownAt, removedAt: warm.removedAt } };
     },
     dispose() {
       window.removeEventListener('beforeunload', onBeforeUnload);
@@ -1940,9 +2044,35 @@ export function createShell(deps: ShellDeps): Shell {
       practiceFlow?.dispose();
       for (const off of storeOffs) off();
       deps.publishScrim([]);
+      for (const f of warm.frames) f.remove();
+      warm.frames = [];
+      if (warm.state === 'loading' || warm.state === 'shown') warm.state = 'done';
       root.remove();
     },
   };
+}
+
+/**
+ * Displayed frames a warm root stays in the page (`warmAhead`): it goes in before the first, comes out in the
+ * callback of the last; the frames between are the ones Chrome rasters it for.
+ */
+const WARM_FRAMES = 3;
+
+/** The pictures a built screen draws: the URLs of its elements' background images. */
+function pictureUrls(f: HTMLElement): string[] {
+  const out: string[] = [];
+  for (const e of Array.from(f.querySelectorAll<HTMLElement>('*'))) {
+    const m = /^url\("(.*)"\)$/.exec(e.style.backgroundImage);
+    if (m) out.push(m[1]!);
+  }
+  return out;
+}
+
+/** A picture loaded and decoded (the browser's memory cache then answers the screen's background image). */
+function decodePicture(url: string): Promise<void> {
+  const img = new Image();
+  img.src = url;
+  return img.decode();
 }
 
 // Words shared with the screens (kept here so the banner reads like the queue card).

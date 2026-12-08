@@ -11,7 +11,8 @@
  * &resume=1 (a resume is ACCEPTED: the page's one craft stands in for the ship and the flight goes to it; without it
  * a resume is refused with the reason), &padhour=<local solar hour at the home pad>, &tune=<name>:<value>,... (what the camera asks
  * of the exposure and how it frames a pad by night: `Tuning`), &holdboot=1 (the hangar's data is held back),
- * &planet=1 (the LabPlanet instead of the render packages, for quick looks), plus the lab app's renderer
+ * &planet=1 (the LabPlanet instead of the render packages, for quick looks), &warm=0 (the next screens are not
+ * rastered ahead while the title stands: shell-menu-12's A/B), plus the lab app's renderer
  * parameters (governor=off, deterministic=1, ...).
  *
  * The camera frames each screen's HERO into the area the shell says is free (`ShellIntent` 'frame'): the craft
@@ -557,6 +558,8 @@ async function boot(): Promise<void> {
     publishScrim: (rects) => app.setScrim(rects.length > 0 ? rects : null),
     boot: () => ({ steps: bootSteps, playReady: bootSteps.every((s) => s.finished) }),
     snapshot: () => app.snapshot(),
+    // &warm=0: the next screens are not rastered ahead while the title stands (the A/B of shell-menu-12).
+    warmAhead: query.get('warm') !== '0',
     padLimitTolerance: { massShare: LIMIT_TOLERANCE, diameter: DIAMETER_TOLERANCE },
     capabilities: (vehicle, rules) => {
       // fleet-data's analysis of the definition the menu lists, under the rules in force (its pad class from the

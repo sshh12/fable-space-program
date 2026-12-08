@@ -255,6 +255,12 @@ export interface ShellDeps {
   /** The live snapshot (site solar views, the flight menu); null before the first frame. */
   snapshot(): SimSnapshot | null;
   /**
+   * The screens the title's key leads to (hub/play, deploy/vehicle) rastered once by Chrome, unseen, while the
+   * title stands with the scene's first frame drawn (request shell-menu-12: Chrome's raster pipelines for their
+   * kinds of paint then exist before the key). Absent or true: yes; false: no (an A/B, the lab's `&warm=0`).
+   */
+  warmAhead?: boolean;
+  /**
    * The analysis of a vehicle under the rules in force (`analyzeVehicle(defs, vehicle, { rules })` of fleet-data,
    * through the host, which may cache it): the read-outs, the reach ladder and the PAD CLASS, which is derived
    * there from the class limits of the rules and the vehicle's lift-off mass and diameter (or its pad interface).
