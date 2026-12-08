@@ -225,7 +225,8 @@ export class CarrierStream extends IslandStream {
     return (this as unknown as { logs: Map<string, StreamLog> }).logs.get(islandId) ?? null;
   }
 
-  private carry(islandId: string, input: IslandInput, queuedAt: number | null): void {
+  /** (Not `carry`: the universe's `IslandStream` takes that name for its own carrier, request universe-directory-43.) */
+  private carryInput(islandId: string, input: IslandInput, queuedAt: number | null): void {
     const h = this.host.islands.get(islandId);
     const log = this.logOf(islandId);
     if (!h || !log) return;
@@ -260,7 +261,7 @@ export class CarrierStream extends IslandStream {
     this.queued.set(islandId, left);
     // IN THE ISLAND'S ORDER: it applied them in the canonical order, not in the order they were given (builder 14).
     applied.sort((a, b) => islandInputOrder(a.input, b.input));
-    for (const q of applied) this.carry(islandId, q.input, q.queuedAt);
+    for (const q of applied) this.carryInput(islandId, q.input, q.queuedAt);
   }
 
   private inQueue(island: Island): (i: IslandInput) => boolean {
@@ -289,12 +290,12 @@ export class CarrierStream extends IslandStream {
       const inQueue = this.inQueue(h.island);
       const list = this.queued.get(islandId) ?? [];
       const due = list.filter((q) => q.input.tick <= h.island.tick && inQueue(q.input));
-      if (due.length === 0) this.carry(islandId, { ...input, tick: h.island.tick }, null);
+      if (due.length === 0) this.carryInput(islandId, { ...input, tick: h.island.tick }, null);
       else {
         this.queued.set(islandId, list.filter((q) => !due.includes(q)));
         const all: { input: IslandInput; queuedAt: number | null }[] = [...due, { input, queuedAt: null }];
         all.sort((a, b) => islandInputOrder(a.input, b.input));
-        for (const q of all) this.carry(islandId, q.queuedAt === null ? { ...q.input, tick: h.island.tick } : q.input, q.queuedAt);
+        for (const q of all) this.carryInput(islandId, q.queuedAt === null ? { ...q.input, tick: h.island.tick } : q.input, q.queuedAt);
       }
     } else {
       this.counts.queued++;
