@@ -72,6 +72,16 @@ async function frames(page: Page, n: number): Promise<void> {
   await page.evaluate((k) => window.__test!.waitFrames(k), n);
 }
 
+/** Until the exposure stands within 0.05 EV of its target (at most `timeoutMs`; a scene whose target moves goes on regardless). */
+async function settled(page: Page, timeoutMs = 60_000): Promise<void> {
+  await page
+    .waitForFunction(() => {
+      const e = (window as unknown as { __app: AppHooks }).__app.exposure();
+      return Math.abs(e.ev100 - e.targetEv100) < 0.05;
+    }, undefined, { timeout: timeoutMs, polling: 250 })
+    .catch(() => undefined);
+}
+
 /** tools/footage/trailerCam.js: the trailer's own camera paths (look keys, ground keys) and its geometry read-outs. */
 async function trailerCam(page: Page): Promise<void> {
   const has = await page.evaluate(() => (window as unknown as { __trailer?: unknown }).__trailer !== undefined);
@@ -158,8 +168,9 @@ async function shoot(page: Page, log: PageLog, shot: Shot, extra: Record<string,
   const state = await sceneState(page);
   const opts: Partial<BlinkCaptureOptions> = { ...shot.opts, ...(FRAMES !== null ? { frames: FRAMES } : {}) };
   const result = await captureBlinks(page, opts);
-  const { summary, summaries, files } = writeCapture(OUT, shot.id, result, { title: shot.title, url: shot.url, switch: SWITCH || null, state, ...extra });
+  const { summary, summaries, heat, files } = writeCapture(OUT, shot.id, result, { title: shot.title, url: shot.url, switch: SWITCH || null, state, ...extra });
   for (const s of summaries) console.log(describeSummary(shot.id, s));
+  console.log(`[stability] ${shot.id}: pixels that blinked (heat map): ${JSON.stringify(heat)}; capture cost ${JSON.stringify(result.capture.cost)}`);
   console.log(`[stability] ${shot.id}: state ${JSON.stringify(state)}`);
   console.log(`[stability] ${shot.id}: files ${files.map((f) => path.relative(repoRoot, f)).join(', ')}`);
   expect(result.capture.frames.length, 'every judged frame was read back').toBe(opts.until ? result.capture.frames.length : (opts.frames ?? 360));
@@ -185,6 +196,8 @@ test('a-moon-crescent: the thin crescent Moon from LEO in the Earth\'s shadow (B
   await warpUntil(page, 8, `window.__app.brief().ut >= ${ut0 + 490}`);
   await holdChase(page, { look: 'moon', dist: 22_000, dazDeg: 3 });
   await frames(page, 240);
+  // The trailer's exposure was flat: the dark adaptation (0.12 EV/s below EV -3) runs to its end first.
+  await settled(page);
   await shoot(page, pageLog, shot);
 });
 
@@ -197,6 +210,7 @@ test('b-pad-floodlit: the floodlit stack on the pad at dawn (B13, B12)', async (
   await assertDiscreteGpu(page);
   await revealed(page);
   await frames(page, 240);
+  await settled(page);
   await shoot(page, pageLog, shot);
 });
 
@@ -256,6 +270,10 @@ test('d-lunar-surface: the lander on the Moon, footpads and antenna in the sun (
   await revealed(page);
   await frames(page, 240);
   await shoot(page, pageLog, shot);
+  // Closer: the footpads, the legs and the antenna fill the frame (the trailer's E35 to E37 were close views).
+  await holdChase(page, { rel: true, az: 0, el: 4, dist: 13 });
+  await frames(page, 180);
+  await shoot(page, pageLog, { ...shot, id: 'd-lunar-surface-close', title: 'the lander at the Tranquillity target, the eye 13 m from it, 4 deg up' });
 });
 
 // ------------------------------------------------------------------------------------------ (e) the far plume

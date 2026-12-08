@@ -108,12 +108,25 @@ export interface BlinkCapture {
   counterGaps: number;
   duplicates: number;
   wallMs: number;
+  /** What the capture cost: the display's rate before it, ms of the main thread per frame (the copy call, the whole callback, the joining into events), ms of the pictures' encoding. */
+  cost: { hzBefore: number; copyMsPerFrame: number; tickMsPerFrame: number; analyseMsPerFrame: number; pictureMs: number };
 }
 
+/** A kept event's pictures in the page (RGBA bytes), and as the spec receives them (base64). */
+interface RawPicture {
+  crops: Uint8Array[];
+  full: Uint8Array;
+  rect: [number, number, number, number];
+}
 interface PagePicture {
   crops: string[];
   full: string;
   rect: [number, number, number, number];
+}
+/** The blink counts per pixel over the capture (base64 of a Uint32Array: low 16 bits over keepAbove, high 16 over the main threshold) and the last judged frame (RGBA, base64). */
+export interface HeatMap {
+  counts: string;
+  last: string;
 }
 
 /** Runs in the page: installs the capture, runs it to the end, resolves with the frames and the largest events. */
@@ -135,16 +148,19 @@ async function pageCapture(o: BlinkCaptureOptions): Promise<BlinkCapture> {
   const ring = Array.from({ length: N }, (_, k) => device.createTexture({ label: `blink.ring${k}`, size: [W, H], format: 'rgba8unorm', usage }));
   const views = ring.map((t) => t.createView());
   const out = device.createBuffer({ label: 'blink.out', size: outBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
-  const uni = device.createBuffer({ label: 'blink.uniforms', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  device.queue.writeBuffer(uni, 0, new Uint32Array([W, H, o.cap, o.keepAbove]));
+  // Per pixel over the whole capture: how often it blinked (low 16 bits: over keepAbove; high 16 bits: over the main threshold).
+  const heat = device.createBuffer({ label: 'blink.heat', size: W * H * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+  const uni = device.createBuffer({ label: 'blink.uniforms', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(uni, 0, new Uint32Array([W, H, o.cap, o.keepAbove, o.thresholds[o.thresholds.length - 1]!, 0, 0, 0]));
   const code = /* wgsl */ `
-struct U { w: u32, h: u32, cap: u32, keep: u32 }
+struct U { w: u32, h: u32, cap: u32, keep: u32, main: u32, r0: u32, r1: u32, r2: u32 }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var prevT: texture_2d<f32>;
 @group(0) @binding(2) var curT: texture_2d<f32>;
 @group(0) @binding(3) var nextT: texture_2d<f32>;
 struct Out { kept: atomic<u32>, dips: atomic<u32>, sum: atomic<u32>, changed: atomic<u32>, peak: atomic<u32>, r0: u32, r1: u32, r2: u32, pts: array<u32> }
 @group(0) @binding(4) var<storage, read_write> o: Out;
+@group(0) @binding(5) var<storage, read_write> heat: array<u32>;
 var<workgroup> wsum: atomic<u32>;
 fn luma(c: vec4f) -> f32 { return 255.0 * dot(c.rgb, vec3f(0.2126, 0.7152, 0.0722)); }
 @compute @workgroup_size(16, 16)
@@ -162,6 +178,8 @@ fn main(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index
     if (e > f32(u.keep)) {
       let k = atomicAdd(&o.kept, 1u);
       atomicMax(&o.peak, u32(e));
+      let hi = g.y * u.w + g.x;
+      heat[hi] = heat[hi] + select(1u, 0x10001u, e > f32(u.main));
       if (k < u.cap) {
         o.pts[2u * k] = g.x | (g.y << 16u);
         o.pts[2u * k + 1u] = min(u32(e), 255u) | (u32(round(b)) << 8u);
@@ -180,12 +198,16 @@ fn main(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index
   const untilFn = o.until ? (new Function(`return (${o.until});`) as () => boolean) : null;
   const meta: { app: number; t: number; ev: number; target: number; extra?: unknown }[] = [];
   const frames: BlinkFrame[] = [];
-  const top: (BlinkEvent & { pic: PagePicture | null })[] = [];
+  const top: (BlinkEvent & { pic: RawPicture | null })[] = [];
   const grid = new Int32Array(W * H).fill(-1);
   const parent = new Int32Array(o.cap);
   const main = o.thresholds[o.thresholds.length - 1]!;
   let f = 0;
   let failure: string | null = null;
+  let copyMs = 0;
+  let tickMs = 0;
+  let analyseMs = 0;
+  let pictureMs = 0;
   const t0 = performance.now();
 
   const find = (k: number): number => {
@@ -194,11 +216,6 @@ fn main(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index
       k = parent[k]!;
     }
     return k;
-  };
-  const b64 = (bytes: Uint8Array): string => {
-    let s = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return btoa(s);
   };
   /** Copy a rectangle of a ring texture into tightly packed RGBA bytes. */
   const readRect = (tex: GPUTexture, x: number, y: number, w: number, h: number): Promise<Uint8Array> => {
@@ -286,14 +303,16 @@ fn main(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index
     }
     const md = meta[m]!;
     frames.push({ i: m, app: md.app, t: md.t, ev: md.ev, target: md.target, meanLuma: u[2]! / (W * H), changed: u[3]!, kept, located: n, dips: u[1]!, peak: u[4]!, at, ...(md.extra !== undefined ? { extra: md.extra } : {}) });
-    // The largest events keep their pictures (while the ring still holds frames m - 1 .. m + 1).
+    // The largest events keep their pictures (while the ring still holds frames m - 1 .. m + 1). The bytes are
+    // kept raw here and encoded for the spec only after the capture (encoding them took the loop to 30 Hz).
     if (mainEvent && (top.length < o.keep || mainEvent.pixels > top[top.length - 1]!.pixels)) {
-      const event: BlinkEvent & { pic: PagePicture | null } = { i: m, threshold: main, pixels: mainEvent.pixels, box: mainEvent.box, peak: mainEvent.peak, crop: null, pic: null };
+      const event: BlinkEvent & { pic: RawPicture | null } = { i: m, threshold: main, pixels: mainEvent.pixels, box: mainEvent.box, peak: mainEvent.peak, crop: null, pic: null };
       top.push(event);
       top.sort((a, b) => b.pixels - a.pixels);
       top.length = Math.min(top.length, o.keep);
       if (top.includes(event) && f - (m - 1) < N - 1) {
-        const c = Math.min(o.crop, W, H);
+        // A crop six times the event's size, between 64 px and `crop`.
+        const c = Math.min(o.crop, W, H, Math.max(64, 6 * Math.max(mainEvent.box[2], mainEvent.box[3])));
         const cx = mainEvent.box[0] + mainEvent.box[2] / 2;
         const cy = mainEvent.box[1] + mainEvent.box[3] / 2;
         const x = Math.max(0, Math.min(W - c, Math.round(cx - c / 2)));
@@ -301,7 +320,7 @@ fn main(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index
         event.crop = [x, y, c, c];
         const p = Promise.all([readRect(ring[(m - 1) % N]!, x, y, c, c), readRect(ring[m % N]!, x, y, c, c), readRect(ring[(m + 1) % N]!, x, y, c, c), readRect(ring[m % N]!, 0, 0, W, H)]).then(
           ([a, b, d, full]) => {
-            event.pic = { crops: [b64(a), b64(b), b64(d)], full: b64(full), rect: [x, y, c, c] };
+            event.pic = { crops: [a, b, d], full, rect: [x, y, c, c] };
           },
         );
         pending.add(p);
@@ -322,6 +341,7 @@ fn main(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index
           { binding: 2, resource: views[m % N]! },
           { binding: 3, resource: views[(m + 1) % N]! },
           { binding: 4, resource: { buffer: out } },
+          { binding: 5, resource: { buffer: heat } },
         ],
       });
       groups.set(m % N, g);
@@ -337,23 +357,39 @@ fn main(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index
     enc.copyBufferToBuffer(out, 0, rb, 0, outBytes);
     device.queue.submit([enc.finish()]);
     const p = rb.mapAsync(GPUMapMode.READ).then(() => {
+      const a0 = performance.now();
       const u = new Uint32Array(rb.getMappedRange().slice(0));
       rb.unmap();
       pool.push(rb);
       analyse(m, u);
+      analyseMs += performance.now() - a0;
     });
     pending.add(p);
     void p.finally(() => pending.delete(p));
   };
 
+  // The display's rate without the capture, over 60 frames, for the record.
+  const before: number[] = [];
+  await new Promise<void>((resolve) => {
+    const count = (now: number): void => {
+      before.push(now);
+      if (before.length < 61) requestAnimationFrame(count);
+      else resolve();
+    };
+    requestAnimationFrame(count);
+  });
+  const hzBefore = 60000 / (before[60]! - before[0]!);
   await new Promise<void>((resolve) => {
     const tick = (now: number): void => {
       try {
+        const c0 = performance.now();
         device.queue.copyExternalImageToTexture({ source: canvas }, { texture: ring[f % N]! }, [W, H]);
+        copyMs += performance.now() - c0;
         const e = app.exposure();
         const extra = extraFn && f % (o.extraEvery ?? 1) === 0 ? extraFn() : undefined;
         meta[f] = { app: app.frames(), t: now, ev: e.ev100, target: e.targetEv100, ...(extra !== undefined ? { extra } : {}) };
         if (f >= 2) judge(f - 1);
+        tickMs += performance.now() - c0;
         f++;
         if (f >= o.frames + 2 || (untilFn !== null && f >= 3 && untilFn())) resolve();
         else requestAnimationFrame(tick);
@@ -366,28 +402,74 @@ fn main(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index
   });
   while (pending.size > 0) await Promise.all([...pending]);
   if (failure) throw new Error(`blink capture: ${failure}`);
+  // The heat map's counts and the last judged frame (its background).
+  const p0 = performance.now();
+  const heatRead = device.createBuffer({ label: 'blink.heatRead', size: W * H * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+  const enc = device.createCommandEncoder({ label: 'blink.heat' });
+  enc.copyBufferToBuffer(heat, 0, heatRead, 0, W * H * 4);
+  device.queue.submit([enc.finish()]);
+  const lastFrame = await readRect(ring[(f - 2) % N]!, 0, 0, W, H);
+  await heatRead.mapAsync(GPUMapMode.READ);
+  const heatCounts = new Uint32Array(heatRead.getMappedRange().slice(0));
+  heatRead.unmap();
+  heatRead.destroy();
+  pictureMs += performance.now() - p0;
   for (const t of ring) t.destroy();
   out.destroy();
+  heat.destroy();
   uni.destroy();
   for (const b of pool) b.destroy();
   frames.sort((a, b) => a.i - b.i);
   let counterGaps = 0;
   for (let k = 1; k < f; k++) if (meta[k]!.app - meta[k - 1]!.app !== 1) counterGaps++;
   const duplicates = frames.filter((x) => x.changed === 0).length;
-  (window as unknown as { __blinkPictures?: (PagePicture | null)[] }).__blinkPictures = top.map((t) => t.pic);
-  return { width: W, height: H, options: o, frames, top: top.map(({ pic: _pic, ...rest }) => rest), counterGaps, duplicates, wallMs: performance.now() - t0 };
+  (window as unknown as { __blinkRaw?: { pictures: (RawPicture | null)[]; heat: Uint32Array; last: Uint8Array } }).__blinkRaw = { pictures: top.map((t) => t.pic), heat: heatCounts, last: lastFrame };
+  return {
+    width: W,
+    height: H,
+    options: o,
+    frames,
+    top: top.map(({ pic: _pic, ...rest }) => rest),
+    counterGaps,
+    duplicates,
+    wallMs: performance.now() - t0,
+    cost: { hzBefore: +hzBefore.toFixed(1), copyMsPerFrame: +(copyMs / f).toFixed(3), tickMsPerFrame: +(tickMs / f).toFixed(3), analyseMsPerFrame: +(analyseMs / Math.max(1, frames.length)).toFixed(3), pictureMs: +pictureMs.toFixed(0) },
+  };
 }
 
+type RawStore = { __blinkRaw?: { pictures: (RawPicture | null)[]; heat: Uint32Array; last: Uint8Array } };
+
 /** Run a capture of `opts.frames` judged frames on the page as it is now (the game's loop running). */
-export async function captureBlinks(page: Page, opts: Partial<BlinkCaptureOptions> = {}): Promise<{ capture: BlinkCapture; pictures: (PagePicture | null)[] }> {
+export async function captureBlinks(page: Page, opts: Partial<BlinkCaptureOptions> = {}): Promise<{ capture: BlinkCapture; pictures: (PagePicture | null)[]; heat: HeatMap }> {
   const o: BlinkCaptureOptions = { ...DEFAULT_CAPTURE, ...opts };
   const capture = await page.evaluate(pageCapture, o);
+  // The bytes are encoded only now, after the capture: the loop is not slowed by them.
   const pictures: (PagePicture | null)[] = [];
-  for (let k = 0; k < capture.top.length; k++) pictures.push(await page.evaluate((j) => (window as unknown as { __blinkPictures: (PagePicture | null)[] }).__blinkPictures[j] ?? null, k));
-  await page.evaluate(() => {
-    delete (window as unknown as { __blinkPictures?: unknown }).__blinkPictures;
+  for (let k = 0; k < capture.top.length; k++) {
+    pictures.push(
+      await page.evaluate((j) => {
+        const b64 = (bytes: Uint8Array): string => {
+          let s = '';
+          for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+          return btoa(s);
+        };
+        const p = (window as unknown as RawStore).__blinkRaw!.pictures[j];
+        return p ? { crops: p.crops.map(b64), full: b64(p.full), rect: p.rect } : null;
+      }, k),
+    );
+  }
+  const heat = await page.evaluate(() => {
+    const b64 = (bytes: Uint8Array): string => {
+      let s = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return btoa(s);
+    };
+    const r = (window as unknown as RawStore).__blinkRaw!;
+    const out = { counts: b64(new Uint8Array(r.heat.buffer, r.heat.byteOffset, r.heat.byteLength)), last: b64(r.last) };
+    delete (window as unknown as RawStore).__blinkRaw;
+    return out;
   });
-  return { capture, pictures };
+  return { capture, pictures, heat };
 }
 
 // ------------------------------------------------------------------------------------------ the numbers
@@ -579,15 +661,75 @@ export function exposureChart(c: BlinkCapture, w = 1200, h = 420): Buffer {
   return PNG.sync.write(png);
 }
 
-/** Write the capture's JSON, its summary, the exposure chart and the pictures of its largest events under `dir`. */
-export function writeCapture(dir: string, id: string, result: { capture: BlinkCapture; pictures: (PagePicture | null)[] }, extra: Record<string, unknown> = {}): { summary: BlinkSummary; summaries: BlinkSummary[]; files: string[] } {
+export interface HeatStats {
+  /** Pixels that blinked at least once over the main threshold, and in at least 5 % of the judged frames. */
+  anyMain: number;
+  chronicMain: number;
+  /** The same over the lowest threshold. */
+  anyLow: number;
+  chronicLow: number;
+}
+
+/**
+ * The heat map: the last judged frame darkened to a third, every pixel that blinked over the lowest threshold
+ * tinted yellow and over the main one red, brighter the more often (full at a fifth of the frames).
+ */
+function heatPicture(capture: BlinkCapture, heat: HeatMap): { png: Buffer; stats: HeatStats } {
+  const W = capture.width;
+  const H = capture.height;
+  const raw = Buffer.from(heat.counts, 'base64');
+  const counts = new Uint32Array(raw.buffer, raw.byteOffset, W * H);
+  const last = Buffer.from(heat.last, 'base64');
+  const png = new PNG({ width: W, height: H });
+  const n = Math.max(1, capture.frames.length);
+  const chronic = Math.max(1, Math.ceil(0.05 * n));
+  const stats: HeatStats = { anyMain: 0, chronicMain: 0, anyLow: 0, chronicLow: 0 };
+  for (let p = 0; p < W * H; p++) {
+    const lo = counts[p]! & 0xffff;
+    const hi = counts[p]! >>> 16;
+    const d = 4 * p;
+    const g = (0.2126 * last[d]! + 0.7152 * last[d + 1]! + 0.0722 * last[d + 2]!) / 3;
+    let r = g;
+    let gg = g;
+    let b = g;
+    if (hi > 0) {
+      const k = Math.min(1, 0.35 + (hi / (0.2 * n)) * 0.65);
+      r = 255 * k + g * (1 - k);
+      gg = 40 * k + g * (1 - k);
+      b = 30 * k + g * (1 - k);
+      stats.anyMain++;
+      if (hi >= chronic) stats.chronicMain++;
+    } else if (lo > 0) {
+      const k = Math.min(1, 0.3 + (lo / (0.2 * n)) * 0.7);
+      r = 230 * k + g * (1 - k);
+      gg = 200 * k + g * (1 - k);
+      b = 40 * k + g * (1 - k);
+    }
+    if (lo > 0) {
+      stats.anyLow++;
+      if (lo >= chronic) stats.chronicLow++;
+    }
+    png.data[d] = r;
+    png.data[d + 1] = gg;
+    png.data[d + 2] = b;
+    png.data[d + 3] = 255;
+  }
+  return { png: PNG.sync.write(png), stats };
+}
+
+/** Write the capture's JSON, its summary, the exposure chart, the heat map and the pictures of its largest events under `dir`. */
+export function writeCapture(dir: string, id: string, result: { capture: BlinkCapture; pictures: (PagePicture | null)[]; heat: HeatMap }, extra: Record<string, unknown> = {}): { summary: BlinkSummary; summaries: BlinkSummary[]; heat: HeatStats; files: string[] } {
   fs.mkdirSync(dir, { recursive: true });
   const { capture, pictures } = result;
   const summaries = capture.options.thresholds.map((t) => summarise(capture, t));
   const summary = summaries[summaries.length - 1]!;
   const files: string[] = [];
+  const hm = heatPicture(capture, result.heat);
+  const heatFile = path.join(dir, `${id}-heat.png`);
+  fs.writeFileSync(heatFile, hm.png);
+  files.push(heatFile);
   const json = path.join(dir, `${id}.json`);
-  fs.writeFileSync(json, JSON.stringify({ id, ...extra, summaries, width: capture.width, height: capture.height, options: capture.options, top: capture.top, counterGaps: capture.counterGaps, duplicates: capture.duplicates, wallMs: capture.wallMs, frames: capture.frames }));
+  fs.writeFileSync(json, JSON.stringify({ id, ...extra, summaries, heat: hm.stats, cost: capture.cost, width: capture.width, height: capture.height, options: capture.options, top: capture.top, counterGaps: capture.counterGaps, duplicates: capture.duplicates, wallMs: capture.wallMs, frames: capture.frames }));
   files.push(json);
   const chart = path.join(dir, `${id}-ev.png`);
   fs.writeFileSync(chart, exposureChart(capture));
@@ -597,7 +739,7 @@ export function writeCapture(dir: string, id: string, result: { capture: BlinkCa
     if (!pic) return;
     const c = pic.rect[2];
     const crops = pic.crops.map(decode);
-    const scale = c <= 200 ? 3 : 2;
+    const scale = Math.max(1, Math.min(8, Math.floor(640 / c)));
     const tri = path.join(dir, `${id}-top${k + 1}-f${ev.i}-${ev.pixels}px-prev-blink-next.png`);
     fs.writeFileSync(tri, triplet(crops, c, scale));
     files.push(tri);
@@ -605,5 +747,5 @@ export function writeCapture(dir: string, id: string, result: { capture: BlinkCa
     fs.writeFileSync(full, pngOf(decode(pic.full), capture.width, capture.height));
     files.push(full);
   });
-  return { summary, summaries, files };
+  return { summary, summaries, heat: hm.stats, files };
 }
