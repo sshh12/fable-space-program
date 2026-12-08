@@ -574,6 +574,30 @@ const islandOpFields = struct<IslandOpFields>({ island: uint, epoch: uint, tick,
  * checksum.
  * An `input` (protocol 10) is stamped at the tick its bytes state (`islandInputTick`: the only thing the wire reads of them),
  * names the input's vessel or none ('' allowed for this kind too: an `add`, a `rate` name none), and carries no checksum.
+ *
+ * THE RULE OF AN `input` THAT NO FIELD STATES (protocol 10; netcode-client builder 15 found it, builder 16 wrote it here; the
+ * contract's words: request lead-23). An island takes an input one of two ways, and applies the two differently: IN THE CALL,
+ * stamped at or before the tick it stands at (applied there, before the operations its call made; the stream stamps it AT
+ * THAT TICK, restamped when it came late: src/universe/messages.ts `inputTaken`), or QUEUED, stamped after it (applied at
+ * the head of the advance from its stamp, after the operations of the step that ended there, in the canonical order of the
+ * inputs due there). The universe's stream carries a queued one WHEN IT IS QUEUED (universe-directory-43 D), so the
+ * operation is the same message either way, and which way it went is told by no field. Both sides follow this instead:
+ *   THE SENDER: after the `input` operations a take hands a session, and before anything of a later take, the session is
+ *   sent a WHOLE FRAME OF THE ISLAND AT THE TICK IT STANDS AT WHEN THE TAKE IS MADE - an `islandKey`, or an `islandDelta`
+ *   that is not a control frame alone (`isControlFrame`: one member's control state with no pose, which may lie ahead).
+ *   THE RECEIVER: a carried input is classified by the first whole frame after it: stamped AFTER that frame's tick, the
+ *   island holds it in its queue (QUEUED: the receiver gives it to its own island's queue); AT OR BEFORE it, the island has
+ *   applied it (taken in the call, stamped where it stood); until such a frame comes it is applied by neither route (a
+ *   control frame alone does not classify it).
+ * WHERE THE RULE IS NOT EXACT (no field says so to a receiver): (1) an input queued and PASSED by the island before the take
+ * that carries it (its lead shorter than the time to the take) is classified as applied in the call - it differs only where
+ * something else stands at its stamp (an operation, another input due there); (2) a take that sends no whole frame (a sender
+ * that makes none when the island has not moved since its key) and (3) a frame of the take REPLACED IN PLACE by a later
+ * take's while both wait in the session's budget (`budget.ts`: a delta supersedes the waiting delta of its key): the
+ * receiver classifies by a later tick, which is (1) again.
+ * A FIELD THAT STATED IT (for the next protocol): `queued: bool` on the `input` body, 1 byte a carried input; or the lead
+ * of the stamp over the island's tick at the take as a `uint` (0: in the call), 1 byte for a lead under 128 ticks and 2
+ * under 16,384 - against an operation of 26 bytes and more (header, stamp, the island's input of at least 11 bytes).
  */
 function islandOpFault(m: IslandOpFields): string | null {
   if (m.body.op === 'input') {

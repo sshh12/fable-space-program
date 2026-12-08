@@ -26,6 +26,38 @@ STATE (the newest line is the truth):
   (server-persistence-21) is being written in the working tree by the server's builder (`GatewayOptions.scheduler`,
   `wallMs`, uncommitted at this line). A SLIP OF MINE: the scratch runner `b16/pile.sh` was first written by a shell heredoc
   (against rule 11 and the lead's order); written again whole with the Write tool at once; no repository file was touched so.
+- COMMITTED **422bb164** (item 3, the client's side). ITEM 1 SO FAR (`b16/final.sh e7d4c6d6`): THE UNIT SUITE 39 files, 375
+  passed, 2 failed, 2 skipped (stated) / 376 passed, 1 failed (compact): THE REDS ARE EXACTLY REQUEST netcode-client-13's -
+  crash.test "seed 6 on the STATED-POSE stream" (`expected 0 to be greater than 0`: the stream's known fault is no longer
+  there) and pile.test "seed 171" (each stream: "the server welded 0 time(s)"). THE TWO PILOTS (`dock-*-e7d4c6d6.log`):
+  0 of 3,219 and 0 of 3,202 unexplained, 0 resyncs, 0 reversals, EACH STREAM - builder 15's logs line for line.
+- **ITEM 4 BUILT (the commit after this line): THE WIRE'S UNSTATED RULE, WRITTEN AND HELD.** (a) THE RULE in the wire's own
+  file, src/net/codec/messages.ts above `islandOpFault` (comment only): an island takes an input IN THE CALL (stamped where it
+  stands: the stream restamps a late one there, src/universe/messages.ts `inputTaken`) or QUEUED (stamped after); the sender
+  sends after a take's `input` operations, before anything of a later take, a WHOLE FRAME of the island at the tick it stands
+  at WHEN THE TAKE IS MADE (a key, or a delta that is not a control frame alone, `isControlFrame`); the receiver classifies by
+  the first such frame after the input (after its tick: queued; at or before: applied) and applies it by neither route before.
+  WHERE IT IS NOT EXACT, said there: a queued input the island passes before the take that carries it (taken for applied in
+  the call; differs only where something else stands at its stamp - builder 15's exactness condition); a take with no whole
+  frame (the harness's `send` makes none when the island has not moved since its key); the take's frame replaced in place
+  by a later take's in the session's budget (budget.ts: a delta supersedes the waiting delta of its key). A FIELD THAT STATED
+  IT: `queued: bool` on the `input` body, 1 byte a carried input (or the stamp's lead over the island's tick at the take as a
+  `uint`: 1 byte under 128 ticks, 2 under 16,384), against an operation of 26 bytes and more. (b) THE CONTRACT'S WORDS:
+  REQUEST lead-23 (filed; `ls docs/requests` before numbering: lead-22 the highest). (c) THE RECEIVER, src/client/net/replica.ts:
+  a carried input no whole frame has classified is NEVER APPLIED BY A GUESS - where a control frame alone brought the stream
+  past its stamp (`close`) HEAD's replica applied it in its place (in the call); now its tick is held (`applyAt`: open while an
+  unclassified input stands there), counted `ReplicaStats.inputs.unframed`, released and replayed by the frame that classifies
+  it (`classifyCarried`); a hold older than the ring's span of real time asks for the island with the reason (`trim`). CASE
+  tests/unit/client/unframed.test.ts (3): two rates of one stamp, queued 13 ticks ahead, given against the canonical order
+  (builder 15's pair: bob 3, amy 2 - the island runs on at 3; in the call it would run at 2): 'framed' 111 settled control
+  ticks, 0 differ, queued 2, unframed 0, nothing asked; 'control first' (a control frame alone past the stamp and the app's
+  frame past it before the take's whole frame - a two-pilot island's take order) 111, 0 differ, unframed 2, the picture never
+  at 2, nothing asked; 'never framed' (control frames alone, no whole frame for 6 s) never applied (applied 0, the island
+  never at 2 or 3), asked with the reason. GREEN on an overlay of e29a27ca with the replica laid over (`b16/unframed-2.log`);
+  WITH HEAD's REPLICA (`b16/unframed-before.log`) 3 of 3 RED: 'control first' applied the two in the call by a guess
+  (applied 2; the picture ran at rate 2 until a replay put it right), 'never framed' applied them by a guess (applied 4, ran
+  at 2 where the server runs at 3) and asked nothing; 'framed' only by the new count. NOT HELD BY A CASE: the sender's half on
+  the product (the harness's `send` and the shard): the rig's (item 3). Context: about 45 % left.
 
 ## BUILDER 15 (2026-12-08): THE REPLICA READS THE JUMP, THE PRODUCT'S STREAM CARRIES, THE TWO HALVES FLOWN TOGETHER - RUNNING STATE, read this first; it overrides every section below where they differ
 

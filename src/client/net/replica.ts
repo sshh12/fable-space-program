@@ -194,8 +194,12 @@ export interface ReplicaStats {
    * that do not read, a stamp that is not their tick - with the newest reasons (`refusals`, at most `REFUSALS_KEPT`).
    * `queued`: of those heard, the inputs the server's island QUEUED (stamped after the gateway's frame of the take that carried
    * them, `classifyCarried`): given to the replica's island's queue, applied by it at their tick in the canonical order.
+   * `unframed` (builder 16; the wire's rule, src/net/codec/messages.ts above `islandOpFault`): carried inputs whose stamp
+   * the stream came past BEFORE A WHOLE FRAME OF THE ISLAND told where the server stood at their take (a control frame
+   * alone came past it): never applied by a guess - the tick is held as an open one until such a frame classifies the
+   * input, and replayed then.
    */
-  inputs: { heard: number; applied: number; refused: number; queued: number; refusals: string[] };
+  inputs: { heard: number; applied: number; refused: number; queued: number; unframed: number; refusals: string[] };
   /** Operations after which the replica's vessel was not the one the server's checksum states (each asks for the island). */
   checksumMismatches: number;
   /** `islandSlow` messages compared with the replica's state at their tick, values that differed beyond the wire's grid, and the times that asked for the island. */
@@ -573,7 +577,7 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0, landings: { rails: 0, offCut: 0, left: 0, replays: 0, ringRails: 0, guarded: 0 } }, ticksHeld: 0, inputs: { heard: 0, applied: 0, refused: 0, queued: 0, refusals: [] }, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, rateWords: { told: 0, agreed: 0, unmatched: 0, contradicted: 0, above: 0, restated: 0 }, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0 };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0, landings: { rails: 0, offCut: 0, left: 0, replays: 0, ringRails: 0, guarded: 0 } }, ticksHeld: 0, inputs: { heard: 0, applied: 0, refused: 0, queued: 0, unframed: 0, refusals: [] }, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, rateWords: { told: 0, agreed: 0, unmatched: 0, contradicted: 0, above: 0, restated: 0 }, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0 };
 
   /**
    * THE FORESEEN OUTCOME (`standsBefore`). `foresee`: the caller's switch (the session: on while the link is up
@@ -662,6 +666,11 @@ export class PredictingReplica {
   private readonly inputOf = new WeakMap<IslandOpMessage, IslandInput>();
   /** The carried inputs heard since the gateway's last frame of the island (`classifyCarried`): queued by the server or applied in its call. */
   private unclassified: IslandOpMessage[] = [];
+  /**
+   * Of those, the ones counted `inputs.unframed` (a tick held for one is counted once, however often the replica stands there),
+   * with the real time the hold began: a hold that outlives the ring's span of real time asks for the island (`trim`).
+   */
+  private readonly unframedSince = new Map<IslandOpMessage, number>();
   /**
    * THE CARRIED INPUTS THE SERVER'S ISLAND QUEUED (`classifyCarried`), each with the tick the replica's island stood at when it
    * was given to its queue (null: not in its queue now - not yet, or a state of before that was restored: `restore`). The ring's
@@ -1192,6 +1201,7 @@ export class PredictingReplica {
     this.ops = [];
     // (An input its server queued before the island's bytes were written is in their queue: the stream sends it no more.)
     this.unclassified = [];
+    this.unframedSince.clear();
     this.queuedCarried.clear();
     this.runs = [];
     // (The island is the server's through its tick: its schedule from there on is what the stream says next, and so are
@@ -1389,7 +1399,14 @@ export class PredictingReplica {
   private classifyCarried(tick: number): void {
     if (this.unclassified.length === 0) return;
     const island = this.island;
+    // (A tick held for an input no whole frame had classified, which the stream has come past already - `close` does not
+    // reach it again: replayed from here, the input by the route this frame says.)
+    let released = Infinity;
     for (const m of this.unclassified) {
+      if (this.heldAt.has(m.tick) && m.tick <= this.closedThrough) {
+        this.heldAt.delete(m.tick);
+        if (m.tick < released) released = m.tick;
+      }
       if (m.tick <= tick || !island) continue;
       this.queuedCarried.set(m, null);
       this.stats.inputs.queued++;
@@ -1397,6 +1414,8 @@ export class PredictingReplica {
       if (island.tick < m.tick) this.queueCarried(m, island.tick);
     }
     this.unclassified = [];
+    this.unframedSince.clear();
+    if (released !== Infinity) this.mark(released, 'input');
   }
 
   /** A carried input its server queued, given to the replica's island's queue where it stands at `tick` (before its stamp). */
@@ -2001,8 +2020,19 @@ export class PredictingReplica {
     // THE OPERATIONS OF ONE TICK ARE ONE EVENT (the header): while the stream has not come past this tick none of them is
     // applied - the replica stands here as if none had arrived - and the tick is replayed when it does (`close`). (No
     // frame of such a tick has been heard: no pose or control state of it waits on their slots.)
-    const open = tick > this.closedThrough && this.ops.some((m) => m.tick === tick);
+    // (AND A CARRIED INPUT OF THIS TICK THAT NO WHOLE FRAME HAS CLASSIFIED YET - the wire's rule, `classifyCarried`: the stream
+    // came past it by a control frame alone. Which route its server's island took is not known: neither is guessed; the tick
+    // is held, and replayed when the frame comes.)
+    const unframed = this.unclassified.some((m) => m.tick === tick);
+    const open = (tick > this.closedThrough && this.ops.some((m) => m.tick === tick)) || unframed;
     if (open) {
+      if (unframed && tick <= this.closedThrough) {
+        for (const m of this.unclassified) {
+          if (m.tick !== tick || this.unframedSince.has(m)) continue;
+          this.unframedSince.set(m, this.nowMs);
+          this.stats.inputs.unframed++;
+        }
+      }
       this.heldAt.add(tick);
       this.stats.ticksHeld++;
     } else this.heldAt.delete(tick);
@@ -2326,6 +2356,13 @@ export class PredictingReplica {
     // the wire at the rate of its coast, was "older than the ring" and the island was asked for again.)
     const spanMs = (span * 1000) / TICKS_PER_SECOND;
     const young = (t: number): boolean => this.holdRing || this.nowMs - (this.ringAt.get(t) ?? -Infinity) <= spanMs;
+    // A CARRIED INPUT HELD FOR A WHOLE FRAME LONGER THAN THE RING'S SPAN (the wire's rule broken: no frame told where its server
+    // stood at the take): not guessed now either - the island is asked for (`ReplicaStats.inputs.unframed`).
+    for (const [m, since] of this.unframedSince) {
+      if (this.nowMs - since <= spanMs) continue;
+      this.needsResync ??= `a carried input of tick ${m.tick}: the stream came past it and no whole frame of the island said where the server stood at its take for ${((this.nowMs - since) / 1000).toFixed(1)} s (the wire's rule, src/net/codec/messages.ts): which route its island took is not guessed`;
+      break;
+    }
     // (The newest entry at or before the horizon stays: a rails advance leaves the ring sparse, and that entry is the way back to every tick after it.)
     let keep = -Infinity;
     for (const t of this.ring.keys()) if (t <= oldest && t > keep) keep = t;
