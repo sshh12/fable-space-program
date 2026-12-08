@@ -679,25 +679,35 @@ describe('a wreck through the session layer to a predicting replica: the same fl
   }, 240_000);
 
   /**
-   * RED SINCE contact-docking's c4a1810e AND NAMED (builder 17, item 3; bisected on exports: 116deefd green, c4a1810e
-   * red, "a craft whose legs have collapsed meets the ground on its crushed gear"): THE SCENE NO LONGER MAKES THE WRECK
-   * THIS CASE NAMES. On it the gear no longer sinks, tanks burst about 6 s after the first break and the blast
-   * (src/sim/dynamics/failure.ts) flings the other lander's remnant up some 330 m at 33 m/s and the pilot's craft at
-   * 15 m/s; the pilot's lands and breaks again at 25.5 s and is flung at 44 m/s; the island's last operation moved from
-   * 33.6 s after the first break to 45.3 s, past the 45 s watch (so "at rest" was the last 2 s: 54 settled ticks
-   * compared, where the case asks more than 100), and watched on to 80 s THE PILOT'S CRAFT IS DESTROYED when it falls
-   * back (52.9 s): no watch makes "both remain, at rest" of it. The case's number was the old flight's; the product is
-   * not shown wrong by it (the blast's impulse is the model's). Flown from other heights (b17/pileTrace): 16 to 19 m
-   * destroy no part, 20 to 36 m (and 24 m and 30 m a few metres aside) end with the pilot's craft destroyed. A scene
-   * that makes the wreck again is the next builder's (the lead's word on whether the case keeps a lander pile).
+   * ON A SHARED SCENE THAT GUARANTEES REST (builder 18, the lead's item 5): contact-docking's "a pile a host welds"
+   * (tests/unit/docking/wreckScenes.ts `pileAHostWelds`; tests/unit/docking/wreckScenes.test.ts holds its guarantees on a
+   * bare island: three pairs of covers close slower than every crash tolerance, the pair budget welds at least two of
+   * them, AND THE PAIRS NOT WELDED AT THE END LIE IN CONTACT, THEIR SPEED AGAINST EACH OTHER GONE; the piloted craft
+   * never touched; nothing broken), entered by value through the host as the weld case below enters it, on a link with
+   * no burst and no reserve. THE LAW IS THE CASE'S AS IT WAS: every operation of the island reaches the replica in
+   * order and nothing is skipped; the loan carried records of it, nothing waited for the cap, and it is closed at the
+   * end; AT REST (from a second after the last operation the island reported) the replica's island is the server's at
+   * every tick no correction reaches, and at the last tick both hold.
+   * WHY NOT THE LANDER PILE ANY MORE (builder 17, item 3; bisected on exports to contact-docking's c4a1810e, the crushed
+   * gear): two landers dropped on each other no longer make "both remain, at rest" - the tanks burst some 6 s after the
+   * first break, the blast (src/sim/dynamics/failure.ts) flings the remnants, and the pilot's craft is destroyed when it
+   * falls back (52.9 s); no drop from 16 to 36 m makes the wreck the case needs (b17/pileTrace).
+   * RED AT ONE LINE AND NAMED (builder 18; request contact-docking-17): on this scene everything of the law holds (every
+   * operation given in order, none skipped, the loan closed, nothing held for the cap, at rest 0 of 1,756 compared
+   * ticks different) BUT `final.equal`: at the last tick both hold the islands are not the same bytes, the tick's kind
+   * `inContact` - the third pair of covers rests IN CONTACT, the scene's own guarantee, and the island holds a member in
+   * contact to its contact tolerance, not to the bit (3 members the server's to the bit, 2 within their tolerance). The
+   * request asks a shared scene that comes to rest with no member in contact, or the scenes' word that none can, for
+   * the lead to restate the law to the island's own rule.
    */
-  it('A WRECK THAT COMES TO REST, ON THE LOAN ALONE (no burst, no reserve): a lander falls on another, parts of both are destroyed and both remain; every operation of the island reaches the replica in order, nothing is skipped, and AT REST THE REPLICA\'S ISLAND IS THE SERVER\'S, BIT FOR BIT', async () => {
-    const f = await fly(defs, { kind: 'pile', limits: { downstreamBurstSeconds: 0 }, watchS: 45 });
+  it('A WRECK THAT COMES TO REST, ON THE LOAN ALONE (no burst, no reserve): contact-docking\'s pile a host welds - covers meet, two pairs weld and the third comes to rest in contact, the pilot\'s craft untouched; every operation of the island reaches the replica in order, nothing is skipped, and AT REST THE REPLICA\'S ISLAND IS THE SERVER\'S, BIT FOR BIT', async () => {
+    const f = await fly(defs, { kind: 'weld', limits: { downstreamBurstSeconds: 0 }, watchS: 30 });
     const p = proofOf(f);
-    lines.push(lineOf('A LANDER FALLS ON ANOTHER; NO BURST, NO RESERVE, THE RULES\' LOAN', f, p));
-    // A wreck between two vessels, and both are still there: on the server and in the replica.
-    expect(f.events['collision'] ?? 0).toBeGreaterThan(0);
-    expect(f.events['partDestroyed'] ?? 0).toBeGreaterThan(0);
+    lines.push(lineOf('A PILE A HOST WELDS COMES TO REST; NO BURST, NO RESERVE, THE RULES\' LOAN', f, p));
+    // THE WRECK, BY ITS COUNTS (the scene's guarantees): outcomes of the covers that meet, at least two welds, and every
+    // member still there but the welded ones - on the server and in the replica.
+    expect(f.reported.filter((o) => o.op === 'outcome').length).toBeGreaterThan(0);
+    expect(f.reported.filter((o) => o.op === 'replace').length).toBeGreaterThanOrEqual(2);
     expect(f.pilotHasAVessel).toBe(true);
     expect(f.serverMembersAtEnd).toBeGreaterThanOrEqual(2);
     expect(f.replicaMembersAtEnd).toBe(f.serverMembersAtEnd);
