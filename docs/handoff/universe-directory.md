@@ -30,7 +30,10 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   (no member can derive that id again), no member holds a welded id, every welded cover is a tombstone (never born
   again). Proof on an export of 209f7795 with the three files laid over (f18/d1.log): typecheck:paths 0 errors;
   tests/universe, tests/unit/session, boundaries 1,213 passed, 3 skipped, 0 red; THE GOLDEN FLIGHT on the same (d2.log;
-  a `LocalSession` settles through the journaled proxy): 38 of 39, d534fd6218d2189d at 596,915 steps. `Island.retire`
+  a `LocalSession` settles through the journaled proxy): 38 of 39, d534fd6218d2189d at 596,915 steps (209f7795 +
+  the files is b48328d4's tree: nothing else was committed between). THE GATE AT-HEAD ON b48328d4 (f18/g4-lead.log,
+  it holds change 1 too): 2,013 passed, 7 skipped, 8 red, NONE NEW - wreckStream :383 :495 :514 :545, the stand-alone
+  proxy, headSnapshot, slots' hard landing, weldRing seed 1116 (red on fde74d64's parent before). `Island.retire`
   IS STILL NEEDED BY STORED ROWS: the host still writes `retired` into every `add` row that carries ids (`journalAdd`)
   and the `host|retired/<vessel>` documents (`retiredWith`), and the journals since each island's last checkpoint hold
   such rows: a replay calls `retire` for them; stopping the writes (the request's "your choice when") leaves those rows
