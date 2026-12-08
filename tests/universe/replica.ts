@@ -71,6 +71,16 @@ export class Replica {
   private readonly sent = new Map<number, { input: SeatInput; stampTick: number }>();
   private due: { tick: number; seq: number; input: SeatInput }[] = [];
   private ops: IslandOpMessage[] = [];
+  /**
+   * THE SERVER'S STEP SCHEDULE (protocol 9, `stepped` records; src/sim/island/schedule.ts): the runs not yet passed,
+   * and whether the stream has carried any since the island was entered (a stream that carries none, `stream.stepped`
+   * off, leaves the replica to its own rule of when to step, as before).
+   */
+  private runs: { first: number; count: number }[] = [];
+  private scheduled = false;
+  /** `stepped` records received, and the runs they named, in order. */
+  runsHeard = 0;
+  readonly heardRuns: { first: number; count: number }[] = [];
   private states: { tick: number; slot: number; controls: WireControlState }[] = [];
   private told: { tick: number; event: SimEvent }[] = [];
   private out = new HandleTableOut();
@@ -169,11 +179,18 @@ export class Replica {
       expect(this.island.members.map((x) => x.vessel.id)).toEqual(m.members);
       this.due = [];
       this.ops = [];
+      this.runs = [];
+      this.scheduled = false;
       this.states = [];
       this.told = [];
       this.key = null;
       this.entered = m.tick;
       this.enters++;
+    } else if (m.type === 'islandOp' && m.body.op === 'stepped') {
+      this.runs.push({ first: m.body.first, count: m.body.count });
+      this.heardRuns.push({ first: m.body.first, count: m.body.count });
+      this.scheduled = true;
+      this.runsHeard++;
     } else if (m.type === 'islandOp') {
       this.ops.push(m);
       this.operations++;
@@ -238,6 +255,17 @@ export class Replica {
       for (const d of this.due) next = Math.min(next, d.tick);
       for (const s of this.states) next = Math.min(next, s.tick);
       for (const t of this.told) next = Math.min(next, t.tick);
+      // BY THE SERVER'S SCHEDULE when the stream carries it: a step where a run names the tick, else rails to the next
+      // stop or the next run's start (src/sim/island/schedule.ts; a replica that must integrate where its server did
+      // not steps, and the hash says so).
+      this.runs = this.runs.filter((r) => r.first + r.count > now);
+      if (this.scheduled) {
+        for (const r of this.runs) if (r.first > now) next = Math.min(next, r.first);
+        if (this.runs.some((r) => r.first <= now)) {
+          island.step();
+          continue;
+        }
+      }
       if (!island.mustIntegrate()) island.advanceTo(next);
       if (island.tick === now) island.step();
     }

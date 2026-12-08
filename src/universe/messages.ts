@@ -95,7 +95,7 @@ import type { InputAcceptance, JournalRow, WorldlineRow } from '@/core/contracts
 import type { Quat } from '@/core/math/quat';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { controlsOfWire, inputOfCommandEvent, inputsOfControlState, wireControlsOf, type AppliedOp, type InputReceipt, type Island, type IslandInput, type IslandMember } from '@/sim/island';
+import { controlsOfWire, inputOfCommandEvent, inputsOfControlState, wireControlsOf, type AdvanceReport, type AppliedOp, type InputReceipt, type Island, type IslandInput, type IslandMember } from '@/sim/island';
 import { makeOrbit, propagate } from '@/sim/orbit';
 import { structureOf, type Vessel } from '@/sim/vessel';
 import { anyEngineBurning } from '@/sim/vessel/modules/engine';
@@ -107,7 +107,7 @@ import { headOfRow, vesselOfRows } from './core';
 import { anchorCraft, expiryOf, sweep, sweepDue } from './expiry';
 import type { HostGone } from './hostGone';
 import { ruleOff } from './ruleSwitch';
-import type { HostFate, HostListener, InputFate, UniverseHost } from './host';
+import type { HostedIsland, HostFate, HostListener, InputFate, UniverseHost } from './host';
 import { TPS, type ClockRec, type Effect, type TimeAnswer, type VesselRec } from './records';
 import { screenVessel } from './screening';
 import { limitTickFor, partyOf, viewOf } from './solid';
@@ -1511,6 +1511,8 @@ interface IslandLog {
   whole: { tick: number; ids: string[] };
   /** The island is closed and a session that follows it out has still to take what it said (`IslandStream.followOut`): the log goes when the last of them has. */
   closed: boolean;
+  /** THE OPEN RUN of the island's step schedule (`IslandStream.stepped`): the last record of `ops` while it is, and its place there; null when none is open. */
+  run: { message: IslandOpMessage; at: number } | null;
 }
 
 /** What the island's stream keeps for a session (`IslandStream`). */
@@ -1671,7 +1673,7 @@ export class IslandStream implements HostListener {
 
   private log(islandId: string): IslandLog {
     let l = this.logs.get(islandId);
-    if (!l) this.logs.set(islandId, (l = { ops: new Trail(), controls: new Trail(), uncarried: new Trail(), pending: [], written: [], durableTick: -1, rowBatch: 0, rowTick: -1, whole: { tick: -1, ids: [] }, closed: false }));
+    if (!l) this.logs.set(islandId, (l = { ops: new Trail(), controls: new Trail(), uncarried: new Trail(), pending: [], written: [], durableTick: -1, rowBatch: 0, rowTick: -1, whole: { tick: -1, ids: [] }, closed: false, run: null }));
     return l;
   }
 
@@ -1937,7 +1939,7 @@ export class IslandStream implements HostListener {
     }
   }
 
-  advanced(islandId: string): void {
+  advanced(islandId: string, report?: AdvanceReport): void {
     // The write-ahead batch of a control tick: which batch holds the island up to this tick.
     const h = this.host.islands.get(islandId);
     if (!h) return;
@@ -1947,6 +1949,39 @@ export class IslandStream implements HostListener {
     const last = l.written[l.written.length - 1];
     if (last && last.seq === seq) last.tick = h.island.tick;
     else l.written.push({ seq, tick: h.island.tick });
+    if (report?.stepped && !ruleOff('stream.stepped')) this.stepped(islandId, h, l, report.stepped.first, report.stepped.count);
+  }
+
+  /**
+   * THE STREAM CARRIES THE STEP SCHEDULE (protocol 9; request universe-directory-38, the lead's decision of request
+   * contact-docking-6: WHERE AN AUTHORITATIVE ISLAND INTEGRATES IS PART OF WHAT ITS REPLICAS ARE TOLD). Every step a
+   * recording island made (`AdvanceReport.stepped`) goes into the island's log as a `stepped` record, in stamp order
+   * with the operations (the record is stamped at `first + count`, the tick the island stood at when the run was
+   * complete; the operations of the advance are in the log before it), to every session that holds the island, as
+   * every operation is: reliable, never superseded. A STEP THAT FOLLOWS THE OPEN RUN JOINS IT (one record while the
+   * island integrates between two sends): the open run is the last record of the log, ends where the step begins,
+   * is of the island's epoch, and no session has been handed it; else a new record begins, so A RUN STILL OPEN AT A
+   * SEND IS SENT AS IT STANDS and the steps after it are another record (adjacent records are one run to a receiver:
+   * src/sim/island/schedule.ts `joinRuns`). A SESSION THAT ENTERS THE ISLAND (`islandEnter`) is told the runs from the
+   * tick of the island's bytes it is sent: its cursor is the log's end, so a run that began before the enter is in
+   * the bytes, and the next step begins a new record, at or after that tick. Switch `stream.stepped`.
+   */
+  private stepped(islandId: string, h: HostedIsland, l: IslandLog, first: number, count: number): void {
+    const epoch = this.port.islands.get(islandId)?.epoch ?? 0;
+    const open = l.run;
+    if (open !== null && open.at === l.ops.end - 1 && open.message.epoch === epoch && open.message.body.op === 'stepped' && open.message.body.first + open.message.body.count === first) {
+      let handed = false;
+      for (const f of this.feeds.values()) if (f.islandId === islandId && f.opCursor > open.at) handed = true;
+      if (!handed) {
+        const body = open.message.body;
+        open.message.body = { op: 'stepped', first: body.first, count: body.count + count };
+        open.message.tick = body.first + body.count + count;
+        return;
+      }
+    }
+    const message: IslandOpMessage = { type: 'islandOp', island: islandNumber(islandId), epoch, tick: first + count, seq: ++h.opSeq, vesselId: '', body: { op: 'stepped', first, count }, checksum: null };
+    l.ops.push(message);
+    l.run = { message, at: l.ops.end - 1 };
   }
 
   /**
