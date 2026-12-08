@@ -4,14 +4,23 @@
 
 STATE (builder 4, always true): ITEM 1 (the white disc in a nozzle): THE LAW COMMITTED (f823d98b; THE DEFINITIONS'
 HASH MOVES 321784b8dee7e19c -> afd9970165a858d1 by nine engine visual files, no simulation field): a nozzle's heat by
-its wall's law from the part's data, the same at x1, physics warp and rails (unit-proven to 1e-6 K). THE DISC'S
-CAUSE NOT YET NAMED: the first flight of nozzle-cool.spec.ts (pages of 1f3d5326) stopped at "warp 5 refused: Cannot
-warp while rotating" (the spec now asks warp as the pilot does, 733acf13); its second flight (with and without the
-effects package), the turntable of every craft and the docked scene are queued as one gpu-shared job (log
-out/scratch/fleet-pads/b4/jobA.log). The renderer's glow cannot hold days after a burn (its clock is the universe's,
-since the vehicle-pad round); the effects' residual flame reads the simulation's engine `shutdownAge`, which rails do
-not advance (fadeTime 0.25 s: drawn only while it is under about 1 s). ITEM 3 RESOLVED (6836bc95). Item 2: spec
-written, not flown. Item 5: lab scene committed (7949683a), not flown. The whole unit gate not run yet.
+its wall's law from the part's data, the same at x1, physics warp and rails (unit-proven to 1e-6 K; and FLOWN, pages
+of eafd7ddc: the real session's Lyra-A 1019.0 K at 5 s and 542.9 K at 60 s after its cut both at x1 and on rails,
+260 K an hour on). THE DISC'S CAUSE NOT YET NAMED - RULED OUT, by the flight (out/scratch/fleet-pads/b4/jobA.log):
+the renderer's glow (cold within the hour on rails), and the effects' residual flame as the mission flew it (rails are
+granted only when the craft stops turning: 3.17 s after the cut, `shutdownAge` frozen at 3.008 s, residual
+exp(-3/0.25) = 6e-6, no engine plume drawn). FOUND ON THE WAY: on rails the simulation's RCS levels freeze as they
+were (0.055 for a whole day) and the effects draw that RCS plume all day (the lit white dome at the top right of the
+mission picture fits it; a request to the effects not yet written). LEADING CANDIDATE, under test: the Sun seen in
+the bell - the mission's Sun is ahead of the nose, beyond the craft, and a bell's inside seen from behind reflects
+the forward directions; the hot sections' vertex occlusion is 1. Job C (gpu-shared, queued over an hour behind
+another builder's job; log jobC.log) flies the cold engine with the Sun pinned ahead of the nose, the lab's before
+and after for five engines, and the turntable's second look. ITEM 4: two faults found - (a) the previous craft
+dithered round the new one on the turntable (a departure fades 1.2 s; cure written, unit-proven, NOT COMMITTED until
+job C's later picture confirms the cause) and (b) the Azimuth on LC-1's heavy mount (app's: app-integration-42).
+ITEM 5 PICTURED (faces 1.8e-15 m apart, no gap, no intersection). ITEM 3 RESOLVED (6836bc95). Item 2: spec written,
+not flown; by count (out/scratch/fleet-pads/b4/siteDraws.ts) the near pad alone issues about 290 G-buffer draws and
+some 100 per shadow cascade. The whole unit gate not run yet.
 
 | Item | State | Commit |
 |---|---|---|
@@ -20,6 +29,37 @@ written, not flown. Item 5: lab scene committed (7949683a), not flown. The whole
 | 3 vehicle-pad-17 (the frame's one upload budget) | the site's geometry in the frame's one budget, proof by counts; resolved | 6836bc95, 6b303a3b |
 | 4 The turntable, every craft | contact sheet tool written, not flown | - |
 | 5 A Kestrel docked at the Atoll | the lab's docked scene (`dock=`), not flown | 7949683a |
+
+### Item 5: a Kestrel docked at the Atoll's C port (7949683a; pictures on the pages of eafd7ddc)
+
+The vehicle lab's docked scene: `dock=<vehicle>:<stages fired>:<its port>@<base port>[:<roll steps>]`
+(labs/vehicle/labSim.ts `dock`): the second craft's VES placed in the main vessel's by the island's own docked pose -
+the port frames of src/sim/contact/capture.ts `portFrame` and the arithmetic of src/sim/island/docking.ts
+`matedPose` (not exported; line for line), roll at 0 of the pair's 120 degree steps. The Atoll after its 4 stages
+(13 parts) with `solstice-kestrel` after 4 (the Kestrel LF in orbit, 10 parts) on `c-port-1` (y 8.4 m, 2.2 m out
+along +Z on the core): the two faces at (0, 8.4, 2.7) in the assembly frame, 1.8e-15 m apart (fleet.spec.ts prints
+`docked` with each view). PICTURES (fleet.spec.ts with out/scratch/fleet-pads/b4/docked-views.json, low orbit),
+looked at, out/screens/fleet-pads/b4-docked/: kestrel-at-c-port-1-whole, -side, -faces-close, -from-below, sheet.png,
+crop-faces-junction.png (2x): the Kestrel's nose port and the Atoll's C port meet face to face - the two ports' dark
+face rings make one band between their white housings, no background through it, nothing of one craft in the other.
+
+### Item 4: the turntable, every craft (pages of eafd7ddc; out/screens/fleet-pads/b4-turntable/)
+
+fleet-turntable.spec.ts, FLEET_TURNTABLE_STILL=1, all eight crafts offered (azimuth-pathfinder, solstice-kestrel,
+solstice-pelican, meridian-albatross, meridian-egret, meridian-lunar, meridian-pelican-heavy, solstice-atoll), every
+one on Ka Lae LC-1; contact sheet sheet.png (640 px each, named; out/scratch/fleet-pads/b4/sheet.mjs, pngjs), every
+picture looked at full size. WHAT IS WRONG:
+(a) THE PREVIOUS CRAFT DITHERED ROUND THE NEW ONE (the Egret: a stippled column rising above its fairing; the Atoll:
+a stippled shell round the whole stack, its payload's gold top seen through it - crop-egret-top.png, crop-atoll.png).
+Each craft is its own vessel id on the turntable (`presentationVesselId`): a change of craft is a departure, and the
+vessel feature dithered the departed craft out over 1.2 s where the new one stands; the spec's picture falls inside
+it (reduced motion: no glide). Builder 3's two pictures could not show it (the Azimuth's ghost hides inside the
+Kestrel). The cure and its proof: see the STATE.
+(b) THE AZIMUTH, A LIGHT CRAFT, HANGS OVER LC-1's HEAVY MOUNT on its own small clamps (crop-azimuth-base.png): the
+menu stands every craft on the first free pad whatever its class - the app's (`displayPad`): request
+app-integration-42. The medium crafts stand on the heavy mount too.
+Nothing else: the wordmarks read where builder 3 put them (AZIMUTH, SOLSTICE), no part floating, no gap, no tower
+through a fairing; the tall crafts run off the frame's top (the menu's framing, the app's; not a fault of the model).
 
 ### Item 3: request vehicle-pad-17, the site's geometry in the frame's one upload budget (6836bc95)
 
