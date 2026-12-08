@@ -1,5 +1,6 @@
 [
   {"path":"package.json","word":"stub","contains":"check:stubs","reason":"the name of this scan's npm script"},
+  {"path":"tests/browser/cold-start/featureStarts.perf.spec.ts","word":"stub","contains":"CommandBufferStub::OnAsyncFlush","reason":"the name of a trace event of Chrome's GPU process (the spec reads the trace to find pipeline creation under its wrappers)"},
   {"path":"data/defs/bodies/","except":["data/defs/bodies/earth","data/defs/bodies/moon"],"word":"placeholder","standing":true,"reason":"PROMPT.txt (expansion): bodies other than Earth and the Moon may use placeholder visuals and simple surfaces for now, and their data may say so; Earth and the Moon are excepted from this permission"},
   {"path":"data/staged/","except":["data/staged/bodies/earth","data/staged/bodies/moon"],"word":"placeholder","standing":true,"reason":"PROMPT.txt (expansion): the simple bodies' staged definitions and render sections may be marked as placeholder visuals; Earth and the Moon are excepted"},
   {"path":"tools/bodies/","word":"placeholder","standing":true,"reason":"the generator of the simple bodies' definitions names what PROMPT.txt permits for them"},
