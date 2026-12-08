@@ -25,7 +25,7 @@ class's reference). `--check` writes nothing and exits 1 when a pad would change
 | Tower (east or west) | 150 m, 8 arms (39.5 to 139.1 m) and the crew arm at 120.2 m | 66 m, arms at 23.3 and 42.3 m, crew arm at 56.8 m (the Kestrel's hatch) | 36 m, 7 m square, arms at 20.9 and 27.4 m, no crew arm |
 | Lightning masts, wires | 3 at 100 m, 195 m high (the Albatross stands 171 m) | 3 at 68 m, 95 m | 2 at 34 m, 65 m, one wire over the pad |
 | Floodlights | 6 at 80 m, 34 m poles, 3.0e7 cd | 6 at 56 m, 26 m, 1.5e7 cd | 4 at 36 m, 18 m, 6.1e6 cd |
-| Service side | LOX/methane and LH2 farms, water tower, crawlerway, terminal, pump house | the same at 0.66 of the plan, farms at 0.7 scale | one farm at 0.45 scale, small water tower, terminal, no crawlerway |
+| Service side | LOX/methane and LH2 farms, water tower, crawlerway, terminal, pump house | the same at 0.66 of the plan, farms at 0.7 scale | one farm at 0.45 scale, terminal; no water tower (its column does not scale down: a squat bulb, ff48ccd6), no crawlerway |
 | Earthworks | stone field, perimeter road, access road, farm spurs, berms, scorch fans, lamp posts, fence with gates, tracking cameras, parked vehicles - on every pad, to its class's plan |
 
 From the vehicles' definitions: the clamp circle (every vehicle of a class must stand on one), the opening, the
@@ -47,6 +47,14 @@ tile stamp was not touched.
 
 The pads' structures do not enter the simulation (no reader in src/sim or src/session; the chase camera, the
 terrain's ground plan, the pad smoke and the menu's "bare pad" read them: presentation).
+
+PICTURES (tests/browser/vehicle/fleet-pads.spec.ts, `FLEET_PADS=1`, gpu-shared; pages of 9f5a5ddc, which holds
+f60c17d6), every one looked at, out/screens/fleet-pads/: `heavy-kalae-lc2-albatross-day-{0,1}`,
+`medium-kalae-lc3-kestrel-day-{0,1}`, `light-kalae-lc4-pathfinder-day-{0,1}`, `light-madrakah-lc11-pathfinder-night-
+{0,1}` (the tower's work lights, the floodlit apron; the black Azimuth reads dark), `medium-kalae-lc3-kestrel-liftoff-
+plus3s-{0,1}` (the flame down the mount's opening, the cloud out of the trench's two exits), `madrakah-row-2km` (too
+far and too high in its first form: re-shot with a long lens after ff48ccd6). Seen and cured: the light pads' water
+tower (ff48ccd6).
 
 Tests: tests/unit/vehicle/site.test.ts covers every pad of every site now (meshes, ground on the survey, arms
 retracting clear of their class's stacks, a triangle budget per complex); textures.test.ts holds "a pad is drawn

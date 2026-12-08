@@ -111,7 +111,17 @@ interface Placed {
   /** Origin and orientation in the body-fixed frame. */
   origin: Vec3;
   q: Quat;
+  /** Radius about the origin of everything the structure poses, m. */
+  reach: number;
 }
+
+/**
+ * A structure whose whole extent is under this many pixels across is not posed at all (a neighbouring pad's
+ * parked car or camera mast from kilometres away: every pad within the draw distance is in the scene, and the
+ * per-item work of 25 dressed pads would be paid for specks). Its lamps at night are posed whatever its size.
+ */
+const MIN_STRUCTURE_PX = 1;
+const ORIGIN: [number, number, number] = [0, 0, 0];
 
 /**
  * A structure on its way: the worker's arrays (`built`), the generator's functions from its run without
@@ -287,7 +297,20 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       // On the ground under its own origin (structures on the pad's hardstand share the pad plane).
       const lift = options.groundHeight ? options.groundHeight(site, s.offsetEnu[0], s.offsetEnu[1], pad) - padHeight : 0;
       const origin = v3.add(v3.add(v3.add(centre, v3.scale(east, s.offsetEnu[0])), v3.scale(north, s.offsetEnu[1])), v3.scale(up, s.offsetEnu[2] + lift));
-      return { visual: entry.visual, models: entry, lodStates: [], origin, q: quat.fromBasis(x, up, z) };
+      // The sphere about the origin that holds everything the structure poses, in any state (an arm swings
+      // about its hinge: the distance to the hinge plus the model's own reach).
+      let reach = 0;
+      entry.visual.pose(
+        { night: 0, arms: 0, crewArm: 0 },
+        (model, pos) => {
+          const h0 = entry.lods[model]?.[0];
+          if (!h0) return;
+          const c = h0.boundsCenter;
+          reach = Math.max(reach, Math.hypot(pos?.[0] ?? 0, pos?.[1] ?? 0, pos?.[2] ?? 0) + Math.hypot(c[0], c[1], c[2]) + h0.boundsRadius);
+        },
+        { arms: false, crewArm: false },
+      );
+      return { visual: entry.visual, models: entry, lodStates: [], origin, q: quat.fromBasis(x, up, z), reach };
     });
     rt.structures = 'ready';
     if (rt.texturesAsked) requestTextures(rt);
@@ -437,6 +460,8 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
         // ---- instances
         const parent = { originRelCam: pose.centerRelCam, q: pose.qFixedToRoot, prevOriginRelCam: pose.prevCenterRelCam, prevQ: pose.prevQFixedToRoot };
         for (const pl of rt.placed) {
+          const lit = st.night > 0.05 && (pl.visual.lights?.length ?? 0) > 0;
+          if (!lit && lodSelector.sizePx(v3.add(parent.originRelCam, quat.rotate(parent.q, pl.origin)), parent.q, ORIGIN, pl.reach) < MIN_STRUCTURE_PX) continue;
           let item = 0;
           pl.visual.pose(
             st,
