@@ -46,7 +46,8 @@ test('fleet pictures in the vehicle lab', async ({ page }) => {
     const s = await saveScreenshot(page, `fleet-models/${v.dir ?? v.vehicle}`, v.name);
     const stats = await page.evaluate(() => {
       const f = window.__veh!.vehicle;
-      return { vessels: f.stats.vessels, notShown: f.stats.notShown, instances: f.stats.instances, triangles: f.stats.triangles, status: f.status() };
+      // (With dock=: where the two ports' faces are, and their distance.)
+      return { vessels: f.stats.vessels, notShown: f.stats.notShown, instances: f.stats.instances, triangles: f.stats.triangles, status: f.status(), ...(window.__veh!.docked ? { docked: window.__veh!.docked } : {}) };
     });
     console.log(`[${v.vehicle}/${v.name}] ${s.file} mean ${s.stats.meanLuma.toFixed(1)} ${JSON.stringify(stats)}`);
   }

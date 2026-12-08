@@ -14,6 +14,7 @@ import type { QuatTuple, Vec3Tuple } from '@/core/math';
 import { MeshBuilder, polar, xf } from '../geom/builder';
 import { DEG, Profile, TAU, arcPath, bolt, boltCircle, box, frustum, lathe, pipe, ringSolid, rod, torus, tube } from '../geom/prims';
 import type { MatId } from '../materials';
+import { nozzleWallOf } from '../nozzleHeat';
 import { band, buildModel } from './common';
 import { Params, type PartGenerator, type PoseInput, type PoseSink } from './types';
 
@@ -46,6 +47,9 @@ export const engineLiquid: PartGenerator = ({ def, params }) => {
   const pumps = P.num('pumps', 2);
   const hotFrom = P.num('hotFrom', 0.72);
   const hotScale = P.num('hotScale', 1);
+  // The hot section's wall: its temperature in a full-thrust burn, the space it cools to, its heat capacity per
+  // area and its emissivity (nozzleHeat.ts: the law the vessel feature keeps `nozzleTemp` by).
+  const wall = nozzleWallOf(P, where);
   const bootR = P.num('bootRadius', 0);
   const bootY = P.num('bootY', 0);
   const bellMat = P.str('bell', 'nozzle-wall') as MatId;
@@ -471,11 +475,15 @@ export const engineLiquid: PartGenerator = ({ def, params }) => {
       const cz = Math.cos(hz);
       rot = [sx * cz, -sx * sz, cx * sz, cx * cz];
     }
+    // The lower band (hotB, the lip) at the wall's temperature, the upper one (hotA) a fifth nearer the cold;
+    // `hotScale` < 1: a hot section that runs cooler than the wall the law follows (a booster's short lip).
+    // (Below the black-body table's 500 K the mesh shader adds no light: a cold wall shows its material.)
     const T = input.anim.nozzleTemp;
-    const glow = T > 300 ? 260 + (T - 260) * hotScale : 0;
+    const c = wall.coldTemp;
+    const glow = T > c ? c + (T - c) * hotScale : 0;
     emit('engine', null, rot);
-    emit('hotA', null, rot, { temperature: glow > 0 ? 260 + (glow - 260) * 0.8 : 0 });
+    emit('hotA', null, rot, { temperature: glow > 0 ? c + (glow - c) * 0.8 : 0 });
     emit('hotB', null, rot, { temperature: glow });
   };
-  return { models, pose, sootSeconds };
+  return { models, pose, sootSeconds, nozzle: wall };
 };

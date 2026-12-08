@@ -1,7 +1,7 @@
 /**
  * Launch-complex structures: every structure listed for a site has a generator, its meshes are valid at
  * every LOD, it stands on the pad surface, and its moving pieces (swing arms, crew arm) move away from the
- * vehicle when they retract. Also the nozzle temperature model of the vessel feature.
+ * vehicle when they retract. (The nozzle's heat, which this file held too: nozzleHeat.test.ts.)
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
@@ -13,7 +13,6 @@ import { checkMesh } from '@/render/vehicle/geom/validate';
 import { isMatId } from '@/render/vehicle/materials';
 import { generateStructure, siteGeneratorIds, type SiteState, type SiteVisual } from '@/render/vehicle/site';
 import { LEVEL_GROUND, siteGround, siteSurvey, structureGround, surveySectionOf } from '@/render/vehicle/site/survey';
-import { nozzleEquilibrium, stepNozzleTemp } from '@/render/vehicle/vesselFeature';
 
 let defs: DefLibrary;
 const visuals: { site: string; pad: string; cls: string; index: number; model: string; offset: Vec3Tuple; heading: number; visual: SiteVisual }[] = [];
@@ -296,54 +295,5 @@ describe('launch complex structures', () => {
       expect(t[1]!, key).toBeLessThan(260_000);
       expect(t[2]!, key).toBeLessThan(40_000);
     }
-  });
-});
-
-describe('nozzle temperature model', () => {
-  it('equilibrium rises with throttle and stays within the radiative range', () => {
-    expect(nozzleEquilibrium(0)).toBeGreaterThan(500);
-    expect(nozzleEquilibrium(1)).toBeLessThan(1600);
-    expect(nozzleEquilibrium(0.5)).toBeGreaterThan(nozzleEquilibrium(0.2));
-    expect(nozzleEquilibrium(1)).toBeGreaterThan(nozzleEquilibrium(0.5));
-    expect(nozzleEquilibrium(7)).toBe(nozzleEquilibrium(1));
-  });
-
-  it('heats toward the equilibrium without overshoot and is independent of the step size', () => {
-    const target = nozzleEquilibrium(1);
-    let T = 260;
-    let prev = T;
-    for (let i = 0; i < 600; i++) {
-      T = stepNozzleTemp(T, true, 1, 1 / 60);
-      expect(T).toBeGreaterThanOrEqual(prev);
-      expect(T).toBeLessThanOrEqual(target + 1e-6);
-      prev = T;
-    }
-    expect(T).toBeGreaterThan(target - 30);
-    // 10 s in one step is the same as 600 steps of 1/60 s.
-    expect(stepNozzleTemp(260, true, 1, 10)).toBeCloseTo(T, 3);
-    expect(stepNozzleTemp(900, true, 1, 0)).toBe(900);
-  });
-
-  it('cools monotonically after shutdown, fast while it glows and slowly afterwards', () => {
-    const hot = nozzleEquilibrium(1);
-    let T = hot;
-    let t = 0;
-    let at10 = 0;
-    for (let i = 0; i < 60 * 240; i++) {
-      const next = stepNozzleTemp(T, false, 0, 1 / 60);
-      expect(next).toBeLessThanOrEqual(T + 1e-9);
-      T = next;
-      t += 1 / 60;
-      if (Math.abs(t - 10) < 1 / 120) at10 = T;
-    }
-    // Still visibly glowing 10 s after shutdown, dark (below the 800 K where emission is visible) well within minutes.
-    expect(at10).toBeGreaterThan(820);
-    expect(at10).toBeLessThan(hot - 150);
-    expect(T).toBeLessThan(700);
-    expect(T).toBeGreaterThanOrEqual(260);
-    // Large steps land near the fine-stepped result.
-    let coarse = hot;
-    for (let i = 0; i < 24; i++) coarse = stepNozzleTemp(coarse, false, 0, 10);
-    expect(Math.abs(coarse - T)).toBeLessThan(25);
   });
 });

@@ -9,11 +9,26 @@ product changed yet. Items 2 to 5 not begun.
 
 | Item | State | Commit |
 |---|---|---|
-| 1 The nozzle's white disc | under way: reproduction | - |
-| 2 The site's main-thread cost on the pad | not begun | - |
-| 3 vehicle-pad-17 (the frame's one upload budget) | not begun | - |
-| 4 The turntable, every craft | not begun | - |
-| 5 A Kestrel docked at the Atoll | not begun | - |
+| 1 The nozzle's white disc | under way: reproduction spec 0323796d; the law of a nozzle's heat from the part's data (nozzleHeat.ts) | - |
+| 2 The site's main-thread cost on the pad | measurement spec written (site-cpu.perf.spec.ts, ca560fd9), not flown | - |
+| 3 vehicle-pad-17 (the frame's one upload budget) | the site's geometry in the frame's one budget, proof by counts; resolved | 6836bc95, 6b303a3b |
+| 4 The turntable, every craft | contact sheet tool written, not flown | - |
+| 5 A Kestrel docked at the Atoll | the lab's docked scene (`dock=`), not flown | 7949683a |
+
+### Item 3: request vehicle-pad-17, the site's geometry in the frame's one upload budget (6836bc95)
+
+src/render/vehicle/siteFeature.ts `stepPads`: the site's own budget (`UPLOAD_BYTES_PER_FRAME`, 1 MiB a frame beside the
+store's 2 MiB) is gone; every geometry write takes its bytes from THE FRAME'S ONE BUDGET (`MeshSystem.takeUploadBytes`,
+RENDER_API 10.1; labels `site.<site>.<pad>.structure<i>`, `site.<model>.lod<k>`), after the store's texture bands of
+the frame (the core's order, unchanged: the nearest pad's maps before a farther pad's structures). The take is made
+inside the `ModelSource.step` that writes the bytes, so the budget counts exactly what is written (a refused take
+ends the site's writes for the frame and costs the step's least, 0.25 ms of the 3 ms share). `SiteStats.uploadBytes`
+= what the budget granted the site. Proof by counts, tests/unit/vehicle/textures.test.ts "THE FRAME'S ONE BUDGET" (the
+real TextureLoads, two 2048 maps asked while LC-1 comes in at 300 m): 31 frames, no frame over 2,097,152 bytes but by
+one write alone (2 frames: a 4 MiB mip level), the site and the maps in one frame 10 times, the site's next structure
+waiting behind a frame the maps filled 14 times, the pad placed in frame 20 and drawn whole in every frame after it.
+A frame of the site alone now writes up to the whole budget (2 MiB) where it wrote 1 MiB; a frame of both writes at
+most 2 MiB where it could write 3. The legs' picture: see the STATE (not flown yet).
 
 ## Builder 3 (from 2026-12-08; the lead's items 1 to 5)
 

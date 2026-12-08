@@ -60,7 +60,10 @@ registerSiteGenerator(id, g)   siteGeneratorIds()
 //                 LEVEL_GROUND   surveySectionOf(siteId)   interface GroundField { hi(x, z); lo(x, z); surveyed }
 materialDef(id): PbrMaterialDef   MATERIAL_IDS   materialTextureFiles()
 DECAL_SECTION   decalSheetOf(defs): DecalSheet   createDecalSheet(def)   layoutDecals(def)     // sheet.uv(name), .aspect(name), .has(name), .foil(name)
-nozzleEquilibrium(throttle): K     stepNozzleTemp(T, firing, throttle, dt): K
+// nozzleHeat.ts (fleet-pads builder 4): the law of a nozzle wall's heat, from the engine visual file's hotTemp, coldTemp,
+// wallHeatCapacity, wallEmissivity; exact for any dt (one step of N s = any steps adding up to N)
+nozzleWallOf(params, where): NozzleWall      nozzleEquilibrium(wall, throttle): K      nozzleCoolingSeconds(wall, from, to): s
+stepNozzleTemp(wall, T, firing, throttle, dt): K      PartVisual.nozzle?: NozzleWall
 legPose(leg, deploy, compression): LegPose      // foot joint of a landing leg (the sim's own rule)
 shieldGlowLuminance(T): cd/m^2                  // hottest point of an ablating heat shield (see below)
 ```

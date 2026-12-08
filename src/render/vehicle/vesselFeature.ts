@@ -42,6 +42,7 @@ import { registerCoarseTextures } from './materials';
 import { hollowPart, type BuiltModels } from './modelBuild';
 import { sharedModelSource, type ModelSource } from './modelSource';
 import { engineMounts } from './mounts';
+import { nozzleEquilibrium, stepNozzleTemp } from './nozzleHeat';
 import { PartHistory } from './partHistory';
 import type { PartAnim, PartVisual, PoseInput, PoseOpts } from './parts/types';
 
@@ -231,29 +232,6 @@ export function departedVessels(prev: SimSnapshot, snapshot: SimSnapshot): Vesse
   return out;
 }
 
-/** Temperature the radiatively cooled nozzle sections settle at for a throttle setting, K. */
-export const nozzleEquilibrium = (throttle: number): number => 560 + 900 * Math.sqrt(Math.max(0, Math.min(1, throttle)));
-
-/** One step of the nozzle temperature model: fast heating while firing, T^3-accelerated cooling after. */
-export function stepNozzleTemp(T: number, firing: boolean, throttle: number, dt: number): number {
-  const ambient = 260;
-  if (dt <= 0) return T;
-  if (firing) {
-    const target = nozzleEquilibrium(throttle);
-    return target + (Math.max(T, ambient) - target) * Math.exp(-dt / 2.5);
-  }
-  // Radiative cooling: time constant grows as the part cools (about 6 s at 1400 K, minutes near 600 K).
-  let t = Math.max(T, ambient);
-  let left = dt;
-  while (left > 1e-6 && t > ambient + 1) {
-    const tau = 6 * Math.pow(1400 / t, 3);
-    const h = Math.min(left, tau * 0.25);
-    t = ambient + (t - ambient) * Math.exp(-h / tau);
-    left -= h;
-  }
-  return t;
-}
-
 /** A state eased towards its target at a constant rate: there after `seconds`; `dt` the time since the frame before. */
 function ease(cur: number, target: number, seconds: number, dt: number): number {
   if (dt <= 0 || cur === target) return cur;
@@ -301,6 +279,11 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
   /** The epoch of the ROOT frame the ghosts' positions and velocities are held in. */
   const frameEpochs = new FrameEpochTracker();
   let lastUt = Number.NaN;
+  /**
+   * The universe's seconds since the frame before, whole (the other states take at most an hour of them a frame):
+   * a nozzle's heat follows its law over every second that passed, at x1, under physics warp or on rails alike.
+   */
+  let elapsed = 0;
   const stats: VesselVisualStats = {
     vessels: 0,
     instances: 0,
@@ -492,16 +475,20 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
       }
     }
     const prelaunch = vessel.situation === 'prelaunch';
+    const wall = hasEngine ? e.visual.nozzle : undefined;
     if (first) {
-      // First sight: take the state as it is (no animation from a made-up past).
+      // First sight: take the state as it is (no animation from a made-up past): a nozzle firing stands at its
+      // wall's temperature for the throttle, one that is not stands cold.
       a.frost = prelaunch ? 1 : 0;
       a.clamp = clampReleased ? 1 : 0;
       a.antenna = antenna ? 1 : 0;
       a.lamp = lamp ? 1 : 0;
+      if (wall) a.nozzleTemp = firing ? nozzleEquilibrium(wall, throttle) : wall.coldTemp;
     }
     e.seen = true;
     if (hasEngine) {
-      a.nozzleTemp = stepNozzleTemp(a.nozzleTemp, firing, throttle, dt);
+      // The wall's heat by its law over every second since the frame before (nozzleHeat.ts).
+      if (wall) a.nozzleTemp = stepNozzleTemp(wall, a.nozzleTemp, firing, throttle, elapsed);
       if (firing && e.visual.sootSeconds) a.soot = Math.min(1, a.soot + (dt * (0.4 + 0.6 * throttle)) / e.visual.sootSeconds);
     }
     for (const ea of e.engineAnims) if (ea.soot > a.soot) a.soot = ea.soot;
@@ -647,7 +634,8 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
       ctx.perf.cpuBegin('vehicle.instances');
       const snapshot = frame.snapshot;
       latest = snapshot;
-      const dt = Number.isFinite(lastUt) ? Math.max(0, Math.min(3600, snapshot.ut - lastUt)) : 0;
+      elapsed = Number.isFinite(lastUt) ? Math.max(0, snapshot.ut - lastUt) : 0;
+      const dt = Math.min(3600, elapsed);
       lastUt = snapshot.ut;
       lodSelector.begin(frame);
       batch.begin(frame);

@@ -5,7 +5,8 @@
  *
  * docs/handoff/vehicle-pad.md is the manual.
  */
-export { createVesselVisualFeature, nozzleEquilibrium, stepNozzleTemp, type VesselVisualFeature, type VesselVisualOptions, type VesselVisualStats } from './vesselFeature';
+export { createVesselVisualFeature, type VesselVisualFeature, type VesselVisualOptions, type VesselVisualStats } from './vesselFeature';
+export { nozzleCoolingSeconds, nozzleEquilibrium, nozzleWallOf, stepNozzleTemp, type NozzleWall } from './nozzleHeat';
 export { createSiteFeature, type SiteFeature, type SiteFeatureOptions, type SiteStats } from './siteFeature';
 export { generateStructure, registerSiteGenerator, siteGeneratorIds, type SiteGenerator, type SiteState, type SiteVisual } from './site';
 export { generatePart, generatorIds, hasGenerator, registerGenerator, NEUTRAL_ANIM } from './parts';

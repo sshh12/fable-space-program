@@ -10,6 +10,7 @@
 import type { DefLibrary, PartDef } from '@/core/contracts/defs';
 import type { ModelData } from '@/core/contracts/render';
 import type { ModuleState } from '@/core/contracts/sim';
+import type { NozzleWall } from '../nozzleHeat';
 import type { QuatTuple, Vec3Tuple } from '@/core/math';
 import type { BuiltMesh } from '../geom/builder';
 
@@ -30,7 +31,7 @@ export interface PartModel extends ModelData {
 
 /** Presentation state the feature keeps per part instance (history the snapshot does not carry). */
 export interface PartAnim {
-  /** Temperature of the radiatively cooled nozzle sections, K. */
+  /** Temperature of the radiatively cooled nozzle sections, K (0 until the feature first steps it: a part without such a wall). */
   nozzleTemp: number;
   /** 0..1 soot from engine firing history; multiplied by the vertex soot weights. */
   soot: number;
@@ -101,6 +102,11 @@ export interface PartVisual {
    * mounted on) completely. Absent or 0: the part has no engine, or one that burns clean.
    */
   sootSeconds?: number;
+  /**
+   * The radiatively cooled wall of the part's engine nozzle, whose temperature the vessel feature keeps in
+   * `PartAnim.nozzleTemp` by its law (nozzleHeat.ts). Absent: the part has no such wall (nozzleTemp stays 0).
+   */
+  nozzle?: NozzleWall;
 }
 
 export type PartGenerator = (ctx: GenContext) => PartVisual;
