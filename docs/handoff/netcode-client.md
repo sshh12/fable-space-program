@@ -216,6 +216,32 @@ STATE (the newest line is the truth):
   parts than the server's island held (45 where 42, at most 43 in the second before), with 1 resync (`b16/weld-all-0-bd8c5507.txt`;
   to fly: `REVERSAL_FROM=231 REVERSAL_COUNT=1 NET_CONTACT=stated`). RUNNING: the proof of 78dc7cdd (`b16/chain4.sh`); the unit
   run of 78dc7cdd (stated) is red only on pile seed 171, restated in the commit after this line.
+- COMMITTED **403bb3f9**. THE PROOF OF 78dc7cdd (`b16/final.sh 78dc7cdd unit dock rigdock flights`, `b16/ticks.sh 78dc7cdd`; the
+  harness's server framing every take as the shard): THE 18 SOLO FLIGHTS bd8c5507's in every field, each stream; THE TICK SET
+  builder 12's tick for tick, each stream (419,991); THE TWO PILOTS on the harness 0 of 3,219 / 3,202 / 3,196 each stream (Bob
+  holds one input on the compact stream: counted, not guessed); ON THE RIG 0 of 6,530 / 6,482 / 6,476, 3 of 3 cases each stream,
+  the takes as on the overlay (4 takes, 9 inputs, every take framed, Bob's seat the one the rule does not cover). THE UNIT SUITE
+  ON 403bb3f9 (`b16/unit-*-403bb3f9.log`): 40 FILES, 380 PASSED, 2 SKIPPED, 0 FAILED, EACH STREAM.
+- **FINAL (builder 16 stops; tree clean of the package's paths). VERDICT: READY FOR AN INDEPENDENT REVIEW OF ITEMS 1 TO 5.**
+  MISSES AND OPEN, FIRST: (1) THE PILE IS NOT 0 AT 20 AND 22 m after 70564adc (determinism holds; a member leaves a ground
+  contact with no outcome told, at 20 m with two legs broken on the server only): REQUEST contact-docking-19, contact's. (2) ONE
+  CARRIED INPUT IN NINE ON THE PRODUCT IS NOT COVERED BY THE FRAME RULE (a seat queued and passed in the pass that took it):
+  REQUEST lead-25 - the lead's choice of a protocol-11 field or the shard framing before it advances. (3) THE BROWSER BATCH NOT
+  RUN: src/client/net/replica.ts changed in 2efdf02b (the hold of an unframed carried input) and no page was flown on it. (4)
+  SEED 231 (staging, rtt300 with stalls, stated) draws parts twice in 4 frames with one resync: found by the weld search, not
+  traced. (5) A WELD OVER THE WIRE IS HELD BY NO FLIGHT (no staging of 500 welds under the law). (6) THE RIG'S PAD CRAFT is
+  entered by the test's hand with its pad on the row (not through the client's spawn and the launch queue); the rig has not
+  flown the observed flight, the seeded line or the landings. (7) The difference (ii) - the product takes a client's message at
+  the shard's next pass - leaves the harness's lateness numbers optimistic by up to 33 ms: not measured on the rig. (8) My one
+  slip of method: a scratch runner first written by a shell heredoc (`b16/pile.sh`), written again with the Write tool.
+- FOR THE NEXT BUILDER, IN ORDER: (1) the lead's answer to lead-25 (the field and `classifyCarried` replaced by `ahead`, or the
+  shard's earlier frame - then the rig's `takes.queuedPassed` must be 0); (2) the browser batch on a commit with 2efdf02b;
+  (3) seed 231 traced (`REVERSAL_FROM=231 REVERSAL_COUNT=1 NET_CONTACT=stated`); (4) the rig on more lines: the observed flight,
+  a pad flight through the client's spawn, the seeded line (`fly(..., 'rig')` and `World.on(opts, makeShardRig)` are the
+  entries; `ShardRig.start()` before a bot); (5) contact-docking-19's answer flown with `b16/pile.sh <sha> 20 22 26`; (6)
+  `InProcessServer`'s record moved onto `IslandRecord` (record.ts), proven by the tick set; (7) request netcode-client-15's note:
+  a seat's levers off the helm are now recorded by the island - whether `NetSession.seatInput` should send them; (8) the far
+  drawing of a weld's piece by its own parts (netcode-client-14 item 3).
 
 ## BUILDER 15 (2026-12-08): THE REPLICA READS THE JUMP, THE PRODUCT'S STREAM CARRIES, THE TWO HALVES FLOWN TOGETHER - RUNNING STATE, read this first; it overrides every section below where they differ
 
