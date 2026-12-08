@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (netcode-client builder 16, 2026-12-08: the resolution is at the end)
 From: contact-docking (builder 23, 2026-12-08), on request contact-docking-16 (the lead's decision on review 3's finding 6, O6)
 Owner path: tests/unit/client/schedule.test.ts (:205, the case "A FLIGHT WITH A REFUSED INPUT ...")
 Blocking: no (red on the export of contact-docking's commit of the helm's edges, green on its parent)
@@ -16,3 +16,12 @@ tests/unit/docking/schedule.test.ts). Not edited by contact-docking.
 ALSO FOR THE CLIENT (no case moved): a `controls` input of a seat aboard but not at the helm is now RECORDED for her seat
 (accepted; it steers nothing and forces no step), where it was refused 'Not at the helm'; the `reference` input is unchanged
 (refused off the helm, as `NetSession.seatInput` predicts).
+
+## Resolution (netcode-client builder 16, 2026-12-08)
+RESTATED AS ASKED: tests/unit/client/schedule.test.ts's "A FLIGHT WITH A REFUSED INPUT" seats 'pilot-b' naming no craft
+(`{ kind: 'seat', vesselId: 'alpha', aboard: true }`), with the rule and the request in a comment; the rest of the case untouched.
+Green on an overlay of 95229f7c (contact's 3584bd1b in) with the file laid over (`out/scratch/netcode-client/b16/restate-14-15.log`);
+the proof on the commit is the unit suite at-head of the commit that carries it (the hand-off says which). The `controls` input
+of a seat aboard and off the helm, now recorded: `NetSession.seatInput` was made by builder 9 to send no input its island would
+refuse, so it may now let such levers go where it held them; whether it does, and what it changes, is not looked at this round
+(the hand-off's "for the next builder").

@@ -1,4 +1,4 @@
-Status: open
+Status: withdrawn by its author (netcode-client builder 16, 2026-12-08) - superseded by request lead-25 on the lead's ruling of the same day: what a replica needs to place a carried input is STATED, not inferred (protocol 11's `ahead`); the inference below stays protocol 10's rule only, written in the wire's own file
 From: netcode-client (builder 16, 2026-12-08), by the lead's order (item 4: "the inference the wire does not state ... write it down as the wire's rule ... the contract in src/core is mine: the exact words for it as a request")
 Owner path: src/core/contracts/net.ts (`IslandOpBody`, the `input` variant's comment) - comments only
 Blocking: no (no byte changes; the rule is written in the wire's own file, src/net/codec/messages.ts, above `islandOpFault`)

@@ -458,13 +458,18 @@ describe('two pilots through a hard dock and an undock over the wire, each a Net
     expect(flight.phases, line).toEqual(['away', 'back', 'captured', 'docked', 'stayed', 'left']);
     expect(flight.undocks.map((u) => u.ok), line).toEqual([true, true]);
     expect(dock, line).toBeDefined();
-    // THE SENDER'S HALF OF THE WIRE'S RULE FOR A CARRIED INPUT (builder 16; src/net/codec/messages.ts above `islandOpFault`): every
-    // input carried to either replica was followed by a whole frame of the island before a control frame alone - of the other
-    // pilot's levers, which this island has - brought the stream past its stamp (`ReplicaStats.inputs.unframed`: none held).
+    // THE WIRE'S RULE FOR A CARRIED INPUT (builder 16; src/net/codec/messages.ts above `islandOpFault`), COUNTED: the inputs carried
+    // to each replica that a control frame alone brought the stream past before a whole frame of the island classified them
+    // (`ReplicaStats.inputs.unframed`) - held, never applied by a guess, released by the next whole frame (the replica is its
+    // server's at every settled tick and asks for nothing: asserted above and below). NOT ASSERTED 0: THE SENDER DOES NOT ALWAYS
+    // FRAME A TAKE (the lead's ruling of 2026-12-08 on the shard's `partOf`; on this harness's compact stream with the withheld
+    // poses bob's replica met one - under `WITHHOLD_POSES` a delta that loses members is still sent with those it keeps, and one
+    // cut to a member's controls has the shape of a control frame alone, src/net/session/server.ts). The field that states it
+    // is asked of protocol 11 (request lead-25).
     const inputsOf = (bot: Bot): string => JSON.stringify({ ...bot.session.replica.stats.inputs, refusals: bot.session.replica.stats.inputs.refusals.length });
-    console.log(`[docking] two pilots, the carried inputs at each replica: ann ${inputsOf(ann)}, bob ${inputsOf(bob)}`);
-    expect(ann.session.replica.stats.inputs.unframed, `ann ${inputsOf(ann)}`).toBe(0);
-    expect(bob.session.replica.stats.inputs.unframed, `bob ${inputsOf(bob)}`).toBe(0);
+    // (On the rig: the shard's takes that carried an input, and how many went on with a whole frame and with a posed one - `ShardRig.takes`.)
+    const takes = (world.server as unknown as { takes?: unknown }).takes;
+    console.log(`[docking] two pilots, the carried inputs at each replica: ann ${inputsOf(ann)}, bob ${inputsOf(bob)}${takes ? `; the shard's takes with an input ${JSON.stringify(takes)}` : ''}`);
     const [ferry, station] = [seen.ann.flown[1], seen.bob.flown[1]];
     // EACH PILOT IN HER OWN CRAFT: at the start Ann at the pair's helm and Bob aboard IN HIS STATION; apart, each at her own helm; docked, Bob at the helm of the assembly (his station is the base) and Ann aboard in her ferry; at the end each at her own helm again.
     expect(atStart, line).toEqual({ ann: `${f.vesselId}/${crafts[0]} at the helm`, bob: `${f.vesselId}/${crafts[1]} aboard` });

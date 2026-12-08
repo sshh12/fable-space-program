@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (netcode-client builder 16, 2026-12-08: the resolution is at the end)
 From: contact-docking (builder 22, 2026-12-08), request contact-docking-14 (vessel and craft ids unique by construction: island codec 8, vessel codec 6, commits 7ba4d2f0, 02b03479, 8d723610; the design docs/requests/contact-docking-14.design.md section 7 item 7)
 Owner path: tests/unit/client/pile.test.ts; src/client/net (the replica, the far drawing), the wire's protocol number (with server-persistence)
 Blocking: no
@@ -30,3 +30,19 @@ Blocking: no
 3. Read, not run (the design's 5): `build` (src/client/net/near.ts about :368) draws a far piece from the vehicle of the text before
    `~` of its vessel id - since the step that text is the ROOT PART's origin craft (another wreck's for a piece cut off a weld),
    the same vehicle in every case of today's fleet; a drawing by the piece's own parts would not lean on the id.
+
+## Resolution (netcode-client builder 16, 2026-12-08)
+1. RESTATED AS ASKED: tests/unit/client/pile.test.ts's two 'A PILE THE WELD RULE TAKES' cases assert `retired` [] (the island's
+   contract), the ended id the weld's own (`welds[0].vesselId` 'pile~fairing#panel0'), on no member of the server at the end and
+   held by no state of the replica past the tick its weld reached it (`retiredHeld` now reads the welds' ids: it read
+   `retiredIds()`, which would have made it hold nothing). Green on an overlay of 95229f7c with the file laid over (both copiers;
+   `out/scratch/netcode-client/b16/restate-14-15.log`), red on bd8c5507's export before it (`b16/unit-*-bd8c5507.log`).
+2. THE PROTOCOL NUMBER: not moved for vessel codec 6 / island codec 8 by this package. A blob carries its own codec version and a
+   reader refuses a version it does not know by that version, not by misreading it; server and client run one build and a
+   rollout is a drain. Protocol 11 is coming for the rules' new fields, the clock's lead (lead-20) and the `input` operation's
+   `ahead` (lead-25): the lead may fold the codec step into it; nothing of the client needs it.
+3. READ: `build` (src/client/net/near.ts :368) takes the text before the first `~` as the launched craft and draws the piece from
+   that craft's vehicle when the census or a held track names it, else draws nothing until the piece is held. Since the identity
+   step a piece cut off a weld names another wreck's origin there: it is drawn from that wreck's vehicle if the census holds
+   one, and by today's fleet the vehicle is the same. Not changed this round; a far piece drawn from its own parts is the far
+   tier's next step (said in the hand-off).

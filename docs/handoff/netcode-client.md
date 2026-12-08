@@ -153,6 +153,33 @@ STATE (the newest line is the truth):
   split changed the member list) states the pose of a member whose contact outcome is due and not yet stamped; the compact
   stream's withheld-pose rules (`WITHHOLD_POSES`: the host states no pose of a member whose outcome is due, the session none
   while one is unsent) leave such members out of the key. For the user's decision on the server's two defaults.
+- THE SEEDS' BISECT (on exports, each stream): on 0152dd07 (the law's parent) seeds 0 to 99 are builder 15's in every field of
+  every record; on 9fbf205a (THE CRASH LAW) they are e7d4c6d6's in every record. THE LAW MOVED THEM.
+- **THE LEAD'S MESSAGE OF 2026-12-08 (the server's builder 18 stopped) - ANSWERED.** (a) ITEM 4 RULED: "what a replica needs to
+  place a carried input is STATED, not inferred". What the wire has beside an `input` operation today, read: its stamp is the
+  input's own tick, `seq` the island's operation order, no batch tick (a frame has no header), a `stepped` record only where the
+  island integrated; so nothing says where the server stood but the frames. REQUEST lead-25 FILED (`ls docs/requests`: lead-24 is
+  contact's): PROTOCOL 11, ONE VARINT `ahead` ON THE `input` BODY - ticks the stamp lies after the island's tick at the take
+  (0 in the call, k > 0 queued standing at `tick - k`): 1 byte under 128 ticks, 2 under 16,384, against an operation of 26 bytes
+  and more; it states the route AND where the server stood (a replica's ring then holds a queued input where the server's bytes
+  do: the harness's `queued` ticks become comparable); the contract's exact words, the codec's field, the sender's one line.
+  lead-23 WITHDRAWN in its favour; the comment above `islandOpFault` says protocol 10 only and names lead-25. (b) ON THE RIG, HOW
+  MANY TAKES CARRY AN INPUT WITH NO FRAME AFTER THEM (`ShardRig.takes`: every `server` link message to a session decoded, one
+  handle table - the link's): THE TWO PILOTS on an overlay of 1c5767dd: 4 takes carried an input; all 4 went on with a whole
+  frame (a key, or a delta that is no control frame alone) in the same batch; ONLY 2 (stated) and 1 (compact) WITH A FRAME
+  THAT STATES A POSE. The three solo flights: none (a pilot alone is carried no input of her own). At the client: Ann and Bob
+  `inputs.unframed` 0 on the rig, each stream. (c) ON THE HARNESS'S COMPACT STREAM BOB MET ONE (bd8c5507: `unframed` 1 of 6
+  heard; 0 unexplained, nothing asked: held, not guessed): under `WITHHOLD_POSES` the session layer sends a delta that lost
+  members with those it keeps (src/net/session/server.ts), and one cut to a member's controls HAS THE SHAPE OF A CONTROL FRAME
+  ALONE - the wire cannot tell the two apart (said above `islandOpFault`, in lead-25). My assertion of 7b03d12a (`unframed` 0 in
+  docking.test and shardRig.test) is TAKEN BACK: the count is printed, the rule's guarantee (held, never guessed, nothing asked)
+  is what the cases hold. (d) Contact's 28.1 read: seed 6 and seed 171 are, by its trace and by mine, scenes the law flies
+  otherwise, the replica's agreement holding.
+- REQUESTS netcode-client-14 AND -15 RESOLVED (filed by contact's builders 22 and 23 on the identity step and the helm's edges):
+  pile.test's two shared-scene cases (`retired` [] by the island's contract, the ended id the weld's own; `retiredHeld` reads the
+  welds' ids) and schedule.test's refused-input case (the seat names no craft) restated; green on an overlay of 95229f7c; the
+  protocol number not moved for the codec step (folded into protocol 11 if the lead wants); near.ts's far drawing read.
+  Context: about 640k tokens used.
 
 ## BUILDER 15 (2026-12-08): THE REPLICA READS THE JUMP, THE PRODUCT'S STREAM CARRIES, THE TWO HALVES FLOWN TOGETHER - RUNNING STATE, read this first; it overrides every section below where they differ
 

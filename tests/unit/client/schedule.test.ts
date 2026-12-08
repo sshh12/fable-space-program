@@ -201,8 +201,11 @@ describe('the replica replays by its server\'s schedule (request contact-docking
    */
   it('A FLIGHT WITH A REFUSED INPUT (and the host stepping at each one): by the schedule every settled control tick is the server\'s to the bit; on the replica\'s own rule it is not, from the first such tick', () => {
     const lone = (): SharedScene => ({ members: [{ vessel: orbiter(s.defs, 'alpha', 7, EARTH_MU, LEO), pilot: PILOT }], rules: DEFAULT_UNIVERSE_RULES, ticks: 6 * 120 });
+    // (RESTATED BY BUILDER 16, request netcode-client-15: since contact-docking's commit of the helm's edges a `seat` input that
+    // names a craft another account sits in is refused ("Another pilot's craft"); an account that owns no craft of the vessel is
+    // seated by naming none, and the island seats it in the craft of the vessel's helm - 'alpha', not at the helm, as before.)
     const seat = (server: Island): void => {
-      expect(server.applyInput(input(server.tick, { kind: 'seat', vesselId: 'alpha', aboard: true, craftId: 'alpha' }, 'pilot-b')).accepted).toBe(true);
+      expect(server.applyInput(input(server.tick, { kind: 'seat', vesselId: 'alpha', aboard: true }, 'pilot-b')).accepted).toBe(true);
       server.step();
     };
     const flight = (followSchedule: boolean): { f: Flown; references: number[] } => {

@@ -139,9 +139,10 @@ function flyPile(copier: 'state' | 'codec'): PileFlight {
     }
     const mine = replica.island!;
     replicaParts.push({ tick: mine.tick, parts: total(mine) });
-    for (const id of server.retiredIds()) {
-      const weld = out.welds.find((w) => w.vesselId === id);
-      if (weld && server.tick >= weld.tick + WAY + 1 && mine.member(id)) out.retiredHeld.push(mine.tick);
+    // (THE IDS A WELD ENDED: the welds' own - request netcode-client-14: since the identity step, contact-docking's 7ba4d2f0,
+    // `Island.retiredIds()` is always empty; an id a weld ended is never borne again by construction.)
+    for (const weld of out.welds) {
+      if (server.tick >= weld.tick + WAY + 1 && mine.member(weld.vesselId)) out.retiredHeld.push(mine.tick);
     }
     if (out.reborn && out.reborn.replicaTick === null && mine.member(out.reborn.id)) out.reborn.replicaTick = server.tick;
   };
@@ -187,9 +188,13 @@ describe('the client meeting the pile', () => {
       const f = flyPile(copier);
       const line = `welds ${JSON.stringify(f.welds)}; retired ${JSON.stringify(f.retired)}; the re-broken piece ${JSON.stringify(f.reborn)}; replica states holding a retired id after its weld reached it ${f.retiredHeld.length}; with parts missing ${f.missing.length}, held twice ${f.doubled.length} (first ${f.missing[0] ?? '-'} / ${f.doubled[0] ?? '-'}); the island asked for ${f.asked.length} time(s) ${JSON.stringify(f.asked.map((x) => x.slice(0, 140)))}; checksum mismatches ${f.checksumMismatches}; at the end ${f.members.join(', ')}, against the server ${f.agreesAtEnd ?? 'agrees'}`;
       console.log(`[pile] the scene, ${copier}: ${line}`);
-      // THE SCENE IS ONE, BY ITS GUARANTEES: the panel welded into the tower, its id retired, and broken off again under the id of its generation.
+      // THE SCENE IS ONE, BY ITS GUARANTEES: the panel welded into the tower, its id ended by the weld, and broken off again under
+      // the id of its generation. (RESTATED BY BUILDER 16, request netcode-client-14: the identity step of contact-docking's
+      // 7ba4d2f0 - the island remembers no ids, `retiredIds()` is [] by its contract; the id a weld ends is the weld's own, never
+      // a member's again, on the server or in the replica.)
       expect(f.welds[0], line).toMatchObject({ vesselId: 'pile~fairing#panel0', into: 'pile~les' });
-      expect(f.retired, line).toContain('pile~fairing#panel0');
+      expect(f.retired, line).toEqual([]);
+      expect(f.serverMembers, line).not.toContain('pile~fairing#panel0');
       expect(f.reborn?.id, line).toBe('pile~fairing#panel0~2');
       // A RETIRED ID NEVER RETURNS, and the piece of its generation is in the replica from no tick before the server made it.
       expect(f.retiredHeld, line).toEqual([]);

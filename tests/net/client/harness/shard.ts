@@ -19,7 +19,8 @@
 import { DEFAULT_CHECKPOINT_CADENCE } from '@/core/contracts/universe';
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { UniverseRules } from '@/core/contracts/net';
-import type { Transport, WsSocketLike } from '@/net';
+import type { ServerMessage } from '@/core/contracts/net';
+import { decodeFrame, HandleTableIn, isControlFrame, type Transport, type WsSocketLike } from '@/net';
 import { tickOfInstant, utOfTick } from '@/sim/clock';
 import { awaitStartTerrain, placeStart, scenarioOf, settleLanded, warmStartSurface } from '@/sim/island/start';
 import type { Vessel } from '@/sim/vessel';
@@ -176,6 +177,10 @@ export class ShardRig implements WorldServer {
         case 'fatal':
           this.fatal.push(m.error);
           break;
+        case 'server':
+          this.noteTake(m.session, m.frame);
+          this.gateway?.fromShard(m);
+          break;
         case 'metrics':
         case 'answer':
         case 'frozen':
@@ -185,6 +190,46 @@ export class ShardRig implements WorldServer {
         default:
           this.gateway?.fromShard(m);
       }
+    }
+  }
+
+  /**
+   * THE WIRE'S RULE FOR A CARRIED INPUT, AT THE SENDER, ON THE PRODUCT (src/net/codec/messages.ts above `islandOpFault`; the
+   * lead's question of 2026-12-08: "say how many takes arrive without such a frame"): every batch the shard hands a session (one
+   * link `server` message: a pass's take for it) that carries an `input` operation, and whether the batch goes on, after its last
+   * such operation, with A WHOLE FRAME of the island (an `islandKey`, or an `islandDelta` that is not a control frame alone) and
+   * with A FRAME THAT STATES A POSE (a key, or a delta with a member's pose or contact state). Read from the shard's own frames,
+   * decoded with one handle table (the link's handles are the shard's, not a session's: tests/unit/server/rig.ts decodes so);
+   * before the gateway's budget (which may still replace a waiting delta).
+   */
+  readonly takes = { withInput: 0, whole: 0, posed: 0, unframed: [] as string[] };
+  private readonly handles = new HandleTableIn();
+
+  private noteTake(session: number, frame: Uint8Array): void {
+    const decoded = decodeFrame(frame, { source: 'server', handles: this.handles });
+    if (!decoded.ok) throw new Error(`the rig: a frame of the shard to session ${session} does not decode: ${decoded.error.code}`);
+    const list = decoded.messages as ServerMessage[];
+    let last = -1;
+    for (let i = 0; i < list.length; i++) {
+      const x = list[i]!;
+      if (x.type === 'islandOp' && x.body.op === 'input') last = i;
+    }
+    if (last < 0) return;
+    this.takes.withInput++;
+    let whole = false;
+    let posed = false;
+    for (const x of list.slice(last + 1)) {
+      if (x.type === 'islandKey') whole = posed = true;
+      else if (x.type === 'islandDelta') {
+        if (!isControlFrame(x)) whole = true;
+        if (x.vessels.some((v) => v.pose !== null || v.contact !== null)) posed = true;
+      }
+    }
+    if (whole) this.takes.whole++;
+    if (posed) this.takes.posed++;
+    if (!whole && this.takes.unframed.length < 8) {
+      const input = list[last] as Extract<ServerMessage, { type: 'islandOp' }>;
+      this.takes.unframed.push(`session ${session}: an input of tick ${input.tick} (${input.vesselId || 'no vessel'}), then ${list.slice(last + 1).map((x) => x.type).join(', ') || 'nothing'}`);
     }
   }
 

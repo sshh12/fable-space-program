@@ -575,8 +575,9 @@ const islandOpFields = struct<IslandOpFields>({ island: uint, epoch: uint, tick,
  * An `input` (protocol 10) is stamped at the tick its bytes state (`islandInputTick`: the only thing the wire reads of them),
  * names the input's vessel or none ('' allowed for this kind too: an `add`, a `rate` name none), and carries no checksum.
  *
- * THE RULE OF AN `input` THAT NO FIELD STATES (protocol 10; netcode-client builder 15 found it, builder 16 wrote it here; the
- * contract's words: request lead-23). An island takes an input one of two ways, and applies the two differently: IN THE CALL,
+ * THE RULE OF AN `input` THAT NO FIELD STATES (protocol 10 ONLY; netcode-client builder 15 found it, builder 16 wrote it here.
+ * The lead's ruling of 2026-12-08: what a replica needs to place a carried input is STATED, not inferred - protocol 11's `ahead`
+ * on the `input` body, request lead-25). An island takes an input one of two ways, and applies the two differently: IN THE CALL,
  * stamped at or before the tick it stands at (applied there, before the operations its call made; the stream stamps it AT
  * THAT TICK, restamped when it came late: src/universe/messages.ts `inputTaken`), or QUEUED, stamped after it (applied at
  * the head of the advance from its stamp, after the operations of the step that ended there, in the canonical order of the
@@ -594,10 +595,12 @@ const islandOpFields = struct<IslandOpFields>({ island: uint, epoch: uint, tick,
  * something else stands at its stamp (an operation, another input due there); (2) a take that sends no whole frame (a sender
  * that makes none when the island has not moved since its key) and (3) a frame of the take REPLACED IN PLACE by a later
  * take's while both wait in the session's budget (`budget.ts`: a delta supersedes the waiting delta of its key): the
- * receiver classifies by a later tick, which is (1) again.
- * A FIELD THAT STATED IT (for the next protocol): `queued: bool` on the `input` body, 1 byte a carried input; or the lead
- * of the stamp over the island's tick at the take as a `uint` (0: in the call), 1 byte for a lead under 128 ticks and 2
- * under 16,384 - against an operation of 26 bytes and more (header, stamp, the island's input of at least 11 bytes).
+ * receiver classifies by a later tick, which is (1) again. (4) THE SHAPE: under `WITHHOLD_POSES` the session layer sends a
+ * delta that lost members with those it keeps, and one cut down to a member's controls has the shape of a control frame alone
+ * (`isControlFrame`), which classifies nothing - the client met one on the harness's compact stream.
+ * THE FIELD THAT STATES IT (protocol 11, request lead-25): `ahead`, a `uint` on the `input` body - how many ticks the stamp lies
+ * after the tick the server's island stood at when it took the input (0: in the call; k > 0: queued, standing at `tick - k`):
+ * 1 byte under 128 ticks, 2 under 16,384, against an operation of 26 bytes and more.
  */
 function islandOpFault(m: IslandOpFields): string | null {
   if (m.body.op === 'input') {
