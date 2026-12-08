@@ -17,7 +17,7 @@
  *                   it is behind and told, and its lag is stated
  *   replay          the island replayed from its checkpoint and journal is the live island
  */
-import { describe, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
 import { Prng } from '@/core/math/hash';
 import { v3 } from '@/core/math/vec3';
@@ -25,6 +25,7 @@ import { encodeMessage } from '@/net/codec/framing';
 import { replayJournal, workOf } from '@/universe/host';
 import { clockMessageOf } from '@/universe/messages';
 import { TPS } from '@/universe/records';
+import { switchRulesOff } from '@/universe/ruleSwitch';
 import { debrisOf, shedPieces } from '../unit/docking/wreckScenes';
 import { controls, setup } from '../unit/sim-island/helpers';
 import { CAPSULE, FERRY, hostRig } from './hostRig';
@@ -178,5 +179,23 @@ describe('the rules\' bound of an island\'s work on a host of a shared universe 
     const welded = f.passes.findIndex((p) => p.members < 401);
     expect(welded, 'the pass the pile was welded in').toBeGreaterThan(0);
     expect(f.passes.slice(welded + 1).reduce((n, p) => n + p.steps, 0)).toBeGreaterThan(f.passes.slice(0, welded + 1).reduce((n, p) => n + p.steps, 0));
+  }, 600_000);
+
+  // THE LEAD'S FACT (3) OF F19 (the server's builder 17): with the bound OFF the review's pile's island stood ONE STRIDE PAST
+  // its due tick in 1 of 90 passes of the server's step-bound case. Held here at the universe's level (F20): the same pile
+  // and Bob, 90 passes of a control tick with no bound, after every pass each island at or short of the tick its plan was
+  // due at - never past it.
+  it('THE REVIEW\'S 200 CRAFT WITH THE BOUND OFF: after every one of 90 passes no island stands past the tick its plan was due at (Ann\'s pile and Bob\'s flight)', async () => {
+    const back = switchRulesOff(['host.work.rules']);
+    try {
+      const f = await flight('craft', 90);
+      console.log(`step-bound, the 200 craft with the bound off: ${says(f)}; Ann's lead over her due tick at most ${Math.max(...f.passes.map((p) => p.tick - p.due))}, Bob's ${Math.max(...f.passes.map((p) => p.bob.tick - p.bob.due))}`);
+      for (const [k, p] of f.passes.entries()) {
+        expect(p.tick, `pass ${k}: Ann's island stands at ${p.tick}, due at ${p.due}`).toBeLessThanOrEqual(p.due);
+        expect(p.bob.tick, `pass ${k}: Bob's island stands at ${p.bob.tick}, due at ${p.bob.due}`).toBeLessThanOrEqual(p.bob.due);
+      }
+    } finally {
+      back();
+    }
   }, 600_000);
 });
