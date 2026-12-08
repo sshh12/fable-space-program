@@ -6,10 +6,16 @@ deleted. Builder 1 of the package, 2026-12-02.
 
 ## LEAVE ROUND (2026-12-08, a short round of two items: requests session-switch-14 and session-switch-13) - THE NEWEST LINE IS THE TRUTH
 
+STATE, step 5 - THE SECOND LIST'S END (context: about 345k tokens used of 1M; the tree clean in this round's paths):
+EVERY ITEM DONE AND FLOWN. THE BROWSER JOB (one, class gpu-shared, PAGES OF 54fcde69, which hold ebb55d17 and a87f7493;
+no file of src/session or src/shell unserved; log out/scratch/session-switch/leave-round/b2-browser.log): 5 PASSED in
+3.3 min - tests/browser/menu/menu.spec.ts 4 of 4, tests/browser/app/leaveBoard.spec.ts 1 of 1 (the app's, unedited:
+lc-4 'reserved' before the leave, 'free' after, "9 of 9 pads free"; the flight menu's picture,
+out/screens/app-integration-1/leave-board-4-flight-menu.png, looked at: "Azimuth goes back to the hangar and the pad is
+released. Nothing is lost, and nothing is added to My Ships." - now through the pads store's `standsOnItsPad`).
 STATE, step 4 - THE SECOND LIST (the lead's rulings (a), (b), items 3 and 2 again, shell-menu-15; context: about 330k
 tokens used of 1M): BUILT AND COMMITTED (ebb55d17 code and cases, a87f7493 the view reference), CPU GATES GREEN, THE
-BROWSER JOB QUEUED (tests/browser/menu/menu.spec.ts and tests/browser/app/leaveBoard.spec.ts, class gpu-shared, log
-out/scratch/session-switch/leave-round/b2-browser.log).
+BROWSER JOB QUEUED.
 - THE RULE NOW (src/session/local.ts `onPad`, `notePads`, `clearOfItsPad`, `standsOnItsPad`): A CRAFT THAT HAS NOT
   CLEARED ITS PAD WHEN ITS PILOT LEAVES IT GOES BACK TO THE HANGAR AND THE PAD IS RELEASED, flown or not - in its clamps,
   50 m up, hopped and down on its pad again. THE LINE IS THE PAD'S CLEARANCE, the shared directory's own measure
