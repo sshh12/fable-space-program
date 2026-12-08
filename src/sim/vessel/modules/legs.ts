@@ -17,8 +17,9 @@ export const LEG_REBOUND_DAMPING_FACTOR = 4;
 export const LEG_LATERAL_TOLERANCE_RATIO = 0.625;
 
 /**
- * Advance the deploy animation and place the foot probes. A collapsed leg (`broken`) keeps in its `compression` the
- * length its strut was crushed by when it collapsed: what is left of it meets the ground there (dynamics/contact.ts).
+ * Advance the deploy animation and place the foot probes (every locked leg's, a collapsed one's included). A collapsed leg
+ * (`broken`) keeps in its `compression` the length its strut was crushed by when it collapsed: what is left of it meets the
+ * ground there (dynamics/contact.ts).
  */
 export function updateLegs(vessel: Vessel, st: Structure, dt: number): void {
   for (let i = 0; i < st.legs.length; i++) {
@@ -43,9 +44,14 @@ export function updateLegs(vessel: Vessel, st: Structure, dt: number): void {
         if (!s.broken[l]) s.compression[l] = 0;
         continue;
       }
-      // What is left of a collapsed leg is a contact of its own (dynamics/contact.ts): its pad stays at the deployed
-      // foot, its crushed length and its contact state are kept.
-      if (s.broken[l]) continue;
+      // THE PAD OF EVERY LOCKED LEG IS PLACED HERE, AT EVERY STEP, BEFORE ANYTHING OF THE STEP READS IT - a collapsed leg's
+      // too (what is left of it is a contact of its own, dynamics/contact.ts: its pad at the deployed foot, moved up its strut
+      // by the crushed length; that length and its contact state are kept). Its place is derived from the vessel's bytes
+      // alone (the part's pose and the definition) by this one expression. Request contact-docking-13: a collapsed leg's pad
+      // was once left where this line put it before the collapse (footStowed + (footDeployed - footStowed) x 1, which is not
+      // footDeployed to the bit), while a structure made again - a decoded island, a restored state, a part destroyed -
+      // stands it at footDeployed (`rebuildStructure`): a step was not a function of the island's bytes (the last bits of a
+      // crushed leg's contact force, and of the craft's motion from there).
       const p = partPoint(part, legFootLocal(ref.def, l, 1));
       pr.x = p.x;
       pr.y = p.y;

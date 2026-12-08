@@ -163,8 +163,8 @@ function probesOf(v: Vessel, state: { r: Vec3; v: Vec3 }, spin: Vec3, radius: nu
   return out;
 }
 
-/** The island and the craft placed for the drop. */
-function place(s: Setup, d: Drop): { island: Island; vessel: Vessel } {
+/** The island and the craft placed for the drop (the round trip's sweep flies the same start: roundTrip.ts). */
+export function place(s: Setup, d: Drop): { island: Island; vessel: Vessel } {
   const sc: ScenarioDef = s.defs.scenarios['qa-powered-descent']!;
   const tick = tickOfInstant(sc.startUt, 'qa-powered-descent');
   const island = createIsland(s.deps, { id: 'fall', tick, bodyId: d.body, mode: 'authoritative' });

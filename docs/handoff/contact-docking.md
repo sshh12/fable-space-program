@@ -8,6 +8,17 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 20, RUNNING (section 25; context: about 130k tokens used): **REQUEST contact-docking-13: THE CAUSE FOUND
+  AND CURED, NO BYTE CHANGED. A COLLAPSED LEG'S PAD (`Probe.x/y/z` of the structure, in memory) WAS NOT A FUNCTION OF THE
+  BYTES:** the live island left it where the legs' module last placed it before the collapse (`legFootLocal(def, l, 1)` =
+  footStowed + (footDeployed - footStowed) x 1: y -8.600000000000001 m on the lander) and a structure built again (a decoded
+  island, a restored state, a part destroyed) stood it at `footDeployed` (-8.6 m). THE CURE (src/sim/vessel/modules/legs.ts):
+  the module places every locked leg's pad at every step, a collapsed one's too. Bare-island pile (the request's scene, the
+  upper lander 20/22/26/36 m) and the scenario lander from 3 m: the first tick the bytes differed was the tick after the
+  collapse (+159 at 22 m: the lower lander's v, q, w, gLoad, properAccel); with the cure the same bytes at every tick to
+  rest. THE SWEEP (tests/unit/docking/roundTrip*.ts, 53 flights round-tripped at every tick): 53 of 53 on the working tree,
+  6 red on HEAD 2219ea63 without the cure (the 6 flights that rest on a collapsed leg). Gates: RUNNING (25.4).
+
 - 2026-12-08, builder 19, LAST (section 24; context: about 320k tokens used): **REQUEST contact-docking-9 ITEM 1 BUILT: A
   CLOCK'S JUMP IS ONE LANDING - ISLAND CODEC VERSION 7 (reads 1 to 7, writes 7; the vessel codec does not move).** The `rate`
   input does not state a jump (its grid counts from tick 0, a due rate steps, giving it back is a second input): a new kind
@@ -4089,3 +4100,65 @@ grid, the rate change, the grid at 1 - as the island encoded anew and as the wri
 - NOT RUN: tests/net and the browser; tests/unit/fleet; the universe's host with the jump (its builder's: the request); a red-
   before run of jump.test.ts on d83a3f24 (no `jump` kind there: the case is the island's new contract); the SAS-hold roll
   against many landings (24.2).
+
+## 25. BUILDER 20 (2026-12-08): REQUEST contact-docking-13 - AN ISLAND'S STEP THAT WAS NOT A FUNCTION OF ITS BYTES
+
+Logs and scratch: `out/scratch/contact-docking/b20/` (git-ignored; each file names its command; `rtProbe.test.ts` the probe).
+
+### 25.1 The cause, exactly
+THE SCENE, REDUCED: the request's pile (server-persistence b17's pileTrace) on a BARE ISLAND - the scenario lander's origin
+10 m over the Moon and another's 20/22/26/36 m over it, 1 m off, both at rest in the inertial axes (the ground turns under
+them: they meet it sliding), upright. The probe encoded the island at every tick, decoded it, stepped both one tick and
+compared the bytes, member by member and field by field, and the two structures (what the step reads beside the bytes).
+- THE FIRST TICK: at 22 m the lower lander touches down at +133; legs 2 and 3 collapse BY THEIR LATERAL LIMIT in the step
+  that ends +158 (compression 0.68 m; it slides on what is left of them); the bytes of +158 decoded and stepped are not the
+  live +159: `under` v (x -1.1889981133568102 | -1.18899811335681), q.x, w (x, y, z), gLoad, properAccel - the last bits.
+  (20 m: the upper lander at +138, the same cause; 26 and 36 m as 22.) The bare hard fall of the scenario lander from 3 m
+  (collapse +21 by overstroke, it rests on them) the same, on both bodies.
+- THE ONE VARIABLE OUTSIDE THE BYTES: THE PAD OF A COLLAPSED LEG, `Probe.x/y/z` of `Structure.legs[i].probes[l]` (memory).
+  `updateLegs` placed a locked leg's pad at every step at `partPoint(part, legFootLocal(def, l, 1))` - legFootLocal at 1 is
+  footStowed + (footDeployed - footStowed) x 1, NOT footDeployed to the bit (y -8.600000000000001 m on this lander) - and SKIPPED
+  A COLLAPSED LEG ("its pad stays at the deployed foot"), so the pad stayed where the last placement before the collapse put
+  it. `rebuildStructure` (every decode, every `restoreState` onto a vessel without the structure, every part set change)
+  builds the pad at `partPoint(p, leg.footDeployed)` (y -8.6). What is left of a collapsed leg is a contact at
+  `pr + crushed x strut`: the decoded island's contact point 1.8e-15 m off, its force and everything after it other bits.
+  The live flight itself was history-dependent: a part destroyed after a collapse rebuilt the structure and moved the pad.
+- PROVEN BY MAKING IT VANISH: the probe with the twin's leg pads set to the live island's before each step (nothing else
+  touched) - the same bytes at every tick of the 22 m pile to rest (9,563 ticks) (`b20/probe-pile22-fix.txt`).
+- WHY NOT 36 m IN THE REQUEST: in the server's scene the pilot's lander at 36 m arrives too fast for a collapse that leaves the
+  gear (it is destroyed: no remnant); on the bare island the lower lander collapses at every height, so 36 m fails there too.
+
+### 25.2 The cure (no byte layout changed; why not a codec version)
+src/sim/vessel/modules/legs.ts `updateLegs`: THE PAD OF EVERY LOCKED LEG IS PLACED AT EVERY STEP, A COLLAPSED ONE'S TOO, by the
+one expression it always used, before anything of the step reads it (the module runs before the broadphase and the contact).
+Its place is derived from the bytes alone (the part's pose, the definition). No state needed: the pad is not state, it is a
+function of the bytes, and was meant to be ("its pad stays at the deployed foot"). A live flight changes only where a
+structure was built again after a collapse (it now stands the pad where an unbroken history would): the golden flight lands
+softly (no collapse) - 25.4. NOT CHANGED: `rebuildStructure` still builds a pad at `footDeployed`; nothing a step reads sees
+it (the module places it first), but `vesselBaseY` (read only to PLACE a vessel: padPose, landedPose, the view's pad
+position) of a vessel whose structure was just built reads footDeployed, of one stepped since legFootLocal at 1 - one ulp,
+no step reads it; making the build stand it at legFootLocal would move every landed start's placement (the fleet's pins).
+FOUND, NOT A FAULT OF THE STEP: a read that builds a structure (`structureOf`) gives a vessel the carried block its bytes
+state (all free after a part set change); a vessel nobody built a structure for since states none. A step from either is the
+same step; the BYTES differ by who looked. The island's step builds it for every member it steps; a host's read-out of a
+member before that would put a block in the server's bytes that a replica's have not (not seen in any scene; noted).
+
+### 25.3 The sweep that keeps the class closed (tests/unit/docking/roundTrip.ts, roundTripFalls.test.ts, roundTripScenes.test.ts)
+`flyRoundTrip(scene)`: the scene flown twice from one start, as it is and with its island replaced by
+`decodeIsland(deps, island.encode())` before every tick, the same inputs at the same ticks (stamped with the scene's own
+sequence); at every tick the two flights' bytes must be one; the first that are not are reported with the members and fields
+that differ. Bounded by a count of ticks a scene; may end when the flight as it is is over (every member asleep 2 s, or none).
+THE SCENES (53): the pile at 20, 22, 26, 36 m (asserting a member rests on a collapsed leg in ground contact); the hard falls
+of hardFall.ts (three craft x six heights x both bodies, and the client's start at 30, 225, 1,000 m: asserting a touchdown);
+the three shared wreck scenes (wreckScenes.ts); a dock and an undock in low orbit (asserting one `docked`, one `undocked`); a
+craft at rest on its pad held by its clamps (10 s); lift-off from the pad and a staging, the stack coming down on its pad
+(breakupOutcomes' flight: 24 members, 41 parts destroyed); a splashdown at 3 m/s (floats) and 9 m/s (destroyed) on the
+Earth's sea; the golden flight's touchdown on legs (2.5 and 3.8 m/s) and a lift-off from them (the stage command and the
+throttle) BY VALUE - the mission cannot be entered at those moments; these are moments of their kind.
+- ON THE WORKING TREE (src/sim = HEAD + the cure): 53 of 53, the same bytes at every tick, 36 s (`b20/rt-wt-1.table` lists
+  every flight: ticks, members, events). RED BEFORE, on HEAD 2219ea63's export without the cure (`b20/rt-head.table`): 6 of
+  53 red, exactly the six flights that rest on a collapsed leg (the four piles; the scenario lander from 3 m on the Moon and
+  the Earth), each at the tick after the collapse; the 47 others the same bytes at every tick.
+
+### 25.4 Proofs, and what was not run
+- RUNNING.
