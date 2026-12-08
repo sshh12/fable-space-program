@@ -19,6 +19,23 @@ Supersedes: request lead-23 (the inference written into the contract's comment),
   one of Bob's six carried inputs).
 So the replica can read where its server stood at a take from no field: it infers it from the next whole frame.
 
+## Amended after the lead's word of 2026-12-08 (the shard frames every take that carried an input since 9ece5b03; "the field
+## that states where the server stood already exists: the frame's `tick`"; "withdraw unless your rig shows a take the rule does
+## not cover") - THE RIG SHOWS ONE
+The frame after a take states where the island stands WHEN THE TAKE IS MADE, at the end of the pass - not where it stood when it
+TOOK the input, at the pass's start (the inbox is read before the lanes advance the islands). An input the island QUEUED with a
+stamp the same pass then advances through is framed at or past its stamp, and a receiver that reads the frame's tick takes it
+for one applied in the call (it differs from the server's route wherever something else stands at that stamp: an operation of
+the step that ended there, another input due there). ON THE RIG (tests/net/client/harness/shard.ts `ShardRig.takes`, every
+carried input of every take against the record's tick of the island at its take; an overlay of HEAD dd5a2dbe, 9ece5b03 in),
+THE TWO PILOTS, EACH STREAM: 4 takes carried 9 inputs, every take framed (the rule's sender half holds), 9 of 9 queued, and ONE
+THE FRAME HAD PASSED: Bob's `seat`, stamped ..369, taken with the island at ..338, the frame after its take at ..369 (the pass
+that took it brought the island 31 ticks on: the shard's passes are as long as its lanes make them - a catch-up, the trailing
+lane's batches of 30 ticks). Ann's replica held its line (0 of 6,482 unexplained: nothing else stood at ..369), but the rule did
+not cover the take. So a field is still asked - or the sender's other cure, which needs none: THE SHARD HANDS A PASS'S CARRIED
+INPUTS, WITH A FRAME OF THE ISLAND WHERE IT STOOD WHEN IT TOOK THEM, BEFORE THE PASS ADVANCES IT. The lead's choice; the field
+below is the smaller change of the two to every sender (one varint the sender has at hand), the other changes the shard's pass.
+
 ## The smallest form, and its bytes
 ONE UNSIGNED VARINT ON THE `input` BODY: `ahead`, how many ticks the input's stamp lies AFTER the tick the server's island stood
 at when it took it. `0`: taken in the call (the island stood at the stamp - the stream already stamps a late input there).

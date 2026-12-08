@@ -16,7 +16,7 @@
 import type { DefLibrary } from '@/core/contracts/defs';
 import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type ClientMessage, type ClockState, type ServerMessage, type UniverseRules, type WireCommand } from '@/core/contracts/net';
 import type { TerrainProvider } from '@/core/contracts/terrain';
-import { nearAttitude, quantizePose, ServerDriver, type IdentityProof, type Scheduler, type ServerHost, type Transport } from '@/net';
+import { isControlFrame, nearAttitude, quantizePose, ServerDriver, type IdentityProof, type Scheduler, type ServerHost, type Transport } from '@/net';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { tickOfInstant, utOfTick } from '@/sim/clock';
 import { awaitStartTerrain, placeStart, scenarioOf, settleLanded, warmStartSurface } from '@/sim/island/start';
@@ -761,13 +761,19 @@ export class InProcessServer implements ServerHost {
       this.tellDropped(gate, accountId);
       const batch = this.feed.take(accountId, gate.key ? { key: gate.key, quantise: quantizePose } : null);
       for (const m of batch) this.pass(gate, m);
+      // A FRAME AFTER EVERY TAKE THAT HANDED THE SESSION A CARRIED INPUT, AS THE SHARD FRAMES ONE SINCE THE SERVER'S 9ece5b03
+      // (server/shard/core.ts `partOf`; the lead's ruling of 2026-12-08: the client places an input by the `tick` of the frame
+      // that follows its take): framed again at the island's tick even when the island has not moved, a delta (one with no
+      // group changed states the tick too), or a key where the delta would have a control frame's shape (`isControlFrame`).
+      const carried = batch.some((m) => m.type === 'islandOp' && m.body.op === 'input');
       const pilot = this.u.pilots.get(accountId);
       const hosted = pilot?.vesselId ? this.host.islandOfMember(pilot.vesselId) : null;
       if (hosted) {
         const tick = hosted.island.tick;
-        const delta = gate.key !== null && tick - gate.key.message.tick < TICKS_PER_SECOND && tick > gate.key.message.tick ? this.feed.delta(accountId, gate.key, quantizePose) : null;
+        let delta = gate.key !== null && tick - gate.key.message.tick < TICKS_PER_SECOND && (tick > gate.key.message.tick || carried) ? this.feed.delta(accountId, gate.key, quantizePose) : null;
+        if (carried && delta !== null && isControlFrame(delta)) delta = null;
         if (delta) gate.driver.push(delta);
-        else if (gate.key === null || tick !== gate.key.message.tick) {
+        else if (gate.key === null || tick !== gate.key.message.tick || carried) {
           const key = this.feed.key(accountId);
           gate.key = key;
           if (key) {

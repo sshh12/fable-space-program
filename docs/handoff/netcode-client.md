@@ -180,6 +180,32 @@ STATE (the newest line is the truth):
   welds' ids) and schedule.test's refused-input case (the seat names no craft) restated; green on an overlay of 95229f7c; the
   protocol number not moved for the codec step (folded into protocol 11 if the lead wants); near.ts's far drawing read.
   Context: about 640k tokens used.
+- COMMITTED **202b4d83**. THE LINES ON bd8c5507 (`b16/final.sh bd8c5507`: the identity scheme 7ba4d2f0, contact's cure 4d02154f
+  and every commit of mine to it): THE 18 SOLO FLIGHTS e7d4c6d6's IN EVERY FIELD, each stream (419,991, 0 unexplained, 0
+  resyncs, 0 reversals); THE OBSERVED FLIGHT the same records; SEEDS 0 TO 99 e7d4c6d6's in every record, each stream; THE
+  LANDING LINE 7 of 7 each stream; THE TWO PILOTS on the harness 0 of 3,219 / 3,202 / 3,196, each stream (the compact run red
+  only on my own assertion `unframed` 0, taken back in 202b4d83); THE RIG on bd8c5507, GATED, EACH STREAM: ascent 6,623 settled
+  ticks, entry 124,684, touchdown 26,353 - all COMPLETED, 0 unexplained, 0 resyncs, 0 reversals; the two pilots on the rig
+  3 of 3 cases each stream. THE UNIT SUITE on bd8c5507: the reds are netcode-client-14's two (pile.test's shared scene, restated
+  in 202b4d83) and pile seed 171 (each stream), and the compact two pilots' assertion above.
+- **THE LEAD'S SECOND MESSAGE (the server's builder 19 stopped; 9ece5b03: the shard frames every take that carried an input)
+  - ANSWERED.** (a) MY REPLICA DOES NOT NEED POSES: the session counts every `islandKey` and every `islandDelta` but a control
+  frame's shape (one member, controls alone; netSession.ts :2016), so a delta of `vessels: []` classifies - it reads the tick.
+  (b) MY DIAGNOSIS (c) ABOVE WAS WRONG, TRACED (`b16/probes/unframedProbe.test.ts`, `b16/unframed-bob.txt`, the harness's
+  compact stream): the take of 49,741.7 ms handed Bob Ann's input @..225 (queued, the island at ..221), the stepped records and
+  outcomes to ..221 and HER CONTROL FRAME @..225; THE TAKE'S OWN DELTA @..221 CAME IN THE NEXT SOCKET FRAME at 49,775.0 ms; at
+  49,746.3 ms Bob's frame passed ..225 by the control frame and the replica held the input; the delta @..221 classified it
+  (queued) and released it - nothing guessed, 0 unexplained. The sender framed the take; a control frame of the same take came
+  first. (c) THE HARNESS'S SERVER NOW FRAMES AS THE SHARD (the commit after this line: tests/net/client/harness/server.ts
+  `send`, a frame after every take that carried an input, at the island's tick even unmoved, a key where the delta would have a
+  control frame's shape); the two pilots on an overlay of dd5a2dbe with it: 0 of 3,202 / 3,196, each stream, unchanged. (d) ON
+  THE RIG ON HEAD dd5a2dbe, THE TAKES COUNTED AGAIN (`ShardRig.takes`, now with every carried input against the record's tick of
+  the island at its take): the two pilots, each stream: 4 takes carried 9 inputs, EVERY TAKE FRAMED, 9 of 9 queued, AND ONE THE
+  RULE DOES NOT COVER: Bob's `seat` stamped ..369, taken with the island at ..338, the frame after its take at ..369 - the pass
+  that took it advanced the island past the stamp, and the frame's tick (where the island stands when the take is made, not
+  where it stood when it took the input) says "applied". The lead said: withdraw the field's request unless the rig shows such
+  a take; it shows one, so REQUEST lead-25 STANDS, AMENDED with it and with the sender's other cure (the shard hands a pass's
+  carried inputs with a frame of the island before the pass advances it): the lead's choice. The wire's comment says so.
 
 ## BUILDER 15 (2026-12-08): THE REPLICA READS THE JUMP, THE PRODUCT'S STREAM CARRIES, THE TWO HALVES FLOWN TOGETHER - RUNNING STATE, read this first; it overrides every section below where they differ
 

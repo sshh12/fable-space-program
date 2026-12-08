@@ -25,7 +25,8 @@ import { tickOfInstant, utOfTick } from '@/sim/clock';
 import { awaitStartTerrain, placeStart, scenarioOf, settleLanded, warmStartSurface } from '@/sim/island/start';
 import type { Vessel } from '@/sim/vessel';
 import type { UniverseHost } from '@/universe/host';
-import type { IslandStream } from '@/universe/messages';
+import { islandNumber, type IslandStream } from '@/universe/messages';
+import { decodeIslandInput } from '@/sim/island';
 import { applyBatch, emptyStored } from '@/universe/stored';
 import type { Universe } from '@/universe/universe';
 import { Gateway } from '../../../../server/gate/gateway';
@@ -202,7 +203,7 @@ export class ShardRig implements WorldServer {
    * decoded with one handle table (the link's handles are the shard's, not a session's: tests/unit/server/rig.ts decodes so);
    * before the gateway's budget (which may still replace a waiting delta).
    */
-  readonly takes = { withInput: 0, whole: 0, posed: 0, unframed: [] as string[] };
+  readonly takes = { withInput: 0, whole: 0, posed: 0, unframed: [] as string[], inputs: 0, queued: 0, queuedPassed: 0, passed: [] as string[] };
   private readonly handles = new HandleTableIn();
 
   private noteTake(session: number, frame: Uint8Array): void {
@@ -227,10 +228,38 @@ export class ShardRig implements WorldServer {
     }
     if (whole) this.takes.whole++;
     if (posed) this.takes.posed++;
+    // EVERY CARRIED INPUT OF THE TAKE AGAINST THE TICK OF THE FRAME AFTER IT: an input the island QUEUED (stamped after the tick
+    // it stood at when it took it, the record's `takenAt`) whose stamp the frame's tick has reached was passed by the island
+    // before the take - a receiver that reads the frame's tick takes it for one applied in the call (`queuedPassed`).
+    let frameTick: number | null = null;
+    for (const x of list.slice(last + 1)) {
+      if (x.type === 'islandKey' || (x.type === 'islandDelta' && !isControlFrame(x))) {
+        frameTick = x.tick;
+        break;
+      }
+    }
+    for (const x of list) {
+      if (x.type !== 'islandOp' || x.body.op !== 'input') continue;
+      this.takes.inputs++;
+      const input = decodeIslandInput(x.body.input);
+      const at = this.record?.takenAt.get(`${this.islandIdOf(x.island)}|${input.accountId}|${input.seq}|${input.tick}`);
+      if (at === undefined || input.tick <= at) continue;
+      this.takes.queued++;
+      if (frameTick !== null && frameTick >= input.tick) {
+        this.takes.queuedPassed++;
+        if (this.takes.passed.length < 8) this.takes.passed.push(`session ${session}: ${input.kind} stamped ${input.tick}, taken with the island at ${at}, the frame after the take at ${frameTick}`);
+      }
+    }
     if (!whole && this.takes.unframed.length < 8) {
       const input = list[last] as Extract<ServerMessage, { type: 'islandOp' }>;
       this.takes.unframed.push(`session ${session}: an input of tick ${input.tick} (${input.vesselId || 'no vessel'}), then ${list.slice(last + 1).map((x) => x.type).join(', ') || 'nothing'}`);
     }
+  }
+
+  /** The host's island of a wire's island number (`islandNumber`); one the host no longer holds by the universe's form of its id. */
+  private islandIdOf(n: number): string {
+    for (const h of this.host.islands.values()) if (islandNumber(h.id) === n) return h.id;
+    return `i${n}`;
   }
 
   accept(transport: Transport): void {

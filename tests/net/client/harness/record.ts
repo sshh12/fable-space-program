@@ -28,6 +28,8 @@ export class IslandRecord {
   /** The inputs the islands took of a kind the operation carries, in the call and queued, and the spans a queued one waits in an island's queue. */
   readonly inputsTaken = { atOnce: 0, queued: 0, byKind: {} as Record<string, number> };
   readonly queuedSpans: { islandId: string; from: number; to: number }[] = [];
+  /** The tick each island stood at when it took an input, by `<islandId>|<account>|<sequence>|<stamp>` (the rig's check of the wire's rule). */
+  readonly takenAt = new Map<string, number>();
   private readonly membersOf = new Map<string, Map<string, number>>();
 
   /** Kept from `host`'s taps from now on (`carries`: the host's stream carries the island's inputs, as the shard's does). */
@@ -40,6 +42,8 @@ export class IslandRecord {
         // (EVERY input the island queued waits in its queue - and its bytes - until its stamp: the gateway's levers and commands
         // included, which the harness's server notes at its own gate, `noteQueued`; the rig sees them here, at the host.)
         const queued = input.tick > h.island.tick;
+        this.takenAt.set(`${islandId}|${input.accountId}|${input.seq}|${input.tick}`, h.island.tick);
+        if (this.takenAt.size > 8192) for (const k of [...this.takenAt.keys()].slice(0, 4096)) this.takenAt.delete(k);
         if (queued) {
           this.queuedSpans.push({ islandId, from: h.island.tick, to: input.tick });
           if (this.queuedSpans.length > 4096) this.queuedSpans.splice(0, 2048);

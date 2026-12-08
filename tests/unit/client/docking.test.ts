@@ -461,11 +461,10 @@ describe('two pilots through a hard dock and an undock over the wire, each a Net
     // THE WIRE'S RULE FOR A CARRIED INPUT (builder 16; src/net/codec/messages.ts above `islandOpFault`), COUNTED: the inputs carried
     // to each replica that a control frame alone brought the stream past before a whole frame of the island classified them
     // (`ReplicaStats.inputs.unframed`) - held, never applied by a guess, released by the next whole frame (the replica is its
-    // server's at every settled tick and asks for nothing: asserted above and below). NOT ASSERTED 0: THE SENDER DOES NOT ALWAYS
-    // FRAME A TAKE (the lead's ruling of 2026-12-08 on the shard's `partOf`; on this harness's compact stream with the withheld
-    // poses bob's replica met one - under `WITHHOLD_POSES` a delta that loses members is still sent with those it keeps, and one
-    // cut to a member's controls has the shape of a control frame alone, src/net/session/server.ts). The field that states it
-    // is asked of protocol 11 (request lead-25).
+    // server's at every settled tick and asks for nothing: asserted above and below). NOT ASSERTED 0: A CONTROL FRAME OF THE SAME
+    // TAKE MAY REACH A REPLICA BEFORE THE TAKE'S OWN FRAME (traced by builder 16, b16/probes/unframedProbe.test.ts, the compact
+    // stream: Ann's input @..225 and her control frame @..225 in one socket frame, the take's delta @..221 in the next, 33 ms
+    // later - the budget sends a take's records in more than one socket frame): bob's replica held the input between the two.
     const inputsOf = (bot: Bot): string => JSON.stringify({ ...bot.session.replica.stats.inputs, refusals: bot.session.replica.stats.inputs.refusals.length });
     // (On the rig: the shard's takes that carried an input, and how many went on with a whole frame and with a posed one - `ShardRig.takes`.)
     const takes = (world.server as unknown as { takes?: unknown }).takes;

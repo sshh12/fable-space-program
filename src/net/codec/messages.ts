@@ -583,24 +583,24 @@ const islandOpFields = struct<IslandOpFields>({ island: uint, epoch: uint, tick,
  * the head of the advance from its stamp, after the operations of the step that ended there, in the canonical order of the
  * inputs due there). The universe's stream carries a queued one WHEN IT IS QUEUED (universe-directory-43 D), so the
  * operation is the same message either way, and which way it went is told by no field. Both sides follow this instead:
- *   THE SENDER: after the `input` operations a take hands a session, and before anything of a later take, the session is
- *   sent a WHOLE FRAME OF THE ISLAND AT THE TICK IT STANDS AT WHEN THE TAKE IS MADE - an `islandKey`, or an `islandDelta`
- *   that is not a control frame alone (`isControlFrame`: one member's control state with no pose, which may lie ahead).
+ *   THE SENDER: EVERY TAKE THAT CARRIES AN INPUT IS FOLLOWED, IN THE SAME PART, BY AN ISLAND FRAME WHOSE `tick` IS WHERE THE
+ *   SERVER STOOD when the take was made - an `islandKey`, or an `islandDelta` that is not a control frame alone (a delta with
+ *   no changed group, `vessels: []`, states the tick too; a control frame alone, `isControlFrame`, is the change's own tick,
+ *   which may lie ahead): the shard since the server's 9ece5b03 (`partOf`: a key where the delta would have a control
+ *   frame's shape), the client's harness alike. A control frame of the same take may reach the receiver before that frame
+ *   (the budget sends a take's records in more than one socket frame): the receiver holds.
  *   THE RECEIVER: a carried input is classified by the first whole frame after it: stamped AFTER that frame's tick, the
  *   island holds it in its queue (QUEUED: the receiver gives it to its own island's queue); AT OR BEFORE it, the island has
  *   applied it (taken in the call, stamped where it stood); until such a frame comes it is applied by neither route (a
  *   control frame alone does not classify it).
- * WHERE THE RULE IS NOT EXACT (no field says so to a receiver): (1) an input queued and PASSED by the island before the take
- * that carries it (its lead shorter than the time to the take) is classified as applied in the call - it differs only where
- * something else stands at its stamp (an operation, another input due there); (2) a take that sends no whole frame (a sender
- * that makes none when the island has not moved since its key) and (3) a frame of the take REPLACED IN PLACE by a later
- * take's while both wait in the session's budget (`budget.ts`: a delta supersedes the waiting delta of its key): the
- * receiver classifies by a later tick, which is (1) again. (4) THE SHAPE: under `WITHHOLD_POSES` the session layer sends a
- * delta that lost members with those it keeps, and one cut down to a member's controls has the shape of a control frame alone
- * (`isControlFrame`), which classifies nothing - the client met one on the harness's compact stream.
- * THE FIELD THAT STATES IT (protocol 11, request lead-25): `ahead`, a `uint` on the `input` body - how many ticks the stamp lies
- * after the tick the server's island stood at when it took the input (0: in the call; k > 0: queued, standing at `tick - k`):
- * 1 byte under 128 ticks, 2 under 16,384, against an operation of 26 bytes and more.
+ * WHERE THE RULE IS NOT EXACT (no field says so to a receiver): THE FRAME'S TICK IS WHERE THE ISLAND STANDS WHEN THE TAKE IS
+ * MADE, NOT WHERE IT STOOD WHEN IT TOOK THE INPUT - an input queued and PASSED by the island in the pass that took it (its lead
+ * shorter than that pass's advance) is classified as applied in the call; it differs only where something else stands at its
+ * stamp. The client's rig met one on HEAD dd5a2dbe (a seat stamped 31 ticks ahead, the pass brought the island 31 ticks on).
+ * Also: a frame of the take replaced in place by a later take's while both wait in the session's budget (`budget.ts`: a delta
+ * supersedes the waiting delta of its key) is the same case. THE CURES ASKED (request lead-25, the lead's choice): a field
+ * of protocol 11, `ahead` on the `input` body (the stamp's lead over the island's tick at the take, 0 in the call: 1 byte under
+ * 128 ticks), or the shard handing a pass's carried inputs with a frame of the island before the pass advances it.
  */
 function islandOpFault(m: IslandOpFields): string | null {
   if (m.body.op === 'input') {
