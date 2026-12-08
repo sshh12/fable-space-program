@@ -57,10 +57,26 @@ describe('a birth under an id the directory issued before (review 3 of contact-d
 
   // `p-ids4`'s crash: ferries of one vehicle about one point, seeded as the reviewer seeded them, a pilot's capsule 150 m
   // off, the executor in passes of 100 ms. Seed 7919, ten ferries, a vessel budget of 24 threw in pass 0 on 302569c9.
-  async function crash(shared: boolean): Promise<void> {
+  // SINCE THE ISLAND NAMES PIECES UNIQUELY BY CONSTRUCTION (contact-docking-14, 7ba4d2f0) the crash offers no id twice of
+  // itself: THE COLLISION IS MADE - a first flight names the first piece the crash brings into being, and the flight of
+  // the case is given, before the crash, a row of the directory under that id: destroyed (an id issued to a vessel that is
+  // gone) or left standing 20 km off (an id whose row stands elsewhere, another craft's).
+  async function crash(shared: boolean, collide: 'gone' | 'stands'): Promise<void> {
+    const first = await flight(shared, null);
+    await flight(shared, { id: first, collide });
+  }
+
+  async function flight(shared: boolean, collision: { id: string; collide: 'gone' | 'stands' } | null): Promise<string> {
     const seed = 7919;
     const rng = new Prng(seed);
     const rg = await hostRig(wreckRules({}, { islandVesselBudget: 24 }), { recordOps: true, padDuties: false, shared });
+    if (collision) {
+      // (A row of the directory's own under the id, 20 km off: a piece's id composes '~', which no launched craft may hold.)
+      rg.u.addVessel({ id: collision.id, kind: 'debris', crafts: [], tick: rg.u.liveTick(), bodyId: rg.earth, landed: false, r: { x: rg.leo, y: 20_000, z: 0 }, v: { x: 0, y: Math.sqrt(rg.mu / rg.leo), z: 0 }, radius: 1, massKg: 10 });
+      if (collision.collide === 'gone') expect(rg.u.remove(collision.id, 'destroyed', true)).not.toBe('none');
+    }
+    const born: string[] = [];
+    rg.host.taps.push({ born: (_islandId, vesselId) => void born.push(vesselId) });
     rg.ship('ann-cap', 'ann', { x: 0, y: 0, z: 150 });
     for (let k = 0; k < 10; k++) {
       const dir = { x: rng.next() - 0.5, y: rng.next() - 0.5, z: rng.next() - 0.5 };
@@ -84,7 +100,17 @@ describe('a birth under an id the directory issued before (review 3 of contact-d
       rg.time.advance(100);
       await rg.host.runAwaited({ upMs: rg.time.upMs() });
     }
-    expect(refused.length, 'the flight met the island\'s fault (p-ids4: it threw in pass 0)').toBeGreaterThan(0);
+    // (The first flight: the island issues every id once - no refusal at all, contact-docking-14's acceptance - and the
+    // first piece born names the collision of the next.)
+    if (!collision) {
+      expect(refused.length + taken.length + rg.host.refusedBirths).toBe(0);
+      expect(born.length, 'the crash brings pieces into being').toBeGreaterThan(0);
+      rg.host.dispose();
+      return born[0]!;
+    }
+    const was = collision.collide === 'gone' ? refused : taken;
+    expect(was.some((d) => d.includes(`under the id "${collision.id}"`)), `the birth under "${collision.id}" is refused: ${[...refused, ...taken].join(' / ')}`).toBe(true);
+    expect(born).not.toContain(collision.id);
     expect(rg.host.refusedBirths).toBe(taken.length);
     // ONE TRUTH: under every id the directory refused, or the host found the row of another craft, the island and the
     // directory say the same - no island holds a member under it but the one the row names, of the row's craft.
@@ -107,8 +133,10 @@ describe('a birth under an id the directory issued before (review 3 of contact-d
       await rg.host.runAwaited({ upMs: rg.time.upMs() });
     }
     rg.host.dispose();
+    return collision.id;
   }
 
-  rule('host.refusedBirth', 'THE HOST: ten ferries of one vehicle crashed about one point beside a pilot (p-ids4, seed 7919, a vessel budget of 24), a host NOT SHARED - no call of the executor throws; every refused piece counted, said, in no island and with no row; restored after the refusals, every island as the live host holds it', () => crash(false), 600_000);
-  rule('host.refusedBirth', 'THE HOST: the same crash on a host of a shared universe (the canonical cut, the work bound)', () => crash(true), 600_000);
+  rule('host.refusedBirth', 'THE HOST: ten ferries of one vehicle crashed about one point beside a pilot (p-ids4, seed 7919, a vessel budget of 24), a host NOT SHARED, the first piece\'s id issued before to a vessel that is GONE - no call of the executor throws; the piece counted, said, in no island and with no row; restored after the refusal, every island as the live host holds it', () => crash(false, 'gone'), 600_000);
+  rule('host.refusedBirth', 'THE HOST: the same on a host of a shared universe (the canonical cut, the work bound)', () => crash(true, 'gone'), 600_000);
+  rule('host.refusedBirth', 'THE HOST: the first piece\'s id the id of a row that STANDS 20 km off (another craft\'s), a shared host - the piece is taken out; the island holding it would share the other craft\'s row', () => crash(true, 'stands'), 600_000);
 });

@@ -4478,6 +4478,11 @@ export class UniverseHost {
         if (!short) h.catchUp = false;
       } else if (short && !h.behind) {
         h.behind = true;
+        // THE DILATED CLOCK BEGINS WHERE THE ISLAND STANDS (F20; the island gate with shared hosts, 25 of its first 1,000
+        // seeds, seed 126 the first): a stepped island reports at its control ticks, so the directory's record of it may
+        // stand up to a control tick behind it, and the clock `fallBehind` makes for it is anchored at the record - the
+        // island then stood 2 or 3 ticks AHEAD of its own clock. It is reported where it stands first. Switch `behind.report`.
+        if ((this.u.islands.get(h.id)?.tick ?? h.island.tick) < h.island.tick && !ruleOff('behind.report')) this.report(h);
         this.u.holder.fallBehind(h.id, Math.min(dilationOf(asked, h.island.tick - from), 1 - Number.EPSILON), 'overload', this.epochOf(h.id));
         if (plan.overBudget) this.keepOut(h);
       } else if (!short && h.behind && onTime) {

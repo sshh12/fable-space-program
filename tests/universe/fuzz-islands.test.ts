@@ -894,6 +894,20 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
     expect((await restoreLane(29, true)).difference).toBe('');
   }, 600_000);
 
+  // SEED 126 ON HOSTS OF A SHARED UNIVERSE (the island gate with HOST_RIG_SHARED=1, never flown before F20: 25 of seeds
+  // 1-1,000 failed, every one "island iN is 2 (or 3) ticks ahead of its clock"): island i2, stepping under the work bound,
+  // fell behind between two control ticks; the clock c10 the directory made for its pilot was anchored at the island's
+  // last report, two ticks behind where it stood. The island is reported where it stands before it falls behind.
+  rule('behind.report', 'seed 126 on hosts of a shared universe holds every invariant (an island that falls behind between two control ticks: the clock made for it begins where it stands)', async () => {
+    let failed: string | null = null;
+    try {
+      await sequence(126, await hostRig(LANE_RULES, { shared: true }), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
+    } catch (error) {
+      failed = (error as Error).message.split('\n')[0]!;
+    }
+    expect(failed).toBeNull();
+  }, 600_000);
+
   // SEED 345 (found by the gate of 1,000 sequences at builder F1b's stop: operation 38, `jumpClock`: "island i18
   // holds a copy of s3 for the directory and not in the island"; the symptom of seed 255). ITS CAUSE, found by
   // builder F4 on seed 3 once a coasting island rests: A MERGE. `islands.completeMerge` moved the copies of the
