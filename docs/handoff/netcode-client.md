@@ -16,10 +16,56 @@ Builder 8's final list on 076352b1 had run to its end (`out/scratch/netcode-clie
 lines green but the pile's seed-450 case, restated in 8fb393a8; the browser batch 7 of 7) and was NEVER WRITTEN
 INTO THIS FILE: the table below says "BEING FLOWN". Builder 9's lines are flown on its own last commit and replace it.
 
-IN PROGRESS: the table of the twelve findings made true (each with the case that is red without its commit, run
-on the commit's parent with the case laid over); the two rows that say NOT FLOWN (a hard dock at the session's
-level; two piloted vessels through a dock and an undock over the wire); the reviewer's three landings at 150 and
-300 ms; the final lines on one commit.
+BUILDER 9's COMMITS: 7550355f (the hard dock flown over the wire, and the session's fault it found), fc644e2b
+(request universe-directory-34), f8addc9c (the review's landings at 150 and 300 ms as a line of their own). THE
+FINAL LINES ARE FLOWN ON f8addc9c (the client's code is its; every later commit of this package is this file):
+BEING FLOWN, the table below says which.
+
+THE TABLE OF REVIEW 1's TWELVE FINDINGS, ONE ROW EACH, IN THE REVIEW'S NUMBERS. "Red without it": the case named,
+run through the CPU gate on an export of the commit with the files of its cure taken back as they were in its
+parent (`out/scratch/netcode-client/b9/without.mjs`, logs `out/scratch/netcode-client/b9/without-*.log`), what
+failed and why. "Flown where it runs": the line that holds it in the place a player meets it.
+
+| # | Finding | Commit(s) | Red without it | Flown where it runs |
+|---|---|---|---|---|
+| 1 | The lab page does not boot in Chrome (`contactSettings()` reads `process.env` unguarded) | a4be98b2 | `tests/unit/client/labBundle.test.ts` 2 of 2 red with the parent's `harness/server.ts`: `contactSettings()` with no `process` throws (TypeError), and the walk finds a line that throws in a page | Chrome: the package's own batch (builder 8's on 076352b1: 7 of 7; builder 9's on f8addc9c: below) |
+| 2 | The own craft's foreseeable break flown through when the watch arms late (150 ms, 300 ms, a canopy staged into the flow) | 0304d578 (692d214c the answered command) | `tests/unit/client/foresee.test.ts` 7 of 8 red with the parent's `netSession.ts` and `replica.ts` - BY THE API (`foreseen`, `standsBefore` are the commit's: TypeErrors). THE SUBSTANCE IS HELD ON HEAD by the case's own WITHOUT half (`holdForeseen: false`): seeds 1052 (150 ms), 1073 and 1000 (300 ms) miss the own craft's line flown through, and hold it with the rule | the seeded line (seeds 1000 to 1251 at 150 and 300 ms, both streams); `tests/net/client/landings.test.ts` (f8addc9c: 1052, 1070, 1232 at 150 AND 300 ms, 1073 at 300 ms); the browser's landings at 0, 150, 300 ms |
+| 3 | The replica releases the live island's terrain holds twice a second | 73c8d53d | `tests/unit/client/slots.test.ts` 3 of 3 red with the parent's `netSession.ts`, `replica.ts` (no `slots.ts`): every slot (`body`, `vessel:`, `impact:`) released once while the live island held it, before the session ended | Node, over an authority that serves lazily and counts by slot. NOT ON REAL TERRAIN (every suite stands on flat ground; the first flight over tiles is the joint gate's) |
+| 4 | Every hard dock asks for the island again | 5e277cc7 | `tests/unit/client/dock.test.ts` 2 of 2 red with the parent's `replica.ts`: "checksum: after merge on station ... the replica holds no such vessel", the island asked for once | at the replica's level (both copiers), AND NOW AT THE SESSION'S LEVEL OVER THE WIRE (7550355f, `docking.test.ts` "a hard dock and an undock over the wire"): 0 checksum mismatches, 0 islands asked for |
+| 5 | The zero-reversal line's harness does not know a weld | 8269c406, e649ce25 (retired ids), 8fb393a8 (the second case's scene) | THE LINE ITSELF on seed 1116 (the review's weld seed), each on its own simulation: red on 8269c406^ ("expected [1116] to deeply equal []": pieces rejoined, a vessel drawn again), green on 8269c406 | every seeded run holds it (`faultsOf`: rejoined, reappeared, parts missing or doubled, a retired id drawn again); `pile.test.ts` 3 of 3 on 203ce207. ITS FIRST CASE STILL STANDS ON A SEEDED WRECK (seed 1116), NOT ON A SCENE THAT WELDS BY CONSTRUCTION: it waits for contact-docking's scenes in `tests/unit/docking/wreckScenes.ts`, whose commit the lead names |
+| 6 | The own craft destroyed whole: a one-part wreck kept, `seated` true (request netcode-client-5) | 5cd01d33 (8269c406 the roster's rule) | `tests/unit/client/ownGone.test.ts` 4 red with the parent's `netSession.ts`: TypeError reading `bodyId` (the throw request -5 named); "the replica's island holds meridian-lunar(1) ... seated true"; a stage command taken as pending where it must be refused | Node, both streams, with `followOut` on (the universe's default and the harness's, f0dfd7a5) and off |
+| 7 | An `islandEnter` that cannot be read leaves the session deaf | 5ce02c8e | `tests/unit/client/unreadable.test.ts` 4 of 4 red with the parent's `netSession.ts`: unhandled rejections, "the gate HOLDS 198 messages", 0 resyncs asked | Node only (no blob that does not inflate is sent by any server we fly) |
+| 8 | A taken-over session flies on; the harness gives the second session no island | 5ce02c8e | `tests/unit/client/reconnect.test.ts` "TAKEN OVER" red with the parent's `netSession.ts`: the first session "ran on by 1200 ticks in 10 s and moved its craft by 77117 m", seated true | Node; the harness's `verifyAuth` sends the island as the shard does |
+| 9 | Levers obeyed during an outage (138.6 m put back at the resume) | d575102b | `reconnect.test.ts` "LEVERS GIVEN DURING AN OUTAGE" red with the parent's `netSession.ts`: "the largest move of the pilot's own craft 138.598 m", 5 corrections since the cut | Node |
+| 10 | What the drain costs the pilot | none asked (the review's table: the builders' numbers stand) | - | - |
+| 11 | Proofs that cannot fail | 039f659d; 7550355f (a third kind of hash) | the assertions ARE the commit: crash.test.ts seed 6 holds on each stream what that stream does (the stated-pose stream's own fault counted, so a stream that stops overtaking fails it); the flights hold `hashesDifferent === 0` with the kinds that differ by rule counted apart (the review measured 46 to 91 differing ticks in the descents before: the rest count; the final flights' report states both kinds per flight); the observed flight's three tiers with no sample asserted to have none, `observed.test.ts` holding "1 m within 20 km" with 157 frames. SINCE 7550355f a tick at which the server follows a member through a contact is a third kind (`inContact`, the island's own word: held to the tolerances, not to the bit), and THE SOLO FLIGHTS HOLD IT AT 0, so it can hide nothing there | the 18 flights and the observed flight on f8addc9c, both streams |
+| 12 | `correctionSizes` and `reported` grow without bound | 11a57237 | `replica.test.ts` "NOTHING THE REPLICA KEEPS GROWS" 4 of 4 (both copiers, both strides) red with the parent's `replica.ts`, `netSession.ts` - BY THE API (`held()` is the commit's). The substance is read, not run: the parent kept one number per correction for the session's life | Node |
+
+WHAT CHANGED UNDER THE CLIENT WHILE THE ROUND RAN, EACH HELD ON f8addc9c (the lead's item 2):
+- THE HARNESS'S DROPPED-FORM PATH CALLS `Island.outcomeLost` (`tests/net/client/harness/server.ts` `replicaLost`, since
+  86d2b000; `replicaLost` stays at an island's entry): counted per run since f8addc9c (`RunResult.outcomesLost`).
+- `followOut` IS ON IN THE HARNESS AS IN THE PRODUCT (the universe's default; f0dfd7a5): `ownGone.test.ts`, 12 cases
+  on both streams, with it and without it.
+- A `provisional` EVENT IS CLEARED BY A `durable` THAT ARRIVES AFTER IT; ONE ROLLED BACK IS SAID (`resynced`, cause
+  'island', a line of the feed), never silent: `provisional.test.ts` 3 cases at the session's door (685fb870).
+- `controlPoint` REACHES THE WIRE: `docking.test.ts`, the three commands behind 150 ms (039f659d), and the hard dock
+  case flies from its port over the wire (7550355f).
+- A WELD IS ONE EVENT, A RETIRED ID NEVER RETURNS (a re-broken piece is `<id>~2`): `pile.test.ts` and every seeded
+  run's `faultsOf`.
+- A DEBRIS PIECE IN A LASTING CONTACT IS HELD TO 0.25 m, "NO FRAME AHEAD OF AN OUTCOME" IS ABOUT AN OUTCOME THAT IS
+  DUE: `Bot.grind` (counted per run) and `OutcomeOrder.overtaken` from the ranges.
+- A HARD DOCK AND AN UNDOCK: the undock (039f659d: her vessel after it is her own craft, no resync) and THE HARD DOCK
+  OVER THE WIRE (7550355f: no resync for the dock; her vessel the assembly, told, and her ferry again, told).
+
+TWO ROWS OF BUILDER 8's TABLE THAT SAID NOT FLOWN: (1) THE HARD DOCK'S STORY AT THE SESSION'S LEVEL - FLOWN (7550355f),
+and it found a fault of the session, cured there: after the undock of an assembly whose vessel goes on as the
+OTHER craft, the view's vessel changed to her ferry WITHOUT `activeVesselChanged` (`NetSession.undockedInto`: the
+server's `undocked` names the pieces it made new). (2) TWO PILOTED VESSELS THROUGH A DOCK AND AN UNDOCK OVER THE
+WIRE - WRITTEN AND SKIPPING ITSELF: the universe's attach seats its pilot in the craft of the vessel's helm, not his
+own (request universe-directory-34). In the scene as the universe makes it today (Bob a passenger in Ann's ferry),
+both sessions held 0 resyncs, 0 reversals, corrections under 1.2 mm, AND 6 (Ann) AND 3 (Bob) SETTLED TICKS RIGHT
+AFTER THE HARD DOCK WHOSE HASH DIFFERED UNEXPLAINED (ticks ..905185 to ..905193): NOT TRACED, because the scene is
+not the one the rule asks for; the case will show it when it runs.
 
 ## BUILDER 8, THE REVIEW'S FIX ROUND (2026-12-03): superseded by builder 9's section above where they differ
 
