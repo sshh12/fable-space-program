@@ -128,6 +128,31 @@ STATE (the newest line is the truth):
   (`b16/chain.sh`, after the compact tick check of e7d4c6d6): the weld search, the seeds again gated on bd8c5507, the pile at
   20/22/26 m on e7d4c6d6 and bd8c5507, the staging resync's trace (seed 3), the seeds' bisect (0152dd07, 9fbf205a), every
   line and the rig on both streams on bd8c5507, the tick check of bd8c5507.
+- THE TICK-BY-TICK CHECK ON e7d4c6d6, COMPACT: 419,991, builder 12's set tick for tick and the stated one's. ITEM 1's LINES ON
+  e7d4c6d6 ARE COMPLETE. SEEDS 6 AND 171 GATED ON bd8c5507 (`b16/seed*-bd8c5507.txt`): 0 of 375 and 0 of 408, each stream.
+- **THE PILE AFTER 70564adc - NOT 0 AT 20 AND 22 m: REQUEST contact-docking-19 FILED** (`ls docs/requests`: 18 the highest).
+  `b16/pile.sh` (builder 17's pileTrace.test.ts read, never written; my tag `nc-b16-h<H>-<stream>-<sha>`; the probe
+  `b16/probes/pileProbe.test.ts`), the same counts on e7d4c6d6 and on bd8c5507: 20 m stated 15 of 190 unexplained, compact 11 of
+  190; 22 m stated 39 of 176, compact 0 of 187; 26 m 0 of 1,504 each stream. THE DETERMINISM TEST HOLDS AT EVERY TICK LOOKED AT
+  (70564adc's cure: the server's bytes decoded and stepped are its next bytes). WHAT IS LEFT: the island follows the lower
+  lander `meridian-lunar` (no pilot) through a ground contact (its word non-null: held to the tolerances), the replica's copy
+  drifts, and WHEN THE CONTACT ENDS no outcome of it is told on either stream while the island's word is null again (held to
+  the bit). FIRST at 20 m stated `i1@112624036176`: the server's legs 2 and 3 of `meridian-lunar` BROKEN inside the contact,
+  the replica's whole (`parts.8.modules.0.broken.2/3` true | false; v.x -2.1907 | -2.2123 m/s; contact.maxForce 18,418 | 19,377
+  N); 22 m stated `..356` and 20 m compact `..500`: state only (mm and mm/s), the legs' compression. Outcomes told in the 60 ticks
+  before each: of `meridian-lunar-2` only.
+- **ITEM 5, THE STATED STREAM'S STAGING RESYNC, TRACED** (`b16/probes/resyncProbe.test.ts`, seed 3 on bd8c5507, stated:
+  `b16/resync-seed3-bd8c5507.txt`). At ..509 the first stage falls back and COLLIDES; in that one step twelve joints break, the
+  island SPLITS it into 13 pieces (`atlas-1` to `-9`, `interstage-1`, `m1`, `m1-retro`) and the contact changes their
+  velocities by 24.4 to 24.9 m/s. The server hands the session ONE BATCH at 10,425.0 ms: `destroy` clamp-1 @509, `split` @509,
+  `stepped` @509 and A KEY @509 OF 14 VESSELS, which states the 13 new pieces' poses AFTER the contact's impulse; the pieces'
+  CONTACT OUTCOMES are stamped ..512 and handed in the next pass (10,433.3 ms). THE KEY OVERTAKES THE OUTCOMES BY 3 TICKS (one
+  pass): the replica makes the pieces from the split at the stage's velocity, takes the key's poses as corrections (0.2 m, 24.6
+  to 24.9 m/s off: `m1-retro` 0.209 m, 24.815 m/s) - beyond the bounds - and asks for the island (1 resync; 0 of 416 settled
+  ticks unexplained, nothing reversed). It is the stated default's known fault, exactly: a frame (here a key, because the
+  split changed the member list) states the pose of a member whose contact outcome is due and not yet stamped; the compact
+  stream's withheld-pose rules (`WITHHOLD_POSES`: the host states no pose of a member whose outcome is due, the session none
+  while one is unsent) leave such members out of the key. For the user's decision on the server's two defaults.
 
 ## BUILDER 15 (2026-12-08): THE REPLICA READS THE JUMP, THE PRODUCT'S STREAM CARRIES, THE TWO HALVES FLOWN TOGETHER - RUNNING STATE, read this first; it overrides every section below where they differ
 
