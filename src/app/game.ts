@@ -66,6 +66,7 @@ import { rankedOrder, timedFeature } from './featureTiming';
 import { createGameFeatures, type GameFeatures } from './features';
 import { createGpuBallast, type GpuBallast } from './ballast';
 import { prepareAppGraphics, startAppGraphics, type AppGraphics } from './graphics';
+import { handOverPresented } from './handOverView';
 import { holdHomeHeights, homeTerrainBodies, type HomeHeights } from './homeHeights';
 import { createLaunchRehearsal, type LaunchRehearsalReport } from './launchRehearsal';
 import type { LoadingReport, LoadingScreen, StepProgress } from './loading';
@@ -357,8 +358,9 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   /**
    * The hand-over from the menu's camera to the flight's rigs: the pose the menu ended on, held about the craft
    * (ROOT moves with the body's spin, the craft with the body), blended into the rigs' camera in log distance.
+   * `from`: the menu's camera, whose kind and exposure are presented into a cabin until the eye is at its seat.
    */
-  let hand: { offset: Vec3; q: Quat; t: number; seconds: number; arrived: () => void } | null = null;
+  let hand: { offset: Vec3; q: Quat; from: CameraState; t: number; seconds: number; arrived: () => void } | null = null;
   /**
    * The menu's host (menu path), made HERE, before the renderer: the shell's title stands with its wordmark and
    * its status line while the scene is built, and is ticked by a loop of its own (`shellTicking`) until the
@@ -559,18 +561,20 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
         if (siteId !== null && padId !== null) features.site.askTextures(siteId, padId);
       },
       flightCamera: () => views.camera,
-      handOver(from, seconds, arrived, missionId) {
+      handOver(from, seconds, arrived, missionId, startView) {
         // (Where the view goes is the vessel it follows: the seat's craft from the frame the seat is taken.)
         const v = followedVesselOf(snapshot);
-        // The flight begins in the chase view from outside (the transit ends on its pose); the lever is closed.
-        views.setMode('chase', snapshot);
+        // The flight begins where the player chose to sit (B29, handOverView.ts): in the cabin when the craft has one
+        // (the view manager refuses the switch for a craft without), else in the chase view from outside; the
+        // transit ends on its pose and the lever is closed.
+        if (!(startView === 'cockpit' && views.setMode('cockpit', snapshot))) views.setMode('chase', snapshot);
         chase.resetView();
         controller.setThrottle(0);
         hudUnderMenu = null;
         hud.setVisible(settings.hud);
         // The flight begins: a rehearsal that is not over is given up (this flight runs its code itself).
         rehearsal?.end();
-        hand = v && seconds > 0 ? { offset: v3.sub(from.positionRoot, vesselComRoot(v)), q: from.qViewToRoot, t: 0, seconds, arrived } : null;
+        hand = v && seconds > 0 ? { offset: v3.sub(from.positionRoot, vesselComRoot(v)), q: from.qViewToRoot, from, t: 0, seconds, arrived } : null;
         if (!hand) arrived();
         // `&pilot=1` on the menu path: the scripted pilot flies the mission the launch carried from here (the
         // session's scenario is the universe's, which enters no craft and has no pilot's plan).
@@ -1428,8 +1432,10 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       return v;
     }
     const pivot = vesselComRoot(vessel);
-    const pose = mixAbout(pivot, { positionRoot: v3.add(pivot, h.offset), qViewToRoot: h.q }, v.camera, smoothBlend(h.t));
-    const camera: CameraState = { ...v.camera, positionRoot: pose.positionRoot, qViewToRoot: pose.qViewToRoot };
+    const k = smoothBlend(h.t);
+    const pose = mixAbout(pivot, { positionRoot: v3.add(pivot, h.offset), qViewToRoot: h.q }, v.camera, k);
+    // (Into the chase view this is `v.camera` itself; into a cabin the outside's kind until the eye is at its seat.)
+    const camera: CameraState = { ...handOverPresented(h.from, v.camera, k), positionRoot: pose.positionRoot, qViewToRoot: pose.qViewToRoot };
     return { camera, target: v.target, observers: buildLodObservers(defs, snapshot, camera, terrain), listener: buildAudioListener(defs, snapshot, camera) };
   };
 

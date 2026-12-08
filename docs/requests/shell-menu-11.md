@@ -31,3 +31,30 @@ pose; the unit case and the menu spec's hand-over in both choices.
 
 If the lead decides instead that the choice goes, it is taken out of the briefing and of Settings here (screens.ts
 1028 and its buttons, settingsScreen.ts 393 to 395, prefs.ts `startView`): the app then needs nothing.
+
+## Amended 2026-12-08 by app-integration-1 (builder 6), the lead's item 6: THE APP'S SIDE IS BUILT; WHAT THE INTENT MUST CARRY
+
+THE LEAD'S WORD: the choice is applied (not taken out); the shell's builder this round is `first-leg`.
+
+EXACTLY WHAT THE SHELL SENDS (src/shell/types.ts, `ShellIntent`):
+
+    | { kind: 'transit'; request: SpawnRequest; practice: boolean; startView: 'chase' | 'cockpit' }
+
+- `'chase'` is the briefing's OUTSIDE, `'cockpit'` its CABIN; the values are `Selection.startView`'s own.
+- EVERY `transit` intent carries it, filled from `sel.startView` at the moment of the call - the three calls at
+  8750126f: shell.ts:453 (`goToPad`, a ready pad's flight), :589 (`onPhase`, a seat that lands on its own briefing),
+  :632 (`beginTransit`). A resume sends no transit intent: it begins in the chase view.
+- A CRAFT WITHOUT A CABIN IS NOT OFFERED THE CHOICE, AND THE SHELL DECIDES IT BY THE CRAFT'S DEFINITION (the lead's
+  word): where `VehicleDef.cockpit` is null (the analysis says `firstPerson: 'sensorCamera'`; the Azimuth Pathfinder,
+  the craft the list opens on, is one) the briefing shows no OUTSIDE | CABIN segment (today it shows OUTSIDE | CAMERA,
+  screens.ts:1048, and nothing on this page draws a sensor camera's view: the app's rigs are chase, cockpit, map) and
+  the intent carries `'chase'`. Settings' "You start" line is a preference over every craft and may stay; its caption
+  could say that a craft without a cabin always starts outside.
+- THE APP NEEDS NOTHING MORE: src/app/handOverView.ts `startViewOf(intent)` reads the field where it is present
+  ('cockpit' the cabin; absent or anything else the chase view, as today), menu.ts keeps it with the transit, and the
+  hand-over (game.ts `handOver`) switches the view manager to 'cockpit' and falls back to 'chase' where the view
+  manager refuses the cabin (a craft with no cabin seat). Into the cabin the hand-over's blend presents the outside
+  until the eye reaches its seat (the view manager's own rule for that blend, `presentedEnd`, B22); into the chase
+  view it presents what it did before (tests/unit/app/startView.test.ts; the transit's hook `lastTransit.startView`
+  says which view the flight began in). The app compiles with the field present or absent: no change of the app is
+  needed the day the field lands, only the menu spec's hand-over in both choices, flown then.

@@ -66,6 +66,7 @@ import { deltaVToOrbit } from '@/sim/nav/reach';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { DIAMETER_TOLERANCE, LIMIT_TOLERANCE } from '@/sim/vessel/validate';
 import { formatApsis, formatDeltaV, formatDuration, formatMass, formatNumber } from '@/ui/format';
+import { startViewOf, type StartView } from './handOverView';
 import { mixAbout, smoother } from './poseMath';
 import { leaveSeat, seatToLeave } from './seatLeaving';
 import { isMissionScenario } from './settings';
@@ -132,6 +133,8 @@ interface TransitRun {
   /** Where the camera looked when the flight began (view to ROOT), and the seconds since: the view turns onto the path from it. */
   q0: Quat;
   elapsed: number;
+  /** Where the player sits when the flight begins: the choice the shell's intent carried (handOverView.ts; request shell-menu-11). */
+  startView: StartView;
 }
 
 export interface MenuDeps {
@@ -179,9 +182,11 @@ export interface MenuDeps {
   /**
    * The flight's rigs take the view from `from` over `seconds`; `arrived` when they have it whole. `missionId`:
    * the scenario whose objectives the launch carried (`SpawnRequest.mission`), null for a craft without one and
-   * for a resume.
+   * for a resume. `startView`: the view the flight begins in (B29: the briefing's choice, carried by the shell's
+   * `transit` intent; a resume and an intent without it begin in the chase view); the cabin only where the seated
+   * craft has one.
    */
-  handOver(from: CameraState, seconds: number, arrived: () => void, missionId: string | null): void;
+  handOver(from: CameraState, seconds: number, arrived: () => void, missionId: string | null, startView: StartView): void;
   /** The flight is left: the menu has the view again. */
   leaveFlight(): void;
   /** What the page states wins over what the menu has stored (`&reduced=1`, `&uiscale=`). */
@@ -583,7 +588,7 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     if (snap) glide = { from: current(), fromLens: lens, t: 0, then };
     else then?.();
   };
-  const startTransit = (request: SpawnRequest): void => {
+  const startTransit = (request: SpawnRequest, startView: StartView): void => {
     const s = siteOf(request.site);
     const body = bodyOf(s);
     const startFixed = rootToFixed(body, current().positionRoot);
@@ -609,6 +614,7 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       pace: 1,
       q0: current().qViewToRoot,
       elapsed: 0,
+      startView,
     };
     lastTransit = null;
     glide = null;
@@ -640,7 +646,7 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
         acknowledged.push(vesselId);
         flown = vesselId;
         owns = false;
-        deps.handOver(cameraState(), reduced ? 0 : RESUME_BLEND_S, () => shell.handOver(), null);
+        deps.handOver(cameraState(), reduced ? 0 : RESUME_BLEND_S, () => shell.handOver(), null, 'chase');
       },
       (e: unknown) => refused(e instanceof Error ? e.message : String(e)),
     );
@@ -744,7 +750,8 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
           return;
         }
         case 'transit':
-          startTransit(i.request);
+          // (The briefing's "YOU START" choice, once the intent carries it: request shell-menu-11.)
+          startTransit(i.request, startViewOf(i));
           return;
         case 'spawnAcknowledged':
           acknowledged.push(i.vesselId);
@@ -840,7 +847,7 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       flown = tr.vesselId;
       owns = false;
       // The flight's rigs take the view from the transit's last pose; the meter has the exposure from here.
-      deps.handOver({ ...cameraState(), exposureHint: null }, reduced ? 0 : HAND_OVER_BLEND_S, () => undefined, missionOf(tr.request));
+      deps.handOver({ ...cameraState(), exposureHint: null }, reduced ? 0 : HAND_OVER_BLEND_S, () => undefined, missionOf(tr.request), tr.startView);
       shell.handOver();
     }
   };
@@ -983,7 +990,7 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       homeSite: site.id,
       homePad: homePad.id,
       transit: transit ? { u: transit.u, holding: transit.holding, acknowledged: transit.acknowledged, site: transit.request.site, pad: transit.request.pad } : null,
-      lastTransit: lastTransit ? { steps: lastTransit.steps.slice(), bounds: lastTransit.bounds.slice(), frameMs: lastTransit.frameMs.slice(), handOverEv: lastTransit.handOverEv, handOverTarget: lastTransit.handOverTarget, secondsSince: (performance.now() - lastTransit.handOverAt) / 1000, evNow: ev(), site: lastTransit.request.site, pad: lastTransit.request.pad } : null,
+      lastTransit: lastTransit ? { steps: lastTransit.steps.slice(), bounds: lastTransit.bounds.slice(), frameMs: lastTransit.frameMs.slice(), handOverEv: lastTransit.handOverEv, handOverTarget: lastTransit.handOverTarget, secondsSince: (performance.now() - lastTransit.handOverAt) / 1000, evNow: ev(), site: lastTransit.request.site, pad: lastTransit.request.pad, startView: lastTransit.startView } : null,
       sun: { elevationDeg: sunElevation(site), night: isNight(site) },
       context: input.context,
     }),

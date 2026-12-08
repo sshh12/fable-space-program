@@ -17,7 +17,15 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   after its seat landed (`riseBack`, which kept the seat) leave the seat by the Leave's command (`detach`).
   tests/unit/app/leaveUnflown.test.ts: the rule's cases and the red twin green; THE TWO LEAVE CASES RED until
   session-switch-12 (committed red on purpose: they are its proof). The board's picture after it: not taken yet.
-  QUEUED: the changed legs spec flown once short on the dev server (class gpu; log b6-s1-legs-dev-short-lunar.log).
+  B29, THE HOST'S SIDE BUILT (src/app/handOverView.ts): the transit keeps the intent's `startView` when it carries
+  one (`startViewOf`: 'cockpit' the cabin, else chase), the hand-over takes the cabin where the view manager offers
+  it, else chase; into the cabin the blend presents the outside until the eye is at its seat (`presentedEnd`, B22),
+  into chase exactly as before (tests/unit/app/startView.test.ts, 4 green). shell-menu-11 amended with the exact
+  intent and the lead's word on a craft without a cabin (not offered; the shell decides by `VehicleDef.cockpit`).
+  THE CHANGED LEGS SPEC FLOWN ONCE SHORT (dev server, class gpu, pages of d477c482, LEGS_CRAFT=meridian-lunar; log
+  b6-s1-legs-dev-short-lunar.log; the dev server's numbers are no line's): it works to the end - the craft named
+  (meridian-lunar to lc-1), the transit 406 frames with 0 of 33 ms, the first cabin view TAKEN (33.3 ms behind a
+  27.4 ms frame: `cockpit.compute` 14.1 ms), back to chase 33.4 ms (ocean.prepare 7.5 + terrain 7.2), the map 0.
 
 - 2026-12-07, BUILDER 5, RUNNING (the lead's four items of 2026-12-07; builder 4's line below stands for what is
   not said here). THE COMMANDS (the stack OUTSIDE, the GPU gate INSIDE; FROM THE LEAD'S 73cc5fc6 THE STACK'S
