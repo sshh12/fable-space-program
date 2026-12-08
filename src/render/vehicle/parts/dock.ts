@@ -241,7 +241,7 @@ export const rcsQuad: PartGenerator = ({ def, params }) => {
       [half + 0.06, -half - 0.06],
       [half + 0.06, half + 0.06],
       [-half - 0.06, half + 0.06],
-    ], -0.015, 0.025, false, 'plate');
+    ], -P.num('plateSink', 0.012), 0.025, false, 'plate');
     b.mat(housing).masks(0.2, 1, 0.6, 0);
     const yTop = Math.min(H, Math.max(...rcs.thrusters.map((t) => t.pos[1])) + half * 0.9);
     extrude(b, [
@@ -318,10 +318,11 @@ export const moduleService: PartGenerator = ({ def, params }) => {
     p.corner(R, H);
     p.corner(0, H);
     lathe(b, p, { segs, tag: 'module-shell' });
-    if (rE > 0) {
-      // Engine mount: a thrust cone under the closure.
+    if (engine && rE > 0) {
+      // Engine mount: a thrust ring under the closure round the engine's flange (the flange itself is the
+      // engine's: inside the node's size the closure is the mating face).
       b.mat('steel-dark').masks(0.3, 0.8, 0.8, 0);
-      frustum(b, rE + 0.03, rE * 0.9, yE - 0.05, yE + 0.002, b.pick(32, 16, 8), 'mount');
+      ringSolid(b, engine.size / 2 + 0.004, rE + 0.03, yE - 0.05, yE + 0.002, b.pick(32, 16, 8), 'mount');
     }
     if (b.lod === 2) return;
     // Radiator panels: raised, ribbed.
@@ -358,7 +359,9 @@ export const moduleService: PartGenerator = ({ def, params }) => {
 export const moduleHab: PartGenerator = ({ def, params }) => {
   const where = `visuals/parts/${def.id}`;
   const P = new Params(params, where);
-  const R = def.bounds.radius;
+  // The barrel's blankets lie at `hullRadius` (default: the part's radius); what stands on them (rails,
+  // panels, the stowed dish) keeps within the part's radius and a twentieth.
+  const R = Math.min(def.bounds.radius, P.num('hullRadius', def.bounds.radius));
   const H = def.bounds.yMax;
   const rAft = Math.min(R, nodeR(def, 'bottom', R));
   const rFwd = Math.min(R, nodeR(def, 'top', R * 0.7) + 0.05);
@@ -374,6 +377,30 @@ export const moduleHab: PartGenerator = ({ def, params }) => {
   const hasLight = def.modules.some((m) => m.type === 'light');
   const antenna = P.str('antenna', '');
   const flood = P.str('floodlight', '');
+  const floodDepth = P.num('floodDepth', 0.12);
+  /**
+   * "phiDeg,boom,dishRadius": a high-gain dish on a boom hinged near the top of the forward cone. Stowed (the
+   * antenna module retracted) the boom lies down the cone and the dish faces out along the cone's normal, a
+   * hand's breadth off it; deployed the boom stands out along that normal with the dish at its end.
+   */
+  const dish = hasAntenna && antenna
+    ? (() => {
+        const [phiD, boom, dr] = parseList(antenna)[0]!.n as [number, number, number];
+        const phi = phiD * DEG;
+        const y0 = H - fwdCone;
+        const y1 = H - 0.06;
+        const len = Math.hypot(R - rFwd, y1 - y0);
+        const mr = (R - rFwd) / len;
+        const my = -(y1 - y0) / len;
+        const nr = (y1 - y0) / len;
+        const ny = (R - rFwd) / len;
+        const er: Vec3Tuple = [Math.sin(phi), 0, Math.cos(phi)];
+        const t: Vec3Tuple = [Math.cos(phi), 0, -Math.sin(phi)];
+        const sH = Math.min(0.06, len * 0.08);
+        const hinge: Vec3Tuple = [er[0] * (rFwd + mr * sH + nr * 0.045), y1 + my * sH + ny * 0.045, er[2] * (rFwd + mr * sH + nr * 0.045)];
+        return { phi, y: y1 + my * sH, boom, dr, er, t, m: [er[0] * mr, my, er[2] * mr] as Vec3Tuple, n: [er[0] * nr, ny, er[2] * nr] as Vec3Tuple, hinge };
+      })()
+    : null;
   const body = buildModel(`${def.id}.body`, (b) => {
     const segs = b.pick(144, 64, 24);
     b.mat(skin).masks(0.08, 1, 0.15, 0);
@@ -417,7 +444,7 @@ export const moduleHab: PartGenerator = ({ def, params }) => {
       const phi = phiD * DEG;
       const s = Math.sin(phi);
       const c = Math.cos(phi);
-      const rr = R + 0.11;
+      const rr = R + P.num('railStandoff', 0.11);
       rod(b, [rr * s, y0, rr * c], [rr * s, y1, rr * c], 0.016, b.pick(8, 6, 4), 'handrail');
       const n = Math.max(2, Math.round((y1 - y0) / 0.6));
       for (let k = 0; k <= n; k++) {
@@ -435,38 +462,34 @@ export const moduleHab: PartGenerator = ({ def, params }) => {
         frustum(b, wr, wr, 0, 0.035, b.pick(32, 16, 8), 'window');
       });
     }
-    if (hasAntenna && antenna) {
-      // "phiDeg,y,boom,dishRadius": a dish on a boom standing off the hull.
-      const [phiD, y, boom, dr] = parseList(antenna)[0]!.n as [number, number, number, number];
-      const phi = phiD * DEG;
-      b.at(radialFrame(R - 0.02, phi, y), () => {
+    // Port bosses: "phiDeg,y,radius,plane" - a machined collar standing out of the hull along its normal up to the
+    // flat base plane (radial distance `plane`) of a port mounted on the side, so that the flat base meets metal
+    // all round instead of a curved hull.
+    for (const e of parseList(P.str('bosses', ''))) {
+      const [phiD, y, rad, plane] = e.n as [number, number, number, number];
+      b.mat('alu-machined').masks(0.2, 1, 0.1, 0);
+      b.at(radialFrame(0, phiD * DEG, y), () => frustum(b, rad, rad, Math.sqrt(Math.max(0, R * R - rad * rad)) - 0.02, plane, b.pick(48, 24, 12), 'port-boss'));
+      if (b.lod === 0) {
+        b.mat('steel-bare').masks(0.3, 1, 0.1, 0);
+        b.at(radialFrame(0, phiD * DEG, y), () => boltCircle(b, rad - 0.022, plane, Math.max(12, Math.round((TAU * rad) / 0.09)), 0.007, 0.004));
+      }
+    }
+    if (dish) {
+      // The boom's hinge on the cone: a base plate and a clevis (the boom and the dish are models of their own).
+      const up: Vec3Tuple = [-dish.m[0], -dish.m[1], -dish.m[2]];
+      const o: Vec3Tuple = [dish.hinge[0] - dish.n[0] * 0.05, dish.hinge[1] - dish.n[1] * 0.05, dish.hinge[2] - dish.n[2] * 0.05];
+      b.at(xf.fromAxes(o, up, dish.n, cross3(up, dish.n)), () => {
         b.mat('steel-brushed').masks(0.2, 1, 0.1, 0);
-        frustum(b, 0.09, 0.07, 0, 0.06, 12, 'antenna-base');
-        rod(b, [0, 0.05, 0], [0, boom, 0], 0.035, 10, 'antenna-boom');
-        b.mat('paint-white').masks(0.1, 1, 0.1, 0);
-        // The dish: a closed shell, its concave face outward.
-        const dp = Profile.at(0, boom);
-        const n = b.pick(10, 6, 4);
-        const depth = dr * 0.28;
-        for (let k = 1; k <= n; k++) {
-          const r = (dr * k) / n;
-          dp.to(r, boom + depth * (r / dr) * (r / dr));
-        }
-        dp.hard().corner(dr - 0.004, boom + depth + 0.025);
-        for (let k = n - 1; k >= 0; k--) {
-          const r = (dr * k) / n;
-          dp.to(r, boom + 0.025 + depth * (r / dr) * (r / dr));
-        }
-        lathe(b, dp.outward(), { segs: b.pick(32, 16, 8), tag: 'dish' });
+        box(b, 0.16, 0.025, 0.16, [0, 0.0, 0], 'antenna-base');
         b.mat('steel-dark');
-        rod(b, [0, boom + 0.02, 0], [0, boom + depth * 0.9, 0], 0.025, 8, 'feed');
+        for (const sz of [-1, 1]) box(b, 0.07, 0.07, 0.016, [0, 0.045, sz * 0.042], 'clevis');
       });
     }
     if (hasLight && flood) {
       const [phiD, y] = parseList(flood)[0]!.n as [number, number];
       b.at(radialFrame(R - 0.01, phiD * DEG, y), () => {
         b.mat('steel-dark').masks(0.2, 1, 0.1, 0);
-        box(b, 0.2, 0.12, 0.26, [0, 0.06, 0], 'flood-housing');
+        box(b, 0.2, floodDepth, 0.26, [0, floodDepth / 2, 0], 'flood-housing');
       });
     }
     if (b.lod === 0) {
@@ -480,12 +503,65 @@ export const moduleHab: PartGenerator = ({ def, params }) => {
     const [phiD, y] = parseList(flood)[0]!.n as [number, number];
     models['lamp'] = buildModel(`${def.id}.lamp`, (b) => {
       b.mat('lamp').masks(0, 1, 0, 0);
-      b.at(radialFrame(R - 0.01, phiD * DEG, y), () => box(b, 0.14, 0.02, 0.2, [0, 0.13, 0], 'flood-lens'));
+      b.at(radialFrame(R - 0.01, phiD * DEG, y), () => box(b, 0.14, 0.02, 0.2, [0, floodDepth + 0.01, 0], 'flood-lens'));
+    });
+  }
+  /** Gimbal stand-off of the dish's back from the boom's axis. */
+  const dishLift = 0.04;
+  if (dish) {
+    // The boom in the frame of its hinge, lying down the cone (the stowed direction): a tube with a hinge pin
+    // across its root and the dish's gimbal block at its end.
+    models['boom'] = buildModel(`${def.id}.boom`, (b) => {
+      b.mat('steel-brushed').masks(0.2, 1, 0.1, 0);
+      const tip: Vec3Tuple = [dish.m[0] * dish.boom, dish.m[1] * dish.boom, dish.m[2] * dish.boom];
+      rod(b, [0, 0, 0], tip, 0.028, b.pick(12, 8, 6), 'antenna-boom');
+      b.mat('steel-dark');
+      rod(b, [-dish.t[0] * 0.034, 0, -dish.t[2] * 0.034], [dish.t[0] * 0.034, 0, dish.t[2] * 0.034], 0.022, b.pick(12, 8, 6), 'hinge-pin');
+      b.at(xf.fromAxes(tip, [-dish.m[0], -dish.m[1], -dish.m[2]], dish.n, cross3([-dish.m[0], -dish.m[1], -dish.m[2]], dish.n)), () => box(b, 0.07, dishLift * 2, 0.07, [0, 0, 0], 'gimbal'));
+    });
+    // The dish about its own axis (+Y), its back at the origin: a closed shell, its concave face outward, with
+    // the feed on a tripod over it.
+    models['dish'] = buildModel(`${def.id}.dish`, (b) => {
+      const dr = dish.dr;
+      const depth = dr * 0.22;
+      b.mat('paint-white').masks(0.1, 1, 0.1, 0);
+      const dp = Profile.at(0, 0);
+      const n = b.pick(10, 6, 4);
+      for (let k = 1; k <= n; k++) dp.to((dr * k) / n, depth * (k / n) ** 2);
+      dp.hard().corner(dr - 0.004, depth + 0.02);
+      for (let k = n - 1; k >= 0; k--) dp.to((dr * k) / n, 0.02 + depth * (k / n) ** 2);
+      lathe(b, dp.outward(), { segs: b.pick(32, 16, 8), tag: 'dish' });
+      if (b.lod === 2) return;
+      b.mat('steel-dark').masks(0.1, 1, 0.1, 0);
+      const focus = depth + dr * 0.55;
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * TAU;
+        const rr = dr * 0.8;
+        rod(b, [rr * Math.sin(a), 0.02 + depth * 0.64, rr * Math.cos(a)], [0, focus, 0], 0.007, 6, 'feed-strut');
+      }
+      b.mat('alu-machined');
+      frustum(b, 0.035, 0.05, focus - 0.03, focus + 0.04, b.pick(14, 10, 6), 'feed');
     });
   }
   const pose = (input: PoseInput, emit: PoseSink): void => {
     emit('body', null, null);
     if (models['lamp']) emit('lamp', null, null, { emissive: input.anim.lamp * 0.4, castShadow: false, cold: true });
+    if (dish) {
+      // Deploying turns the boom a quarter turn about the cone's tangent, from down the cone to its normal.
+      const th = (-Math.PI / 2) * Math.max(0, Math.min(1, input.anim.antenna));
+      const sh = Math.sin(th / 2);
+      emit('boom', dish.hinge, [dish.t[0] * sh, 0, dish.t[2] * sh, Math.cos(th / 2)]);
+      const c = Math.cos(th);
+      const s = Math.sin(th);
+      // The boom's end: m turned by th about t (t x m = e_r m_y - Y m_r).
+      const dirX = dish.m[0] * c + dish.er[0] * dish.m[1] * s;
+      const dirY = dish.m[1] * c - Math.hypot(dish.m[0], dish.m[2]) * s;
+      const dirZ = dish.m[2] * c + dish.er[2] * dish.m[1] * s;
+      const tip: Vec3Tuple = [dish.hinge[0] + dirX * dish.boom + dish.n[0] * dishLift, dish.hinge[1] + dirY * dish.boom + dish.n[1] * dishLift, dish.hinge[2] + dirZ * dish.boom + dish.n[2] * dishLift];
+      // The dish faces along the cone's normal: +Y turned about t by atan2(n_r, n_y).
+      const be = Math.atan2(Math.hypot(dish.n[0], dish.n[2]), dish.n[1]) / 2;
+      emit('dish', tip, [dish.t[0] * Math.sin(be), 0, dish.t[2] * Math.sin(be), Math.cos(be)]);
+    }
   };
   return { models, pose };
 };

@@ -34,19 +34,83 @@ export const fairingPetals: PartGenerator = ({ def, params, defs }) => {
   const R = def.bounds.radius;
   const H = def.bounds.yMax;
   const yS = P.num('shoulderY', H - 1.05);
-  const rTop = P.num('topRadius', 2.17);
+  // The nose: 'ellipse' (a quarter ellipse from the barrel in to an open top of `topRadius`, where an escape
+  // tower's cover or a capsule takes over) or 'ogive' (a tangent ogive from the barrel, closed by a spherical
+  // blunt of `tipRadius` on the axis).
+  const nose = P.str('nose', 'ellipse');
+  if (nose !== 'ellipse' && nose !== 'ogive') throw new Error(`${where}: unknown nose "${nose}"`);
+  const ogive = nose === 'ogive';
+  const rTop = ogive ? 0 : P.num('topRadius', 2.17);
   const wall = P.num('wall', 0.06);
   const gap = P.num('edgeGap', 0.004) / R;
   const skin = mat(P.str('skin', 'paint-white'), where);
   const shoulder = mat(P.str('shoulder', 'cork'), where);
   const liner = mat(P.str('liner', 'blanket'), where);
   const variants = P.num('variants', 2);
+  // Boat-tail: the petals stand on a ring narrower than the barrel (a seat on the adapter outside what they
+  // enclose) and flare out to the barrel in a straight cone of height `boatTail`.
+  const Rb0 = Math.min(R, P.num('baseRadius', R));
+  const bt = Rb0 < R ? P.num('boatTail', 0.5) : 0;
+  const frameCount = P.num('frames', 6);
+  // Explicit heights of the ring frames (where a payload's appendages stand close to the wall, none is put
+  // beside them); otherwise `frames` evenly spaced up the barrel.
+  const frameYs = parseList(P.str('frameYs', '')).flatMap((e) => e.n);
+  const frameDepth = P.num('frameDepth', 0.07);
+  const baseRingDepth = P.num('baseRingDepth', 0.15);
+
+  // Tangent ogive with a spherical blunt (ogive nose): the ogive's arc of radius rho is centred at (R - rho,
+  // yS), so it meets the barrel without a crease; the blunt of radius rn is centred on the axis at yc, apex at
+  // H, tangent to the arc at (rT, yT). rho follows from the apex height: (rho - rn)^2 - (rho - R)^2 = (yc - yS)^2.
+  const rn = ogive ? Math.min(P.num('tipRadius', 0.3), R * 0.6) : 0;
+  const yc = H - rn;
+  const D = yc - yS;
+  const rho = ogive ? (D * D + R * R - rn * rn) / (2 * (R - rn)) : 0;
+  if (ogive && !(rho > R && D > 0)) throw new Error(`${where}: the ogive nose does not fit between shoulderY and the top`);
+  const yT = yS + (rho * D) / (rho - rn);
+  /** Outer radius of the nose at height y (y >= yS), and the inner one (the wall's offset along the normal). */
+  const noseOut = (y: number, off: number): number => {
+    if (!ogive) return Math.max(0, rTop + (R - rTop) * Math.sqrt(Math.max(0, 1 - Math.min(1, (y - yS) / (H - yS)) ** 2)) - off);
+    if (y <= yT) return Math.max(0, R - rho + Math.sqrt(Math.max(0, (rho - off) ** 2 - (y - yS) ** 2)));
+    return Math.sqrt(Math.max(0, (rn - off) ** 2 - (y - yc) ** 2));
+  };
 
   /** Outer radius at height y. */
   const rOut = (y: number): number => {
+    if (y < bt) return Rb0 + ((R - Rb0) * Math.max(0, y)) / bt;
     if (y <= yS) return R;
+    if (ogive) return noseOut(y, 0);
     const t = Math.min(1, (y - yS) / (H - yS));
     return rTop + (R - rTop) * Math.sqrt(Math.max(0, 1 - t * t));
+  };
+  /** Heights of the nose's profile points above the shoulder (ending at the top), for `ns` intervals. */
+  const noseYs = (ns: number, top = H): number[] => {
+    const out: number[] = [];
+    if (!ogive) {
+      for (let i = 1; i <= ns; i++) out.push(yS + (top - yS) * Math.sin(((Math.PI / 2) * i) / ns));
+      return out;
+    }
+    // Along the arc of the ogive by equal angles, then over the blunt by equal angles.
+    const a1 = Math.asin(Math.min(1, (Math.min(top, yT) - yS) / rho));
+    const nO = Math.max(2, Math.round(ns * 0.75));
+    for (let i = 1; i <= nO; i++) out.push(yS + rho * Math.sin((a1 * i) / nO));
+    if (top > yT) {
+      const b0 = Math.asin(Math.max(-1, Math.min(1, (yT - yc) / rn)));
+      const b1 = Math.asin(Math.max(-1, Math.min(1, (top - yc) / rn)));
+      const nC = Math.max(2, ns - nO);
+      for (let i = 1; i <= nC; i++) out.push(yc + rn * Math.sin(b0 + ((b1 - b0) * i) / nC));
+    }
+    return out;
+  };
+  /** Height on the nose where its outer radius has come down to r. */
+  const yAtNose = (r: number): number => {
+    let lo = yS;
+    let hi = H;
+    for (let i = 0; i < 40; i++) {
+      const m = (lo + hi) / 2;
+      if (rOut(m) > r) lo = m;
+      else hi = m;
+    }
+    return lo;
   };
 
   const build = (variant: number): PartModel =>
@@ -55,23 +119,38 @@ export const fairingPetals: PartGenerator = ({ def, params, defs }) => {
       for (const e of parseList(P.str(`bands${variant}`, ''))) regions.push(bandRegion(mat(e.name, where), e.n[0]!, e.n[1]!, e.n[2]!, e.n[3]!, ['skin0', 'skin1']));
       if (b.lod < 2) for (const e of parseList(P.str(`decals${variant}`, ''))) regions.push(decalRegion(sheet, e.name, R, e.n[0]!, e.n[1]!, e.n[2]!, e.flags.includes('rot'), ['skin0', 'skin1']));
       const segs = b.pick(40, 18, 6);
-      const ns = b.pick(12, 6, 3);
-      const p = Profile.at(R - wall, 0).mat('alu-machined');
-      p.corner(R, 0).mark('skin0').mat(skin);
+      const ns = b.pick(12, 6, 3) * (ogive ? 2 : 1);
+      const nbt = b.pick(3, 2, 1);
+      const p = Profile.at(Rb0 - wall, 0).mat('alu-machined');
+      p.corner(Rb0, 0).mark('skin0').mat(skin);
+      if (bt > 0) {
+        for (let i = 1; i <= nbt; i++) p.to(rOut((bt * i) / nbt), (bt * i) / nbt);
+        p.hard();
+      }
       const cyl = b.pick(8, 4, 1);
-      for (let i = 1; i <= cyl; i++) p.to(R, (yS * i) / cyl);
+      for (let i = 1; i <= cyl; i++) p.to(R, bt + ((yS - bt) * i) / cyl);
       p.mat(shoulder);
-      for (let i = 1; i <= ns; i++) {
-        const y = yS + (H - yS) * Math.sin(((Math.PI / 2) * i) / ns);
-        p.to(rOut(y), y);
-      }
+      const nys = noseYs(ns);
+      // (An ogive's last point is the apex itself, on the axis.)
+      for (let i = 0; i < nys.length; i++) p.to(ogive && i === nys.length - 1 ? 0 : rOut(nys[i]!), ogive && i === nys.length - 1 ? H : nys[i]!);
       p.hard().mark('skin1').mat('alu-machined');
-      p.corner(rTop - wall, H).mat(liner);
-      for (let i = ns - 1; i >= 0; i--) {
-        const y = yS + (H - yS) * Math.sin(((Math.PI / 2) * i) / ns);
-        p.to(rOut(y) - wall, y);
+      if (ogive) {
+        // The outer skin ends on the axis at the apex; the inner one starts on the axis a wall lower.
+        p.corner(0, H - wall).mat(liner);
+        for (let i = nys.length - 2; i >= 0; i--) if (nys[i]! < H - wall - 1e-4) p.to(noseOut(nys[i]!, wall), nys[i]!);
+        p.to(R - wall, yS);
+      } else {
+        p.corner(rTop - wall, H).mat(liner);
+        for (let i = ns - 1; i >= 0; i--) {
+          const y = yS + (H - yS) * Math.sin(((Math.PI / 2) * i) / ns);
+          p.to(rOut(y) - wall, y);
+        }
       }
-      for (let i = cyl - 1; i >= 0; i--) p.to(R - wall, (yS * i) / cyl);
+      for (let i = cyl - 1; i >= 0; i--) p.to(R - wall, bt + ((yS - bt) * i) / cyl);
+      if (bt > 0) {
+        p.hard();
+        for (let i = nbt - 1; i >= 0; i--) p.to(rOut((bt * i) / nbt) - wall, (bt * i) / nbt);
+      }
       p.hard().close();
       p.splitAtY('skin0', 'skin1', regionHeights(regions));
       b.mat(skin).masks(0.1, 1, 0.15, 0);
@@ -97,40 +176,52 @@ export const fairingPetals: PartGenerator = ({ def, params, defs }) => {
       if (b.lod === 2) return;
       // ---- separation rails along both edges (outside) and the base ring segment
       b.mat('steel-brushed').masks(0.25, 1, 0.2, 0);
+      // (On an ogive the rails stop where the nose has narrowed to a third of a metre: the blunt is one piece.)
+      const railTop = ogive ? Math.min(H - 0.05, yAtNose(Math.max(0.3, rn * 1.2))) : H - 0.05;
       for (const edge of [gap + 0.006, sector - gap - 0.03]) {
-        const rp = Profile.at(R - 0.002, 0.05).corner(R + 0.012, 0.05);
+        const rp = Profile.at(rOut(0.05) - 0.002, 0.05).corner(rOut(0.05) + 0.012, 0.05);
         const n = b.pick(8, 4, 1);
-        for (let i = 1; i <= n; i++) rp.to(R + 0.012, 0.05 + ((yS - 0.05) * i) / n);
+        const yc0 = bt > 0 ? bt : 0.05;
+        if (bt > 0) {
+          for (let i = 1; i <= nbt; i++) rp.to(rOut(0.05 + ((bt - 0.05) * i) / nbt) + 0.012, 0.05 + ((bt - 0.05) * i) / nbt);
+          rp.hard();
+        }
+        for (let i = 1; i <= n; i++) rp.to(R + 0.012, yc0 + ((yS - yc0) * i) / n);
         for (let i = 1; i <= ns; i++) {
-          const y = yS + (H - 0.05 - yS) * Math.sin(((Math.PI / 2) * i) / ns);
+          const y = yS + (railTop - yS) * Math.sin(((Math.PI / 2) * i) / ns);
           rp.to(rOut(y) + 0.012, y);
         }
-        rp.hard().corner(rOut(H - 0.05) - 0.002, H - 0.05);
+        rp.hard().corner(rOut(railTop) - 0.002, railTop);
         for (let i = ns - 1; i >= 0; i--) {
-          const y = yS + (H - 0.05 - yS) * Math.sin(((Math.PI / 2) * i) / ns);
+          const y = yS + (railTop - yS) * Math.sin(((Math.PI / 2) * i) / ns);
           rp.to(rOut(y) - 0.002, y);
         }
-        rp.corner(R - 0.002, 0.05).close();
+        if (bt > 0) {
+          rp.corner(R - 0.002, bt);
+          for (let i = nbt - 1; i >= 1; i--) rp.to(rOut(0.05 + ((bt - 0.05) * i) / nbt) - 0.002, 0.05 + ((bt - 0.05) * i) / nbt);
+        }
+        rp.corner(rOut(0.05) - 0.002, 0.05).close();
         lathe(b, rp, { phis: [edge, edge + 0.024], capEnds: true, tag: 'rail' });
       }
       b.mat('alu-machined').masks(0.3, 0.8, 0.2, 0);
-      lathe(b, Profile.at(R - 0.15, 0).corner(R - wall + 0.002, 0).corner(R - wall + 0.002, 0.12).corner(R - 0.15, 0.12).corner(R - 0.15, 0).close(), { phis: uniformPhis(segs, gap, sector - gap), capEnds: true, tag: 'base-ring' });
+      lathe(b, Profile.at(Rb0 - baseRingDepth, 0).corner(Rb0 - wall + 0.002, 0).corner(Rb0 - wall + 0.002, 0.12).corner(Rb0 - baseRingDepth, 0.12).corner(Rb0 - baseRingDepth, 0).close(), { phis: uniformPhis(segs, gap, sector - gap), capEnds: true, tag: 'base-ring' });
       // ---- inside: ring frames, edge beams with latches, blanket retainers
-      const frames = b.pick(6, 3, 0);
+      const frames = frameYs.length > 0 ? b.pick(frameYs.length, frameYs.length, 0) : b.pick(frameCount, Math.ceil(frameCount / 2), 0);
       for (let i = 1; i <= frames; i++) {
-        const y = (yS * i) / (frames + 0.4);
-        lathe(b, Profile.at(R - wall - 0.07, y - 0.02).corner(R - wall + 0.002, y - 0.02).corner(R - wall + 0.002, y + 0.02).corner(R - wall - 0.07, y + 0.02).corner(R - wall - 0.07, y - 0.02).close(), {
+        const y = frameYs.length > 0 ? frameYs[i - 1]! : bt + ((yS - bt) * i) / (frames + 0.4);
+        lathe(b, Profile.at(R - wall - frameDepth, y - 0.02).corner(R - wall + 0.002, y - 0.02).corner(R - wall + 0.002, y + 0.02).corner(R - wall - frameDepth, y + 0.02).corner(R - wall - frameDepth, y - 0.02).close(), {
           phis: uniformPhis(Math.max(4, segs / 2), gap + 0.01, sector - gap - 0.01),
           capEnds: true,
           tag: 'frame',
         });
       }
       for (const edge of [gap + 0.024, sector - gap - 0.024]) {
-        beam(b, polar(R - wall - 0.035, edge, 0.12), polar(R - wall - 0.035, edge, yS), 0.07, 0.05, [Math.sin(edge), 0, Math.cos(edge)], 'edge-beam');
+        beam(b, polar(R - wall - 0.035, edge, bt > 0 ? bt + 0.05 : 0.12), polar(R - wall - 0.035, edge, yS), 0.07, 0.05, [Math.sin(edge), 0, Math.cos(edge)], 'edge-beam');
         if (b.lod === 0) {
           b.mat('steel-dark');
           const latches = 7;
-          for (let i = 0; i < latches; i++) b.at(xf.mul(xf.translate(...polar(R - wall - 0.09, edge, 0.5 + ((yS - 0.8) * i) / (latches - 1))), xf.rotY(edge)), () => box(b, 0.08, 0.14, 0.06, [0, 0, 0], 'latch'));
+          const yl = (i: number): number => (bt > 0 ? bt + 0.25 + ((yS - bt - 0.55) * i) / (latches - 1) : 0.5 + ((yS - 0.8) * i) / (latches - 1));
+          for (let i = 0; i < latches; i++) b.at(xf.mul(xf.translate(...polar(R - wall - 0.09, edge, yl(i))), xf.rotY(edge)), () => box(b, 0.08, 0.14, 0.06, [0, 0, 0], 'latch'));
           b.mat('alu-machined');
         }
       }
@@ -138,9 +229,11 @@ export const fairingPetals: PartGenerator = ({ def, params, defs }) => {
         // Pneumatic thrusters / hinge fittings at the base (flat against the wall: the payload adapter stands
         // 0.1 m inside it), and the vent and access door on the outside.
         b.mat('steel-dark').masks(0.3, 0.8, 0.2, 0);
-        for (const f of [0.25, 0.75]) b.at(xf.mul(xf.translate(...polar(R - wall - 0.044, sector * f, 0.2)), xf.rotY(sector * f)), () => box(b, 0.22, 0.2, 0.09, [0, 0, 0], 'hinge-fitting'));
+        const yh = bt > 0 ? bt + 0.15 : 0.2;
+        for (const f of [0.25, 0.75]) b.at(xf.mul(xf.translate(...polar(rOut(yh) - wall - 0.044, sector * f, yh)), xf.rotY(sector * f)), () => box(b, 0.22, 0.2, 0.09, [0, 0, 0], 'hinge-fitting'));
         b.mat('steel-bare').masks(0.3, 1, 0.2, 0);
-        for (const edge of [gap + 0.018, sector - gap - 0.018]) for (let i = 0; i < 24; i++) b.at(radialFrame(R + 0.011, edge, 0.3 + ((yS - 0.5) * i) / 23), () => bolt(b, 0.009, 0.005));
+        const yb = (i: number): number => (bt > 0 ? bt + 0.1 + ((yS - bt - 0.3) * i) / 23 : 0.3 + ((yS - 0.5) * i) / 23);
+        for (const edge of [gap + 0.018, sector - gap - 0.018]) for (let i = 0; i < 24; i++) b.at(radialFrame(R + 0.011, edge, yb(i)), () => bolt(b, 0.009, 0.005));
       }
       b.mat(skin).masks(0.1, 1, 0.15, 0);
       ventPort(b, R, sector * 0.82, 1.1, 0.05, 0.1);

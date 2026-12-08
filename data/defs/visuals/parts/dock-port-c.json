@@ -5,7 +5,7 @@
     "petal": "paint-white-b",
     "bore": 0.4,
     "housingRadius": 0.7,
-    "skirt": 0.08,
+    "skirt": 0,
     "collarHeight": 0.13,
     "troughDepth": 0.04,
     "outerLand": 0.06,

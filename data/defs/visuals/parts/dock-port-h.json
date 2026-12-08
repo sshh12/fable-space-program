@@ -5,7 +5,7 @@
     "petal": "paint-white-b",
     "bore": 0.7,
     "housingRadius": 1.36,
-    "skirt": 0.45,
+    "skirt": 0,
     "collarHeight": 0.18,
     "flangeHeight": 0.06,
     "troughDepth": 0.05,

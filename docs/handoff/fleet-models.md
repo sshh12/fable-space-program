@@ -1,0 +1,61 @@
+# Hand-off: fleet-models (models of the fleet's parts; running state)
+
+STATE (always true): started 2026-12-07. PRESENTABLE: `meridian-lunar` (before this package), `solstice-kestrel`
+and `solstice-atoll` (the commit that adds this line; see the log below for its id). NEXT: the pictures of the two
+Solstice vehicles in the vehicle lab, then `solstice-pelican` (`pelican-tank`), then `azimuth-pathfinder`, then the
+three Meridian 9 m vehicles. Open request: docs/requests/fleet-data-9.md (the Kestrel LF's tower on its port, the
+Atoll's aft port inside the hull).
+
+## The three families' looks (decided before modelling; held to)
+
+- MERIDIAN (heavy; drawn before this package, not changed by it): grey cryogenic barrels with weld lands, black
+  corrugated intertanks and a black thrust skirt, white forward skirts, an orange-foam M-2 and a white-foam M-3,
+  black carbon interstages, navy wordmarks and roundels.
+- SOLSTICE (medium): one fat GLOSS-WHITE first stage on a common bulkhead (no intertank band), a short black thrust
+  skirt with a black ring over it and two large engines; two flush white systems tunnels down its flanks over the
+  engines and a third, narrower one; a stringer-ribbed forward skirt under a broad RED band; a RED interstage. Its
+  upper stage is the shared Meridian M-3 (white foam); its adapter and fairings are white with a red band at the
+  base (a tangent-ogive fairing; a boat-tailed three-petal fairing round the Kestrel's service module).
+- AZIMUTH (light): to be modelled (a slender black carbon-composite rocket: see the next entry of this file).
+
+## Log
+
+| Step | What | Commit |
+|---|---|---|
+| 1 | Solstice launcher (`solstice-s1`, `solstice-interstage`), `adapter-4m-6m6`, `kestrel-sm-fairing`, `fairing-6m6-ogive`; the docking hardware of 88609907 brought inside its bounds (`atoll-core` 2.29 m against 2.2 with its dish stowed on the forward cone, `dock-port-c`/`-h` without the skirt under the base, `rcs-quad-220`/`-440` 0.269 m against 0.28 and their plate 12 mm under the base); `solstice-kestrel` and `solstice-atoll` presentable | this commit |
+
+## Generators changed (every change leaves the lunar stack's models byte-identical: a hash of every model of every LOD of its parts, before and after, out/scratch/fleet-models/hashmodels.ts)
+
+- `fairing.petals`: `nose` 'ellipse' (as before) or 'ogive' (tangent ogive from `shoulderY` closed by a spherical
+  blunt of `tipRadius` at the apex; inner wall the true offset); `baseRadius` + `boatTail` (the petals stand on a
+  seat narrower than the barrel and flare out in a straight cone); `frames` / `frameYs` / `frameDepth`;
+  `baseRingDepth`. Rails, edge beams, latches, hinge fittings and fasteners follow the boat-tail and stop where an
+  ogive has narrowed to a third of a metre.
+- `stage.ring`: `seatRadius` / `seatHeight` (a ledge round the top for a fairing that shares the top node with the
+  payload it encloses), `bands`, `decals`, `doors`; stringers leave the doors' and umbilicals' panels smooth.
+- `stage.tank`: `holdDownDepth` / `holdDownWidth` (a slender stage's posts stay inside its radius and a twentieth).
+- `module.hab`: `railStandoff`, `floodDepth`, `bosses` (machined collars under side ports: the flat base meets
+  metal all round), the antenna as two models posed by the antenna module (`boom`, `dish`: stowed down the forward
+  cone, deployed along its normal; param "phiDeg,boom,dishRadius").
+- `module.service`: the engine mount is a ring round the engine's flange (it reached 5 cm into the engine).
+- `rcs.quad`: `plateSink` (default 12 mm).
+
+## Tests changed (tests/unit/vehicle/parts.test.ts) and why
+
+- Mated interfaces: every node joint of a vehicle is checked (was: at least 30, the lunar stack's count); a
+  fairing's ring is looked for out to 6 % past the node's size (it stands on a seat outside the payload that shares
+  its node).
+- Fairing clearance: the cover's inner envelope per 5 degrees of azimuth (a vertex is held to every sector within
+  a degree of it): the petals' edge fittings no longer narrow the cover a petal's breadth away.
+- Triangle budgets: at most 1.6 M at LOD 0 for every stack; at least 1.0 M for a stack of 90 m and more (the
+  lunar one), and 6,000 a metre of height for every stack.
+- The escape tower's windows: a tower that stands where its model does not fit is named, and the one known case is
+  pinned with its request (fleet-data-9).
+
+## Not yet done (in order)
+
+Pictures of the two Solstice vehicles; `solstice-pelican`; `azimuth-pathfinder` (and its eight parts);
+`meridian-egret`, `meridian-albatross`, `meridian-pelican-heavy` (the 9 m parts, the NTR, cabins, tanks);
+`dock-adapter-h-c` (in no vehicle); staging sequences; the menu turntable; requests vehicle-pad-15 B15 and B14.
+No new marking could be added: the decal atlas is baked by tools/vehicle (not this package's path); the new
+families wear the library's generic markings (flag, stencils, placards), no wordmark of their own.

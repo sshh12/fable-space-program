@@ -1,0 +1,16 @@
+{
+  "generator": "stage.interstage",
+  "params": {
+    "skin": "paint-red",
+    "inner": "primer",
+    "wall": 0.05,
+    "gridPitch": 0.45,
+    "vents": 6,
+    "ventPhase": 30,
+    "springs": 12,
+    "bands": "paint-black@0..360,0.0..0.16",
+    "decals": "danger@150,0.62,0.13;danger@330,0.62,0.13",
+    "doors": "120,1.35,0.7,0.5;300,1.35,0.7,0.5",
+    "umbilicals": "180,1.4,0.8,0.55,4"
+  }
+}

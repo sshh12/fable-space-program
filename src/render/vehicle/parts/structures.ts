@@ -174,9 +174,53 @@ export const stageRing: PartGenerator = ({ def, params, defs }) => {
   const flange = P.num('flange', 0.1);
   const fs = P.num('fittingScale', 1);
   const rAt = (y: number): number => Rb + ((Rt - Rb) * y) / H;
+  // A fairing seat: a ledge round the top, outside what stands on the top node, on which the petals of a
+  // fairing that encloses it stand (`seatRadius` its outer edge, `seatHeight` its depth).
+  const seatR = P.num('seatRadius', 0);
+  const seatH = seatR > Rt ? P.num('seatHeight', 0.08) : 0;
+  const sheet = decalSheetOf(defs);
+  const slope = Math.hypot(Rt - Rb, H) / H;
+  const regions: LatheRegion[] = [];
+  for (const e of parseList(P.str('bands', ''))) regions.push(bandRegion(mat(e.name, where), e.n[0]!, e.n[1]!, e.n[2]!, e.n[3]!, ['skin0', 'skin1']));
+  for (const e of parseList(P.str('decals', ''))) regions.push(decalRegion(sheet, e.name, rAt(e.n[1]!), e.n[0]!, e.n[1]!, e.n[2]! / slope, e.flags.includes('rot'), ['skin0', 'skin1']));
+  const doors = parseList(P.str('doors', ''));
+
+  const shellMask = (y: number, _phi: number, r: number, m: MaskOut): void => void (m.ao = r > rAt(Math.min(H, Math.max(0, y))) - 0.005 ? 1 : 0.65);
+
+  /** The painted cone with its livery and its fairing seat (a ring without a capsule seat). */
+  const paintedShell = (b: MeshBuilder, segs: number): void => {
+    const use = b.lod < 2 ? regions : regions.filter((r) => r.mat !== 'decal');
+    const p = Profile.at(Rb - flange, 0).mat('alu-machined');
+    p.corner(Rb, 0).mark('skin0').mat(skin);
+    const n = b.pick(6, 3, 1);
+    const yTopSkin = H - seatH;
+    for (let i = 1; i <= n; i++) p.to(rAt((yTopSkin * i) / n), (yTopSkin * i) / n);
+    p.hard().mark('skin1');
+    if (seatH > 0) {
+      p.mat('alu-machined');
+      p.corner(seatR, yTopSkin);
+      p.corner(seatR, H);
+    }
+    p.corner(Rt - flange, H).mat('alu-machined');
+    p.corner(Rt - flange, H - 0.045).mat(inner);
+    p.corner(Rt - wall, H - 0.045);
+    p.corner(Rb - wall, 0.045);
+    p.corner(Rb - flange, 0.045).mat('alu-machined');
+    p.corner(Rb - flange, 0).close();
+    p.splitAtY('skin0', 'skin1', regionHeights(use));
+    b.mat(skin).masks(0.15, 1, 0.3, 0);
+    lathe(b, p, { phis: phisWith(segs, regionBounds(use)), regions: use, tag: 'shell', mask: shellMask });
+  };
 
   const body = buildModel(`${def.id}.body`, (b) => {
     const segs = b.pick(128, 56, 18);
+    if (regions.length > 0 || seatH > 0) paintedShell(b, segs);
+    else shell(b, segs);
+    if (b.lod === 2) return;
+    detail(b, segs);
+  });
+
+  function shell(b: MeshBuilder, segs: number): void {
     const p = Profile.at(Rb - flange, 0).mat('alu-machined');
     p.corner(Rb, 0).mat(skin);
     if (ml) {
@@ -203,11 +247,16 @@ export const stageRing: PartGenerator = ({ def, params, defs }) => {
     }
     p.corner(Rb - flange, 0).close();
     b.mat(skin).masks(0.15, 1, 0.3, 0);
-    lathe(b, p, { segs, tag: 'shell', mask: (y: number, _phi: number, r: number, m: MaskOut) => void (m.ao = r > rAt(Math.min(H, Math.max(0, y))) - 0.005 ? 1 : 0.65) });
-    if (b.lod === 2) return;
+    lathe(b, p, { segs, tag: 'shell', mask: shellMask });
+  }
+
+  function detail(b: MeshBuilder, segs: number): void {
     if (nStr > 0) {
       b.mat(skin).masks(0.2, 1, 0.3, 0);
-      stringers(b, rAt(0.1), 0.1, rAt(H - 0.1), H - 0.1, b.pick(nStr, nStr / 2, 0), 0.05, 0.035);
+      // (Doors and umbilical plates lie on smooth panels between the stringers, never across them.)
+      const panels = [...doors, ...parseList(P.str('umbilicals', ''))].map((e) => ({ phi: e.n[0]! * DEG, half: e.n[2]! / 2 / rAt(e.n[1]!) + 0.05 / rAt(e.n[1]!) }));
+      const skip = panels.length > 0 ? (phi: number): boolean => panels.some((q) => Math.abs(((((phi - q.phi) % TAU) + TAU + Math.PI) % TAU) - Math.PI) < q.half) : undefined;
+      stringers(b, rAt(0.1), 0.1, rAt(H - 0.1), H - 0.1, b.pick(nStr, nStr / 2, 0), 0.05, 0.035, 0, skip);
     }
     b.mat('steel-bare').masks(0.3, 1, 0.3, 0);
     band(b, rAt(H - 0.05), H - 0.05, 0.07, 0.014, segs, 'clamp-band');
@@ -230,7 +279,11 @@ export const stageRing: PartGenerator = ({ def, params, defs }) => {
       boltRing(b, rAt(0.05) + 0.012, 0.05, Math.round((TAU * Rb) / 0.18), 0.011, 0.008);
     }
     for (const e of parseList(P.str('umbilicals', ''))) umbilicalPlate(b, rAt, e.n[0]! * DEG, e.n[1]!, e.n[2]!, e.n[3]!, e.n[4] ?? 4);
-  });
+    if (doors.length > 0) {
+      b.mat(skin).masks(0.2, 1, 0.3, 0);
+      for (const e of doors) accessDoor(b, rAt, e.n[0]! * DEG, e.n[1]!, e.n[2]!, e.n[3]!);
+    }
+  }
   return { models: { body }, pose: staticPose };
 };
 

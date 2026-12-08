@@ -379,13 +379,16 @@ export const stageTank: PartGenerator = ({ def, params, defs }) => {
     const posts = P.num('holdDownPosts', 0);
     if (posts > 0 && b.lod < 2) {
       b.mat('steel-dark').masks(0.3, 1, 0.9, 0);
+      // (Radial depth and width round the stage: a slender stage's posts are narrower, within its radius and a twentieth.)
+      const postD = P.num('holdDownDepth', 0.2);
+      const postW = P.num('holdDownWidth', 0.56);
       for (let i = 0; i < posts; i++) {
         const phi = P.num('holdDownPhase', 45) * DEG + (i / posts) * TAU;
         b.at(radialFrame(R - 0.02, phi, 0.25), () => {
-          box(b, 0.5, 0.2, 0.56, [0, 0.1, 0], 'post');
+          box(b, 0.5, postD, postW, [0, postD / 2, 0], 'post');
           if (b.lod === 0) {
             b.mat('steel-bare');
-            for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.at(xf.translate(sx * 0.17, 0.2, sz * 0.2), () => bolt(b, 0.03, 0.02));
+            for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.at(xf.translate(sx * 0.17, postD, sz * 0.2 * (postW / 0.56)), () => bolt(b, 0.03, 0.02));
             b.mat('steel-dark');
           }
         });

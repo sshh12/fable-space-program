@@ -1,0 +1,17 @@
+{
+  "generator": "stage.ring",
+  "params": {
+    "wall": 0.04,
+    "flange": 0.12,
+    "skin": "skin-white",
+    "inner": "primer",
+    "stringers": 72,
+    "fittings": 12,
+    "fittingScale": 0.85,
+    "seatRadius": 2.13,
+    "seatHeight": 0.07,
+    "bands": "paint-red@0..360,0.0..0.32",
+    "umbilicals": "180,1.1,0.7,0.5,4",
+    "doors": "60,1.2,0.6,0.45;240,1.2,0.6,0.45"
+  }
+}

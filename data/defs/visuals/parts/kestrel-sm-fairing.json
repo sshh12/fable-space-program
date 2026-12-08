@@ -1,0 +1,21 @@
+{
+  "generator": "fairing.petals",
+  "params": {
+    "nose": "ellipse",
+    "shoulderY": 3.2,
+    "topRadius": 2.075,
+    "wall": 0.04,
+    "edgeGap": 0.01,
+    "baseRadius": 2.12,
+    "boatTail": 0.42,
+    "baseRingDepth": 0.05,
+    "frames": 2,
+    "frameDepth": 0.025,
+    "skin": "skin-white",
+    "shoulder": "skin-white-b",
+    "liner": "blanket",
+    "variants": 1,
+    "bands0": "paint-red@1..119,0.42..0.62",
+    "decals0": "danger@60,2.85,0.12"
+  }
+}
