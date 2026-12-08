@@ -40,7 +40,7 @@ always true.
      app registers the feature since a7886783 (app-integration-40) with the maps at '/defs': in the built game they
      are not there until lead-19 part 3, and the feature says so (an error per giant, no deck).
 - **Last runs:** the pictures again with the atmosphere's browser suite on pages of 82bceece (spec-3.log): the
-  giants' 8 of 8; the atmosphere's 60: 59 passed, 1 skipped (explore), 1 failed: clouds.spec.ts "status" whose
+  giants' 8 of 8; the atmosphere's 62: 60 passed, 1 skipped, 1 failed: clouds.spec.ts "status" whose
   expectation predated the status's `refining` field (atmosphere-clouds-14), corrected in 7611dfd7 and NOT re-run.
   The frame's cost measured (below). The round ends here with a clean tree of mine.
 - **Next round, from what this one found:** core-14 (the lighting in the sphere space) and the P3 decision
