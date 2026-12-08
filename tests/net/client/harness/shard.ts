@@ -276,6 +276,15 @@ export class ShardRig implements WorldServer {
     });
     u.account(owner);
     host.enter(vessel, bodyId, tick, u.live.id, { seated: options.seated ?? true });
+    // A CRAFT ON A PAD IS THAT PAD'S IN THE DIRECTORY'S ROW, as a spawn seats one (src/universe/pads.ts `seatOnPad`: `rec.pad`;
+    // not its booking in the pad's timetable, which is the launch queue's): the shard runs the range's duties (the harness's
+    // host does not, `padDuties: false`), and a craft that lifts off a pad its row does not hold is one whose impact point is
+    // in that pad's keep-out - RANGE SAFETY destroys it at the release of its clamps (found by the rig's first ascent).
+    if (kind === 'pad') {
+      const row = u.vessels.get(vessel.id);
+      if (!row) throw new Error(`the rig: the directory holds no row of the craft "${vessel.id}" it entered`);
+      row.pad = `${scenario.site}/${startPad}`;
+    }
     if (kind === 'pad' || kind === 'landed') warmStartSurface(frames, bodyId, vessel, utOfTick(tick));
     host.settle();
     return { vesselId: vessel.id, bodyId, vessel };
