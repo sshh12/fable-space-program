@@ -147,6 +147,23 @@ export class TileStore {
     return this.intake ? this.intake.stats() : null;
   }
 
+  /** The host gave a turn: the store has an intake (`inSlice` may be used). */
+  hasIntake(): boolean {
+    return this.intake !== null;
+  }
+
+  /** A step of the authority's own work, done in a slice of its own of the intake (after the host's turn). Only with an intake. */
+  async inSlice<T>(work: () => T): Promise<T> {
+    const intake = this.intake;
+    if (!intake) throw new Error('TileStore.inSlice: the store has no intake (no turn was given)');
+    await intake.enterStep();
+    try {
+      return work();
+    } finally {
+      intake.leave();
+    }
+  }
+
   /** Bytes an entry costs this cache: the decoded tile, or only the bookkeeping when the tile lives in a shared store. */
   private cost(e: TileEntry): number {
     return this.shared ? ENTRY_OVERHEAD : e.ref.bytesPerTile;

@@ -670,6 +670,39 @@ THE STATE (true at every commit of this section; the newest commit is the truth)
   tools/terrain-core/reader-probe.ts. Browser experiment: tests/browser/terrain-core/turns.perf.spec.ts.
 - ITEM 3 (the asks paced by the intake): NOT BUILT - the measurement does not show the asks' burst (one task of
   3 to 9 ms, before the leg's long frames) as part of the stall.
+- BUILT, ITEM 2 (the field by place built in the load): `TerrainProviderOptions.fieldAtLoad`, DEFAULT TRUE -
+  `buildSurfaceField` (surfaceField.ts) builds a body's field in steps (the text in pieces of 65,536 characters,
+  the cells in pieces of 65,536, a face of nodes a step, the edges; the Earth 16 steps, the Moon 8); the provider
+  runs them when the body is loaded (at the creation for a preloaded body, before `loadBody` resolves for a lazy
+  one), EACH STEP A SLICE OF ITS OWN OF THE INTAKE when the host gave a turn (`TileIntake.enterStep`,
+  `IntakeStats.steps`), all at once without one (no added await). `diagnostics().fieldsBuilt` names the bodies
+  whose field is built. Unit proof: tests/unit/terrain-core/fieldAtLoad.test.ts. THE GOLDEN FLIGHT ON HEAD fe2f0d91's
+  parent b2b260cf + THIS CHANGE ALONE (dangling commit dce2baf8 through at-head, `MISSION=1 npx vitest run`: the
+  mission's runner does not start in an export): 38 of 39, d534fd6218d2189d at 596,915 steps; the one red the
+  tile-identity line (log out/scratch/terrain-core/mission-at-dce2baf8.log). NOT MOVED: the collision memo's
+  21,632,000 B, still allocated by the first `loadDisc` of a body (0.6 to 2.3 ms of that call): it is charged
+  against the budget with the first disc by contract, and allocating it in the load would hold it for every
+  loaded body that is never flown over.
+
+### Item 2: the field's decode, before and after
+
+| Where | Before (the field built by the first question) | After (built in the load) |
+|---|---|---|
+| the first `stableSurfaceBoundAt` on the Earth (intake-probe.ts --slice=page, the stated slice and a turn; logs probe-field-before.log / probe-field-after.log) | 9.5 ms (one call) | 0.20 ms |
+| the same on the Moon | 2.4 ms | 0.18 ms |
+| the load's slices (the Earth, then the Moon) | 383 / 650 slices, `steps` 0 | 399 / 673 slices, `steps` 16 / 24 (each a slice of its own; no slice above 268,324 B) |
+| tools/sim/stepCost.ts --spawn, the page's own session "ready" (where that tool's session asks its first bound by place) | 13.1 ms (HEAD b2b260cf, through at-head) | 1.5 ms (HEAD + this change only, dangling commit dce2baf8, through at-head) |
+| stepCost --spawn, the spawn's 116 slices: the largest | 12.3 ms (slice 116), 10.2 ms (slice 5) | 12.7 ms (slice 116), 11.2 ms (slice 5): NOT the field - unchanged |
+| stepCost's own flight (the tool's, not the golden one) | 604,579 steps, state hash 823534330f4082c9 | THE SAME: 604,579, 823534330f4082c9 |
+
+THE SPAWN'S SLICE "THE BOUND BY PLACE" (the lead's 9.6 ms) is not among the spawn's slices of this tool on today's
+code: its first bound by place is asked in the session's ready (13.1 -> 1.5 ms). The two slices of 10 to 12 ms
+(5 and 116) are the same with and without the change; what they hold is src/sim's to say.
+
+(On the working tree, with other builders' uncommitted src/sim/contact/pass.ts and src/sim/island/island.ts
+beside this change, the tool's flight was 596,138 steps / 412169ccf6e75b62, twice, and the golden flight 595,767
+steps with 61 pair substeps where the guard has 0; HEAD + this change alone gives the tool HEAD's flight to the
+bit, above. The golden flight on HEAD + this change alone: the state above.)
 
 ### What the 83 ms is (the record of run l1, the probe, and a browser experiment)
 

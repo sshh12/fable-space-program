@@ -141,10 +141,32 @@ export function encodeFieldCells(values: ArrayLike<number>, unit: number): strin
 
 /** The bytes of `count` cells from their text (`encodeFieldCells`). */
 export function decodeFieldCells(cells: string, count: number): Uint8Array {
-  const bytes = fromBase64(cells);
+  const steps = decodeFieldCellsInSteps(cells, count);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** Characters of base64, and cells of the run-length stream, decoded in one step of a field's build. */
+const FIELD_STEP_CHARS = 1 << 16;
+const FIELD_STEP_CELLS = 1 << 16;
+
+/** `decodeFieldCells` in steps of at most `FIELD_STEP_CHARS` characters of text, then `FIELD_STEP_CELLS` cells (a step ends at each `yield`). */
+function* decodeFieldCellsInSteps(cells: string, count: number): Generator<void, Uint8Array> {
+  if (cells.length % 4 !== 0) throw new Error('surface field: the cells are not base64');
+  // the text in pieces of whole quads: the same bytes as `fromBase64` of the whole
+  const pad = cells.endsWith('==') ? 2 : cells.endsWith('=') ? 1 : 0;
+  const bytes = new Uint8Array((cells.length / 4) * 3 - pad);
+  for (let from = 0; from < cells.length; from += FIELD_STEP_CHARS) {
+    const piece = fromBase64(cells.slice(from, Math.min(cells.length, from + FIELD_STEP_CHARS)));
+    bytes.set(piece.subarray(0, Math.min(piece.length, bytes.length - (from / 4) * 3)), (from / 4) * 3);
+    yield;
+  }
   const out = new Uint8Array(count);
   let o = 0;
   let i = 0;
+  let mark = FIELD_STEP_CELLS;
   while (i < bytes.length) {
     const c = bytes[i++]!;
     if (c < 128) {
@@ -158,9 +180,73 @@ export function decodeFieldCells(cells: string, count: number): Uint8Array {
       out.fill(bytes[i++]!, o, o + run);
       o += run;
     }
+    if (o >= mark) {
+      mark = o + FIELD_STEP_CELLS;
+      yield;
+    }
   }
   if (o !== count) throw new Error(`surface field: ${o} cells decoded, ${count} expected`);
   return out;
+}
+
+/**
+ * THE BUILD OF A FIELD IN STEPS (request app-integration-33, item 2: the Earth's field is 393,216 cells, its build
+ * 4 to 10 ms of a thread in one piece): the text in pieces of `FIELD_STEP_CHARS`, the cells in pieces of
+ * `FIELD_STEP_CELLS`, the nodes a face at a time, the edges of the faces; each `next()` is one step and the last
+ * returns the field. What it builds is what the constructor builds (the constructor runs the same steps to the
+ * end), so a field built in steps answers the same bits.
+ */
+export function* buildSurfaceField(record: SurfaceFieldRecord): Generator<void, SurfaceField> {
+  const n = 2 ** record.level;
+  if (!(Number.isInteger(record.level) && record.level >= 0 && record.level <= 12)) throw new Error(`surface field: level ${record.level}`);
+  const codes = yield* decodeFieldCellsInSteps(record.cells, 6 * n * n);
+  const m = n + 1;
+  const nodes = new Uint8Array(6 * m * m);
+  for (let face = 0; face < 6; face++) {
+    for (let y = 0; y < n; y++) {
+      const cell = (face * n + y) * n;
+      const node = (face * m + y) * m;
+      for (let x = 0; x < n; x++) {
+        const c = codes[cell + x]!;
+        const k = node + x;
+        if (c > nodes[k]!) nodes[k] = c;
+        if (c > nodes[k + 1]!) nodes[k + 1] = c;
+        if (c > nodes[k + m]!) nodes[k + m] = c;
+        if (c > nodes[k + m + 1]!) nodes[k + m + 1] = c;
+      }
+    }
+    yield;
+  }
+  // The nodes on the edges of the faces: one value for one point of the cube, whichever face names it.
+  const span = 2 * n + 1;
+  const shared = new Map<number, number>();
+  const visit = (write: boolean): void => {
+    for (let face = 0; face < 6; face++) {
+      const f = CUBE_FACES[face]!;
+      for (let j = 0; j <= n; j++) {
+        const inner = j > 0 && j < n;
+        for (let i = 0; i <= n; i += inner ? n : 1) {
+          const a = 2 * i - n;
+          const b = 2 * j - n;
+          const px = n * f.n[0] + a * f.u[0] + b * f.v[0] + n;
+          const py = n * f.n[1] + a * f.u[1] + b * f.v[1] + n;
+          const pz = n * f.n[2] + a * f.u[2] + b * f.v[2] + n;
+          const key = (px * span + py) * span + pz;
+          const k = (face * m + j) * m + i;
+          if (write) nodes[k] = shared.get(key)!;
+          else {
+            const seen = shared.get(key);
+            if (seen === undefined || nodes[k]! > seen) shared.set(key, nodes[k]!);
+          }
+        }
+      }
+    }
+  };
+  visit(false);
+  visit(true);
+  let top = 0;
+  for (let k = 0; k < nodes.length; k++) if (nodes[k]! > top) top = nodes[k]!;
+  return new SurfaceField(record, { codes, nodes, top });
 }
 
 /** A field in memory: the nodes of the envelope (module comment). */
@@ -175,63 +261,33 @@ export class SurfaceField {
   /** Metres of a byte. */
   private readonly metres = new Float64Array(256);
 
-  constructor(readonly record: SurfaceFieldRecord) {
-    const n = 2 ** record.level;
-    if (!(Number.isInteger(record.level) && record.level >= 0 && record.level <= 12)) throw new Error(`surface field: level ${record.level}`);
-    this.level = record.level;
-    this.n = n;
-    for (let q = 0; q < FIELD_TOP_CODE; q++) this.metres[q] = q * record.unit;
-    this.metres[FIELD_TOP_CODE] = Math.max(record.max, FIELD_TOP_CODE * record.unit);
-    const codes = decodeFieldCells(record.cells, 6 * n * n);
-    this.codes = codes;
-    const m = n + 1;
-    const nodes = new Uint8Array(6 * m * m);
-    for (let face = 0; face < 6; face++) {
-      for (let y = 0; y < n; y++) {
-        const cell = (face * n + y) * n;
-        const node = (face * m + y) * m;
-        for (let x = 0; x < n; x++) {
-          const c = codes[cell + x]!;
-          const k = node + x;
-          if (c > nodes[k]!) nodes[k] = c;
-          if (c > nodes[k + 1]!) nodes[k + 1] = c;
-          if (c > nodes[k + m]!) nodes[k + m] = c;
-          if (c > nodes[k + m + 1]!) nodes[k + m + 1] = c;
+  /** The field of `record`, built at once; `built`: what `buildSurfaceField` made of it in steps. */
+  constructor(
+    readonly record: SurfaceFieldRecord,
+    built?: { codes: Uint8Array; nodes: Uint8Array; top: number },
+  ) {
+    if (!built) {
+      const steps = buildSurfaceField(record);
+      for (;;) {
+        const r = steps.next();
+        if (r.done) {
+          built = { codes: r.value.codes, nodes: r.value.nodes, top: r.value.topCode };
+          break;
         }
       }
     }
-    // The nodes on the edges of the faces: one value for one point of the cube, whichever face names it.
-    const span = 2 * n + 1;
-    const shared = new Map<number, number>();
-    const visit = (write: boolean): void => {
-      for (let face = 0; face < 6; face++) {
-        const f = CUBE_FACES[face]!;
-        for (let j = 0; j <= n; j++) {
-          const inner = j > 0 && j < n;
-          for (let i = 0; i <= n; i += inner ? n : 1) {
-            const a = 2 * i - n;
-            const b = 2 * j - n;
-            const px = n * f.n[0] + a * f.u[0] + b * f.v[0] + n;
-            const py = n * f.n[1] + a * f.u[1] + b * f.v[1] + n;
-            const pz = n * f.n[2] + a * f.u[2] + b * f.v[2] + n;
-            const key = (px * span + py) * span + pz;
-            const k = (face * m + j) * m + i;
-            if (write) nodes[k] = shared.get(key)!;
-            else {
-              const seen = shared.get(key);
-              if (seen === undefined || nodes[k]! > seen) shared.set(key, nodes[k]!);
-            }
-          }
-        }
-      }
-    };
-    visit(false);
-    visit(true);
-    this.nodes = nodes;
-    let top = 0;
-    for (let k = 0; k < nodes.length; k++) if (nodes[k]! > top) top = nodes[k]!;
-    this.top = this.metres[top]!;
+    this.level = record.level;
+    this.n = 2 ** record.level;
+    for (let q = 0; q < FIELD_TOP_CODE; q++) this.metres[q] = q * record.unit;
+    this.metres[FIELD_TOP_CODE] = Math.max(record.max, FIELD_TOP_CODE * record.unit);
+    this.codes = built.codes;
+    this.nodes = built.nodes;
+    this.topCode = built.top;
+    this.top = this.metres[built.top]!;
   }
+
+  /** The greatest byte of the nodes. */
+  private readonly topCode: number;
 
   /** The value of a cell as stored, m (at least what the pass found in it). */
   cell(face: number, x: number, y: number): number {

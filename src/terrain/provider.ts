@@ -75,7 +75,7 @@ import { PROVEN_SURFACES } from './provenSurfaces';
 import { toInstance } from './rocks';
 import type { SharedTileStore } from './sharedStore';
 import { amplificationBound, collisionQuadReach, stableBoundFromProof, type SurfaceProof } from './surfaceBounds';
-import { fieldDataBound, SurfaceField, type SurfaceFieldRecord } from './surfaceField';
+import { buildSurfaceField, fieldDataBound, SurfaceField, type SurfaceFieldRecord } from './surfaceField';
 import { TileBudgetError, TileStore, type LayerRef, type TileRequest } from './tileStore';
 
 export interface TerrainProviderOptions {
@@ -120,6 +120,15 @@ export interface TerrainProviderOptions {
    * tiles). Only with `yieldTurn` (stating it alone is an error); the answers are the same at every size.
    */
   intakeSliceBytes?: number;
+  /**
+   * THE FIELD BY PLACE DECODED IN THE LOAD (request app-integration-33, item 2): a body's field (surfaceField.ts)
+   * is built when the body is loaded - at the creation for a preloaded body, at the end of `loadBody` for a lazy
+   * one - in steps of about a millisecond, each in a slice of its own of the intake when the host gave a turn,
+   * all at once otherwise; the first `stableSurfaceBoundAt` then finds it built. DEFAULT true. False: built by
+   * the first question that needs it, in that call (the Earth's: 4 to 10 ms of one call, the spawn's slice "the
+   * bound by place"). The answers are the same.
+   */
+  fieldAtLoad?: boolean;
 }
 
 /** Products and preparation for the renderer's tile workers. */
@@ -163,6 +172,8 @@ export interface TerrainDiagnostics {
   residency: Record<string, { state: 'preloaded' | 'loaded' | 'loading' | 'unloaded'; holders: string[]; bytes: number }>;
   /** Synchronous queries REFUSED (a `TerrainNotLoadedError`) because their body was not loaded, per body. */
   unloadedQueries: Record<string, number>;
+  /** The bodies in memory whose field by place (`stableSurfaceBoundAt`) is built, in order (`fieldAtLoad` builds it in the load; else the first question). */
+  fieldsBuilt: string[];
 }
 
 export interface HeightParts {
@@ -345,6 +356,34 @@ export async function createTerrainProvider(defs: DefLibrary, tileSource: TileSo
     }
     await store.ensure([], slot);
   };
+  /**
+   * The body's field by place built now (`fieldAtLoad`): a step a slice of the intake when the host gave a turn,
+   * at once otherwise (no added await). Null when there is nothing to build (no field, built, or not asked for).
+   * `wanted`: false once the load was overtaken (a release): the build stops between two steps.
+   */
+  const buildField = (b: BodyRuntime, wanted: () => boolean): Promise<void> | null => {
+    const p = b.proven;
+    if (!(opts.fieldAtLoad ?? true) || !p || !p.fieldRecord || p.field) return null;
+    const steps = buildSurfaceField(p.fieldRecord);
+    if (!store.hasIntake()) {
+      for (;;) {
+        const r = steps.next();
+        if (r.done) {
+          p.field = r.value;
+          return null;
+        }
+      }
+    }
+    return (async (): Promise<void> => {
+      while (wanted()) {
+        const r = await store.inSlice(() => steps.next());
+        if (r.done) {
+          p.field ??= r.value;
+          return;
+        }
+      }
+    })();
+  };
   // The preloaded bodies: v1's sequence exactly (every manifest, then every pyramid pinned forever, then the discs).
   for (const id of preloaded) bodies.set(id, makeRuntime(id, await tileSource.manifest(defs.bodies[id]!.terrain!.tileset), false));
   for (const id of preloaded) {
@@ -352,6 +391,10 @@ export async function createTerrainProvider(defs: DefLibrary, tileSource: TileSo
     await store.ensure(b.terrain.pyramidRequests(b.terrain.residentLevel), null, true);
   }
   for (const id of preloaded) await sampleDiscs(bodies.get(id)!, '__disc-elevation');
+  for (const id of preloaded) {
+    const building = buildField(bodies.get(id)!, () => true);
+    if (building) await building;
+  }
 
   // Lazy bodies (the module comment).
   const lazy = new Map<string, LazyBody>();
@@ -425,6 +468,8 @@ export async function createTerrainProvider(defs: DefLibrary, tileSource: TileSo
       await pyramid;
       if (l.generation !== gen) return 'superseded';
       await sampleDiscs(b, `__disc-elevation:${id}`);
+      const building = l.generation === gen ? buildField(b, () => l.generation === gen) : null;
+      if (building) await building;
       return l.generation === gen ? 'loaded' : 'superseded';
     })();
     const settled = job.then(
@@ -785,7 +830,8 @@ export async function createTerrainProvider(defs: DefLibrary, tileSource: TileSo
           ? { state: 'preloaded', holders: [], bytes }
           : { state: l.loading !== null ? 'loading' : b ? 'loaded' : 'unloaded', holders: [...l.holders].sort(), bytes };
       }
-      return { vertexEvaluations, collisionTiles, collisionMemoBytes, prewarmWork, prewarm, seamWrites, cache: store.stats(), intake: store.intakeStats(), residency, unloadedQueries: { ...unloadedQueries } };
+      const fieldsBuilt = [...bodies].filter(([, b]) => (b.proven?.field ?? null) !== null).map(([id]) => id).sort();
+      return { vertexEvaluations, collisionTiles, collisionMemoBytes, prewarmWork, prewarm, seamWrites, cache: store.stats(), intake: store.intakeStats(), residency, unloadedQueries: { ...unloadedQueries }, fieldsBuilt };
     },
 
     cachedTiles(): string[] {

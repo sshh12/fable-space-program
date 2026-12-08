@@ -184,7 +184,7 @@ describe('the intake by itself', () => {
     await turns(2);
     // nothing waits: no further turn is asked for
     expect(t.asked()).toBe(5);
-    expect(intake.stats()).toEqual({ sliceBytes: 200, slices: 5, tiles: 10, bytes: 810, longestSliceTiles: 4, longestSliceBytes: 250, waiting: 0, open: 0 });
+    expect(intake.stats()).toEqual({ sliceBytes: 200, slices: 5, tiles: 10, bytes: 810, longestSliceTiles: 4, longestSliceBytes: 250, waiting: 0, open: 0, steps: 0 });
   });
 });
 

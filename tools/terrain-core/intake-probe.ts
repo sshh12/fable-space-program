@@ -1,7 +1,7 @@
 /**
  * WHAT A BODY'S LOAD ASKS OF THE EVENT LOOP (request app-integration-33), headless:
  *
- *   npx tsx tools/terrain-core/intake-probe.ts [--bodies=earth,moon] [--arrival=once|task] [--slice=none|page|<bytes>] [--hooks=off]
+ *   npx tsx tools/terrain-core/intake-probe.ts [--bodies=earth,moon] [--arrival=once|task] [--slice=none|page|<bytes>] [--hooks=off] [--field-at-first-question]
  *   npx tsx tools/terrain-core/intake-probe.ts --creation        (what slices would cost the creation of a provider in Node)
  *
  * A provider over the real tiles (data/tiles) made with `preload: []`, then `loadBody` per body, one after the
@@ -222,7 +222,9 @@ async function main(): Promise<void> {
     },
     file: (set, rel) => fsSource.file(set, rel),
   };
-  const tp = await createTerrainProvider(defs, memory, { preload: [], ...intakeOf(sliceBytes) });
+  // `--field-at-first-question`: the field by place built by the first question that needs it (`fieldAtLoad: false`), as before
+  // request app-integration-33's item 2; the default builds it in the load (in the intake's slices with a turn)
+  const tp = await createTerrainProvider(defs, memory, { preload: [], ...intakeOf(sliceBytes), ...(process.argv.includes('--field-at-first-question') ? { fieldAtLoad: false } : {}) });
   for (const id of bodyIds) await fsSource.manifest(defs.bodies[id]!.terrain!.tileset);
   for (const id of bodyIds) {
     // a turn of rest, so that the load starts in a task of its own
@@ -291,13 +293,14 @@ async function main(): Promise<void> {
       f();
       return performance.now() - s;
     };
+    const builtInLoad = tp.diagnostics().fieldsBuilt.includes(id);
     const boundFirst = timed(() => tp.stableSurfaceBoundAt(id, dir, 0));
     const boundAgain = timed(() => tp.stableSurfaceBoundAt(id, dir, 0));
     const memoBefore = tp.diagnostics().collisionMemoBytes[id]!;
     let disc: Promise<unknown> = Promise.resolve();
     const discCall = timed(() => (disc = tp.loadDisc(id, dir, 100, `probe-disc:${id}`)));
     console.log(
-      `  first uses, outside the load: stableSurfaceBoundAt ${fmt(boundFirst)} ms the first time (the field by place decoded), ${fmt(boundAgain)} ms the second; ` +
+      `  first uses, outside the load: stableSurfaceBoundAt ${fmt(boundFirst)} ms the first time (${builtInLoad ? 'the field was built in the load' : 'the field by place decoded in it'}), ${fmt(boundAgain)} ms the second; ` +
         `the call of the first loadDisc ${fmt(discCall)} ms (the collision memo: ${memoBefore} B before, ${tp.diagnostics().collisionMemoBytes[id]} B after)`,
     );
     await disc;

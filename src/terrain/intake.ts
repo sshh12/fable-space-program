@@ -56,17 +56,20 @@ export interface IntakeStats {
   /** Arrivals taken up, and their decoded bytes. */
   tiles: number;
   bytes: number;
-  /** The most that one slice took up (the longest run of work between two turns), in tiles and in decoded bytes. */
+  /** The most that one slice took up (the longest run of work between two turns), in tiles and in decoded bytes (a step's weight included). */
   longestSliceTiles: number;
   longestSliceBytes: number;
   /** Arrivals that wait for a slice now, and those of the open slice that are being taken up. */
   waiting: number;
   open: number;
+  /** Steps of the authority's own work taken up in slices of their own (a field's build: `enterStep`), not counted in `tiles` and `bytes`. */
+  steps: number;
 }
 
 export class TileIntake {
   /** Arrivals that wait for a slice, in the order they came (from `head`). */
-  private waiting: { bytes: number; go: () => void }[] = [];
+  private waiting: { bytes: number; go: () => void; step: boolean }[] = [];
+  private steps = 0;
   private head = 0;
   /** Arrivals of the open slice that have not left yet. */
   private open = 0;
@@ -90,7 +93,18 @@ export class TileIntake {
    */
   enter(bytes: number): Promise<void> {
     return new Promise<void>((go) => {
-      this.waiting.push({ bytes, go });
+      this.waiting.push({ bytes, go, step: false });
+      this.next();
+    });
+  }
+
+  /**
+   * A step of the authority's own work (a field's build, about a millisecond) waits for a slice OF ITS OWN: it
+   * weighs a whole slice, so no tile shares the slice with it. Taken up and left as an arrival is.
+   */
+  enterStep(): Promise<void> {
+    return new Promise<void>((go) => {
+      this.waiting.push({ bytes: this.sliceBytes, go, step: true });
       this.next();
     });
   }
@@ -110,6 +124,7 @@ export class TileIntake {
       longestSliceBytes: this.longestSliceBytes,
       waiting: this.waiting.length - this.head,
       open: this.open,
+      steps: this.steps,
     };
   }
 
@@ -125,14 +140,21 @@ export class TileIntake {
 
   /** Admit the arrivals that wait, in their order, up to the slice's bound (one at least). */
   private slice(): void {
+    let admitted = 0;
     let tiles = 0;
     let bytes = 0;
+    let tileBytes = 0;
     while (this.head < this.waiting.length) {
       const w = this.waiting[this.head]!;
-      if (tiles > 0 && bytes + w.bytes > this.sliceBytes) break;
+      if (admitted > 0 && bytes + w.bytes > this.sliceBytes) break;
       this.head++;
-      tiles++;
+      admitted++;
       bytes += w.bytes;
+      if (w.step) this.steps++;
+      else {
+        tiles++;
+        tileBytes += w.bytes;
+      }
       this.open++;
       w.go();
     }
@@ -142,7 +164,7 @@ export class TileIntake {
     }
     this.slices++;
     this.tiles += tiles;
-    this.bytes += bytes;
+    this.bytes += tileBytes;
     if (tiles > this.longestSliceTiles) this.longestSliceTiles = tiles;
     if (bytes > this.longestSliceBytes) this.longestSliceBytes = bytes;
   }
