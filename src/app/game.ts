@@ -693,14 +693,14 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   // is begun first: when the first start is over, every chunk is there. (058c4edc held the first stage's starts
   // over together for that; it is taken out again with this commit: it would hold the lighting back to the
   // terrain's end.)
-  // THE OCEAN'S NEAR SEA IS BEGUN WITH THE STARTS (request app-integration-38; the ocean's ce0be86e). The ocean's
-  // start no longer begins it - its own fallback is a task after its first frame, and its surface pipeline takes
-  // the browser about 8 s to create, so the page would go idle (the title's key) that much later. Asked for here,
-  // before the start, it is begun at the end of the ocean's `init` and compiles beside the core's lighting on
-  // another thread of the GPU process (the first-frame round's job 2: side by side, not one behind the other). On
-  // the menu path the first frame does not wait for it (`renderer.warm({ first })` below); the direct path waits
-  // for every creation as it did when every start began its near sea. `&nearsea=first` (settings.ts) leaves it to
-  // the ocean on the menu path, so that the lighting compiles alone: the trade is measured (cold start, run c16).
+  // THE OCEAN'S NEAR SEA (request app-integration-38; the ocean's ce0be86e: its start no longer begins it, its
+  // own task after its first frame does; `ocean.surface` takes the browser 5 to 8 s to create). THE DIRECT PATH
+  // asks for it here, before the start: it is begun at the end of the ocean's `init` and its plain `renderer.warm()`
+  // waits for it, as its pages were recorded when every start began its near sea. THE MENU PATH LEAVES IT TO THE
+  // OCEAN (settings.ts `nearSea`, chosen by the cold start's record, runs c16 and c17): begun beside the core's
+  // lighting it slowed the lighting the title's first frame waits for (3.06 to 3.18 s against 2.72 to 2.78 alone,
+  // 'sites' form) and bought Play nothing (Play waits for the ground and the opening move, 22 s, the sea is in
+  // by 11 to 13 s); `&nearsea=starts` is the paired arm.
   if (!deps.menu || settings.nearSea === 'starts') features.ocean.beginNearSea();
   const startsFrom = performance.now();
   const starts = stageStarts({

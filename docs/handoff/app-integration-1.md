@@ -41,7 +41,16 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   of the wait and the first frame's stamp (set at the function's end; c14 had none there): its breakdown is
   recorded from c17 on (`slowestOfTheFirstFrames`). And 416 to 450 ms about 1.3 s after Play in every run (the
   terrain legs' r2 "416.8 ms at 1.25 s": the lead gave it to this package).
-  NEXT: c17 on HEAD (with 1cd5bacf, the 'loop' form), gpu-quiet, both arms.
+  RUN c17 (GPU-QUIET; "THE PAGE: the build of commit bccb9237169a", which HOLDS 1cd5bacf, the 'loop' form; same
+  link and pack; 6 passed): T1 MET IN ALL SIX. Arm a: the first frame 5.95 / 5.97 / 6.01 s at 14.9 to 15.9 MB,
+  the lighting 2.63 to 2.71 s; Play 22.40 / 22.64 / 22.68 s. Arm b: 5.76 / 5.88 / 5.63 s at 13.4 to 14.9 MB, the
+  lighting 2.34 to 2.58 s; Play 22.36 / 22.39 / 22.10 s. The title 3.13 to 3.22 s, 1.77 MB. THE FIRST FRAME'S
+  FUNCTION: `sky.prepare` 465 to 483 ms of 482 to 499 (the flare's normalisation at once, B06; the cure held for
+  the user): request sky-lighting-14. With the 'loop' form the pipelines are no longer the first frame's path:
+  the first stage ends at 4.92 to 5.00 s (the terrain's start waits for the boot pack) and the wait after it is
+  0.06 to 0.44 s.
+  CHOSEN BY THE RECORD (this commit): the menu path leaves the near sea to the ocean (settings.ts `nearSea`
+  default 'first'; `&nearsea=starts` the paired arm). Request -38 resolved with the table.
   ITEM 1 (request -38) BUILT, NOT FLOWN YET: on the menu path `features.ocean.beginNearSea()` before the starts
   (the near sea compiles beside the core's lighting from the first moment) and `renderer.warm({ first:
   titlePicturePipeline })` (startStages.ts `TITLE_PICTURE_PIPELINES`: `terrain.`, `sky.`, `atmosphere.`; the

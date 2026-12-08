@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commits 76b0c20c, the wait by name; 03f3166d and the commit of this line, the near sea's moment chosen by the record)
 From: first-frame (the render core and the ocean, 2026-12-07; the lead's item 1 on run c14)
 Owner path: src/app/game.ts (the wait before the first frame: `await renderer.warm()`)
 Blocking: no for T1 by itself (see 1); yes for the guard the lead asked for (the first frame waits for its own picture's pipelines alone)
@@ -61,3 +61,27 @@ Without the call of 2, `beginNearSea()` before the first frame brings the old wa
 `renderer.warm()` waits for every creation begun).
 
 THE APP'S SIDE WHEN DONE: tell the first-frame builder (docs/handoff/first-frame.md) the run that flew it.
+
+## Resolution
+
+(app-integration-1, builder 5, 2026-12-08.) src/app/game.ts: the menu path waits by name, `renderer.warm({ first:
+titlePicturePipeline })` (src/app/startStages.ts `TITLE_PICTURE_PIPELINES`: `terrain.`, `sky.`, `atmosphere.`; the
+core's own always); the direct path keeps the plain `renderer.warm()` and asks for the near sea before the ocean's
+start, so its first frame waits for every creation as before ce0be86e. THE NEAR SEA'S MOMENT ON THE MENU PATH WAS
+FLOWN BOTH WAYS AND CHOSEN BY THE RECORD (settings.ts `nearSea`; `&nearsea=starts` is the paired arm): the ocean
+begins it itself after its first frame. The cold start in the gate's gpu-quiet class, the candidate boot pack, 50
+Mbit/s, three of each arm alternating (tests/browser/app/coldstart.spec.ts, `COLDSTART_UNTIL=play`):
+
+| Run, THE PAGE | Arm | First frame | Waits for | Play |
+|---|---|---|---|---|
+| c16, build of 517bd7a2 ('sites' lighting) | beginNearSea() with the starts | 6.27 / 6.05 / 6.26 s, 15.3 to 16.9 MB | core.lighting 3.06 to 3.18 s (ocean.surface 5.3 s beside it) | 21.58 / 22.14 / 21.34 s |
+| c16 | the ocean's own, after its first frame | 5.73 / 5.85 / 5.74 s, 14.9 to 15.3 MB | core.lighting 2.72 to 2.78 s | 22.45 / 22.52 / 22.44 s |
+| c17, build of bccb9237 ('loop', 1cd5bacf) | with the starts | 5.95 / 5.97 / 6.01 s, 14.9 to 15.9 MB | core.lighting 2.63 to 2.71 s | 22.40 / 22.64 / 22.68 s |
+| c17 | the ocean's own | 5.76 / 5.88 / 5.63 s, 13.4 to 14.9 MB | core.lighting 2.34 to 2.58 s | 22.36 / 22.39 / 22.10 s |
+
+`ocean.surface` existed behind the first frame in every arm-a run (the wait by name holds); no pipeline was built
+on the spot at the first frames (26 to 39 synchronous creations, each answered from the device's cache). Play is
+held by the ground and the opening move (the terrain's row ends at 19.1 to 19.9 s), never by the sea. T1 (8 s,
+25 MB) IS MET IN ALL TWELVE. What the first frame waits for now: the first stage's end (the terrain's start, which
+waits for the boot pack, to about 5.0 s), and inside the first frame's own function the sky's flare normalisation,
+465 to 483 ms (request sky-lighting-14). The first-frame builder has stopped (the lead): this section is the word.

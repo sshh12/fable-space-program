@@ -33,8 +33,8 @@ export const startsBeforeFirstFrame = (pkg: string): boolean => TITLE_PICTURE_PA
  *  - terrain, sky, atmosphere: their passes draw the planet, the stars and the air of the menu's orbit.
  *  - NOT THE OCEAN'S: the title's sea is drawn by `brdf_water` inside the core's lighting, which the core always
  *    waits for; the ocean's own pipelines are the near sea (`ocean.surface` alone takes the browser about 8 s), of
- *    which the menu's orbit draws nothing. The host begins them with the starts (`OceanFeature.beginNearSea()`)
- *    so that they compile beside the rest from the first moment, and the first frame does not wait for them.
+ *    which the menu's orbit draws nothing. On the menu path the ocean begins them after its first frame (game.ts,
+ *    settings.ts `nearSea`: chosen by the cold start's runs c16 and c17), and the first frame never waits for them.
  * A pipeline set (`PipelineSet`) is ready as a whole: a prefix names every label of a package's sets or none.
  */
 export const TITLE_PICTURE_PIPELINES: readonly string[] = ['terrain.', 'sky.', 'atmosphere.'];
