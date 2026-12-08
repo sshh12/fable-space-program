@@ -124,7 +124,9 @@ export const TOLERANCE = { position: 2e-4, velocity: 2e-4, angle: 2e-5 } as cons
  * 11's four reds with the whole blob (breakupOutcomes seed 5, pile seed 22, islandBytes `beta~m3`, grindingPair) were that
  * flag, and the names a whole outcome took from the vehicle.
  */
-export function replicaAgrees(server: Island, replica: Island): string | null {
+export function replicaAgrees(server: Island, replica: Island, excused: ReadonlySet<string> = new Set()): string | null {
+  // (`excused`: members the replica was NOT SENT everything about up to this tick - an outcome of this very tick dropped on
+  // the way, its whole one due by the next control tick (`Island.outcomeLost`): not held here. Every other member is.)
   const sm = server.members;
   const rm = replica.members;
   // The names first (labels: in no hash), of every member both islands have.
@@ -140,6 +142,10 @@ export function replicaAgrees(server: Island, replica: Island): string | null {
     const a = sm[i]!.vessel;
     const b = rm[i]!.vessel;
     if (a.id !== b.id) return `slot ${i}: "${a.id}" on the server, "${b.id}" on the replica`;
+    if (excused.has(a.id)) {
+      followed++;
+      continue;
+    }
     const dr = v3.dist(a.r, b.r);
     const dv = v3.dist(a.v, b.v);
     // (The vector part of the relative rotation: an arc cosine near 1 has a floor of 1e-7 rad.)

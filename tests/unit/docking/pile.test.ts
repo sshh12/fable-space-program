@@ -26,7 +26,7 @@ import { contactTuning } from '@/sim/contact/tuning';
 import { createIsland, decodeIsland, isStateOutcome, type AdvanceReport, type AppliedOp, type Island, type IslandDeps, type MergedFragment } from '@/sim/island';
 import { cloneVessel, vesselClearance, type Vessel } from '@/sim/vessel';
 import { momentumOf } from '@/sim/vessel/dock';
-import { loadLibrary, orbiter, PILOT, protect, replicaAgrees, setup, stepBoth, TICK0, type Setup } from '../sim-island/helpers';
+import { applyStamped, loadLibrary, orbiter, PILOT, protect, replicaAgrees, setup, stepBoth, TICK0, type Setup } from '../sim-island/helpers';
 import { ringProof } from '../sim-island/stateRing';
 import { cloud, COVER_THICKNESS, debrisOf, EARTH_MU, LEO, shedPieces, wreckRules } from './wreckScenes';
 
@@ -419,6 +419,8 @@ describe('seeded wrecks that weld by both rules, in both modes', () => {
     let lostFollowed = 0;
     let lostUnfollowed = 0;
     let lostTold = 0;
+    /** Outcome operations the replica was not given (`outcomeLost` told after the step that made them). */
+    let lostDropped = 0;
     /** Seed 22's replica bore its apex cover piece (named as the server names it at every step it had it). */
     let namedCover = false;
     // (What is compared of a report: the lineage, the structural operations, the events, the departures. NOT the
@@ -431,12 +433,20 @@ describe('seeded wrecks that weld by both rules, in both modes', () => {
       const replica = decodeIsland(w.deps, server.encode(), { mode: 'predict' });
       const pending: AppliedOp[] = [];
       let welds = 0;
-      // A SENDER THAT DID NOT DELIVER AN OUTCOME, AT RANDOM (`Island.outcomeLost`: members the island follows through a
-      // contact, and members it does not follow - a call that does nothing is the shape to look for): THE NEXT OUTCOME OF THE
-      // MEMBER IS WHOLE, never a state form, AND ONE IS WRITTEN BY THE NEXT CONTROL TICK. (The replica here is given
-      // every operation: it stays the server by the law.) On the replica, a predicting island, the call does nothing.
+      // A SENDER THAT DID NOT DELIVER AN OUTCOME (`Island.outcomeLost`), BOTH WAYS:
+      //  - THE OPERATION IS DROPPED (the review's note; builder 12): at random an `outcome` operation (written at a control
+      //    tick) is NOT GIVEN TO THE REPLICA, and its sender is told after the step that made it: the whole one is due by the
+      //    NEXT control tick, and until then the replica has not been sent everything about that member (`replicaAgrees`
+      //    excuses it at the tick of the loss, and at no other);
+      //  - THE WORD WITHOUT A LOSS, at random, on any member (followed through a contact or not: a call that does nothing
+      //    is the shape to look for); on the replica, a predicting island, the call does nothing.
+      // THE LAW: THE NEXT OUTCOME OF THE MEMBER IS WHOLE - never a state form, which would be laid over a state the replica
+      // never had - AND ONE IS WRITTEN BY THE NEXT CONTROL TICK: the replica that missed the dropped one is then the server
+      // by the law (`replicaAgrees` below, at every control tick).
       const lostRng = new Prng(seed * 7717 + 3);
-      const lost = new Set<string>();
+      /** Each member said lost, with the control tick its whole outcome is due by. */
+      const lost = new Map<string, number>();
+      let dropped: string[] = [];
       try {
         for (let k = 0; k < TICKS; k++) {
           const twin = w.dressed(decodeIsland(w.deps, server.encode()));
@@ -446,19 +456,36 @@ describe('seeded wrecks that weld by both rules, in both modes', () => {
             if (server.inContact(id)) lostFollowed++;
             else lostUnfollowed++;
             server.outcomeLost(id);
-            lost.add(id);
+            if (!lost.has(id)) lost.set(id, Math.ceil((server.tick + 1) / 4) * 4);
             replica.outcomeLost(id);
             if (replica.outcomePending(id)) throw new Error(`step +${k}: a predicting island has an outcome due of "${id}" after outcomeLost`);
           }
-          const both = stepBoth(server, replica, pending);
-          for (const op of both.server.ops) {
-            if (op.body.op !== 'outcome' || !lost.has(op.vesselId)) continue;
-            if (isStateOutcome(op.body.member)) throw new Error(`step +${k}: "${op.vesselId}" was said lost and is told in a state form`);
-            lost.delete(op.vesselId);
-            lostTold++;
+          // (stepBoth, with the drop: the server steps; what it reports goes to the replica but the dropped outcomes.)
+          const report = server.step();
+          dropped = [];
+          for (const op of report.ops) {
+            if (op.body.op === 'outcome' && lost.has(op.vesselId)) {
+              if (isStateOutcome(op.body.member)) throw new Error(`step +${k}: "${op.vesselId}" was said lost and is told in a state form`);
+              lost.delete(op.vesselId);
+              lostTold++;
+            } else if (op.body.op === 'outcome' && lostRng.next() < 0.3) {
+              dropped.push(op.vesselId);
+              continue;
+            }
+            pending.push(op);
           }
-          for (const id of [...lost]) if (server.member(id) === null) lost.delete(id);
-          if (server.tick % 4 === 0 && lost.size > 0) throw new Error(`step +${k}: said lost and not told whole by the control tick: ${[...lost].join(', ')}`);
+          for (const id of dropped) {
+            server.outcomeLost(id);
+            lost.set(id, server.tick + 4);
+            lostDropped++;
+          }
+          applyStamped(replica, pending);
+          replica.step();
+          applyStamped(replica, pending);
+          const both = { server: report };
+          for (const id of [...lost.keys()]) if (server.member(id) === null) lost.delete(id);
+          const overdue = [...lost].filter(([, due]) => due <= server.tick).map(([id]) => id);
+          if (overdue.length > 0) throw new Error(`step +${k}: said lost and not told whole by the control tick it was due by: ${overdue.join(', ')}`);
           const want = `${told(both.server)} ${server.hash()}`;
           const got = `${told(twin.step())} ${twin.hash()}`;
           if (got !== want) throw new Error(`step +${k}: the island decoded before it answers\n  ${got.slice(0, 600)}\nwhere the island that was never encoded answered\n  ${want.slice(0, 600)}`);
@@ -481,7 +508,8 @@ describe('seeded wrecks that weld by both rules, in both modes', () => {
             if (replica.retiredIds().join() !== server.retiredIds().join()) throw new Error(`step +${k}: the replica has not retired the ids the server has`);
           }
           if (server.tick % 4 === 0) {
-            const wrong = replicaAgrees(server, replica);
+            // (A member whose outcome of this very tick was dropped is the one thing the replica was not sent: excused here only.)
+            const wrong = replicaAgrees(server, replica, new Set(dropped));
             if (wrong !== null) throw new Error(`step +${k}: ${wrong}`);
           }
           // (THE NAME OF A PIECE TOLD WHOLE, builder 12: seed 22's apex cover, which a whole outcome named as its parent's vehicle.)
@@ -503,10 +531,11 @@ describe('seeded wrecks that weld by both rules, in both modes', () => {
     expect(byContact).toBeGreaterThan(SEEDS);
     expect(byBudget).toBeGreaterThan(0);
     // Members said lost of both kinds, each told whole by the next control tick (one that was welded or left before it is gone).
-    console.log(`seeded wrecks, a sender that did not deliver outcomes (outcomeLost): ${lostFollowed} calls on a member followed through a contact, ${lostUnfollowed} on one the island does not follow; ${lostTold} whole outcomes for them, no state form`);
+    console.log(`seeded wrecks, a sender that did not deliver outcomes (outcomeLost): ${lostDropped} outcome operations DROPPED (not given to the replica); the word without a loss ${lostFollowed} times on a member followed through a contact, ${lostUnfollowed} on one the island does not follow; ${lostTold} whole outcomes for them, no state form`);
+    expect(lostDropped).toBeGreaterThan(SEEDS);
     expect(lostFollowed).toBeGreaterThan(SEEDS);
     expect(lostUnfollowed).toBeGreaterThan(SEEDS);
-    expect(lostTold).toBeGreaterThan((lostFollowed + lostUnfollowed) / 2);
+    expect(lostTold).toBeGreaterThan((lostDropped + lostFollowed + lostUnfollowed) / 2);
   }, 600_000);
 
   it('the state copy on a ring over the seeded wrecks, in both modes: rolled back at seeded ticks (across the welds among them), the island is the island decoded from its bytes of that tick', () => {

@@ -2561,7 +2561,7 @@ is run on every commit that changes the island; its logs are `out/scratch/contac
 | cd-6 | request contact-docking-6 (the lead's decision): where an authoritative island integrates is told | THE ISLAND'S SHARE BUILT (builder 11): a refused input forces no step; `AdvanceReport.stepped`; `followSchedule`; the seat resends nothing off the helm. THE STREAM'S AND THE CLIENT'S SHARES OPEN (universe-directory-38) | 99ad1b1f (golden flight on its export: 38 of 39) | `schedule.test.ts` (3): 12,469 and 782 member-control-ticks to the bit in the shared scenes; decoded in flight = the server; 39 refused references, 0 steps (red before on 5c6094c0: 39) |
 | 5n-a | `followOps`' bare catch | CURED (builder 11): only `TwinRefusal` is taken for "the twin did not take it" | 796d1fde | the suites (no case reaches another exception) |
 | 5n-b | `replicaAgrees` weaker than its law | CURED (builder 12, the lead's way (1), 17.3a): the four reds were the record's `thresholdWatch` (authoritative-only: derived from members the server follows) and the names a whole outcome took from the vehicle. The island's REPLICATED FORM (`AUTHORITATIVE_ONLY`, `replicatedHash`, `replicatedMember`; no byte of its own encoding moves); an outcome changes no name; `replicaAgrees` holds every member no contact follows whole and every name. The wire's session stream carries no island hash: no request | 796d1fde (retired ids, nascent pairs), the STATE line's commit of the lead's word | the four suites green with it; islandBytes (`beta~m3` "Meridian M-3 third stage") and pile seed 22 (`wreck-04~apex-cover` "Kestrel apex cover") at the replica's level |
-| 5n-c | the `outcomeLost` fuzz delivers every operation | NOT DONE (builder 11) | - | - |
+| 5n-c | the `outcomeLost` fuzz delivers every operation | CURED (builder 12, 17.3b): it drops three in ten outcome operations and tells the sender; the next is whole and comes by the next control tick, and the replica that missed one is the server by the law | the STATE line's fuzz commit | pile.test.ts's seeded wrecks: 77 dropped, 536 whole outcomes, no state form, 0 differences |
 | 5n-d | `retired` grows by one id a weld for the island's life | NOT DONE (builder 11): bounding it lets an id be issued again unless ids carry a generation the bytes state; a design, not a fix | - | - |
 | 5n-e | request server-persistence-15's leftovers | CURED (builder 11): the two names in `CONTACT_TUNING_FIELDS`, `DEBRIS_OUTCOME_TOLERANCE_DEFAULT` out, the island reads the rules' fields alone, rules.test.ts states the values | bc35132b | rules.test.ts, grindingPair.test.ts |
 
@@ -3042,4 +3042,14 @@ and naming what differs (`b12/helpersBlob.ts` put in place of the helpers by `b1
   flight holds `beta~m3` as "Meridian M-3 third stage" at every control tick it has it; pile's seed 22 holds
   `wreck-04~apex-cover` as "Kestrel apex cover" at every step (and `replicaAgrees` holds every name in every suite).
 
-**(b) the `outcomeLost` fuzz**: below. **(c) `retired` bounded, the design**: below.
+**(b) THE `outcomeLost` FUZZ DROPS OPERATIONS (tests/unit/docking/pile.test.ts, the 24 seeded wrecks).** At random (three in
+ten) an `outcome` operation is NOT GIVEN TO THE REPLICA and its sender is told after the step that made it; the word
+without a loss stays beside it (any member, followed or not). Held: the next outcome of a member said lost is whole, never a
+state form, and comes by the control tick it is due by (the next one after the loss; for a word before a step, the control
+tick that step reaches); the replica that missed the dropped one is the server BY THE LAW at every control tick
+(`replicaAgrees` excuses the member whose outcome of that very tick was dropped - the one thing the replica was not sent - at
+that tick and no other: its new parameter `excused`). Outcomes are written at control ticks only, so every drop is of one.
+Run: 77 operations dropped, the word 343 times on followed members and 212 on others, 536 whole outcomes, no state form,
+0 differences (b12/fuzz-2.log).
+
+**(c) `retired` bounded, the design**: below.
