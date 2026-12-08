@@ -6,6 +6,20 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 12 (2026-12-08): THE REPLICA'S REPLAY AND THE SESSION LAND BY THE CANONICAL CUT - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth):
+- **VERDICT: NOT READY FOR REVIEW 2** - the item is built and its lines are green but for TWO UNIT REDS: weldRing.test.ts (its
+  seeded scene is gone since the cut moved the flight; not given another seed) and slots.test.ts's hard landing (red since
+  contact-docking's c4a1810e, before my commit). AND FOR THE LEAD AT ONCE: **THE PRODUCT'S SERVER DOES NOT LAND ON THE CUT** -
+  the shard makes its `UniverseHost` without `HostOptions.shared` (server/shard/core.ts:399), and fde74d64's host sets the cut
+  only when shared, while the client lands by it by default: REQUEST server-persistence-19 FILED. MISSES: a run of mine grew
+  without bound (replica.test's cruise before the rate was told; its stop refused - below).
+- THE TICK-BY-TICK CHECK (builder 11's probe `b11/probes/flightTicks.test.ts` on an export of a4b47578 - the client's code of
+  9bc08f87, the per-flight counts equal to the lines' on 9bc08f87 - `b12/ticks-cut.jsonl`, against builder 11's
+  `b11/ticks-C.jsonl` by `b11/tickdiff.mjs`): 400,366 -> 419,991. ONLY MINE: 19,118 control ticks at which both sides LANDED ON
+  RAILS (the new set, by rule: under the cut at rate 1 every control tick on rails is a landing of the server and of the
+  replica, whose rails advances spanned them before), 378 where the server railed and the replica stepped, and 20,343 at which
+  both stepped; ONLY BUILDER 11's: 20,195 at which both stepped and 19 on rails. The stepped churn is the flight moving (the
+  pilot flies by a picture that now lands by the cut), most of it in the touchdown flights (1,700 to 2,400 a flight each
+  way), 100 to 400 in the entry flights, under 10 in the ascents. Every one of the 419,991 is the server's: 0 unexplained.
 - AT THE START (HEAD ff92dbd6): `git status --short` of the package's paths: EMPTY. Under the client since builder 11's
   lines: contact-docking's c4a1810e (the hard landing: a collapsed leg is a rigid contact) and 27d08111 (THE CUT'S GRID
   SCALES WITH THE RATE: `cutStride(rate)` = 4 x floor(rate) ticks; `Island.rate` is state in the bytes, changed only by
@@ -61,8 +75,29 @@ STATE (the newest line is the truth):
   EACH STREAM (restated, request netcode-client-10): the break held at the event, the drawn origin within 0.054 m of the
   server's at the same tick, 0 reversals; THE LOWEST POINT DRAWN (stated, not held): 1052 and 1070 at 300 ms 0.08 / 0.09 m
   ABOVE the ground; at 150 ms and 1232, 1073 at most 0.02 to 0.03 m below (the bounds of the crushed gear; the contact's
-  own give is 0.25 m). THE BROWSER BATCH (gpu-shared, pages of d9c917b7, the client's code of 9bc08f87): running; then the
-  tick-by-tick check (builder 11's probe and tickdiff.mjs).
+  own give is 0.25 m). THE BROWSER BATCH (gpu-shared, `b12/browser-batch.log`): 7 OF 7, pages of 9af70500 (HEAD at its
+  start; the client's code of 9bc08f87 in it; no file of src/client or labs/net in its "not served" list; it waited 40
+  minutes for a slot behind another package's `gpu` mission run). ALL 19 PICTURES LOOKED AT: `landing-rtt0-strobe` (the red
+  and yellow lines a few ms apart, the blue line an unbroken V, the last whole silhouette at the ground, the cabin rising
+  after: right); `landing-rtt0-film` (the whole craft through -21 ms, the cabin alone from 14 ms with the debris marks,
+  rising: right); `landing-rtt0-wreck` (landed, lowest point 16.47 m, +12.58 m/s, 6 parts, touchdown / partDestroyed /
+  explosion / partDestroyed / vesselRemoved / partDestroyed / vesselRemoved, corrections 0, reversals 0, drain 119 ms:
+  right); `landing-rtt0-falling` (flying, 38.57 m, -2.79 m/s, 9 parts, legsToggled: right); `landing-rtt150-strobe` (red
+  about 100 ms before yellow, the blue line unbroken, the orange bar of the destroyed stage at the ground under the break,
+  the last whole silhouette above the line: right); `landing-rtt150-film` (whole through -28 ms, the cabin alone from 13 ms
+  over the orange bar: right); `landing-rtt150-wreck` (16.33 m, +12.59 m/s, 6 parts, the same list, drain 253 ms,
+  corrections 0: right); `landing-rtt150-falling` (37.85 m, -3.18 m/s, 9 parts: right); `landing-rtt300-strobe` (red about
+  170 ms before yellow, the blue line unbroken, the orange bar at the break: right); `landing-rtt300-film` (whole through
+  -36 ms, the cabin over the orange bar at 0 ms, alone after: right); `landing-rtt300-wreck` (16.23 m, +12.61 m/s, drain
+  275 ms, corrections 0: right); `landing-rtt300-falling` (37.48 m, -3.36 m/s, 9 parts: right);
+  `landing-rtt150-nodrain-strobe` (the comparison, wrong as it must be: the stage drawn through the ground line, the blue
+  line broken from about 5 m to 12 m); `landing-rtt150-nodrain-film` (the stage's base into the ground band from about
+  -160 ms to -28 ms, the cabin alone after: wrong as it must be); `landing-rtt150-nodrain-wreck` (19.76 m, corrections 1,
+  drain 0: the comparison's jump, right); `landing-rtt150-nodrain-falling` (37.78 m, 9 parts: right); `ascent-30s` (online,
+  rtt 152, lead 118, margin 25 ms, 688.40 m at 71.06 m/s, 38 parts, 42 in view, 2 vessels, corrections 0: right);
+  `identity-first-load` (LAB323765, signature verified, key not extractable, persisted false, warn true: right);
+  `hidden-tab-after-return` (burn, flying, 377,780 m, rtt 153, lead 145, margin 25 ms, corrections 0, reversals 0:
+  right). The tick-by-tick check (builder 11's probe and tickdiff.mjs): running.
 - BUILT (a4b47578): `ReplicaOptions.canonicalCut` (default true) in src/client/net/replica.ts - the
   islands under `Island.canonicalCut`, the known ticks followed with `{ cut: 'canonical' }` one landing an advance, a frame
   off the cut not carried (`offCut`), the pilot's input queued by the advance that passes the tick it was given at, the
