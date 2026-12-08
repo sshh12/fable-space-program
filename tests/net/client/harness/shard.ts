@@ -1,0 +1,288 @@
+/**
+ * THE RIG: THE PRODUCT'S TWO HALVES FLOWN TOGETHER, IN PROCESS (builder 16; the lead's item 3; builder 15's plan in the
+ * hand-off). A world's server (`WorldServer`, ./world.ts) that is THE PRODUCT'S SERVER HALF, not the harness's own:
+ *   - THE SHARD: `ShardCore` (server/shard/core.ts) in this isolate, as tests/unit/server/rig.ts makes it (the directory's
+ *     half with it, a store by the storage contract's reference rules: every batch durable at once), its host SHARED (on the
+ *     canonical cut, under the work bound of the rules), its stream THE SHARD'S OWN (`streamOf`: `carryInputs` stated on since
+ *     the server's c9a3a855, the host's withheld-pose rule by `withholdPoses`, the compact outcome by `compactOutcomes`), on the
+ *     world's clock (up-time and the wall clock are the world's scheduler);
+ *   - THE GATEWAY: the product's `Gateway` (server/gate/gateway.ts) built as the game role builds it on the shard's `ready`
+ *     (server/roles/game.ts), on the world's clock by request server-persistence-21 (`scheduler`, `wallMs`: ec9112c9): a
+ *     `ServerDriver` of src/net per socket with its session's budget, the link's routing both ways, and every link message
+ *     through the link's own container (`pack` / `unpack`) as between roles;
+ *   - PER CLIENT a loopback socket whose client end is the bot's (behind the harness's link model) and whose server end is a
+ *     `WsSocketLike` handed to `Gateway.accept`: every frame goes through the wire's codec both ways, as on a real socket.
+ * What is the test's and not the product's: the account check (any key is taken: `ACCOUNTS`), the scenes placed into the
+ * shard's host as the harness's server places them (`addScenarioCraft`: a test's hand on the shard's private universe and
+ * host, as the record of its islands is: ./record.ts), and the pump's order (the gateway's forwarded frames, then one pass).
+ */
+import { DEFAULT_CHECKPOINT_CADENCE } from '@/core/contracts/universe';
+import type { DefLibrary } from '@/core/contracts/defs';
+import type { UniverseRules } from '@/core/contracts/net';
+import type { Transport, WsSocketLike } from '@/net';
+import { tickOfInstant, utOfTick } from '@/sim/clock';
+import { awaitStartTerrain, placeStart, scenarioOf, settleLanded, warmStartSurface } from '@/sim/island/start';
+import type { Vessel } from '@/sim/vessel';
+import type { UniverseHost } from '@/universe/host';
+import type { IslandStream } from '@/universe/messages';
+import { applyBatch, emptyStored } from '@/universe/stored';
+import type { Universe } from '@/universe/universe';
+import { Gateway } from '../../../../server/gate/gateway';
+import type { Accounts } from '../../../../server/gate/identity';
+import type { FromShard, ToShard } from '../../../../server/link/messages';
+import { pack, unpack } from '../../../../server/pack';
+import { ShardCore, type ShardSettings } from '../../../../server/shard/core';
+import { flatTerrain } from '../../../unit/session/fixtures';
+import { IslandRecord } from './record';
+import { contactSettings } from './server';
+import type { WorldServer, WorldServerContext } from './world';
+
+/** The wall clock at up-time 0 (tests/unit/server/rig.ts's). */
+const WALL0 = 1_900_000_000_000;
+
+/** THE TEST'S ACCOUNT CHECK: every key is taken, the account is the one the hello names (the harness's server does the same). */
+const ACCOUNTS = { verify: async (req: { accountId: string }) => ({ accountId: req.accountId, callsign: req.accountId.toUpperCase() }) } as unknown as Accounts;
+
+/** A loopback end as a socket of the `ws` package (what `Gateway.accept` takes): binary frames both ways, the close with its code. */
+class LoopbackSocket implements WsSocketLike {
+  binaryType = 'nodebuffer';
+  private readonly messages: ((data: Uint8Array, isBinary: boolean) => void)[] = [];
+  private readonly closes: ((code: number, reason: Uint8Array) => void)[] = [];
+
+  constructor(private readonly end: Transport) {
+    end.setHandler({
+      frame: (bytes) => {
+        for (const l of this.messages) l(bytes, true);
+      },
+      close: (info) => {
+        const reason = new TextEncoder().encode(info.reason);
+        for (const l of this.closes) l(info.code, reason);
+      },
+    });
+  }
+
+  get readyState(): number {
+    return this.end.state === 'connecting' ? 0 : this.end.state === 'open' ? 1 : this.end.state === 'closing' ? 2 : 3;
+  }
+
+  get bufferedAmount(): number {
+    return this.end.bufferedAmount;
+  }
+
+  send(data: Uint8Array): void {
+    this.end.send(data);
+  }
+
+  close(code?: number, reason?: string): void {
+    this.end.close(code, reason);
+  }
+
+  terminate(): void {
+    this.end.close(1006, 'terminated');
+  }
+
+  on(event: 'message' | 'close' | 'error', listener: ((data: Uint8Array | ArrayBuffer | Uint8Array[], isBinary: boolean) => void) | ((code: number, reason: Uint8Array) => void) | ((err: Error) => void)): this {
+    if (event === 'message') this.messages.push(listener as (data: Uint8Array, isBinary: boolean) => void);
+    else if (event === 'close') this.closes.push(listener as (code: number, reason: Uint8Array) => void);
+    return this;
+  }
+}
+
+export class ShardRig implements WorldServer {
+  readonly build = 'build-test';
+  /** The rig's shard lands its islands on the canonical cut (its host is shared), and the sessions it serves land by it. */
+  readonly cut = true;
+  readonly contact = contactSettings();
+  readonly core: ShardCore;
+  gateway: Gateway | null = null;
+  /** What the shard said in its `ready` (the rules and the definitions' hash the gateway states), and every `fatal`. */
+  defsHash = '';
+  readonly fatal: string[] = [];
+  /** Link messages the shard sent by kind, and the batches written. */
+  readonly said = new Map<string, number>();
+  private record: IslandRecord | null = null;
+  private readonly store = emptyStored();
+  private sockets = 0;
+  timeRequests = 0;
+
+  constructor(private readonly context: WorldServerContext) {
+    const settings: ShardSettings = {
+      rulesName: 'local',
+      rulesDoc: context.rules,
+      epochTick: context.epochTick,
+      cadence: DEFAULT_CHECKPOINT_CADENCE,
+      idleHeartbeatS: 5,
+      idleReleaseS: 600,
+      readyAheadS: 60,
+      trailingBatchTicks: 30,
+      shipsEveryS: 10,
+      padGroundMarginM: 600,
+      ...(this.contact.compact ? { compactOutcomes: true } : {}),
+      ...(this.contact.withhold ? { withholdPoses: true } : {}),
+    };
+    const scheduler = context.scheduler;
+    this.core = new ShardCore({ defs: context.defs, terrain: flatTerrain(context.defs), settings, now: () => scheduler.now(), wall: () => WALL0 + scheduler.now(), log: () => undefined, send: (batch) => this.fromShard(batch) });
+    this.tell({ t: 'start', stored: null, buildChanged: false, inputs: [] });
+  }
+
+  /** The shard's first pass: its `ready`, and the gateway built on it. Called once before a bot is added. */
+  async start(): Promise<void> {
+    await this.core.pass();
+    if (this.fatal.length > 0) throw new Error(`the shard failed: ${this.fatal.join('; ')}`);
+    if (!this.gateway) throw new Error(`the shard said no 'ready' in its first pass (it said ${JSON.stringify([...this.said])})`);
+    this.record = new IslandRecord(this.host, true);
+  }
+
+  /** The shard's private host and its directory's universe (a test's read: the record of its islands, the scenes placed). */
+  get host(): UniverseHost {
+    return (this.core as unknown as { host: UniverseHost }).host;
+  }
+
+  get u(): Universe {
+    return (this.core as unknown as { local: { u: Universe } }).local.u;
+  }
+
+  private tell(m: ToShard): void {
+    this.core.receive(unpack(pack([m])) as ToShard[]);
+  }
+
+  private fromShard(batch: FromShard[]): void {
+    for (const m of unpack(pack(batch)) as FromShard[]) {
+      this.said.set(m.t, (this.said.get(m.t) ?? 0) + 1);
+      switch (m.t) {
+        case 'batch':
+          applyBatch(this.store, m.batch);
+          this.tell({ t: 'durable', seq: m.batch.seq });
+          break;
+        case 'ready':
+          this.defsHash = m.defsHash;
+          this.gateway = new Gateway({
+            rules: m.rules,
+            build: this.build,
+            defsHash: m.defsHash,
+            serverId: 'lobby',
+            accounts: ACCOUNTS,
+            toShard: (x) => this.tell(x),
+            kick: () => undefined,
+            standby: () => false,
+            upMs: () => this.context.scheduler.now(),
+            sent: () => undefined,
+            log: () => undefined,
+            withholdPoses: this.contact.withhold,
+            scheduler: this.context.scheduler,
+            wallMs: () => WALL0 + this.context.scheduler.now(),
+          });
+          break;
+        case 'fatal':
+          this.fatal.push(m.error);
+          break;
+        case 'metrics':
+        case 'answer':
+        case 'frozen':
+        case 'closed':
+        case 'tookOver':
+          break;
+        default:
+          this.gateway?.fromShard(m);
+      }
+    }
+  }
+
+  accept(transport: Transport): void {
+    if (!this.gateway) throw new Error('the rig takes no socket before its start (`ShardRig.start`)');
+    this.gateway.accept(new LoopbackSocket(transport), `10.0.${(++this.sockets >> 8) & 255}.${this.sockets & 255}`);
+  }
+
+  /** One slice of the shard's work at the world's time: what the gateway's sessions said goes to the shard, then one pass. */
+  async pump(): Promise<void> {
+    this.gateway?.flushForwarded();
+    await this.core.pass();
+    if (this.fatal.length > 0) throw new Error(`the shard failed: ${this.fatal.join('; ')}`);
+  }
+
+  private get rec(): IslandRecord {
+    if (!this.record) throw new Error('the rig is read before its start (`ShardRig.start`)');
+    return this.record;
+  }
+
+  get hashes(): IslandRecord['hashes'] {
+    return this.rec.hashes;
+  }
+  get poses(): IslandRecord['poses'] {
+    return this.rec.poses;
+  }
+  get islandParts(): IslandRecord['islandParts'] {
+    return this.rec.islandParts;
+  }
+  get resting(): IslandRecord['resting'] {
+    return this.rec.resting;
+  }
+  get contactTicks(): IslandRecord['contactTicks'] {
+    return this.rec.contactTicks;
+  }
+  get welded(): IslandRecord['welded'] {
+    return this.rec.welded;
+  }
+  get ended(): IslandRecord['ended'] {
+    return this.rec.ended;
+  }
+  get merges(): IslandRecord['merges'] {
+    return this.rec.merges;
+  }
+  get inputsTaken(): IslandRecord['inputsTaken'] {
+    return this.rec.inputsTaken;
+  }
+  get events(): IslandRecord['events'] {
+    return this.rec.events;
+  }
+
+  /** The shard's own stream (its private `stream`: what it costs each session in islands sent, `entersOf`). */
+  get feed(): IslandStream {
+    return (this.core as unknown as { stream: IslandStream }).stream;
+  }
+
+  inputQueuedAt(islandId: string, tick: number): boolean {
+    return this.rec.inputQueuedAt(islandId, tick);
+  }
+
+  pilotIslandTick(accountId: string): number {
+    const pilot = this.u.pilots.get(accountId);
+    const hosted = pilot?.vesselId ? this.host.islandOfMember(pilot.vesselId) : null;
+    return hosted ? hosted.island.tick : -Infinity;
+  }
+
+  /** `InProcessServer.addScenarioCraft`, into the shard's universe and host (a test's hand: the directory's craft ids, its live clock). */
+  async addScenarioCraft(scenarioId: string, owner: string, options: { name?: string; seated?: boolean; owners?: readonly string[] } = {}): Promise<{ vesselId: string; bodyId: string; vessel: Vessel }> {
+    const defs: DefLibrary = this.context.defs;
+    const rules: UniverseRules = this.context.rules;
+    const u = this.u;
+    const host = this.host;
+    const { scenario, startPad } = scenarioOf(defs, scenarioId);
+    const tick = Math.max(u.liveTick(), tickOfInstant(scenario.startUt, `scenarios/${scenarioId}.json: startUt`));
+    const craftId = u.craftIds.next(scenario.vehicle);
+    const frames = host.frames;
+    let placed = placeStart(defs, frames, scenario, startPad, { craftId, ids: u.craftIds }, tick, false);
+    await awaitStartTerrain(defs, frames, host.policy, rules, scenario, startPad, placed.bodyId, placed.vessel, utOfTick(tick));
+    const kind = scenario.start.kind;
+    if (kind === 'pad' || kind === 'landed') {
+      placed = placeStart(defs, frames, scenario, startPad, { craftId, ids: u.craftIds }, tick, true);
+      settleLanded(frames, scenario, placed, tick);
+    }
+    const { vessel, bodyId } = placed;
+    if (options.name) vessel.name = options.name;
+    vessel.crafts.forEach((c, i) => {
+      c.ownerId = options.owners?.[i] ?? owner;
+      u.account(c.ownerId);
+    });
+    u.account(owner);
+    host.enter(vessel, bodyId, tick, u.live.id, { seated: options.seated ?? true });
+    if (kind === 'pad' || kind === 'landed') warmStartSurface(frames, bodyId, vessel, utOfTick(tick));
+    host.settle();
+    return { vesselId: vessel.id, bodyId, vessel };
+  }
+}
+
+/** A world's server made as the rig (`World.on(opts, makeShardRig)`; then `await world.server.start()` before a bot is added). */
+export function makeShardRig(context: WorldServerContext): ShardRig {
+  return new ShardRig(context);
+}

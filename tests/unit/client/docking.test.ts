@@ -49,8 +49,19 @@ import { decodeIsland } from '@/sim/island';
 import { UNCARRIED } from '@/universe/messages';
 import { armTargetPort, FERRY_PORT, STATION_PORT, tandemLibrary } from '../docking/dockSession';
 import { islandAt, orbiter, PILOT, setup } from '../sim-island/helpers';
-import { carrierSetting, contactSettings } from '../../net/client/harness/server';
-import { library, profileOf, World, type Bot } from '../../net/client/harness/world';
+import { carrierSetting, contactSettings, type InProcessServer } from '../../net/client/harness/server';
+import { makeShardRig } from '../../net/client/harness/shard';
+import { library, profileOf, World, type Bot, type WorldServer } from '../../net/client/harness/world';
+
+/**
+ * `NET_SERVER=rig` (builder 16, the lead's item 3): every scene of this file is flown against THE PRODUCT'S SHARD BEHIND THE
+ * PRODUCT'S GATEWAY (tests/net/client/harness/shard.ts) instead of the harness's own server; unset, the harness's, as every
+ * line of this package was flown.
+ */
+const ON_RIG = process.env['NET_SERVER'] === 'rig';
+/** What this file reads of a server, beside what every world reads: the harness's own and the rig both are one. */
+type DockServer = WorldServer & Pick<InProcessServer, 'addScenarioCraft' | 'host' | 'u' | 'events'> & { feed: Pick<InProcessServer['feed'], 'entersOf'> };
+type DockWorld = World<DockServer>;
 
 /** The contact stream the harness flies (`NET_CONTACT`): the two pilots' case states one count per stream. */
 const COMPACT = contactSettings().compact;
@@ -84,11 +95,16 @@ const keyOf = (v: VesselSnapshot, instanceId: string): string => {
 const portOf = (v: VesselSnapshot, instanceId: string): DockingPortState => v.parts.find((x) => x.instanceId === instanceId)!.modules.find((m): m is DockingPortState => m.type === 'dockingPort')!;
 
 /** The mated pair flown by Ann behind 150 ms; `owners`: of each craft of the pair (the ferry, then its target), Ann's where not named. */
-async function mated(target: 'buoy' | 'station', owners?: readonly string[]): Promise<{ world: World; bot: Bot; lib: DefLibrary; scenario: ScenarioDef; vesselId: string }> {
+async function mated(target: 'buoy' | 'station', owners?: readonly string[]): Promise<{ world: DockWorld; bot: Bot; lib: DefLibrary; scenario: ScenarioDef; vesselId: string }> {
   const tandem = tandemLibrary(defs, target);
   const scenario = tandem.scenario;
   const lib: DefLibrary = { ...tandem.lib, scenarios: { ...tandem.lib.scenarios, [scenario.id]: scenario } };
-  const world = await World.create({ scenario: scenario.id, defs: lib });
+  let world: DockWorld;
+  if (ON_RIG) {
+    const rig = await World.on({ scenario: scenario.id, defs: lib }, makeShardRig);
+    await rig.server.start();
+    world = rig;
+  } else world = await World.create({ scenario: scenario.id, defs: lib });
   const craft = await world.server.addScenarioCraft(scenario.id, 'ann', { seated: false, ...(owners ? { owners } : {}) });
   // THE TARGET'S PORT IS ARMED IN THE START, ITS OWNER'S ACT (request netcode-client-7; contact-docking's c5b034cf, craft
   // sovereignty: a pilot arms only a port of the craft her seat sits in, and the ferry's pilot sits in the ferry):
@@ -286,7 +302,7 @@ function watchEnters(bot: Bot): EnterCost[] {
 }
 
 /** The undock after the stay, commanded by the pilot at the assembly's helm on the server (whose bot is in `bots`), by her own port. */
-function undockAgain(world: World, flight: DockFlight, bots: Record<string, Bot>): void {
+function undockAgain(world: DockWorld, flight: DockFlight, bots: Record<string, Bot>): void {
   const docked = world.server.events.find((e) => e.event.type === 'docked')?.event as Extract<SimEvent, { type: 'docked' }> | undefined;
   const helm = docked ? (world.server.host.islandOfMember(docked.vesselId)?.island.member(docked.vesselId)?.pilot ?? null) : null;
   const bot = helm !== null ? bots[helm] : undefined;

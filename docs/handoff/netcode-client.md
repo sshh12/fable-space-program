@@ -58,6 +58,38 @@ STATE (the newest line is the truth):
   (applied 2; the picture ran at rate 2 until a replay put it right), 'never framed' applied them by a guess (applied 4, ran
   at 2 where the server runs at 3) and asked nothing; 'framed' only by the new count. NOT HELD BY A CASE: the sender's half on
   the product (the harness's `send` and the shard): the rig's (item 3). Context: about 45 % left.
+- COMMITTED **2efdf02b** (item 4). (My percentages above were guesses on a smaller window than I have: from here, tokens.)
+  ITEM 1, THE REST ON e7d4c6d6 (`b16/final.sh e7d4c6d6`, `b16/compare.mjs` against builder 15's 9ba228f2 logs): THE 18 SOLO
+  FLIGHTS 419,991 settled control ticks, 0 unexplained (7 at an operation, 875 under the rest count), 0 resyncs, 0 reversals,
+  EACH STREAM - EVERY FIELD OF EVERY FLIGHT BUILDER 15's (the law moved none); THE OBSERVED FLIGHT the same records, each
+  stream; THE LANDING LINE 7 of 7 each stream. SEEDS 0 TO 99 MOVED: stated 0 reversals, 6 RESYNCS IN 5 STAGING RUNS (3, 12, 54,
+  57, 90; builder 15: 12 in 9 - 3, 12, 15, 30, 54, 66, 72, 84, 90), 32 of 2,038 outcomes overtaken (239 of 2,896); compact 0 /
+  0 / 0 of 2,180 (0 of 3,125); 62 of 100 records differ in some field, each stream. The commit that moved them: to be bisected
+  on exports (0152dd07 and 9fbf205a, queued). RUNNING: `b16/ticks.sh e7d4c6d6`.
+- **THE GATEWAY'S HOOK IS IN (ec9112c9, request server-persistence-21 resolved). ITEM 3 BUILT (the commit after this line): THE
+  RIG.** tests/net/client/harness/shard.ts `ShardRig` (a `WorldServer`; `World.on(opts, makeShardRig)`, then `start()`):
+  `ShardCore` in this isolate as tests/unit/server/rig.ts makes it (shared host, its own stream: `carryInputs` on, as the shard
+  states it since c9a3a855; `compactOutcomes` / `withholdPoses` from `NET_CONTACT`), the product's `Gateway` built on the
+  shard's `ready` as server/roles/game.ts builds it, on the world's `ManualScheduler` and wall clock, every link message
+  through `pack` / `unpack`; per client a loopback socket whose server end is a `WsSocketLike` into `Gateway.accept` (frames
+  through the wire's codec both ways, the client's end behind the harness's link model). The test's own: the account check
+  (any key), the scenes placed into the shard's private host as `InProcessServer.addScenarioCraft` places them, the pump's
+  order (`flushForwarded`, then one pass). tests/net/client/harness/record.ts `IslandRecord`: the server's record of its
+  islands from the host's taps, `InProcessServer`'s rules but HASHED AT EVERY TICK an island stands at (the rig cannot see
+  where a pass ends; a superset) and every queued input of any kind as a queued span (the harness notes the gate's own at its
+  gate). harness/flights.ts `fly(..., server: 'harness' | 'rig', ended?)` (default the harness: no line changes);
+  tests/net/client/shardRig.test.ts (`NET=1 RIG_FLIGHTS RIG_PROFILES RIG_REPORT`): the solo flights on the rig;
+  tests/unit/client/docking.test.ts `NET_SERVER=rig`: every scene of the file on the rig. FIRST FLIGHTS (an overlay of HEAD
+  1b698f44 - the identity scheme 7ba4d2f0 and contact's cure 4d02154f in it - with the rig laid over; not a proof): THE
+  TOUCHDOWN AT 150 ms COMPLETED, 26,353 settled control ticks compared, 0 unexplained, 275 under the rest count, 2 islands
+  entered, 0 resyncs, 0 reversals, 0 corrections (the harness's same flight on e7d4c6d6: 13,132, 0, 184, 2, 0, 0, 0); THE
+  TWO PILOTS (stated) 0 of 6,482 and 0 of 6,476 unexplained, 0 resynced, 0 reversals (the harness: 0 of 3,202 / 3,196). WHAT
+  DIFFERS FROM THE HARNESS'S SERVER SO FAR: (i) A SHARED HOST RESTS AN ISLAND NOTHING CAN CHANGE (`UniverseHost.rests`: a
+  rails island with no pilot's input stands at its last landing, no frame is sent, nothing is hashed) - a smoke flight with
+  no pilot saw the island stand at its birth tick for 5 s while the replica predicted on; (ii) the dock of the two pilots
+  came 8 ticks later (the assembly `a~t-dock-tandem~112588905184`, the harness's `..905176`): the flight is the same script
+  against another server's timing - not traced; (iii) the rig compares about twice the ticks (every tick hashed).
+  Context: about 330k tokens used.
 
 ## BUILDER 15 (2026-12-08): THE REPLICA READS THE JUMP, THE PRODUCT'S STREAM CARRIES, THE TWO HALVES FLOWN TOGETHER - RUNNING STATE, read this first; it overrides every section below where they differ
 

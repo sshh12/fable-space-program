@@ -22,7 +22,15 @@ import type { SimEvent } from '@/core/contracts/sim';
 import { TOLERANCE } from '@/client/net/replica';
 import { createMissionPilot, type MissionPilotOptions } from '@/pilot';
 import { buildSurfaceTargets } from '@/sim/nav';
+import { makeShardRig, type ShardRig } from './shard';
+import type { InProcessServer } from './server';
 import { profileOf, World, type ProfileName } from './world';
+
+/**
+ * THE SERVER A FLIGHT IS FLOWN AGAINST (builder 16, the lead's item 3): `harness` the client's in-process server (every line
+ * of this package), `rig` THE PRODUCT'S SHARD BEHIND THE PRODUCT'S GATEWAY (./shard.ts).
+ */
+export type FlightServer = 'harness' | 'rig';
 
 export const FLIGHTS = ['ascent', 'entry', 'touchdown'] as const;
 export type FlightKind = (typeof FLIGHTS)[number];
@@ -85,13 +93,18 @@ export interface FlightResult {
   wallMs: number;
 }
 
-export async function fly(defs: DefLibrary, flight: FlightKind, profile: ProfileName, seed = 3, options: MissionPilotOptions = {}): Promise<FlightResult> {
+export async function fly(defs: DefLibrary, flight: FlightKind, profile: ProfileName, seed = 3, options: MissionPilotOptions = {}, server: FlightServer = 'harness', ended?: (world: World<InProcessServer | ShardRig>) => void): Promise<FlightResult> {
   const started = Date.now();
   const plan = PLAN[flight];
   const base = defs.scenarios[plan.scenario]!;
   const scenario: ScenarioDef = { ...base, id: `net-${flight}`, milestones: [] };
   const lib: DefLibrary = { ...defs, scenarios: { ...defs.scenarios, [scenario.id]: scenario } };
-  const world = await World.create({ scenario: scenario.id, defs: lib });
+  let world: World<InProcessServer | ShardRig>;
+  if (server === 'rig') {
+    const rig = await World.on({ scenario: scenario.id, defs: lib }, makeShardRig);
+    await rig.server.start();
+    world = rig;
+  } else world = await World.create({ scenario: scenario.id, defs: lib });
   // (A craft on its pad is entered for its seat, as a spawn's is; one in flight as the directory paces it.)
   const craft = await world.server.addScenarioCraft(scenario.id, 'ann', { seated: scenario.start.kind === 'pad' });
   const bot = world.addBot('ann', profileOf(profile, seed), 5, true);
@@ -175,6 +188,7 @@ export async function fly(defs: DefLibrary, flight: FlightKind, profile: Profile
     wallMs: Date.now() - started,
   };
   bot.session.stop();
+  ended?.(world);
   return result;
 }
 
