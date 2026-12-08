@@ -41,6 +41,7 @@
  * other island runs on. Every island and far set the host lets go of is disposed: its slots are released.
  */
 import { NEUTRAL_CONTROLS, type ControlInputs } from '@/core/contracts/controls';
+import type { UniverseRules } from '@/core/contracts/net';
 import type { SimEvent } from '@/core/contracts/sim';
 import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
@@ -186,9 +187,9 @@ export interface RunOptions {
   /** The deferred lane's slice, ticks (default: the rules' `time.deferredSlice`). */
   deferredTicks?: number;
   /**
-   * At most this much WORK of one island in one call for every tick it is asked to go (`workOf`: the vessel steps
-   * it integrated, on the free, the probe and the pair-sub-stepped paths, as its `counters` count them); none: not
-   * bounded. A step is not begun once the call's work reaches it (a step is not cut). Switch `host.work`.
+   * At most this much WORK of one island in one call for every tick it is asked to go (`workOf`); none: the rules'
+   * `contact.islandWorkPerTick` on a host of a shared universe (`HostOptions.shared`), else not bounded. A step is
+   * not begun once the call's work reaches it (a step is not cut). Switch `host.work`.
    */
   workPerTick?: number;
 }
@@ -196,8 +197,16 @@ export interface RunOptions {
 /** The operations of an island a touch makes (`UniverseHost.firstTouch`): what names a copy among them commits it. */
 const TOUCH_OPS: ReadonlySet<string> = new Set(['split', 'destroy', 'merge', 'capture', 'release', 'outcome']);
 
-/** The work an island has done (its counters, cumulative): vessel steps integrated on the free, the probe and the pair-sub-stepped paths. */
-export const workOf = (island: Island): number => island.counters.freeSteps + island.counters.probeSubsteps + island.counters.pairSubsteps;
+/**
+ * The work an island has done (its counters, cumulative; read as differences): the vessel steps it integrated on the
+ * free, the probe and the pair-sub-stepped paths, AND FOR EVERY PAIR OF MEMBERS IN THE CONTACT REGIME OF A STEP THE
+ * PAIR SOLVER'S `subSteps` x `solverIterations` (`counters.contactPairs`). Measured (the universe's hand-off, F17): a
+ * vessel step alone costs 3.7 to 8 us on the development core, a pile's step 175 to 250 us a vessel step - its cost
+ * is its pairs; with the pairs so counted a unit costs 3.7 to 12.0 us in every scene, so one number bounds both.
+ * Switch `host.work.pairs` (off: the vessel steps alone, as F16 counted them).
+ */
+export const workOf = (island: Island, contact: Pick<UniverseRules['contact'], 'subSteps' | 'solverIterations'>): number =>
+  island.counters.freeSteps + island.counters.probeSubsteps + island.counters.pairSubsteps + (ruleOff('host.work.pairs') ? 0 : island.counters.contactPairs * contact.subSteps * contact.solverIterations);
 
 export interface HostOptions {
   /** The directory, through its port (./port.ts): in process the `Universe` itself, in a worker a mirror of it. */
@@ -218,6 +227,13 @@ export interface HostOptions {
    * inside a keep-out radius. Default true; an in-process practice universe has its own pads and none of them.
    */
   padDuties?: boolean;
+  /**
+   * THIS HOST FLIES ISLANDS OF A SHARED UNIVERSE (the server's shard cores; never a `LocalSession`, whose player's
+   * own machine steps her own island): what the rules bound for such a host is read. Today the work of an island
+   * in a call of the executor (the rules' `contact.islandWorkPerTick`, where the caller states no
+   * `RunOptions.workPerTick`; request universe-directory-36). Default false. Switch `host.work.rules`.
+   */
+  shared?: boolean;
   /**
    * The vessel of a row the host holds nothing of (the stored blob of ARCHITECTURE 15.2 `dyn`, decoded): asked
    * for when an island must take the row's vessel in. Its pose is set from the row. Absent, or null: nothing
@@ -551,6 +567,8 @@ export class UniverseHost {
   private readonly recordOps: boolean;
   private readonly canonicalPose: (op: PoseOp) => PoseOp;
   private readonly padDuties: boolean;
+  /** `HostOptions.shared`. */
+  private readonly shared: boolean;
   private readonly materialise: ((rec: PortVessel) => Vessel | null) | null;
   private readonly ownerOf: ((vessel: Vessel, craftId: string) => string | null) | null;
   private readonly fars = new Map<string, FarSet>();
@@ -648,6 +666,7 @@ export class UniverseHost {
     this.recordOps = options.recordOps ?? false;
     this.canonicalPose = options.canonicalPose ?? ((op) => op);
     this.padDuties = options.padDuties ?? true;
+    this.shared = options.shared ?? false;
     this.materialise = options.materialise ?? null;
     this.ownerOf = options.ownerOf ?? null;
     this.cadence = options.checkpoints === undefined ? DEFAULT_CHECKPOINT_CADENCE : options.checkpoints;
@@ -4020,7 +4039,10 @@ export class UniverseHost {
     for (const h of this.islands.values()) this.onClock(h);
     const plans = this.u.plan(budget, (id) => this.factsOf(id));
     const maxSteps = options.maxSteps ?? Infinity;
-    const workPerTick = options.workPerTick !== undefined && !ruleOff('host.work') ? options.workPerTick : null;
+    // (The caller's number, or on a host of a shared universe the rules': `HostOptions.shared`.)
+    const stated = options.workPerTick ?? (this.shared && !ruleOff('host.work.rules') ? this.u.rules.contact.islandWorkPerTick : undefined);
+    const workPerTick = stated !== undefined && !ruleOff('host.work') ? stated : null;
+    const contact = this.u.rules.contact;
     const deferred = options.deferredTicks ?? Math.max(1, Math.round(this.u.rules.time.deferredSlice * TPS));
     /** The islands that rest in this pass (`rests`). */
     const resting = new Set<HostedIsland>();
@@ -4070,7 +4092,7 @@ export class UniverseHost {
       const from = h.island.tick;
       let steps = 0;
       // THE WORK THIS ISLAND MAY DO IN THIS CALL (`RunOptions.workPerTick`): a count of what the island reports, never a time.
-      const work0 = workPerTick !== null ? workOf(h.island) : 0;
+      const work0 = workPerTick !== null ? workOf(h.island, contact) : 0;
       const workLimit = workPerTick !== null ? workPerTick * Math.max(1, plan.dueTick - from) : Infinity;
       while (this.islands.get(plan.islandId) === h && h.island.tick < limit) {
         // A merge decided while this island ran: it does not step past the merge tick (6.1); the other island comes there.
@@ -4095,7 +4117,7 @@ export class UniverseHost {
           }
           if (this.advanceTo(h.id, Math.min(limit, look)) !== null) continue;
         }
-        if (steps >= maxSteps || (workLimit !== Infinity && workOf(h.island) - work0 >= workLimit)) break;
+        if (steps >= maxSteps || (workLimit !== Infinity && workOf(h.island, contact) - work0 >= workLimit)) break;
         const stepped = this.step(h.id);
         if (stepped === null || stepped.held) break;
         steps++;

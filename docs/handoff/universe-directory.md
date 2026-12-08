@@ -10,11 +10,83 @@ state now: the rule of a replica, the remaining messages, the pressure rule's no
 pass on a grid, the rules fields; and what is NOT done: 0.F), and 3D (SECTION 0.00, which is the state now:
 the four adversarial cases written whole, the fuzzer's lane on real islands with the overlap invariant, the
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
-fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F16, FOLLOW NEWEST FIRST: SECTION F16 IS THE STATE NOW (F15 was
+fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F17, FOLLOW NEWEST FIRST: SECTION F17 IS THE STATE NOW, F16's
+under it holds what F17 did not touch (F15 was
 cut off at its start by the account's spend limit and left nothing); section 0.00000000000000000 (F14) holds the state
 it builds on; section 0.000000000000000 (F12) holds THE TRANSPORT CONTRACT of the directory seam for the server's
 builder (F13's and F14's sections say what they add to it); THE DIRECTORY SEAM after F8's section is the answer to
 the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
+
+## F17 (2026-12-08): THE STEP BOUND'S NUMBER, THE MOVED COUNT, 'committed' AFTER A RESTORE, THE PROOFS OWED. A RUNNING STATE: READ THIS FIRST
+
+**STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **THE SERVER'S ONE CALL IS REQUEST server-persistence-17** (open): every `UniverseHost` the shard makes gets
+  `shared: true` (server/shard/core.ts's two `options`, kept as `hostOptions`; seam.ts `IslandIsolate.start`'s
+  options). UNTIL IT IS IN, NO ISLAND OF THE SERVER IS BOUNDED (the lanes' `runAwaited({ upMs })` pass nothing, and
+  with `shared` they need not: the host reads the rules' number where the caller states none).
+- ITEM 1, THE NUMBER: (a) **f0facc0f THE DEFINITIONS' HASH MOVES ONCE, c3642cff5c73c1f4 -> 7058079ad3a1e749**:
+  `UniverseRules.contact.islandWorkPerTick`, default 69, stated and not carried by the rules message (the protocol
+  stays 9; UNSENT_CONTACT_KEYS names it: the one edit of src/core/contracts/net.ts, its test, src/net/codec/common.ts
+  and tests/unit/net/protocol7.test.ts a rule field needs, as d82be883 did; OUTSIDE THIS PACKAGE'S PATHS, taken as
+  the lead's decision of a rules field; each file was clean before the edit). (b) THE HOST READS IT, commit
+  "universe-directory: (F17) A HOST OF A SHARED UNIVERSE READS THE RULES' BOUND ...": `HostOptions.shared` (default
+  false; `LocalSession` passes nothing, so the golden flight cannot move by it); `run`/`runAwaited` take
+  `contact.islandWorkPerTick` where the caller states no `workPerTick` (switch `host.work.rules`). AND THE WORK
+  COUNTS THE PAIRS: `workOf(island, rules.contact)` = vessel steps + `contactPairs` x `subSteps` x `solverIterations`
+  (switch `host.work.pairs`; F16's count was the vessel steps alone).
+  WHY THE PAIRS (THE MEASUREMENT; out/scratch/universe-directory/f17/wc1.log, probe probe/workCost.ts on an export of
+  3cd29c85, the review's scenes of tools/sim/pileCost.ts with the island's counters, one cpu slot beside two vitest
+  runs: provisional by PACKAGE_RULES 16): a VESSEL STEP costs 3.7 us (64 pieces apart) and 8.0 us (200 apart) in the
+  mean on the free path, and 175 us in the review's 200 launched craft (201 vessel steps a step: 75 free, 126
+  pair-sub-stepped; 101.6 pairs in contact; 34.3 ms median a step), 250 us in its 400 pieces before the welds (100
+  ms a step) - 20 to 50 times. ONE NUMBER OF VESSEL STEPS CANNOT BOTH LEAVE AN ISLAND OF THE VESSEL BUDGET (64) ALONE
+  AND HOLD A PILE UNDER A SHARE OF A TICK (a bound of 3 vessel steps a tick, or 13 ms a tick of a pile). Counted
+  with its pairs (x 32 = 4 sub-steps x 8 iterations of the default rules: the solver's own work per pair), a unit
+  costs 3.7 to 10.3 us in the mean in every scene (the 200 craft 10.2, the 400 after the welds 10.3) and 9.5 to
+  12.0 us in the 400 pieces' three steps before the welds (the weld step itself 26.8 us: the weld pass, once).
+  THE VALUE: a quarter of a 120 Hz tick (2,083 us; ARCHITECTURE 29.2's line is 6 ms of the 8.33 a WORKER, so one
+  island at its bound leaves the rest of the line to the others) on the server's machine class (ARCHITECTURE 1: a
+  Railway vCPU, the development core derated 2.5x, ASSUMED until the stage-0 ramps; the server's hand-off reads
+  2.5 to 3 at one worker - at 3 the value would be 57) at 12.0 us a unit: 69.4 -> 69. An island of the vessel
+  budget in free flight (64 units a tick) is not bounded; a docking pair in contact (2 + 32) neither.
+  THE CASE tests/universe/step-bound.test.ts (the review's two scenes entered by value 60 m ahead of Ann's capsule on
+  a `shared` host, default rules, Bob flying a tenth of his throttle 30 km away, passes at the control rate: 4
+  ticks): THE 200 CRAFT - admitted at pass 0, 3,452 to 3,657 units a step against 69 x 4 a pass: Ann's island makes
+  ONE STEP A PASS AT MOST (17 steps in 30 passes), is behind from pass 0 and told once ("Behind: this island cannot
+  hold real time", a `notice` 'behind'); BOB'S ISLAND IS AT ITS DUE TICK AFTER EVERY PASS AND NEVER BEHIND; every
+  pass's work within its allowance and one step; the island replayed from its checkpoint and journal is the live
+  one. THE 400 PIECES - 8,945 units a step until the island's own backstop welds at its second control tick (pass
+  13: 401 members -> 133), then 357 a step: behind throughout, the same 17 steps in 30 passes, Bob on time, the
+  replay the live island. Twins: `host.work.rules` off (both scenes) and `host.work.pairs` off (the craft: two steps
+  in a pass) are red. Proof before the commit, an export of f0facc0f with the files laid over (b4.log: the case, its
+  twins, step-work restated for the new `workOf`, the mutation check, 11 passed; b5.log: tests/universe,
+  tests/unit/session and boundaries 1,189 passed, 3 skipped); typecheck:paths OK.
+  WHAT A PILOT IN SUCH AN ISLAND EXPERIENCES (by counts, at the server's 4-tick passes): her island makes at least
+  one step a pass and, while a step costs more than a pass allows, at most one; in both scenes 17 ticks in 120, ABOUT
+  ONE SEVENTH OF REAL TIME: after 30 passes (1 s) she is 103 ticks (0.86 s) behind the live clock, and the lag grows
+  so (0.86 s a second) for as long as the pile must be integrated at that cost. SHE IS TOLD ONCE, at the pass her
+  island first falls behind: her vessel and its island leave onto a clock of their own running below 1x (U18), a
+  'behind' notice with the clock's text "Behind: this island cannot hold real time"; her clock is marked behind with that text (`limitedBy`)
+  while the dilation lasts. WHEN THE PILE NO LONGER COSTS IT (welded down below 69 units a tick, or apart and on rails, which costs no
+  work), the island reaches its due tick in a pass and HOLDS REAL TIME AGAIN (`holdsAgain`: her clock runs at 1x)
+  BUT STAYS BEHIND BY WHAT IT LOST: she is offered REJOIN (one key: a jump onto the clock she left, U8) as soon as
+  her vessel is quiescent (not integrated, not in contact, no soft capture). The 400 pieces after the backstop's
+  welds still cost 357 a step (133 members, about 7 pairs): behind for as long as those touch. AN ISLAND OF MORE
+  THAN 69 MEMBERS THAT MUST INTEGRATE EVERY TICK is behind for as long as it must (the vessel budget of 64 sits
+  under the bound).
+  WHAT THE BOUND DOES NOT DO: A STEP IS NEVER CUT. One step of the 200 craft costs 34 ms on this core (about 85 ms
+  derated): the pass that holds it is that much late ON THE WALL CLOCK for every island of the worker, Bob's
+  included, though every island is at its due tick in it by count. That residual is the island's own cost per
+  step (contact-docking: 200 unweldable craft in mutual contact), or a split of the pile by its host (not built).
+- WHERE THE HOST LANDS AN ISLAND ON RAILS TODAY (the lead's question of 2026-12-08 on contact's finding 5; by reading
+  `UniverseHost.run`, not by a probe): an island that need not integrate is advanced on rails (`advanceTo`) to
+  `min(limit, tick + formationHorizon)` where `limit` is the PLAN'S LIMIT TICK OF THE PASS (`plan.limitTick`: the
+  tick of its clock at the caller's up-time, or a merge or hold tick), so IT LANDS AT EACH PASS'S END WHEREVER THAT
+  FALLS (a pass of the server's lanes is a function of the up-time: 4 ticks at the control rate, a batch past the
+  shortest lag in the trailing lane, `deferredSlice` in the deferred lane), and AT EVERY FORMATION HORIZON inside a
+  pass (`formationHorizon`), at every tick it steps, at every look (`lookDue` -> `upkeep`) and at a clock's jump
+  (`land`). An island that RESTS (`rests`) is not moved at all in a pass. Nothing aligns a landing with a control
+  tick or with a record of the log: the product is a cut by pass, not the canonical cut.
 
 ## F16 (2026-12-08): THE THREE REQUESTS OF 2026-12-07/08 (-35, -34, -33), THEN F14's ORDER. A RUNNING STATE: READ THIS FIRST
 

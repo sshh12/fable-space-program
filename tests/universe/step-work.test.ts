@@ -29,7 +29,7 @@ const PASSES = 30;
 
 interface Flight {
   /** Per pass: Ann's island's tick before and after the call, the tick it was due at, the work of the call, whether it is behind, its hash. */
-  passes: { before: number; tick: number; due: number; work: number; behind: boolean; hash: string }[];
+  passes: { before: number; tick: number; due: number; work: number; steps: number; behind: boolean; hash: string }[];
   bobBehind: boolean;
   clockText: string | null;
   replayed: string;
@@ -47,12 +47,13 @@ async function flight(): Promise<Flight> {
   const out: Flight = { passes: [], bobBehind: false, clockText: null, replayed: '', live: '' };
   for (let k = 0; k < PASSES; k++) {
     const h = rg.host.islands.get(a.islandId)!;
-    const work = workOf(h.island);
+    const work = workOf(h.island, rg.u.rules.contact);
+    const steps = h.island.counters.steps;
     const before = h.island.tick;
     rg.time.advance(100);
     const plans = await rg.host.runAwaited({ upMs: rg.time.upMs() }, { workPerTick: WORK_PER_TICK });
     const plan = plans.find((p) => p.islandId === a.islandId)!;
-    out.passes.push({ before, tick: h.island.tick, due: plan.dueTick, work: workOf(h.island) - work, behind: h.behind, hash: h.island.hash() });
+    out.passes.push({ before, tick: h.island.tick, due: plan.dueTick, work: workOf(h.island, rg.u.rules.contact) - work, steps: h.island.counters.steps - steps, behind: h.behind, hash: h.island.hash() });
     if (rg.host.islands.get(b.islandId)!.behind) out.bobBehind = true;
   }
   const ann = rg.u.pilots.get('ann')!;
@@ -73,9 +74,11 @@ describe('an island\'s step is bounded by its host by counts (request universe-d
     expect(fell, 'the pass the wreck fell behind in').toBeGreaterThan(0);
     expect(one.passes.slice(fell).every((p) => p.behind)).toBe(true);
     expect(one.clockText).toBe('Behind: this island cannot hold real time');
-    // EVERY CALL WITHIN ITS ALLOWANCE AND ONE STEP: the wreck's step is 14 vessel steps; the allowance a call is
-    // WORK_PER_TICK a tick asked. Behind, it goes fewer ticks than it is asked.
-    for (const [k, p] of one.passes.entries()) expect(p.work, `pass ${k}`).toBeLessThanOrEqual(WORK_PER_TICK * Math.max(1, p.due - p.before) + 14);
+    // EVERY CALL WITHIN ITS ALLOWANCE AND ONE STEP: the wreck's step is 14 vessel steps (and the solver's work of its
+    // pairs in contact, `workOf`); the allowance a call is WORK_PER_TICK a tick asked. Behind, it goes fewer ticks than it is asked.
+    const stepWork = Math.max(...one.passes.map((p) => (p.steps > 0 ? p.work / p.steps : 0)));
+    expect(stepWork).toBeGreaterThanOrEqual(14);
+    for (const [k, p] of one.passes.entries()) expect(p.work, `pass ${k}`).toBeLessThanOrEqual(WORK_PER_TICK * Math.max(1, p.due - p.before) + stepWork);
     const last = one.passes[one.passes.length - 1]!;
     expect(last.tick).toBeLessThan(last.due);
     expect(one.bobBehind).toBe(false);
