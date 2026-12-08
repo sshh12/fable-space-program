@@ -10,7 +10,9 @@
  *     node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/net/client/shardRig.test.ts
  *
  * HELD, for every flight: it completes with the pilot at the levers; every settled control tick the client compared is the
- * shard's island to the bit (none differs unexplained); no reversal; the island is not asked for again. The numbers of each
+ * shard's island to the bit (none differs unexplained); no reversal; the island is not asked for again; every input the shard
+ * carried was classified by a whole frame before the stream came past its stamp (the sender's half of the wire's rule for a
+ * carried input on the product: `ReplicaStats.inputs.unframed` 0). The numbers of each
  * flight (`RIG_REPORT`, a line each) are set beside the same flight on the harness's server in the hand-off.
  */
 import { appendFileSync, mkdirSync } from 'node:fs';
@@ -30,9 +32,12 @@ describe(`the solo flights on the product's shard behind the product's gateway: 
       it(`${flight} at ${profile}: completes; every settled control tick compared is the shard's island; nothing reversed, nothing asked again`, async () => {
         const defs = await library();
         let rig: Record<string, unknown> = {};
+        let unframed = -1;
         const r = await fly(defs, flight, profile, 3, {}, 'rig', (world) => {
           const server = world.server as ShardRig;
-          rig = { said: Object.fromEntries(server.said), gateway: server.gateway?.stats ?? null, inputsTaken: server.inputsTaken, fatal: server.fatal };
+          const inputs = world.bots[0]!.session.replica.stats.inputs;
+          unframed = inputs.unframed;
+          rig = { said: Object.fromEntries(server.said), gateway: server.gateway?.stats ?? null, inputsTaken: server.inputsTaken, replicaInputs: { ...inputs, refusals: inputs.refusals.length }, fatal: server.fatal };
         });
         const line = lineOf(r);
         console.log(`RIG ${line}; the rig ${JSON.stringify(rig)}`);
@@ -45,6 +50,9 @@ describe(`the solo flights on the product's shard behind the product's gateway: 
         expect(r.hashesDifferent, line).toBe(0);
         expect(r.reversals, line).toBe(0);
         expect(r.resyncsAsked, line).toBe(0);
+        // THE SENDER'S HALF OF THE WIRE'S RULE ON THE PRODUCT (src/net/codec/messages.ts above `islandOpFault`): every carried
+        // input was classified by a whole frame of the island before the stream came past its stamp.
+        expect(unframed, line).toBe(0);
       }, 900_000);
     }
   }
