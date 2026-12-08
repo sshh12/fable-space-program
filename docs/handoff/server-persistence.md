@@ -1,4 +1,40 @@
-# server-persistence: hand-off (RUNNING STATE; builder 18 of several; a successor continues from the list below, then section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 19 of several; a successor continues from the list below, then section 6)
+
+**BUILDER 19's STATE LINE (19:25Z; kept true at every commit): ITEM 1 IN (9ece5b03, proven on its export): the two
+frameless takes were the rig's (its `liveTick` ask is a pass that framed Ann unseen), not `partOf`'s; the ruling built (a
+frame after every take that carried an input). Items 2 to 5 next. Nothing of this builder's runs.**
+
+**BUILDER 19's RUNNING STATE (2026-12-08 from 19:12Z machine time; builder 18's list below stands where this one does not
+say otherwise). THE LEAD'S ORDER, A SHORT ROUND: (1) a frame after every take that carried an input (trace the two
+frameless takes first); (2) wreckStream's rest case: the end state's law restated (to the bit, or within the contact
+tolerance for a member in resting contact), contact-docking-17 answered; (3) request -22: what the 75 ticks are, the
+share restated from that rule or left red; (4) `tail` asserts its p99 and prints its largest; docs/capacity says it; (5)
+a docking flight in the rig with the carrier on and off. Scratch: `out/scratch/server-persistence/b19/` (`step.sh`,
+`runs.sh`: builder 18's with this directory, made by `sed` into new scratch files - said here, as the Edit/Write rule is
+for the tree's files; `trace1.test.ts` the trace of item 1).**
+
+ITEMS (builder 19):
+- **ITEM 1 IN (9ece5b03).** TRACED (`b19/trace1.test.ts` on 3dcd6601's export, `b19/trace1.log`; every pass of the core
+  numbered, the rig's asks included, `partOf` wrapped): pass 83 is the rig's `liveTick` ask (`Rig.liveTick` -> `state` ->
+  `core.pass()`): it stepped the island 319 -> 324 and FRAMED ANN THERE (a delta at 324); the case read the command's
+  tick from that ask, so Bob's SAS was carried out in pass 84 AT THE SAME CLOCK - her island stood at 324 = her
+  `frameTick`, and by `partOf`'s rule (frame when the island moved since the last frame) no frame was due. Builder 18's
+  case did not watch the ask's pass: its "last frame at 319" was the last it had seen. The lights the same (129: 499 ->
+  504 framed; 130: the input @522, no frame). NOT A FAULT OF `partOf` BY ITS OWN RULE. THE RULING BUILT
+  (server/shard/core.ts `partOf`): a take that handed the session an `islandOp` 'input' (another pilot's: the author is
+  never handed her own, `IslandStream.handed`) is framed in the same part, at the island's tick, whether or not the
+  island moved - a delta (re-made at the same tick when it stood), or A KEY WHERE THE DELTA WOULD HAVE A CONTROL FRAME's
+  SHAPE (`isControlFrame`: one member, its controls alone - the wire reads its `tick` as the change's). WHICH FIELD
+  STATES WHERE THE SERVER STOOD: `islandKey.tick` and `islandDelta.tick` (`islandDeltaOf`: `tick: h.island.tick`;
+  `keyTick` is its key's); a delta with no group changed (`vessels: []`, a craft standing on its pad) states it all the
+  same - no pose is needed. A control frame's `tick` is the control change's (`controlFrameOf`), ahead of the island for
+  an input queued; an `islandEnter` states the island whole at its tick. THE CASE tests/unit/server/frameAfterTake.test.ts
+  (builder 18's kept case restated; every pass of the core watched by wrapping `core.pass`): session 1 handed 7 carried
+  inputs, 7 framed after them (1 by a key: the pass Bob's seat changed the members), 2 framed again at the last frame's
+  tick: 2 deltas, 150 B (75 B each, two members' poses in orbit); both rig shapes. THE TWIN (the case on 3dcd6601 without
+  the cure, `b19/fat-twin.log`): red at passes 84 and 130. The unit suites with the cure laid over (`b19/unit-cure.log`:
+  boundaries, tests/unit/server, tests/unit/net): 373 passed, 5 red - the parent's known ones (headSnapshot and transport's
+  proxy, an export's own; wreckStream x2; replica seed 3, request -22).
 
 **BUILDER 18's STATE LINE (19:10Z; kept true at every commit): ITEM 1 IN (464df77e, c9a3a855: request -20 resolved;
 -19 marked resolved by a3a91553); REQUEST -21 IN (ec9112c9). ITEM 2: the kill suite sees a restore that is not the
