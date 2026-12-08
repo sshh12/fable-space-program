@@ -1,8 +1,28 @@
 # picture-stability: the picture strobes on single frames, the exposure at sunrise and at entry - hand-off, a RUNNING STATE
 
+## ROUND 4 (builder of round 4, 2026-12-08; the lead's decision: the display curve gets a shoulder, nothing under the knee moves)
+
+ITEM 1, FOR THE LEAD'S EYES (the newest line is the truth): sheets NOT YET FLOWN - they will be
+out/screens/picture-stability-4/curve-sheets/ (REFERENCE | NEW, six a sheet) and the ramps are made:
+out/screens/picture-stability-4/ramps/ (grey-levels.png, grey-levels-top.png, colour-ramps.png). PROPOSAL (look 4,
+`corelook=4&coredebug=1` or `__core.setLook(4)`): knee 0.7 pre-exposed (217 of 255), above it a C1 shoulder on the
+brightest inset channel, 1 / 2 / 4 / 8 / 16 x sunlit white at 233 / 242 / 246 / 248 / 250, the colour lifted on its
+own ray and desaturated by the square of the way to white; alternatives look 5 (shorter: 235 / 246 / 250 / 252 / 253)
+and look 6 (longer: 231 / 239 / 242 / 245 / 247).
+
+STATE (the newest line is the truth): step 1 - the curve written (tonemap.ts HUE_SHOULDERS, looks 4-6 behind the
+handle), the meter's readback knobs (item 4) written, the scenes of items 1 and 2 written in pictureStability.spec.ts
+(c4-*, k-cabin-*); j0 (the image gate on HEAD before the first commit) queued. Context: about 75 % left.
+
 ## ROUND 3 (builder of round 3, 2026-12-08; the lead takes back part of rule 8 (b): its weight is for geometry the Sun lights)
 
-STATE (the newest line is the truth): step 9 - j6 FLOWN (pages of ca560fd9, 600 frames, log j6-plume-clock.log): B11 at
+STATE (the newest line is the truth): step 10 - j7 FLOWN (the four coast checkpoints against the references the lead
+re-recorded on the pages of 47b959d7, which hold every commit of mine; compare only; pages of 0c217bce; actuals in
+out/screens/picture-stability-3/baselines-coast; log j7-gate-coast.log): sweep-app-pad within its tolerance; pad-noon
+(8,972 px, up to 139), pad-sunset (6,189 px, up to 80) and shoreline (23,949 px, up to 185) DIFFER - NOT MINE: no
+commit of mine since 47b959d7 touches a pixel (the round's last code commit, 848cb65c, is in 47b959d7); between
+47b959d7 and 0c217bce the ocean's 37980769, 04f046a4 and 19c98964 (the surf's foam as a coverage that ages, no foam
+in a pool behind a rim) touch exactly the surf these three show. Step 9 - j6 FLOWN (pages of ca560fd9, 600 frames, log j6-plume-clock.log): B11 at
 161.5 events of 16 px+ a 100 frames, period 2 (r 0.87), largest 276 px; THE SIMULATION'S CLOCK AND THE EFFECTS'
 PARTICLES ARE RULED OUT TOO: the clock steps 1/60 s every frame (two double steps in 600), and 80 of the 113 blink
 frames had no particle born. The period-2 source is not in the simulation, the effects' clock, their particles or the
