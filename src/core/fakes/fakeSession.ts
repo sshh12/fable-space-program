@@ -2126,6 +2126,8 @@ export class FakeSession implements LocalSession {
       nodes: this.nodes.map((x) => ({ id: x.id, ut: x.ut, dv: { ...x.dv } })),
       events,
       milestones: [],
+      // (The fake's craft keeps its own scenario's objectives, as a session's starting craft does: it has none.)
+      missionScenarioId: this.scenario.id,
       mission: { failed: false, failureReason: null, crewAlive: true },
       cheatCounter: this.cheatCounter,
     };

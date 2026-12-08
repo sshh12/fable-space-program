@@ -528,7 +528,7 @@ const NO_PREDICTION = 'the fake predicts nothing: no arrival point, no approach,
  */
 const TOLERANCES: readonly Row[] = [
   // ---- ids
-  { at: ['activeVesselId', 'followedVesselId', 'vessels[].id', 'vessels[].crafts[].id', 'vessels[].helm.craftId', 'vessels[].parts[].craftId', 'scenario.id'], check: { is: 'id' }, why: "ids are opaque: the fake issues its own ('fake-vessel', 'fake-pad') where the session issues its craft's and its scenario's" },
+  { at: ['activeVesselId', 'followedVesselId', 'vessels[].id', 'vessels[].crafts[].id', 'vessels[].helm.craftId', 'vessels[].parts[].craftId', 'scenario.id', 'missionScenarioId'], check: { is: 'id' }, why: "ids are opaque: the fake issues its own ('fake-vessel', 'fake-pad') where the session issues its craft's and its scenario's (the starting craft's mission is the scenario: the same id)" },
   { at: ['vessels[].helm.controlPart'], check: { is: 'partKey' }, why: 'a part key is composed of the craft id: it names the same part of the same craft' },
   { at: ['vessels'], check: apart('vessel by vessel: the active vessel against the active vessel (compare); a vessel only the session has is a row of its own'), why: 'the list is matched by role, not by position' },
   { at: ['vessels(session only)'], scenes: ['ascent'], check: apart('named in the row'), why: 'the launch mount the session leaves standing on the pad at lift-off is a vessel of its own (ground structure); the fake starts in the climb and never had one' },

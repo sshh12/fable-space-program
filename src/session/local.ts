@@ -1485,6 +1485,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       surfaceTargets: m !== null ? m.surfaceTargets : this.siteTargets,
       terrain: { finalAt: (bodyId, dir) => this.policy.isFinalAt(bodyId, dir), pending: this.policy.pending() !== null, incompleteQueries: this.incompleteQueries },
       milestones: m !== null ? m.milestones.records : NO_MILESTONES,
+      // (Whose rules they are: on the menu path the launch's mission, not `scenario`, which is the universe's.)
+      missionScenarioId: m !== null ? m.scenarioId : null,
       mission: m !== null ? m.state : { failed: false, failureReason: null, crewAlive: true },
       // (The session's count of debug mutators: any use of one voids every mission proof of the session, whichever craft flies it.)
       cheatCounter: this.cheatCounter,

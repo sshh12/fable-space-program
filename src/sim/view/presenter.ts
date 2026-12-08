@@ -23,7 +23,7 @@ import { craftTargetHold } from './target';
 export const MAX_PENDING_EVENTS = 1024;
 
 /** The blocks of a snapshot that are the host's to state: its clock, its scenario, its terrain protocol, its objectives. */
-export interface HostBlocks extends Pick<SnapshotSource, 'warp' | 'scenario' | 'surfaceTargets' | 'terrain' | 'milestones' | 'mission' | 'cheatCounter' | 'liftoffUt'> {
+export interface HostBlocks extends Pick<SnapshotSource, 'warp' | 'scenario' | 'surfaceTargets' | 'terrain' | 'milestones' | 'missionScenarioId' | 'mission' | 'cheatCounter' | 'liftoffUt'> {
   time: TimeView;
 }
 

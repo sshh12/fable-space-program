@@ -1019,6 +1019,15 @@ export interface SimSnapshot {
   events: SimEvent[];
   /** All milestones reached so far, in order. */
   milestones: MilestoneRecord[];
+  /**
+   * The scenario whose milestone rules `milestones` and `mission` are kept by: the active craft's objectives
+   * (`ScenarioDef.milestones`, the rules with their titles). The session's own scenario for the craft it started
+   * with; for a craft launched on the menu path the mission its request named (`SpawnRequest.mission`), while
+   * `scenario` is the universe's; null when the active craft has no objectives. Absent from a producer that does
+   * not state it: its rules are then `scenario`'s. (Additive, 2026-12-07: B02 of
+   * docs/qa/v2/trailer-platform-feedback.md, the milestone titles on the menu path.)
+   */
+  missionScenarioId?: string | null;
   mission: { failed: boolean; failureReason: string | null; crewAlive: boolean };
   /** Non-zero means a debug/cheat API was used: the run is void as a mission proof. */
   cheatCounter: number;

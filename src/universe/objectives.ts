@@ -71,6 +71,8 @@ export class ObjectivesObserver implements MilestoneHost {
 
   /** The craft the objectives are attached to. */
   craftId: string;
+  /** The scenario whose rules these are (`SimSnapshot.missionScenarioId`: the HUD finds a milestone's title there). */
+  readonly scenarioId: string;
 
   constructor(
     defs: DefLibrary,
@@ -79,6 +81,7 @@ export class ObjectivesObserver implements MilestoneHost {
     private readonly source: ObjectiveSource,
   ) {
     this.craftId = craftId;
+    this.scenarioId = scenario.id;
     this.surfaceTargets = buildSurfaceTargets(defs, scenario);
     this.milestones = new MilestoneEvaluator(scenario.milestones);
     this.record = new FlightRecord(source.frames, source.terrain, this.surfaceTargets);

@@ -372,6 +372,8 @@ export interface SnapshotSource {
   terrain: { finalAt(bodyId: string, dirFixed: Vec3): boolean; pending: boolean; incompleteQueries: number };
   events: SimEvent[];
   milestones: readonly MilestoneRecord[];
+  /** `SimSnapshot.missionScenarioId`; absent = not stated (the snapshot then has no such field). */
+  missionScenarioId?: string | null;
   mission: SimSnapshot['mission'];
   cheatCounter: number;
   liftoffUt: number | null;
@@ -542,6 +544,7 @@ export function buildSnapshot(s: SnapshotSource): SimSnapshot {
     nodes: neutral === null ? planning.sortedNodes().map((n) => ({ id: n.id, ut: n.ut, dv: { ...n.dv } })) : neutral.nodes,
     events: s.events,
     milestones: s.milestones.slice(),
+    ...(s.missionScenarioId !== undefined ? { missionScenarioId: s.missionScenarioId } : {}),
     mission: s.mission,
     cheatCounter: s.cheatCounter,
   };
