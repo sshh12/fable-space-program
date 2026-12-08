@@ -450,6 +450,10 @@ Full list: `docs/handoff/lead-baseline.md`.
 
 ## Request app-integration-33: a body's load never holds the thread (2026-12-03) - A RUNNING STATE
 
+(SUPERSEDED WHERE THEY DIFFER by the last section, "Request app-integration-33, round 2": src/app gives the turn
+since request terrain-core-5 was answered (game.ts `yieldTurn: turn`, taskTurn.ts), and the production page was
+measured with it in run l1 of the app.)
+
 THE STATE (these lines are true at every commit of this section; the newest commit is the truth):
 
 - NOT MET, FIRST (1): THE PAGE STILL STALLS. The cure is in the authority, but THE TURN IS GIVEN, NEVER TAKEN
@@ -646,3 +650,99 @@ WHAT THE RUN SHOWS:
   what the intake has taken up (the asks paced by the slices, in batches, so that a reader of packs still
   merges the ranges of a batch) - it changes how many asks reach the reader in one turn, which is cold-start's
   to weigh, so it waits for the lead's word.
+
+## Request app-integration-33, round 2 (2026-12-08): the reader's answers paced; the field built in the load - A RUNNING STATE
+
+THE STATE (true at every commit of this section; the newest commit is the truth):
+
+- NOT MET, FIRST: THE LINE ("no display interval of 33 ms or more because heights arrive, on the production page")
+  IS NOT SHOWN HELD - the production page has not been flown with this round's commits yet (see the last lines
+  of this list for the run when it has).
+- THE 83 ms OF RUN l1 IS NOT SHOWN TO BE THE HEIGHTS' - NEITHER THE READER'S BURST NOR THE INTAKE'S SLICES HOLD A
+  FRAME IN THIS CHROME (measured below: "What the 83 ms is"). The lead's reading ("the reader's answers arrive as
+  one message each in one burst") is true of the protocol (1,530 messages for the two bodies) but the burst costs
+  the main thread 10 ms in all and holds no frame. What held the four frames of l1 0.07 to 0.24 s after the key
+  is NOT FOUND by this builder.
+- BUILT, ITEM 1 (the reader's answers paced): `ReaderPacing` / `READER_PACING` in src/terrain/packReader.ts, on for
+  the page's reader (sharedReader.ts hands it to packReaderWorker.ts): at most 2 messages of at most 1 MiB of
+  answers a port in flight, the next when the client says `taken`. Unit proof in counts:
+  tests/unit/terrain-core/readerPacing.test.ts. The view's streaming kept (below). Probe:
+  tools/terrain-core/reader-probe.ts. Browser experiment: tests/browser/terrain-core/turns.perf.spec.ts.
+- ITEM 3 (the asks paced by the intake): NOT BUILT - the measurement does not show the asks' burst (one task of
+  3 to 9 ms, before the leg's long frames) as part of the stall.
+
+### What the 83 ms is (the record of run l1, the probe, and a browser experiment)
+
+THE RECORD (out/app-integration-1/legs-production-l1.json, the four intervals, with what the page said at each):
+
+| Interval ending at | ms | Answers arrived in it | The intake in it |
+|---|---|---|---|
+| 0.07 s (frame 864) | 33.3 | 0 (436 had arrived before frame 863, whose interval was under 33 ms) | 265 waiting at its end |
+| 0.11 s (frame 865) | 33.3 | 1 | 13 slices, 26 tiles (about 9 ms of work in 33 ms) |
+| 0.19 s (frame 866) | 83.4 | 3 | 76 slices, 243 tiles (about 80 ms of work: the thread full) |
+| 0.24 s (frame 868) | 33.3 | 0 | NOTHING (167 slices before and after) |
+
+So the burst of the reader's answers (436 in the first 40 ms) came in an interval UNDER 33 ms; in the 83 ms the
+main thread was taking tiles up, slice after slice with the page's channel turn between; the 33 ms at 0.24 s has
+no work of the heights at all. The same window (the first quarter second after the key) has long frames in every
+run of the app's: m4 and m5 (the dev server), legs-dev-l1 (0.05 to 0.42 s, while fetch answers arrived) - and on
+the dev server in l1 THE INTAKE DRAINED A BACKLOG OF 328 TO 0 FROM 0.42 TO 1.57 s WITH EVERY FRAME 16.7 ms.
+
+HEADLESS (tools/terrain-core/reader-probe.ts heights: the reader in a worker thread over data/packs, its memory
+holding both bodies, a provider given a turn asking the Earth and the Moon AT ONCE; logs
+out/scratch/terrain-core/reader-probe-heights-*.log):
+
+| | Messages of answers | Answers a message | Bytes a message | Their tasks on the asking thread | Most in flight |
+|---|---|---|---|---|---|
+| unpaced (the reader as it was) | 1,530 | 1 | median 92,318, largest 116,351 | 1,530; 4.4 ms in all, median 0.002, max 0.17 ms | (unbounded) |
+| `READER_PACING` | 102 | median 10, p99 89, largest 352 (land cover over the sea: tiles of 1 to 3 kB) | median 1,002,902, largest 1,047,495 | 102; 3.3 ms in all, median 0.022, max 0.46 ms | 2 |
+
+Both: 1,530 tiles resident, the intake 638 slices; 960 / 990 ms from the call (Node inflates on its pool).
+
+IN CHROME 158 (tests/browser/terrain-core/turns.perf.spec.ts: an https page of its own, a WebGPU canvas of 2560 x
+1440 cleared every frame, the GPU slot alone; out/terrain-core/turns.json, and turns-2d-canvas.json for the same
+on a 2D canvas):
+
+| Arm | ms | Frames | Of 33 ms or more | Longest |
+|---|---|---|---|---|
+| idle | 1,509 | 96 | 0 | 16.8 |
+| 1 ms of work, the page's channel turn, again, for 1.5 s | 1,501 | 95 | 0 | 16.8 |
+| a worker posts 1,530 transferred buffers of 64 kB at once (their tasks only) | 10.2 | 7 | 0 | 16.8 |
+| the same burst, each arrival 0.33 ms taken up in slices of 1 ms with the turn between | 526 | 37 | 0 | 16.8 |
+| the same answers paced (16 a message, 2 in flight, the next on `taken`), taken up the same | 523 | 36 | 0 | 16.8 |
+
+THE READING: the kinds of work a body's arrival gives the page - hundreds of messages at once, and a thread full of
+1 ms slices with a posted-message turn between - do not hold a frame of a page that draws with WebGPU in this
+Chrome. The four intervals of l1 coincide with the intake's work (it fills a thread that has nothing else to do)
+but are not made by it as far as anything measured says; what makes them is not found (candidates outside this
+package: the GPU's side of the first frames after the key - the hub's first paint, the terrain's new view - which
+the legs spec's record does not time; the frame function itself was 1.5 to 2.5 ms).
+
+### The view's streaming, before and after (the renderer's tile workers read through the same reader)
+
+`reader-probe.ts view`: the eight workers as eight ports of one reader (as the streamer hands them), the bucket
+stand-in over data/packs with 20 ms a request, the menu's 868 jobs as out/scratch/cold-start/workerPattern.ts lists
+them (cold-start's figure for one source: 2,204 requests, 132.9 MB):
+
+| | The view's jobs | Requests (with the start) | MB received (with the start) | A job's wait median / p99 | Messages of answers |
+|---|---|---|---|---|---|
+| unpaced | 5.55 s | 2,289 | 132.98 | 44.5 / 141.7 ms | 16,927 (one answer each) |
+| `READER_PACING` | 5.01 s | 2,262 | 132.76 | 41.0 / 102.6 ms | 6,230 (at most 31 answers, 1,020,440 B; at most 2 in flight a port) |
+
+(The request counts move by 1 % with the timing of the asks, as the merge of a turn's ranges does; the bytes
+asked are 120.08 MB in both.)
+
+### The proof in counts (tests/unit/terrain-core/readerPacing.test.ts)
+
+- without a pacing every answer is a message of its own, posted the moment the source has it, nothing said back;
+- paced (three pacings, a channel whose deliveries the test holds): never more than `inFlight` messages the client
+  has not taken; the first `inFlight` answers leave alone, the rest in messages of at most `batchBytes` (one answer
+  at least: a bound below the largest tile sends every answer alone), exactly the messages the sizes say in the
+  order asked; one `taken` back per message and one message out per `taken`; the same bytes for the same asks;
+- an answer leaves at once and alone while fewer are in flight; a source's error and the reader's stats go through
+  the pace; a pacing that cannot pass is refused;
+- a further port (a tile worker's) is paced on its own; over real channels every answer arrives, in fewer
+  messages than answers;
+- THE SAME BITS: the fixture's Earth and Moon pyramids made resident over a paced reader (with an intake, as on the
+  page) and over an unpaced one hash (sha-256 of every resident tile) to what the source itself gives.
+  The existing cases (intake.test.ts, the guard) are unchanged and green.

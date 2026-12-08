@@ -9,7 +9,7 @@
  * `pack` description with a client of the shared reader, on the page's main thread. The streamer hands each of its
  * tile workers a port of the same reader (streamer.ts), so the page and its workers read every byte range once.
  */
-import { connectPackReader, setPackReaderFactory, type packReaderFor, type PackReaderClient, type PackSpec, type ReaderPort } from '@/terrain/packReader';
+import { connectPackReader, READER_PACING, setPackReaderFactory, type packReaderFor, type PackReaderClient, type PackSpec, type ReaderPort } from '@/terrain/packReader';
 import type { PackSourceStats } from '@/terrain/packSource';
 import type { ReaderInit } from './packReaderWorker';
 
@@ -37,7 +37,10 @@ export function sharedPackReader(spec: PackSpec): SharedPackReader | null {
     const worker = new Worker(new URL('./packReaderWorker.ts', import.meta.url), { type: 'module', name: 'pack-reader' });
     const client = connectPackReader(worker as unknown as ReaderPort) as unknown as SharedPackReader;
     worker.onerror = (ev) => client.fail(`the pack reader failed: ${ev.message || 'its worker did not start'}`);
-    worker.postMessage({ t: 'init', spec: { packListUrl, cache }, memoryBytes: READER_MEMORY_BYTES } satisfies ReaderInit);
+    // THE ANSWERS PACED (packReader.ts `READER_PACING`; request app-integration-33): at most two messages of at most
+    // 1 MiB of answers a port in flight - a body's pyramid from the reader's memory reaches the page in about a
+    // hundred messages, never more than two of them queued ahead of a frame, where it was 1,530 of one answer each.
+    worker.postMessage({ t: 'init', spec: { packListUrl, cache }, memoryBytes: READER_MEMORY_BYTES, pacing: READER_PACING } satisfies ReaderInit);
     reader = client;
     readers.set(key, reader);
   }

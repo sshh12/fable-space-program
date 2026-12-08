@@ -20,6 +20,16 @@
  * Headless: the ports are described by the two members used here (a `MessagePort`, a worker's global scope and a
  * `Worker` all fit; Node's `MessageChannel` in the tests). Bytes travel as transferred buffers: the reader sends a
  * copy of its own (what it holds may be a view into a merged range, the boot pack or its memory of recent reads).
+ *
+ * THE ANSWERS, PACED (`ReaderPacing`, request app-integration-33; the page's reader has it, sharedReader.ts): a
+ * reader without it posts every answer as a message of its own the moment the source has it - a body's resident
+ * pyramid answered from the reader's memory is hundreds of messages in one burst, each a task of the asking
+ * thread, all queued ahead of whatever that thread does next (a frame). With it a port has at most `inFlight`
+ * messages of answers that its client has not said it has taken (`{ t: 'taken' }`, sent by the client when it has
+ * handed a message's answers to their askers); what the source answers meanwhile waits in the reader and leaves
+ * with the next message, up to `batchBytes` of bytes in one (one answer at least, however large). Nothing waits
+ * that need not: while fewer are in flight an answer leaves the moment it is there, alone. No clock: the client's
+ * word is the pace.
  */
 import type { TileManifest, TileSource } from '../core/contracts/terrain';
 import type { TileKey } from '../core/geo/cubeSphere';
@@ -41,10 +51,42 @@ type Ask =
   | { op: 'packList' }
   | { op: 'stats' };
 
-/** Client to reader. */
-type ToReader = { t: 'ask'; asks: { id: number; ask: Ask }[] } | { t: 'bootPack'; bytes: Uint8Array } | { t: 'connect'; port: ReaderPort };
-/** Reader to client. */
-type FromReader = { t: 'answers'; answers: { id: number; ok: boolean; value?: unknown; error?: string }[]; stats: PackSourceStats | null };
+/** Client to reader. `taken`: the answers of one paced message were handed to their askers. */
+type ToReader = { t: 'ask'; asks: { id: number; ask: Ask }[] } | { t: 'bootPack'; bytes: Uint8Array } | { t: 'connect'; port: ReaderPort } | { t: 'taken' };
+type Answer = { id: number; ok: boolean; value?: unknown; error?: string };
+/** Reader to client. `paced`: the reader waits for this message's `taken`. */
+type FromReader = { t: 'answers'; answers: Answer[]; stats: PackSourceStats | null; paced?: true };
+
+/**
+ * How a reader paces its answers on a port (`servePackReader`; the module comment). The page's reader has
+ * `READER_PACING`; without it every answer is a message of its own, at once.
+ */
+export interface ReaderPacing {
+  /** Most bytes of answers in one message (one answer at least, however large). */
+  batchBytes: number;
+  /** Most messages of answers a port has posted that its client has not said it has taken. */
+  inFlight: number;
+}
+
+/**
+ * THE PAGE'S PACE: messages of at most 1 MiB of answers (sixteen to twenty height tiles of a pack, about 50 to 65
+ * kB each), at most two of them a port in flight - so a thread that asked never has more than two of the reader's
+ * messages queued ahead of its next frame, and the second is on its way while the first is taken.
+ */
+export const READER_PACING: ReaderPacing = { batchBytes: 1024 * 1024, inFlight: 2 };
+
+/** What a reader has posted on its ports so far (`readerCounters`; the probe and the unit proof read it). */
+export interface ReaderCounters {
+  /** Messages of answers posted, the answers in them and their bytes. */
+  messages: number;
+  answers: number;
+  bytes: number;
+  /** The most answers and bytes one message carried. */
+  largestAnswers: number;
+  largestBytes: number;
+  /** The most messages of answers one port had in flight (posted and not said taken); 0 without pacing. */
+  mostInFlight: number;
+}
 
 /** What a client of the reader has: the pack source's reads, and a further port to the same reader. */
 export interface PackReaderClient extends PackTileSource {
@@ -63,9 +105,65 @@ const EMPTY_STATS: PackSourceStats = { requests: {}, bytesReceived: {}, failures
 /** A copy with a buffer of its own, fit to be transferred. */
 const own = (b: Uint8Array): Uint8Array<ArrayBuffer> => new Uint8Array(b) as Uint8Array<ArrayBuffer>;
 
-/** Serve `source` on `port`. Ports handed over by a `connect` message are served as well. */
-export function servePackReader(source: PackTileSource, port: ReaderPort): void {
+/** A served reader: what it has posted on all its ports. */
+export interface ServedReader {
+  counters(): ReaderCounters;
+}
+
+/**
+ * Serve `source` on `port`. Ports handed over by a `connect` message are served as well, with the same `pacing`
+ * (null: every answer a message of its own, at once) and into the same counters.
+ */
+export function servePackReader(source: PackTileSource, port: ReaderPort, pacing: ReaderPacing | null = null, counters: ReaderCounters = { messages: 0, answers: 0, bytes: 0, largestAnswers: 0, largestBytes: 0, mostInFlight: 0 }): ServedReader {
+  if (pacing !== null && !(pacing.batchBytes > 0 && Number.isInteger(pacing.inFlight) && pacing.inFlight >= 1)) throw new Error(`servePackReader: a pacing needs batchBytes > 0 and inFlight >= 1 (got ${JSON.stringify(pacing)})`);
   let open = 0;
+  /** Answers the source has given that have not left (paced only), and the messages in flight. */
+  const outbox: { answer: Answer; bytes: number }[] = [];
+  let head = 0;
+  let inFlight = 0;
+  const post = (answers: Answer[], bytes: number, stats: PackSourceStats | null): void => {
+    const transfer: ArrayBuffer[] = [];
+    for (const a of answers) if (a.value instanceof Uint8Array) transfer.push(a.value.buffer as ArrayBuffer);
+    counters.messages++;
+    counters.answers += answers.length;
+    counters.bytes += bytes;
+    if (answers.length > counters.largestAnswers) counters.largestAnswers = answers.length;
+    if (bytes > counters.largestBytes) counters.largestBytes = bytes;
+    const msg: FromReader = pacing ? { t: 'answers', answers, stats, paced: true } : { t: 'answers', answers, stats };
+    if (transfer.length > 0) port.postMessage(msg, transfer);
+    else port.postMessage(msg);
+  };
+  /** Paced: what waits leaves, a message at most `batchBytes` each, while fewer than `inFlight` are out. */
+  const pump = (): void => {
+    while (pacing && head < outbox.length && inFlight < pacing.inFlight) {
+      const answers: Answer[] = [];
+      let bytes = 0;
+      while (head < outbox.length && (answers.length === 0 || bytes + outbox[head]!.bytes <= pacing.batchBytes)) {
+        const w = outbox[head]!;
+        outbox[head++] = undefined as unknown as (typeof outbox)[number];
+        answers.push(w.answer);
+        bytes += w.bytes;
+      }
+      if (head === outbox.length) {
+        outbox.length = 0;
+        head = 0;
+      }
+      inFlight++;
+      if (inFlight > counters.mostInFlight) counters.mostInFlight = inFlight;
+      post(answers, bytes, open === 0 && head === outbox.length ? source.stats() : null);
+    }
+  };
+  /** An answer of the source: at once, alone (no pacing), or through the outbox. */
+  const give = (answer: Answer): void => {
+    open--;
+    const bytes = answer.value instanceof Uint8Array ? answer.value.byteLength : 0;
+    if (!pacing) {
+      post([answer], bytes, open === 0 ? source.stats() : null);
+      return;
+    }
+    outbox.push({ answer, bytes });
+    pump();
+  };
   const run = (ask: Ask): Promise<unknown> => {
     switch (ask.op) {
       case 'manifest':
@@ -87,11 +185,16 @@ export function servePackReader(source: PackTileSource, port: ReaderPort): void 
   port.onmessage = (ev) => {
     const msg = ev.data as ToReader;
     if (msg.t === 'connect') {
-      servePackReader(source, msg.port);
+      servePackReader(source, msg.port, pacing, counters);
       return;
     }
     if (msg.t === 'bootPack') {
       source.addBootPack(msg.bytes);
+      return;
+    }
+    if (msg.t === 'taken') {
+      if (inFlight > 0) inFlight--;
+      pump();
       return;
     }
     // Every ask of the message is started in this one turn: the source batches them together.
@@ -104,23 +207,12 @@ export function servePackReader(source: PackTileSource, port: ReaderPort): void 
         p = Promise.reject(e);
       }
       p.then(
-        (value) => {
-          open--;
-          const stats = open === 0 ? source.stats() : null;
-          if (value instanceof Uint8Array) {
-            const bytes = own(value);
-            port.postMessage({ t: 'answers', answers: [{ id, ok: true, value: bytes }], stats } satisfies FromReader, [bytes.buffer]);
-          } else {
-            port.postMessage({ t: 'answers', answers: [{ id, ok: true, value }], stats } satisfies FromReader);
-          }
-        },
-        (e: unknown) => {
-          open--;
-          port.postMessage({ t: 'answers', answers: [{ id, ok: false, error: e instanceof Error ? e.message : String(e) }], stats: open === 0 ? source.stats() : null } satisfies FromReader);
-        },
+        (value) => give({ id, ok: true, value: value instanceof Uint8Array ? own(value) : value }),
+        (e: unknown) => give({ id, ok: false, error: e instanceof Error ? e.message : String(e) }),
       );
     }
   };
+  return { counters: () => ({ ...counters }) };
 }
 
 /** A pack source whose every read is asked of the reader behind `port`. `makeChannel` gives a new pair of ports (default: `MessageChannel`). */
@@ -140,6 +232,8 @@ export function connectPackReader(port: ReaderPort, makeChannel: () => { port1: 
       if (a.ok) w.resolve(a.value);
       else w.reject(new Error(a.error ?? 'pack reader: failed'));
     }
+    // A paced reader sends what waits behind this message when it hears that its answers were handed over.
+    if (msg.paced) port.postMessage({ t: 'taken' } satisfies ToReader);
   };
   const flush = (): void => {
     const asks = outbox;
