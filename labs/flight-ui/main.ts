@@ -250,6 +250,12 @@ interface FlightUiLabApi {
   hudTiming(): { last: number; mean: number; textUpdates: number };
   /** Show / hide the HUD (as F2 does) without a key press. */
   setHudVisible(on: boolean): void;
+  /** Turn on, at run time, looks the HUD first shows later in a flight (the warm-up's trace, request flight-ui-12). */
+  setLate(l: Partial<LateLooks>): void;
+  /** A HUD notification, as a refusal or a milestone gives one. */
+  notify(message: string, tone?: 'caution' | 'info'): void;
+  /** Where the HUD's warm-up stands (`HudImpl.warm`). */
+  hudWarm(): { state: string; roots: number; shownAt: number | null; removedAt: number | null };
   /** Frames presented since boot. */
   frameCount(): number;
   gpuTimes(): Record<string, number[]>;
@@ -266,6 +272,14 @@ declare global {
   interface Window {
     __flightUi?: FlightUiLabApi;
   }
+}
+
+/** Looks the HUD first shows later in a flight, set at run time (`FlightUiLabApi.setLate`). */
+interface LateLooks {
+  lockout: boolean;
+  thermal: boolean;
+  predicted: 'impact' | 'entry' | null;
+  failed: boolean;
 }
 
 /**
@@ -504,6 +518,12 @@ async function boot(): Promise<void> {
     return !inside(md.destroy) ? 'unsafe' : inside(md.safe) ? 'safe' : 'risky';
   };
 
+  /**
+   * What the HUD first shows later in a flight, set at run time by `__flightUi.setLate` (the warm-up's trace,
+   * request flight-ui-12), on top of the URL's: the staging lock, a skin near its limit (the entry panel in any
+   * phase), a prediction on the landing target's panel, the mission failed.
+   */
+  const late: LateLooks = { lockout: false, thermal: false, predicted: null, failed: false };
   const landingState = (s: SimSnapshot): SimSnapshot => {
     const r = s.readouts;
     const lt = r.landingTarget;
@@ -530,7 +550,8 @@ async function boot(): Promise<void> {
       [tLat, tLon] = destination(r.latitude, r.longitude, brg, dist, R);
       out = { ...lt, distance: dist, bearingDeg: wrapDeg(brg / DEG), downRange: track !== null ? dist * Math.cos(brg - track) : 0, crossRange: track !== null ? dist * Math.sin(brg - track) : 0 };
     }
-    const kind = predictedParam === 'none' ? null : predictedParam === 'impact' || predictedParam === 'entry' ? predictedParam : impactRange !== null || setup.impactBelow ? 'impact' : null;
+    const asked = late.predicted ?? predictedParam;
+    const kind = asked === 'none' ? null : asked === 'impact' || asked === 'entry' ? asked : impactRange !== null || setup.impactBelow ? 'impact' : null;
     if (kind) {
       // Along the track (straight below without one): the entry's impact, else a few hundred km ahead.
       const range = track === null || setup.impactBelow ? 0 : (impactRange ?? (kind === 'entry' ? 2_000e3 : 300e3));
@@ -567,7 +588,8 @@ async function boot(): Promise<void> {
       const [yaw, pitch, roll] = attitudeParam as [number, number, number];
       s = offsetAttitude(s, yaw ?? 0, pitch ?? 0, roll ?? 0);
     }
-    if (params.get('failed') === '1') {
+    if (late.thermal) s = { ...s, readouts: { ...s.readouts, maxTempFraction: 0.97, ablatorFraction: s.readouts.ablatorFraction !== null ? 0.08 : null } };
+    if (params.get('failed') === '1' || late.failed) {
       // A burn-through: the shield's ablator gone, the skin past its limit, the crew lost, at the height shown.
       const r = s.readouts;
       s = {
@@ -577,7 +599,7 @@ async function boot(): Promise<void> {
       };
     }
     if (params.get('terrainPending') === '1') s = { ...s, terrain: { ...s.terrain, pending: true, complete: false } };
-    if (params.get('lockout') === '1') s = { ...s, staging: { ...s.staging, lockout: true } };
+    if (params.get('lockout') === '1' || late.lockout) s = { ...s, staging: { ...s.staging, lockout: true } };
     if (milestoneParam !== null) {
       // (The fake states a scenario: its own. The lab gives it the id of one whose milestones the HUD can name.)
       s = { ...s, scenario: { ...s.scenario!, id: params.get('scenarioId') ?? 'lunar-direct' } };
@@ -653,6 +675,8 @@ async function boot(): Promise<void> {
     releaseKeyboardCapture: () => input.releaseKeyboardCapture(),
     // capturepill=0: clean footage without the capture switch.
     showCaptureControl: params.get('capturepill') !== '0',
+    // warm=0: the HUD's later looks not rastered ahead (the A/B of the warm-up's trace, request flight-ui-12).
+    warmAhead: params.get('warm') !== '0',
     keyHelp: keyHelpEntries(input.bindings),
     keyFor,
     commands: () => sim.commands,
@@ -778,6 +802,9 @@ async function boot(): Promise<void> {
     notifications: () => hud.notifications(),
     hudTiming: () => ({ last: hud.lastUpdateMs, mean: hud.meanUpdateMs, textUpdates: hud.textUpdates }),
     setHudVisible: (on) => hud.setVisible(on),
+    setLate: (l) => Object.assign(late, l),
+    notify: (message, tone) => hud.notify(message, tone),
+    hudWarm: () => ({ ...hud.warm }),
     frameCount: () => frameCount,
     gpuTimes: () => structuredClone(timer.samples()),
     resetTimes: () => timer.reset(),

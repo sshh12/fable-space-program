@@ -48,6 +48,12 @@ export const HUD_CSS = /* css */ `
 }
 .hud[hidden] { display: none; }
 .hud * { box-sizing: border-box; }
+/* The HUD's warm copies (hud.ts, the warm-up; warmRoots.ts): drawn at 0.001 for three frames at the mount, taking nothing. What
+   moves in flight stands still in them, and what fades in flight (the burn panel's pulse, a notification going) is
+   drawn as the half-transparent layer it is then: Chrome rasters what it draws, and nothing at an opacity of 0. */
+.hud.hud-warm, .hud.hud-warm * { pointer-events: none !important; }
+.hud.hud-warm *, .hud.hud-warm *::before, .hud.hud-warm *::after { animation: none !important; transition: none !important; }
+.hud.hud-warm .node.imminent::after, .hud.hud-warm .toast.fade { opacity: 0.5 !important; }
 .hud [hidden] { display: none !important; }
 .hud[data-kind="interior"] [data-show]:not([data-show~="interior"]),
 .hud[data-kind="external"] [data-show]:not([data-show~="external"]),

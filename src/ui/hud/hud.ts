@@ -83,13 +83,15 @@ import { HUD_BALL_LIP, HUD_BALL_RADIUS_FRACTION } from '../navball/navballMath';
 import type { NavballRendererImpl } from '../navball/navballRenderer';
 import { AttrSlot, bar, classFlag, el, FillSlot, Flag, hiddenFlag, hudButton, INTERACTIVE_ATTR, RevealSlot, TextSlot, ToneSlot } from './dom';
 import { HUD_CSS, HUD_STYLE_ID } from './hudStyles';
+import { showWarmRoots, type WarmState } from './warmRoots';
 
 /**
  * Everything the HUD draws over the scene that a map label or a floating panel must keep clear of (the plates, the
  * stage tiles, the pills, the bottom housing with its windows, the toasts and the ball). One list, owned here, so
  * the app's map obstacles follow the HUD's layout (pass `document.querySelectorAll(HUD_OBSTACLE_SELECTOR)` rects).
+ * (Not the HUD's warm copies, `.hud.hud-warm`: in the page for three frames at its start, drawn at 0.001.)
  */
-export const HUD_OBSTACLE_SELECTOR = '.hud .panel, .hud .later, .hud .tile:not(.compact), .hud .pill, .hud .helpbtn, .hud .more, .hud .housing, .hud .prw, .hud .toast, .hud .ball';
+export const HUD_OBSTACLE_SELECTOR = ['.panel', '.later', '.tile:not(.compact)', '.pill', '.helpbtn', '.more', '.housing', '.prw', '.toast', '.ball'].map((s) => `.hud:not(.hud-warm) ${s}`).join(', ');
 
 /** One line of the key-help overlay (structurally the input system's KeyHelpEntry). */
 export interface HudKeyHelpEntry {
@@ -133,6 +135,11 @@ export interface HudOptions {
    * banner says that the flight controls are off.
    */
   failureActions?: readonly HudFailureAction[];
+  /**
+   * Raster the HUD's later looks ahead, once, at `mount` (request flight-ui-12; warmRoots.ts and `warm` below).
+   * Default true; false leaves it out (the flight-ui lab's `&warm=0`, the A/B of its trace).
+   */
+  warmAhead?: boolean;
 }
 
 /** A next step offered on the mission-failed banner. */
@@ -170,6 +177,8 @@ export interface HudImpl extends Hud {
   landingTargetRows(): [string, string][] | null;
   /** Current notifications (oldest first). */
   notifications(): string[];
+  /** The later looks rastered ahead at `mount` (request flight-ui-12): where that stands, for a test hook. */
+  readonly warm: Readonly<WarmState>;
 }
 
 /** Refresh rate of the numeric text readouts. */
@@ -1398,8 +1407,106 @@ export function createHud(opts: HudOptions): HudImpl {
     if (s.mission.failed) failReason.set(s.mission.failureReason ?? 'The mission cannot continue.');
   }
 
+  // ------------------------------------------------------------------------- the later looks, rastered ahead
+  /**
+   * THE HUD'S LATER LOOKS RASTERED AHEAD (request flight-ui-12, and flight-ui-11's B35: the first show of a look
+   * waits for Chrome to compile its raster pipeline - 33 to 77 ms in the mission's `tli:align`, when the burn panel
+   * pulsed and the maneuver hold came on). Once, at `mount` - before the flight's first frame on the direct path,
+   * behind the title or the transit on the menu's, where the HUD itself is still hidden - WARM_VARIANTS copies of
+   * the HUD go into the page beside it as warm roots (warmRoots.ts, the shell's rule: drawn at an opacity of
+   * 0.001 for three displayed frames, then removed). Each is the live HUD's tree with EVERYTHING A FLIGHT CAN
+   * SHOW LATER SHOWN: every hidden panel, row, button and notice (the burn panel, the entry panel, the landing
+   * target and recovery panel with its zone, the launch panel and its target buttons, the target holds, the
+   * failure banner, the key help), the stage stack as it stands later (built by `fullTile`: the staging lock,
+   * the next stage with its key, the burning stage with its low propellant bar, the compact list), a resource
+   * group running low and the full ones folded, two notifications (one fading), the burn panel's pulse and a
+   * fading notification drawn as the half-transparent layers they are in flight, every tone, and the view kinds
+   * (external, map, interior; the failure banner's dimming filter and the key help each in a copy of its own).
+   * The navball's canvas is not copied (WebGPU's, not rastered). The copies carry no listener, id or test id.
+   */
+  const warm: WarmState = { state: opts.warmAhead === false ? 'off' : 'waiting', roots: 0, shownAt: null, removedAt: null };
+  let endWarm: (() => void) | null = null;
+  const WARM_VARIANTS: readonly { kind: ViewKind; cls: readonly string[]; tone: 'good' | 'caution' | 'warning' }[] = [
+    { kind: 'external', cls: [], tone: 'warning' },
+    { kind: 'map', cls: [], tone: 'caution' },
+    { kind: 'interior', cls: [], tone: 'good' },
+    { kind: 'external', cls: ['failed-state'], tone: 'caution' },
+    { kind: 'external', cls: ['help-open'], tone: 'good' },
+  ];
+  const warmTile = (role: 'next' | 'active', locked: boolean, i: number): HTMLElement => {
+    const view: StageTileView = {
+      index: -1 - i,
+      number: String(i + 1),
+      label: 'Stage',
+      icon: role === 'active' ? 'engine' : 'chute',
+      actionKinds: [],
+      fired: role === 'active',
+      next: role === 'next',
+      active: role === 'active',
+      deltaV: '0 m/s',
+      deltaVVac: '0 m/s',
+      deltaVNow: '',
+      twr: '0.00',
+      thrustLabel: 'TWR',
+      thrustValue: '0.00',
+      burnTime: '0:00',
+      propellant: role === 'active' ? 0.05 : null,
+      hasEngines: role === 'active',
+      actions: 'separate',
+      burnName: null,
+    };
+    const { tile, slot } = fullTile(view, role, locked);
+    slot.fill?.set(0.05);
+    slot.barTone?.set(true);
+    return tile;
+  };
+  const warmCopy = (v: (typeof WARM_VARIANTS)[number]): HTMLElement => {
+    const c = root.cloneNode(true) as HTMLElement;
+    c.removeAttribute('hidden');
+    c.classList.add('hud-warm', ...v.cls);
+    c.dataset['kind'] = v.kind;
+    for (const e of Array.from(c.querySelectorAll('[hidden]'))) e.removeAttribute('hidden');
+    for (const e of Array.from(c.querySelectorAll('canvas'))) e.remove();
+    const stages = c.querySelector('.stages');
+    if (stages) {
+      const later = el('div', 'later');
+      for (let i = 0; i < 2; i++) later.append(el('div', 'tile compact', [el('div', 'sn', [String(i + 4)]), el('div', 'ico', [svgIcon(STAGE_ICONS[stageIconFor('engine')])]), el('div', 'name', ['Stage']), el('div', 'dv', ['0 m/s'])]));
+      stages.replaceChildren(later, warmTile('next', true, 0), warmTile('next', false, 1), warmTile('active', false, 2));
+    }
+    const groups = c.querySelector('.res .groups');
+    if (groups) {
+      const pb = bar();
+      pb.fill.set(0.05);
+      classFlag(pb.root, 'caution').set(true);
+      groups.replaceChildren(el('div', 'rrow', [el('span', 'rn', ['Stage']), el('span', 'rp', ['5 %']), pb.root]), el('div', 'full', [el('b', '', ['Full']), ' Stage']), el('div', 'full only', [el('b', '', ['All full']), ' Stage']));
+    }
+    for (const e of Array.from(c.querySelectorAll<HTMLElement>('[data-st]'))) e.dataset['st'] = v.tone;
+    for (const e of Array.from(c.querySelectorAll('*'))) {
+      for (const k of Array.from(e.classList)) {
+        if (k.startsWith('t-') && k !== `t-${v.tone}`) {
+          e.classList.remove(k);
+          e.classList.add(`t-${v.tone}`);
+        }
+      }
+    }
+    c.querySelector('.node')?.classList.add('imminent');
+    c.querySelector('.orbit')?.classList.add('wide');
+    c.querySelector('.zone')?.classList.add(`t-${v.tone === 'warning' ? 'caution' : v.tone}`);
+    c.querySelector('.kbcap')?.classList.add('on');
+    for (const b of Array.from(c.querySelectorAll('.sasbtn'))) b.classList.add('on');
+    c.querySelector('.toasts')?.replaceChildren(el('div', 'toast', ['Notice', el('span', 'count', ['×2'])]), el('div', 'toast info fade', ['Notice']));
+    return c;
+  };
+  const startWarm = (container: HTMLElement): void => {
+    if (warm.state !== 'waiting') return;
+    endWarm = showWarmRoots(container, WARM_VARIANTS.map(warmCopy), warm);
+  };
+
   const hud: HudImpl = {
     root,
+    get warm() {
+      return warm;
+    },
     get visible() {
       return visible;
     },
@@ -1417,6 +1524,7 @@ export function createHud(opts: HudOptions): HudImpl {
     },
     mount(container) {
       container.append(root);
+      startWarm(container);
     },
     setVisible(v) {
       if (v && !visible) forceText = true;
@@ -1447,6 +1555,7 @@ export function createHud(opts: HudOptions): HudImpl {
       record(t0);
     },
     dispose() {
+      endWarm?.();
       ro.disconnect();
       ctx.unconfigure();
       root.remove();
