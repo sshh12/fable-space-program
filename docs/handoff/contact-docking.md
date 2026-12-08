@@ -8,6 +8,18 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 15, RUNNING (section 20): **913e8e99 THE ISLAND FIXTURES CARRY THEIR DEFINITIONS** (item 1; tests and
+  fixtures only, NO BYTE OF THE ISLAND CHANGES, the blobs not written again). WHAT BROKE: in every blob the crew ferry
+  `visitor` is a craft of the product vehicle solstice-kestrel; c9b6ff59 moved its content hash (b88c007ce0126e85 ->
+  757d19a3fb15ef3c, the Kestrel LF's own tower). THE DECODE AND THE CONTINUATION ARE THE SAME TO THE BIT; THE COMPARISON
+  MOVED: a decode binds the craft to the day's vehicle of that id, and the vessel written again states that vehicle's hash.
+  (a) IS NOT AVAILABLE: the package's test vehicles are made of product parts (kestrel-capsule, heron-*, lyra-a) and their
+  test port has no docking module (no capture, no cooldown). (b) BUILT: fixtures/island-defs.json, the 3 vehicles and 37
+  parts the blobs need, from 2ae6d958's library (the commit that wrote island-v5.bin), recorded on its export. The proofs on
+  the export: RUNNING. ITEM 2 (request contact-docking-8) BUILT IN THE WORKING TREE, NOT COMMITTED: `encodeIslandInput` /
+  `decodeIslandInput` and the table `INPUT_REPLICATION` (no byte of the island changes); `settle` and `clearing` DECIDED to
+  become island inputs at the codec's next version - a queued one is in the bytes, so NOT BUILT (the lead's word, v6).
+
 - 2026-12-08, builder 14, LAST (section 19; the table 18.1 rows G and G2): **BOTH ITEMS BUILT, COMMITTED AND PROVEN ON THEIR
   EXPORTS. 27d08111 THE CANONICAL CUT'S GRID SCALES WITH THE ISLAND'S RATE** (4 x floor(rate) ticks of its own rate - state in
   its bytes; 30 landings a real second at any warp; requests universe-directory-40 and netcode-client-9 told, 66fd5962).
@@ -3471,3 +3483,47 @@ tier's cost under rails warp whatever the grid - a host without the cut lands ev
 - NOT RUN: the browser (the picture of a broken leg is the render's: it draws the kinked strut down to `legPose`'s foot, which
   is where the crushed pad now stands); tests/net beyond the landing line; a hard landing on real terrain tiles (the cases'
   ground is analytic: flat and a 10 degree plane).
+
+## 20. BUILDER 15 (2026-12-08): THE FIXTURES' DEFINITIONS, AND THE ISLAND'S SIDE OF THE CARRIERS (request contact-docking-8)
+
+Logs and scratch: `out/scratch/contact-docking/b15/` (git-ignored; each file names its command).
+
+### 20.1 THE ISLAND'S BYTE FIXTURES NO LONGER DEPEND ON A PRODUCT VEHICLE'S DAY (913e8e99; tests and fixtures only)
+
+WHAT BROKE AT c9b6ff59 (`b15/probe-fixtures.test.ts`, `probe-fixtures.txt`, on the working tree whose src/sim was HEAD's): the
+blobs' crafts name PRODUCT vehicles by id and content hash - solstice-atoll 706d22b49999a2d1 (the station), solstice-kestrel
+b88c007ce0126e85 (the crew ferry `visitor`), meridian-lunar 337fcbff36efa08a (the stack `alpha` and its pieces; v2 to v5).
+c9b6ff59 gave the Kestrel LF its own escape tower (assembly kestrel-lf: `sc-les` kestrel-les -> kestrel-les-lf), so the day's
+solstice-kestrel hashes 757d19a3fb15ef3c; the other two are unchanged. The ferry's ten parts do not include the tower (it is
+gone in orbit). THE DECODE reads every member whole; THE CONTINUATION flies to the bit (tick for tick, the events): written
+again with each craft's vehicle reference AS THE BLOB STATED IT, every member of every blob is the record's at the decode and
+after its 720 / 600 ticks. WHAT MOVED IS THE COMPARISON: a decode binds a craft to the library's vehicle of its id (the day's,
+`decodeVessel`'s report says `vehicleChanged`), and the vessel written again - what `describeIsland` hashes in the record's
+label - states that vehicle's hash. Two rows of each test: `visitor` at the decode, and after the continuation (v1: the docked
+assembly `a~station~112588900689`, which holds the craft).
+WHY NOT THE LEAD'S FIRST PREFERENCE (a), THE PACKAGE'S TEST DEFINITIONS: they are not untouched by product changes - test-ferry,
+test-hub, test-tandem and test-offset (tests/unit/sim-vessel/dockingFixtures.ts) are made of the product parts kestrel-capsule,
+heron-stage-separator, heron-ascent-stage and lyra-a, so a change of one moves them as c9b6ff59 moved the Kestrel; and their
+`test-port` has no docking-port module: no soft capture, no armed port, no undock by a port command, no cooldown. v1 proves a
+capture twelve ticks in flown through the hard dock; v2 to v5 an undock by her command with the ports' cooldown: on test
+definitions each would lose what it proves, and test definitions that no product change touches would have to be frozen
+copies anyway, which is (b).
+(b), BUILT: `tests/unit/sim-island/fixtures/island-defs.json` (195,629 bytes): THE THREE VEHICLES THE BLOBS NAME AND THE 37
+PARTS THEY ARE MADE OF (28 of which a decode resolves), as the loader of 2ae6d958 holds them (a vehicle flattened from its
+assemblies), FROM THE LIBRARY OF 2ae6d958 - the commit that wrote island-v5.bin, library 4332b4bf247c7dc1 - each with its
+content hash / fingerprint. Recorded by `b15/record-defs.test.ts` on that commit's export through the gate (`b15/record-defs.log`):
+it writes only when every vehicle hash the five blobs state is that library's and every member of every blob decodes and flies
+its continuation to the record's bytes there (it did: all five). `tests/unit/sim-island/fixtureDefs.ts`, `fixtureLibrary(live)`:
+the live library WITH ITS PARTS AND VEHICLES REPLACED BY EXACTLY THE FROZEN ONES (nothing of data/defs' parts or vehicles beside
+them), each held to the hash the file states (an edited file, or a change of what the codec hashes of a definition, fails there,
+naming it). fixtureV1..V5 read and fly their blobs under it; fixtureV5 holds the file's commit and library to its record's. THE
+BLOBS ARE NOT WRITTEN AGAIN: they stay the bytes their commits wrote (and tests/unit/server/decodeSweep.test.ts reads island-v1
+and -v2 with the day's library, unchanged). What stays live: the bodies (a change of a body's simulated fields moves these as
+it moves the golden flight: the lead's decision, PACKAGE_RULES 7a), the sites, the rules and the sections; the resource list
+is not read by the simulation. FOR THE NEXT VERSION'S FIXTURE (v6): its writer builds the scene of these vehicles from
+`fixtureLibrary` (or adds what it needs to the file by the recorder), so that it too is held whatever the fleet does.
+
+### 20.2 Request contact-docking-8 (the island's side of the carriers)
+
+BUILT IN THE WORKING TREE, NOT COMMITTED YET (the STATE line): `encodeIslandInput` / `decodeIslandInput` (codec.ts), the table
+`INPUT_REPLICATION` (api.ts), the replica's refusal (island.ts), tests/unit/sim-island/inputCarrier.test.ts.
