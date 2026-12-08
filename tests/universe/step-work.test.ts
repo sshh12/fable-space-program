@@ -29,7 +29,7 @@ const PASSES = 30;
 
 interface Flight {
   /** Per pass: Ann's island's tick before and after the call, the tick it was due at, the work of the call, whether it is behind, its hash. */
-  passes: { before: number; tick: number; due: number; work: number; steps: number; behind: boolean; hash: string }[];
+  passes: { before: number; tick: number; due: number; live: number; work: number; steps: number; behind: boolean; hash: string }[];
   bobBehind: boolean;
   clockText: string | null;
   replayed: string;
@@ -53,7 +53,7 @@ async function flight(): Promise<Flight> {
     rg.time.advance(100);
     const plans = await rg.host.runAwaited({ upMs: rg.time.upMs() }, { workPerTick: WORK_PER_TICK });
     const plan = plans.find((p) => p.islandId === a.islandId)!;
-    out.passes.push({ before, tick: h.island.tick, due: plan.dueTick, work: workOf(h.island, rg.u.rules.contact) - work, steps: h.island.counters.steps - steps, behind: h.behind, hash: h.island.hash() });
+    out.passes.push({ before, tick: h.island.tick, due: plan.dueTick, live: rg.u.liveTick(), work: workOf(h.island, rg.u.rules.contact) - work, steps: h.island.counters.steps - steps, behind: h.behind, hash: h.island.hash() });
     if (rg.host.islands.get(b.islandId)!.behind) out.bobBehind = true;
   }
   const ann = rg.u.pilots.get('ann')!;
@@ -72,7 +72,10 @@ describe('an island\'s step is bounded by its host by counts (request universe-d
     expect(one.passes[0]!.behind).toBe(false);
     const fell = one.passes.findIndex((p) => p.behind);
     expect(fell, 'the pass the wreck fell behind in').toBeGreaterThan(0);
-    expect(one.passes.slice(fell).every((p) => p.behind)).toBe(true);
+    // (The work bound keeps a bucket, request -36 as the lead decided it: a pass in which the wreck does not step has its
+    // clock re-measured and the next holds it again, so `behind` alternates; WHAT HOLDS is that from the hit on the
+    // island never stands at the live clock again.)
+    expect(one.passes.slice(fell).every((p) => p.tick < p.live)).toBe(true);
     expect(one.clockText).toBe('Behind: this island cannot hold real time');
     // EVERY CALL WITHIN ITS ALLOWANCE AND ONE STEP: the wreck's step is 14 vessel steps (and the solver's work of its
     // pairs in contact, `workOf`); the allowance a call is WORK_PER_TICK a tick asked. Behind, it goes fewer ticks than it is asked.
@@ -80,7 +83,7 @@ describe('an island\'s step is bounded by its host by counts (request universe-d
     expect(stepWork).toBeGreaterThanOrEqual(14);
     for (const [k, p] of one.passes.entries()) expect(p.work, `pass ${k}`).toBeLessThanOrEqual(WORK_PER_TICK * Math.max(1, p.due - p.before) + stepWork);
     const last = one.passes[one.passes.length - 1]!;
-    expect(last.tick).toBeLessThan(last.due);
+    expect(last.tick).toBeLessThan(last.live);
     expect(one.bobBehind).toBe(false);
     // COUNTS, NO CLOCK: the same flight again decides the same at the same tick, and is the same island at every pass.
     const two = await flight();

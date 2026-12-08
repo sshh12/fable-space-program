@@ -22,12 +22,13 @@ states no `RunOptions.workPerTick`. The lanes' calls (`runAwaited({ upMs })`) st
 
 - AN ISLAND WHOSE WORK IN A PASS EXCEEDS THE RULES' 69 A TICK IT IS ASKED TO GO IS BEHIND (U18 'overload', its
   pilots told "Behind: this island cannot hold real time" once), and every other island of the host is stepped
-  to its due tick in the same pass. At the control-rate passes (4 ticks) such an island makes at least one step a
-  pass; the review's 200 craft and 400 pieces at the host (tests/universe/step-bound.test.ts) make 17 steps in 30
-  passes (14 % of real time; 103 ticks behind after 120).
-- A STEP IS NEVER CUT: one step of the review's 200 launched craft costs about 34 ms on the development core
-  (about 85 ms derated 2.5x): the pass that holds it is late on the wall clock by that much for every island of
-  the worker, however few steps it is given. That is the island's own cost (contact-docking), not the host's.
+  to its due tick in the same pass. THE ALLOWANCE IS A BUCKET (the lead's decision, F17's commit after this
+  request was written): each pass gives 69 a tick of up-time, the island steps only while the bucket covers its
+  next step, NO FLOOR OF A STEP A PASS; in any window of N passes its work is at most N allowances and one step. The
+  review's 200 craft (about 3,500 units a step against 276 a pass) step once in about 13 passes: 34 ms of the worker
+  in 433 ms (8 %), the island at about a sixtieth of real time (4 steps in 60 passes, 236 ticks behind after 240).
+- A STEP IS NEVER CUT: the pass in which the pile steps is late on the wall clock by that step (34 ms on the
+  development core, about 85 ms derated) for every island of the worker, once in so many passes.
 - An island of more than 69 members that must integrate every tick (a vessel step each) is behind for as long as
   it must: the rules' vessel budget (64) sits under the bound.
 - Your server's own measures (a pass's ms, `slow`) are the place to see it; the cloud run's `wreckStream` scenes

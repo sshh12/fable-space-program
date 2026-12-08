@@ -24,6 +24,23 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   `shared: true` (server/shard/core.ts's two `options`, kept as `hostOptions`; seam.ts `IslandIsolate.start`'s
   options). UNTIL IT IS IN, NO ISLAND OF THE SERVER IS BOUNDED (the lanes' `runAwaited({ upMs })` pass nothing, and
   with `shared` they need not: the host reads the rules' number where the caller states none).
+- ITEM 1 RESTATED BY THE LEAD'S DECISION (2026-12-08): THE ALLOWANCE IS A BUCKET, NO FLOOR OF A STEP A PASS (commit
+  "universe-directory: (F17) THE WORK BOUND KEEPS A BUCKET ..."; `HostedIsland.work`, switch `host.work.bucket`).
+  Each pass gives an island `islandWorkPerTick` for every tick of the caller's up-time since its last pass, kept up
+  to the larger of that pass's allowance and its next step's work; it steps only while the bucket covers its next
+  step (taken to cost what its last step cost, by its counters; its members before its first), and the step's work
+  is taken from the bucket. THE LAW, asserted for every window of passes in both scenes: work <= the window's
+  allowances + one step. MEASURED (tests/universe/step-bound.test.ts, passes of 4 ticks, out/scratch/universe-
+  directory/f17/e1.log): THE 200 CRAFT step 4 times in 60 passes (passes 0, 26, 40, 54: the first refill pays the
+  first step's debt, then once in 14), 3,561 to 3,657 units a step: 34 ms of the worker in about 470 ms (7 %); Ann's
+  island at a sixtieth of real time, 236 ticks (2.0 s) behind after 240. THE 400 PIECES step once in 34 passes
+  (8,945 units) until the backstop welds them at their eighth step (pass 300: 401 -> 133 members), then 357 units a
+  step, about one step in 1.3 passes (a fifth of real time); 1,259 ticks (10.5 s) behind after 1,280. WHAT THE PILOT
+  SEES: told once ("Behind: this island cannot hold real time"); her island's clock is re-measured each pass (a
+  pass without a step puts it at 0x, the next holds it again: `behind` alternates, her lag only grows); REJOIN
+  offered when her vessel is quiescent. Twins red: rules off (4 steps every pass), pairs off and bucket off (a step
+  every pass or two). step-work.test.ts restated: from the hit the island never stands at the live clock again (its
+  `behind` alternates under the bucket). Request server-persistence-17 restated to the bucket.
 - F17's COMMITS: f0facc0f (the rules field, THE DEFINITIONS' HASH MOVED), 368842d1 (the host reads it; the work
   counts the pairs), 3d0088c7 ('committed' after a version-3 restore), 4b6a0833 (the fuzz's seed log). Gates at-head
   on 368842d1 and 3d0088c7: the known five red only; the golden flight on 3d0088c7's export: 38 of 39, d534fd6218d2189d.

@@ -188,9 +188,10 @@ export interface RunOptions {
   /** The deferred lane's slice, ticks (default: the rules' `time.deferredSlice`). */
   deferredTicks?: number;
   /**
-   * At most this much WORK of one island in one call for every tick it is asked to go (`workOf`); none: the rules'
-   * `contact.islandWorkPerTick` on a host of a shared universe (`HostOptions.shared`), else not bounded. A step is
-   * not begun once the call's work reaches it (a step is not cut). Switch `host.work`.
+   * The WORK an island is given for every tick of the caller's up-time (`workOf`), kept in a bucket from call to call
+   * (`HostedIsland.work`): it steps only while the bucket covers its next step, and a step is never cut. None: the
+   * rules' `contact.islandWorkPerTick` on a host of a shared universe (`HostOptions.shared`), else not bounded.
+   * Switch `host.work`.
    */
   workPerTick?: number;
 }
@@ -550,6 +551,12 @@ export interface HostedIsland {
    * due tick. Transient: a host restored once more finds it short as any island.
    */
   catchUp?: boolean;
+  /**
+   * THE BUCKET OF THE WORK BOUND (`RunOptions.workPerTick`, the lead's decision of 2026-12-08): the work this island
+   * has been given and not spent, the up-time tick it was last given to, and the work of its last step (its counters'
+   * differences: what its next step is taken to cost). Transient, as `catchUp`: a restored host gives from empty.
+   */
+  work?: { bucket: number; at: number; step: number };
 }
 
 export class UniverseHost {
@@ -4138,9 +4145,25 @@ export class UniverseHost {
       if (catching) limit = Math.min(limit, h.island.tick + deferred);
       const from = h.island.tick;
       let steps = 0;
-      // THE WORK THIS ISLAND MAY DO IN THIS CALL (`RunOptions.workPerTick`): a count of what the island reports, never a time.
+      // THE WORK THIS ISLAND MAY DO (`RunOptions.workPerTick`; the lead's decision of 2026-12-08): A BUCKET, counted in
+      // what the island reports, never in time. Each pass gives it `workPerTick` for every tick of up-time since it was
+      // last given (from the caller's up-time, a function of the call), kept up to a cap: the larger of the pass's
+      // allowance and the work of the step it is about to make. NO FLOOR OF A STEP A PASS: the island steps only while
+      // its bucket covers its next step, which is taken to cost what its last step cost (its counters' differences; its
+      // members, a vessel step each, before its first), and the step's work is taken from the bucket. So an island
+      // whose one step costs k passes' allowance steps once in k passes, and in ANY window of N passes its work is at
+      // most N allowances and one step (and what a step cost beyond the last one). Switch `host.work.bucket` (off:
+      // F16's per-call allowance, at least one step a call).
+      const bucketed = workPerTick !== null && !ruleOff('host.work.bucket');
+      if (bucketed) {
+        const now = Math.floor((budget.upMs * TPS) / 1000);
+        const w = (h.work ??= { bucket: 0, at: now - Math.max(1, plan.dueTick - from), step: h.island.members.length });
+        const given = workPerTick * Math.max(0, now - w.at);
+        w.bucket = Math.min(w.bucket + given, Math.max(given, w.step));
+        w.at = now;
+      }
       const work0 = workPerTick !== null ? workOf(h.island, contact) : 0;
-      const workLimit = workPerTick !== null ? workPerTick * Math.max(1, plan.dueTick - from) : Infinity;
+      const workLimit = workPerTick !== null && !bucketed ? workPerTick * Math.max(1, plan.dueTick - from) : Infinity;
       while (this.islands.get(plan.islandId) === h && h.island.tick < limit) {
         // A merge decided while this island ran: it does not step past the merge tick (6.1); the other island comes there.
         if (h.island.mergeTick !== null && h.island.tick >= h.island.mergeTick) break;
@@ -4165,7 +4188,14 @@ export class UniverseHost {
           if (this.advanceTo(h.id, Math.min(limit, look)) !== null) continue;
         }
         if (steps >= maxSteps || (workLimit !== Infinity && workOf(h.island, contact) - work0 >= workLimit)) break;
+        if (bucketed && h.work!.bucket < h.work!.step) break;
+        const before = bucketed ? workOf(h.island, contact) : 0;
         const stepped = this.step(h.id);
+        if (bucketed && this.islands.get(plan.islandId) === h) {
+          const spent = workOf(h.island, contact) - before;
+          h.work!.bucket -= spent;
+          if (spent > 0) h.work!.step = spent;
+        }
         if (stepped === null || stepped.held) break;
         steps++;
       }
