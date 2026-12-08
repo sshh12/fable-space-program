@@ -29,6 +29,14 @@
  * default distance for the vessel as it is now (`chaseAutoDistance`: the vehicle's
  * `cameras.chase.defaultDistance`, or less for what is left of it after staging) times the player's zoom.
  *
+ * THE SUBJECT IS WHAT THE CRAFT IS AT THIS MOMENT (flight-view round, 2026-12-08: under parachutes the camera framed
+ * the capsule alone and no canopy was in any of the mission's pictures). With canopies out the look point is the
+ * centre of the sphere that holds the craft and its canopies as they are drawn, and the default distance grows by
+ * that sphere's radius over the craft's own (chaseSubject.ts), both eased by a critically damped spring (about
+ * 1.5 s: in as the canopies open, across from the drogues to the mains, back at the splash when they collapse);
+ * the farthest distance grows by the same factor. The player's zoom stays a factor on the default distance and
+ * her turn the angles about the look point.
+ *
  * The player's input always wins and persists: yaw, pitch and zoom are kept as the azimuth, the offset from
  * the reference elevation and the factor on the default distance, through view switches (cockpit, map and
  * back), navball modes, staging and spheres of influence; only another active vessel starts from the defaults.
@@ -56,6 +64,7 @@ import { DEG } from '@/core/math/scalar';
 import { craftsOf } from '@/core/access/snapshotAccess';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { approach, bodyById, bodyDef, enuAt, followedVessel, lookRotation, slerpDir, smoothBlend, vesselComRoot, type FlightCameraRig } from './cameraMath';
+import { chaseSubject, SubjectSpring } from './chaseSubject';
 
 export interface ChaseRigOptions {
   defs: DefLibrary;
@@ -311,6 +320,8 @@ export interface ChaseRig extends FlightCameraRig {
   readonly autoAzimuth: boolean;
   /** Roll of the view about its axis now, rad (0 once the player has turned or tilted the camera). */
   readonly roll: number;
+  /** The framed subject now (chaseSubject.ts, eased): the look point's offset from the centre of mass (ROOT axes) and the factor on the default distance. */
+  readonly subject: { offset: Vec3; factor: number };
   /** Footage: change the field of view and the farthest distance during a take (a camera beyond a lowered limit travels inside it). */
   setCinema(c: ChaseCinema): void;
   readonly fovY: number;
@@ -362,6 +373,9 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
   let distance = 0;
   // The default distance the camera is at, following `chaseAutoDistance` over about a second (staging).
   let autoDistance = 0;
+  // What the craft is now (chaseSubject.ts: with canopies out, the capsule and its canopies), eased by a spring.
+  const subject = new SubjectSpring();
+  const radiusOf = (v: VesselSnapshot): number => vesselRadiusAboutCom(defs, v) ?? v.boundingRadius;
   // Swing from a placement that was (direction to the eye and frame, ROOT, frozen) to the current one, progress 0..1.
   let swing: { dir: Vec3; frame: Quat; t: number; seconds: number } | null = null;
   let pendingOrbit: { azimuth: number; elevation: number; distance: number } | null = null;
@@ -461,7 +475,9 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
     autoRoll = true;
     roll = frameBody ? chaseReferenceRoll(angularRadius(v)) : 0;
     autoDistance = chaseAutoDistance(defs, v, distanceRadii);
-    distance = autoDistance;
+    // A craft first seen under its canopies is framed with them at once.
+    subject.reset(chaseSubject(defs, v, radiusOf(v)));
+    distance = autoDistance * subject.factor;
     azimuth = defaultAzimuth(s, v, chaseReferenceFrame(s, v, refMode));
     initialised = true;
   };
@@ -542,6 +558,9 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
     get roll() {
       return roll;
     },
+    get subject() {
+      return { offset: subject.offset, factor: subject.factor };
+    },
     get fovY() {
       return fovY;
     },
@@ -585,11 +604,15 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
     update(s: SimSnapshot, input: CameraInput, realDt: number): CameraState {
       const v = followedVessel(s);
       if (!initialised || v.id !== vesselId) init(s, v);
-      const lim = limitsOf(v);
       // What is left after a separation is approached over a second, not in a snap.
       const autoNow = chaseAutoDistance(defs, v, distanceRadii);
       autoDistance = autoDistance > 0 ? Math.exp(Math.log(autoDistance) + (Math.log(autoNow) - Math.log(autoDistance)) * approach(realDt, CHASE_AUTO_SECONDS)) : autoNow;
-      const auto = autoDistance;
+      // The subject (the craft with its canopies out): the default distance grows with it, and the farthest one
+      // with it, so the player's zoom stays a factor on it.
+      subject.step(chaseSubject(defs, v, radiusOf(v)), realDt);
+      const auto = autoDistance * subject.factor;
+      const lim0 = limitsOf(v);
+      const lim = subject.factor > 1 ? { ...lim0, max: lim0.max * subject.factor } : lim0;
 
       // Navball-mode change: the two frames share their vertical; the azimuth is re-expressed and nothing moves.
       if (refModeOf(s.navball.mode) !== refMode && v.bodyId === refBody) {
@@ -679,7 +702,8 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
       lastDir = dir;
       lastFrame = frame;
 
-      const target = vesselComRoot(v);
+      // The look point: the subject's centre (the centre of mass, unless canopies are out).
+      const target = v3.add(vesselComRoot(v), subject.offset);
       let eye = v3.addScaled(target, dir, distance);
       // Never below the ground: lift the eye radially to `clearance` above the surface under it.
       const g = groundRadius(s, v, eye);
