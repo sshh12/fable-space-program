@@ -85,10 +85,19 @@ export const BLOOM_MIX = 0.04;
  * WHAT ENTERS THE BLOOM IS CLIPPED IN EXPOSED UNITS (round picture-stability 2, lead decision of 2026-12-08; B13):
  * at BLOOM_CLIP_STOPS over the display's white (look 3's white, LONG_SHOULDER.white, 16 pre-exposed), whatever
  * the exposure. A pixel of the resolved image brighter than that enters the bloom's chain scaled down to it, its
- * colour kept. Under it a source's glow is its energy at the exposure, so it shrinks as the exposure closes and
- * grows as it opens, as a lens's glare does; over it the glow stops growing.
+ * colour kept; the sky's flare takes the same bound for its source (src/render/sky/shaders.ts flareSource). Under
+ * it a source's glow is its energy at the exposure, so it shrinks as the exposure closes and grows as it opens, as
+ * a lens's glare does; over it the glow stops growing.
+ * THE NUMBER: the sun's disc at the daylight exposure (sunny 16 of the sun at the Earth, EV 15.05) stands at
+ * 46,183 pre-exposed, 11.49 stops over display white; 11.5 lies just over it, so a disc at that exposure or a
+ * closed one keeps its whole glow (bloom and flare) and nothing by day at sunny 16 and over moves. At a more open
+ * exposure (a sunrise, the disc coming up while the frame is still exposed for the night: the flare's veil, which
+ * grows with the exposure, was white over the whole frame for a second) the glow stays that size. Everything else
+ * that glows is far under it: the pad's lamp heads at night at their metered exposure are 3.4 stops over white,
+ * a plume's core at night under 8, the entry's sheath at its exposure under 1 (the HDR target's own top, HDR_MAX
+ * 60,000, is 11.87 stops).
  */
-export const BLOOM_CLIP_STOPS = 10;
+export const BLOOM_CLIP_STOPS = 11.5;
 export const BLOOM_CLIP = LONG_SHOULDER.white * 2 ** BLOOM_CLIP_STOPS;
 
 /** Levels of the chain for a display `height` pixels high: the widest level keeps its size relative to the frame. */

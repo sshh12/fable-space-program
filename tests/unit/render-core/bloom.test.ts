@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { BLOOM_FALLOFF, BLOOM_LEVELS, bloomLevelCount, bloomWeights } from '@/render/core/post/postProcess';
+import { HDR_MAX } from '@/core/contracts/render';
+import { exposureFromEv100, sunny16Ev } from '@/render/core/post/exposure';
+import { BLOOM_CLIP, BLOOM_CLIP_STOPS, BLOOM_FALLOFF, BLOOM_LEVELS, bloomLevelCount, bloomWeights } from '@/render/core/post/postProcess';
+import { LONG_SHOULDER } from '@/render/core/post/tonemap';
 
 /** The weights a chain of up passes with these blend factors gives its levels. */
 function weightsOf(blend: number[]): number[] {
@@ -61,5 +64,21 @@ describe('bloom as a glare spread function (request atmosphere-clouds-7)', () =>
       const finest = weights.findIndex((w) => w > 1e-12);
       for (let l = finest + 2; l < weights.length; l++) expect(weights[l]! / weights[l - 1]!).toBeCloseTo(BLOOM_FALLOFF, 9);
     }
+  });
+});
+
+describe('what enters the bloom is clipped in exposed units (round picture-stability 2, B13)', () => {
+  // The sun at the Earth: 128,000 lux from a disc 0.2666 deg in radius.
+  const disc = 128000 / (Math.PI * Math.sin((0.2666 * Math.PI) / 180) ** 2);
+  it("at BLOOM_CLIP_STOPS over display white, under the HDR target's top", () => {
+    expect(BLOOM_CLIP).toBeCloseTo(LONG_SHOULDER.white * 2 ** BLOOM_CLIP_STOPS, 9);
+    expect(BLOOM_CLIP).toBeLessThan(HDR_MAX);
+  });
+  it("the sun's disc at the daylight exposure (sunny 16) and at any closed one is under it: its glow by day is whole", () => {
+    for (const dEv of [0, 0.1, 0.5]) expect(disc * exposureFromEv100(sunny16Ev(128000) + dEv)).toBeLessThan(BLOOM_CLIP);
+  });
+  it('at a night exposure the disc is far over it (its glow is held at the clip), a lamp head at its metered exposure far under (6.0e5 cd/m^2 at EV 11.5)', () => {
+    expect(disc * exposureFromEv100(-3)).toBeGreaterThan(1e5 * BLOOM_CLIP);
+    expect(6.0e5 * exposureFromEv100(11.5)).toBeLessThan(BLOOM_CLIP / 100);
   });
 });

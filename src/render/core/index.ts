@@ -54,6 +54,7 @@ export type { TextureUploadStats } from './mesh/textureLoads';
 export { boxMesh, cylinderMesh, planeMesh, sphereMesh, triangleCount } from './mesh/primitives';
 export { CASCADE_RADII, MAX_CASCADES } from './shadows/cascadeMath';
 export { EV_DARK_FLOOR, EV_MAX, EV_MIN, EXPOSURE_K, MID_GREY, exposureFromEv100, exposureHintOf, ev100ForMidGrey, followExposureHint, sunny16Ev } from './post/exposure';
+export { BLOOM_CLIP, BLOOM_CLIP_STOPS } from './post/postProcess';
 export { DEFAULT_GOVERNOR, governorRetarget, governorRuleOf, governorStep, initialGovernorState, predictAtQuality, predictAtScale, type GovernorConfig, type GovernorRuleConfig, type GovernorState } from './post/governor';
 export { SCRIM_LEVELS, packScrimRects, scrimCoverage, scrimLevelIndices, scrimLevelOf, scrimScissors, writeScrimRects, type ScrimScissor, type UiScrimRect } from './post/scrim';
 export { MipGenerator, createSolidTexture, createTextureChecked, f16ToF32, f32ToF16, mipCount, readTexturePixels } from './util/gpu';

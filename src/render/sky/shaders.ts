@@ -11,6 +11,7 @@
  *   PROBE_*           the analytic environment probe: face evaluation, mip chain, SH9 projection, GGX
  *                     prefilter, temporal blend into the published cube and SH buffer
  */
+import { BLOOM_CLIP, BLOOM_CLIP_STOPS } from '@/render/core';
 import { BLADE_COUNT, GHOSTS, POLY_EQ_CIRCLE, RAY_REACH, SPIKE_COUNT, SPIKE_LAMBDA, STREAK_COUNT } from './flare';
 import { IMPOSTOR_KERNEL_CUT, SCINTILLATION_ZENITH_VARIANCE, STAR_PSF_SIGMA_PX, STAR_WING_ALPHA_PX, STAR_WING_FLOOR, STAR_WING_MAX_PX, STAR_WING_SHARE } from './photometry';
 
@@ -527,10 +528,18 @@ struct VOut {
   return o;
 }
 
-/// Light at the lens: the sun x the atmosphere's and the clouds' transmittance x its visible fraction x the hood.
+/// Light at the lens: the sun x the atmosphere's and the clouds' transmittance x its visible fraction x the hood,
+/// bounded as what enters the bloom is (round picture-stability 2, BLOOM_CLIP of the render core: ${f(BLOOM_CLIP_STOPS)}
+/// stops over display white): where the disc itself stands over that in exposed units the flare is the flare of a
+/// disc at that level. A disc at the daylight exposure is under it and keeps its whole flare; at a more open one
+/// (the disc coming up while the frame is exposed for the night) the veil no longer grows with the exposure.
 fn flareSource() -> vec3f {
   let st = flareState;
-  return frame.sunIlluminance.rgb * st.transmittance.rgb * (st.visible.x * st.visible.y * flare.sun.x);
+  let lens = frame.sunIlluminance.rgb * st.transmittance.rgb;
+  let sr = sin(frame.sunDir.w);
+  let disc = luminance(lens) / max(PI * sr * sr, 1e-12) * frame.exposure.x;
+  let bound = min(1.0, ${f(BLOOM_CLIP)} / max(disc, 1e-12));
+  return lens * (st.visible.x * st.visible.y * flare.sun.x * bound);
 }
 /// The ray this (jittered) pixel samples, as for the scene behind it (xyz), and its angle from the sun (w).
 fn pixelRay(pos: vec2f) -> vec4f {
