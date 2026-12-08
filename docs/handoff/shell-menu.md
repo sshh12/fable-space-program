@@ -2,6 +2,11 @@
 
 ## MENU-ROUND (2026-12-08, builder of the round `menu-round`; packages shell-menu and session-switch) - THE NEWEST LINE IS THE TRUTH
 
+STATE, step 8 (context: about 470k tokens used): SUITE J1 GREEN - gallery.spec 10 of 10 sizes and heroArrival.spec, 11
+of 11 in 14.1 min (class gpu, PAGES OF 75e86e23, which hold 1b4ef5d8; log out/scratch/menu-round/logs/g4-suite-j1.log);
+the arrival line read by legibility's measure: "Arriving" 7.89:1, the name 7.89:1, the share 7.89:1. J2 (legibility,
+settings, menu, displays, hostile, startView, warmAhead) queued at 16:15Z (log g5-suite-j2.log); then J3 (flows,
+retarget, mouse, cards, practice, coldstart, tests/browser/shell), then the image gate.
 STATE, step 7 (context: about 450k tokens used): REQUEST app-integration-41 IS BUILT AND FLOWN BY THE APP'S BUILDER (its
 status line: menu.ts `heroShown`, the stage's cross-fade src/app/stageFade.ts, run q5 gpu-quiet on the production page
 of e5cc421e: "no frame of a wait offered the craft's keys; the arrival a cross-fade"; "Choose a craft" to the craft
