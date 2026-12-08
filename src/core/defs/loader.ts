@@ -169,9 +169,16 @@ export const PAD_OFFSET_TOLERANCE_SHARE = 0.002;
 /**
  * The characters that compose runtime ids (contracts/sim.ts, "Ids"): '/' joins a craft id and an instance
  * id into a part key, '~' separates the fields of derived vessel ids, '.' the lineage of a craft that left
- * another as a piece. A vehicle id (craft ids are made from it) and a part's instance id contain none.
+ * another as a piece, '@' the origin of a re-rooted piece in its craft id (vessel codec 6: a piece is named
+ * by its root part's origin and count; request lead-24). A vehicle id (craft ids are made from it) and a
+ * part's instance id contain none.
  */
-export const ID_SEPARATORS: readonly string[] = ['/', '~', '.'];
+export const ID_SEPARATORS: readonly string[] = ['/', '~', '.', '@'];
+/**
+ * The one vehicle id that is refused whole: an assembly's vessel id is `a~<id>~<tick>`, and a piece of a
+ * craft named 'a' would be `a~<name>~<count>` (request lead-24: the proof that no id is made twice needs it).
+ */
+export const RESERVED_VEHICLE_ID = 'a';
 const separatorIn = (id: string): string | null => ID_SEPARATORS.find((c) => id.includes(c)) ?? null;
 const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isPlace = (v: unknown): v is { latDeg: number; lonDeg: number; padElevation: number | 'terrain' } =>
@@ -443,6 +450,7 @@ export function validateLibrary(lib: DefLibrary): void {
     const ids = new Set<string>();
     const inVehicleId = separatorIn(v.id);
     if (inVehicleId !== null) throw new DefError(`vehicles/${v.id}.json`, `the vehicle id contains '${inVehicleId}', which composes runtime ids (craft ids are made from vehicle ids)`);
+    if (v.id === RESERVED_VEHICLE_ID) throw new DefError(`vehicles/${v.id}.json`, `the vehicle id '${RESERVED_VEHICLE_ID}' is the prefix of an assembly's vessel id and is not a vehicle's`);
     for (const p of v.parts) {
       const inPartId = typeof p.id === 'string' ? separatorIn(p.id) : null;
       if (inPartId !== null) throw new DefError(`vehicles/${v.id}.json`, `part instance id "${p.id}" contains '${inPartId}', which composes runtime ids ('/' the part key, '~' derived vessel ids, '.' the lineage of a piece)`);

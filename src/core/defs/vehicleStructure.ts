@@ -23,8 +23,8 @@
 import type { DockingPortModuleDef, ModuleDef, PartDef, StageAction, VehicleDef } from '../contracts/defs';
 import type { Issue } from '../contracts/vehicle';
 
-/** The characters that compose runtime ids ('/' part key, '~' derived vessel ids, '.' the lineage of a piece). */
-export const RUNTIME_ID_SEPARATORS: readonly string[] = ['/', '~', '.'];
+/** The characters that compose runtime ids ('/' part key, '~' derived vessel ids, '.' the lineage of a piece, '@' the origin of a re-rooted piece). */
+export const RUNTIME_ID_SEPARATORS: readonly string[] = ['/', '~', '.', '@'];
 
 /** An instance id: lower-kebab, as an assembly prefix ('#' names fairing panel pieces, spaces and '__proto__' are not ids). */
 export const INSTANCE_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
