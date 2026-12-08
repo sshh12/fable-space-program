@@ -29,8 +29,18 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   host-restore line (the away body) green. 251-500 (sr2): 1,502 kills, 9,971 operations, 0 differ; 501-750 (sr3): 1,489,
   9,945, 0; 751-1,000 (sr4): 1,474, 9,777, 0. **THE RESTORE LANE WITH SHARED HOSTS IN PROCESS, SEEDS 1-1,000: 5,948 KILLS
   AND RESTORES, 39,628 OPERATIONS COMPARED, 0 SEQUENCES DIFFER.** **OVER THE MIRROR (`HOST_RIG_PORT=mirror`), SEEDS 1-1,000
-  (smr1..4, 765 / 815 / 685 / ~700 s): THE SAME 5,948 KILLS AND 39,628 OPERATIONS, 0 SEQUENCES DIFFER.** The island gate
-  with shared hosts 1-3,000 (sg1..3, 1,000 each) UNDER WAY. Context: about 25 % left at this line.
+  (smr1..4, 765 / 815 / 685 / ~700 s): THE SAME 5,948 KILLS AND 39,628 OPERATIONS, 0 SEQUENCES DIFFER.**
+- **THE ISLAND GATE WITH SHARED HOSTS (never flown before), seeds 1-1,000 on 86b3b51e (f20/sg1): 25 FAILED, ONE CLASS -
+  "island iN is 2 (or 3) ticks ahead of its clock"** (seeds 126, 148, 184, 201, 364, 418, 484, 485, 489, 513, 678, 730,
+  750, 826, 840, 864, 869, 897, 899, 921, 925, 933, 942, 955, 961). TRACED ON SEED 126 (FUZZ_ISLAND_TRACE, f20/t126.trace):
+  island i2 stepping under the work bound fell behind (U18) between two control ticks; its record stood at its last
+  report (live-4), the island at live-2; `fallBehind` anchored its pilot's new clock c10 at the record. CURED d2f96f15
+  (the island is reported where it stands before it falls behind; switch `behind.report`; case seed 126, twin red). THE
+  GATE 1-3,000 ON d2f96f15: UNDER WAY after its eight directories and golden flight. Seeds 1,001-3,000 were not flown on
+  86b3b51e. The restore lanes are NOT re-flown on d2f96f15 (the change: one report before a fall behind).
+- d2f96f15 also restates refused-birth.test.ts (the identity scheme of contact-docking's 7ba4d2f0 offers no id twice: the
+  collision is made) and pad-launch.test.ts (request -46); weld-rows.test.ts stays red (under the identity scheme
+  `retiredIds()` is empty: its premise is request -41's second part; -46). Context: about 12 % left at this line.
 - f6b0e7be's GATES: tests/universe AT-HEAD (f20/g1-universe.log, 137 s) 903 passed, 3 skipped, 0 red. THE EIGHT
   DIRECTORIES AT-HEAD (f20/g1-lead.log, 407 s): 2,216 passed, 7 skipped, 8 red - the known four (wreckStream's two,
   transport's proxy, headSnapshot) AND tests/unit/sim-island/fixtureV7.test.ts and fixtureV6b.test.ts, 2 each ("flown on
