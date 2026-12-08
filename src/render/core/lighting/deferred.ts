@@ -82,6 +82,18 @@ export function buildHapkeLut(p: HapkeParams, n = 256): Float32Array {
 export type LightingForm = 'sites' | 'loop' | 'sun-loop';
 export const LIGHTING_FORM_DEFAULT: LightingForm = 'loop';
 
+/**
+ * SUN_LIT_TARGET (round picture-stability 3, the lead's corrected decision on METER2 rule 8): the stage's second
+ * target, 'scene.sunLit', holds for every geometry pixel the share of what it shows (its pre-exposed luminance, the
+ * emissive included) that the SUN'S BEAM gives it - the sun's slot of the sum, after the air, the eclipse, the cloud,
+ * the cascades and the contact shadow. 0 where nothing but emitters, local lights, the planetshine or the sky light
+ * the pixel (city lights, lamps, the ground a flame lights), 1 on ground in full sun, and 0 where no geometry is (the
+ * target is cleared every frame). The exposure meter counts it (exposureMeter.ts): the share of the frame that is
+ * sunlit surface, which METER2 rule 8 (b) weighs by. The HDR colour is the same to the bit (the same products in the
+ * same order: the sun's term is read off the sum, not added again).
+ */
+export const SUN_LIT_FORMAT: GPUTextureFormat = 'r8unorm';
+
 /** The sun, the ambient term, the planetshine and the local lights with the direct BRDF called at each of them. */
 const lightsAtSites = (): string => /* wgsl */ `
   // ---- sun
@@ -117,6 +129,8 @@ const lightsAtSites = (): string => /* wgsl */ `
       lit += brdfDirect(s, sunDir) * sunE * shadow;
     }
   }
+  // (What the sun's beam alone gives the pixel: the meter's share of sunlit geometry, SUN_LIT_TARGET.)
+  let sunLight = lit;
   s.lightAlpha = 0.0;
 
 ${AMBIENT_INPUT}
@@ -194,6 +208,8 @@ ${AMBIENT_INPUT}
   if (bi >= 0 && s.altitude < 0.5 * bodyRadius) { receiver = u32(bi); }
 
   let slots = 3u + min(frame.counts.y, MAX_LIGHTS);
+  // (What the sun's beam alone gives the pixel, slot 0's product: the meter's share of sunlit geometry, SUN_LIT_TARGET.)
+  var sunLight = vec3f(0.0);
   for (var slot = 0u; slot < slots; slot++) {
     var lightOn = false;
     var lightDir = vec3f(0.0);
@@ -238,6 +254,7 @@ ${AMBIENT_INPUT}
     }
     if (lightOn) { lit += brdfDirect(s, lightDir) * lightE * lightK; }
     if (slot == 0u) {
+      sunLight = lit;
       s.lightAlpha = 0.0;
       lit += brdfAmbient(s, amb);
     }
@@ -445,7 +462,13 @@ fn envIrradiance(n: vec3f) -> vec3f {
   return max(e, vec3f(0.0));
 }
 
-@fragment fn fs(in: FullscreenOut) -> @location(0) vec4f {
+/// The lit HDR colour, and the share of it the sun's beam gives (SUN_LIT_TARGET: what the exposure meter counts as sunlit).
+struct LightingOut {
+  @location(0) color: vec4f,
+  @location(1) sunShare: vec4f,
+}
+
+@fragment fn fs(in: FullscreenOut) -> LightingOut {
   let pix = vec2u(in.position.xy);
   let depth = textureLoad(sceneDepthOpaqueTex, pix, 0);
   let emissive = textureLoad(gEmissive, pix, 0).rgb;
@@ -509,7 +532,12 @@ ${form === 'loop' ? lightsInOneLoop() : form === 'sun-loop' ? lightsSunThenLoop(
   // ---- map-view fill light (declared ambient, unshadowed)
   lit += s.albedo * frame.sunIlluminance.rgb * (frame.misc.x / PI);
 
-  return vec4f(writeHdr(lit * frame.exposure.x + emissive * emissiveScale), 1.0);
+  let preExposed = lit * frame.exposure.x + emissive * emissiveScale;
+  // The share of what the pixel shows that the sun's beam lights (after the air, the eclipse, the cloud, the cascades
+  // and the contact shadow): emitters and what the local lights, the planetshine and the sky light count nothing.
+  let shown = luminance(preExposed);
+  let sunShare = select(0.0, saturate(luminance(sunLight) * frame.exposure.x / shown), shown > 0.0);
+  return LightingOut(vec4f(writeHdr(preExposed), 1.0), vec4f(sunShare, 0.0, 0.0, 0.0));
 }
 `;
 
@@ -576,7 +604,7 @@ export class DeferredLighting {
       label: 'core.lighting',
       layout: this.ctx.device.createPipelineLayout({ label: 'core.lighting', bindGroupLayouts: [this.ctx.frameBindGroupLayout, this.sceneLayout, this.gbufferLayout, this.spotLayout] }),
       vertex: { module, entryPoint: 'fullscreenVs' },
-      fragment: { module, entryPoint: 'fs', targets: [{ format: RENDER_FORMATS.hdr }] },
+      fragment: { module, entryPoint: 'fs', targets: [{ format: RENDER_FORMATS.hdr }, { format: SUN_LIT_FORMAT }] },
       primitive: { topology: 'triangle-list' },
       // Fullscreen triangle at clip z = 0: with reversed-Z 'less' passes only where geometry was drawn.
       depthStencil: { format: RENDER_FORMATS.depth, depthWriteEnabled: false, depthCompare: 'less' },

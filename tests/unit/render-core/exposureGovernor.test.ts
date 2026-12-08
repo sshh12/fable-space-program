@@ -217,20 +217,24 @@ describe('metering rules (ARCHITECTURE 10.4)', () => {
     expect(r.targetEv100).toBeCloseTo(r.evHistogram, 9);
     expect(r.targetEv100).toBeGreaterThan(12);
     // (It used to be weighted 0.09 against the dark floor: EV100 -1.4, the plume a white area for seconds.)
-    // (Round picture-stability 2: a lit area brighter than the prior is weighted by its share in decades, from
-    // 0.05 % to 2 %, where it was the prior alone under 0.5 %.) Half of that area is nearly there, 0.4 % three
-    // fifths of the way, 0.04 % nothing.
-    const mid = new Uint32Array(HISTOGRAM_BINS);
-    fill(mid, 2e3, 2e4, 1250);
-    expect(meter(mid, night).histogramWeight).toBeGreaterThan(0.9);
-    expect(meter(mid, night).histogramWeight).toBeLessThan(1);
+    // Half of that area is half-way there; under 0.5 % it is still the prior alone. (Round picture-stability 2
+    // weighed it in decades from 0.05 %; round 3, the lead's correction: that weight is for SUNLIT ground only, and
+    // the cloud a plume lights at night is not - METER2 rule 8 (b), `MeterInput.sunLitFraction`.)
     const small = new Uint32Array(HISTOGRAM_BINS);
     fill(small, 2e3, 2e4, 400);
-    expect(meter(small, night).histogramWeight).toBeGreaterThan(0.55);
-    expect(meter(small, night).histogramWeight).toBeLessThan(0.65);
+    expect(meter(small, night).histogramWeight).toBe(0);
+    const mid = new Uint32Array(HISTOGRAM_BINS);
+    fill(mid, 2e3, 2e4, 1250);
+    expect(meter(mid, night).histogramWeight).toBeGreaterThan(0.3);
+    expect(meter(mid, night).histogramWeight).toBeLessThan(0.7);
+    // The same areas lit by the sun (ground beyond a terminator, the camera in the shadow) count in decades: 0.4 %
+    // three fifths of the way, half the area nearly there, 0.04 % nothing.
+    expect(meter(small, { ...night, sunLitFraction: 0.004 }).histogramWeight).toBeGreaterThan(0.55);
+    expect(meter(small, { ...night, sunLitFraction: 0.004 }).histogramWeight).toBeLessThan(0.65);
+    expect(meter(mid, { ...night, sunLitFraction: 0.0125 }).histogramWeight).toBeGreaterThan(0.9);
     const speck = new Uint32Array(HISTOGRAM_BINS);
     fill(speck, 2e3, 2e4, 40);
-    expect(meter(speck, night).histogramWeight).toBe(0);
+    expect(meter(speck, { ...night, sunLitFraction: 0.0004 }).histogramWeight).toBe(0);
     // A lit area DIMMER than the prior keeps the slow ramp: 2.5 % of a sunlit frame in deep shade
     // (20 to 200 cd/m^2 against sunny 16) opens the exposure by less than a stop, as before.
     const shade = new Uint32Array(HISTOGRAM_BINS);

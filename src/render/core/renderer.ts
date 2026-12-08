@@ -30,7 +30,7 @@ import { frameBodyIds } from './frame/bodies';
 import { atmosphereTransmittanceAlong, buildBodyPoses, buildProjection, buildVesselPoses, cameraBasis, frameShine, frustumTangents, jitterSequenceLength, lensShiftOf, nearestBody, sunAt, sunVisibilityAt, taaJitter } from './frame/math';
 import { FRAME_UNIFORM_FLOATS, packFrameUniforms, type CloudShadowParams } from './frame/uniforms';
 import { AmbientOcclusion, type ContactShader, type ContactShadowParams } from './lighting/ao';
-import { DeferredLighting, LIGHTING_FORM_DEFAULT, type LightingForm } from './lighting/deferred';
+import { DeferredLighting, LIGHTING_FORM_DEFAULT, SUN_LIT_FORMAT, type LightingForm } from './lighting/deferred';
 import { createMeshSystem, SHADOW_PASS_WGSL } from './mesh/meshSystem';
 import { TextureManager } from './mesh/textures';
 import { Perf, type GpuFrameRecord } from './perf';
@@ -406,13 +406,15 @@ interface Targets {
   extra: GPUTexture;
   hdr: GPUTexture;
   hdrAux: GPUTexture;
+  /** The lighting's share of each pixel that the sun's beam lights (SUN_LIT_FORMAT; read by the exposure meter). */
+  sunLit: GPUTexture;
   depth: GPUTexture;
   depthOpaque: GPUTexture;
   depthCopy: GPUTexture;
   depthHalf: GPUTexture;
   colorCopy: GPUTexture | null;
   colorCopyTransparent: GPUTexture | null;
-  views: Record<'albedo' | 'normal' | 'material' | 'velocity' | 'extra' | 'hdr' | 'hdrAux' | 'depth' | 'depthOpaque' | 'depthCopy' | 'depthHalf', GPUTextureView>;
+  views: Record<'albedo' | 'normal' | 'material' | 'velocity' | 'extra' | 'hdr' | 'hdrAux' | 'sunLit' | 'depth' | 'depthOpaque' | 'depthCopy' | 'depthHalf', GPUTextureView>;
 }
 
 const DEFAULT_QUALITY: QualitySettings = {
@@ -773,7 +775,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   const allocateTargets = (w: number, h: number): void => {
     if (targets && targets.width === w && targets.height === h) return;
     if (targets) {
-      for (const t of [targets.albedo, targets.normal, targets.material, targets.velocity, targets.extra, targets.hdr, targets.hdrAux, targets.depth, targets.depthOpaque, targets.depthCopy, targets.depthHalf, targets.colorCopy, targets.colorCopyTransparent]) t?.destroy();
+      for (const t of [targets.albedo, targets.normal, targets.material, targets.velocity, targets.extra, targets.hdr, targets.hdrAux, targets.sunLit, targets.depth, targets.depthOpaque, targets.depthCopy, targets.depthHalf, targets.colorCopy, targets.colorCopyTransparent]) t?.destroy();
     }
     const RT = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
     const COPY = GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST;
@@ -787,6 +789,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       extra: tex('gbuffer.extra', RENDER_FORMATS.gbufferExtra, w, h, RT),
       hdr: tex('scene.hdr', RENDER_FORMATS.hdr, w, h, RT | COPY),
       hdrAux: tex('scene.emissive', RENDER_FORMATS.hdr, w, h, RT | COPY),
+      sunLit: tex('scene.sunLit', SUN_LIT_FORMAT, w, h, RT),
       depth: tex('scene.depthAttachment', RENDER_FORMATS.depth, w, h, GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC),
       depthOpaque: tex('scene.depthOpaque', RENDER_FORMATS.depth, w, h, GPUTextureUsage.TEXTURE_BINDING | COPY),
       depthCopy: tex('scene.depth', RENDER_FORMATS.depth, w, h, GPUTextureUsage.TEXTURE_BINDING | COPY),
@@ -795,7 +798,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       colorCopyTransparent: null,
     };
     const views = {} as Targets['views'];
-    for (const k of ['albedo', 'normal', 'material', 'velocity', 'extra', 'hdr', 'hdrAux', 'depth', 'depthOpaque', 'depthCopy', 'depthHalf'] as const) views[k] = t[k].createView({ label: t[k].label });
+    for (const k of ['albedo', 'normal', 'material', 'velocity', 'extra', 'hdr', 'hdrAux', 'sunLit', 'depth', 'depthOpaque', 'depthCopy', 'depthHalf'] as const) views[k] = t[k].createView({ label: t[k].label });
     targets = { ...t, views };
     resources.publish('scene.depthOpaque', views.depthOpaque);
     resources.publish('scene.depth', views.depthCopy);
@@ -1325,7 +1328,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     {
       const pass = encoder.beginRenderPass({
         label: 'lighting',
-        colorAttachments: [color(T.views.hdr, false)],
+        colorAttachments: [color(T.views.hdr, false), color(T.views.sunLit, false)],
         depthStencilAttachment: { view: T.views.depth, depthReadOnly: true },
         timestampWrites: perf.gpuPass('core.lighting'),
       });
@@ -1403,7 +1406,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
 
     // 8b. exposure histogram of what is LIT: opaque geometry, water, atmosphere and clouds, before anything
     // that emits in front of them is drawn (a flame over the pad must not stop the camera down: request vfx-4).
-    meter.run(encoder, frame, perf, frameBindGroup, T.views.hdr, T.views.depthCopy);
+    meter.run(encoder, frame, perf, frameBindGroup, T.views.hdr, T.views.depthCopy, T.views.sunLit);
 
     // 9. transparents
     if (features.some((f) => f.drawTransparent)) {

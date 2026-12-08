@@ -32,8 +32,8 @@ function frame(parts: [share: number, luminance: number][], extra: Partial<Meter
     ...extra,
   };
 }
-/** The lunar sunrise's frame: the peaks on `share` (the night ground under the floor is not metered). */
-const sunrise = (share: number, extra: Partial<MeterInput> = {}): MeterInput => frame([[share, PEAKS]], extra);
+/** The lunar sunrise's frame: the peaks on `share`, sunlit as the lighting says (the night ground under the floor is not metered). */
+const sunrise = (share: number, extra: Partial<MeterInput> = {}): MeterInput => frame([[share, PEAKS]], { sunLitFraction: share, ...extra });
 
 describe('shareWeight: a smoothstep in the logarithm of a share', () => {
   it('is 0 at and under its start, 1 at and over its end, a half at their geometric mean, and rises', () => {
@@ -60,7 +60,7 @@ describe('lit ground brighter than the prior counts in proportion to its share (
     expect(r.histogramWeight).toBeLessThan(0.65);
     expect(r.targetEv100).toBeGreaterThan(3);
     // (It was the dark floor: the peaks shown at 3,000 times white.)
-    expect(histogramWeightOf(0.0042, true)).toBe(r.histogramWeight);
+    expect(histogramWeightOf(0.0042, true, 0, 0.0042)).toBe(r.histogramWeight);
   });
 
   it('from a twentieth of a per cent up, more lit ground pulls more; under it the prior alone; whole from 2 %', () => {
@@ -94,6 +94,35 @@ describe('lit ground brighter than the prior counts in proportion to its share (
     expect(meterExposure(lit(LIT_PRESENT)).evPrior).toBe(sunny16Ev(SUN));
     const mid = meterExposure(lit(LIT_PRESENT / Math.sqrt(10))).evPrior;
     expect(mid).toBeCloseTo(EV_DARK_FLOOR + 0.5 * (sunny16Ev(SUN) - EV_DARK_FLOOR), 6);
+  });
+
+  it('ROUND 3: THE LOG WEIGHT IS FOR GEOMETRY THE SUN LIGHTS - the same lit ground with no sunlit share keeps the weight it had before round 2 (linear from half a per cent), and a part of it sunlit counts by that part', () => {
+    const before = (share: number): number => {
+      const t = Math.max(0, Math.min(1, (share - LIT_PRIOR_ONLY) / (LIT_FULL_BRIGHT - LIT_PRIOR_ONLY)));
+      return t * t * (3 - 2 * t);
+    };
+    for (const share of [0.0003, 0.001, 0.0042, 0.0082, 0.015, 0.03]) {
+      // (Lit by something other than the sun: no sunlit share at all, and a meter input that states none.)
+      expect(meterExposure(sunrise(share, { sunLitFraction: 0 })).histogramWeight, `${share}`).toBe(before(share));
+      expect(meterExposure(frame([[share, PEAKS]])).histogramWeight, `${share}`).toBe(before(share));
+      // A part sunlit counts by that part (the log weight of the smaller share), never less than the lit area's own.
+      const part = meterExposure(sunrise(share, { sunLitFraction: share / 4 })).histogramWeight;
+      expect(part).toBeCloseTo(Math.max(before(share), shareWeight(share / 4, LIT_FROM, LIT_FULL_BRIGHT)), 12);
+      expect(part).toBeLessThanOrEqual(meterExposure(sunrise(share)).histogramWeight);
+    }
+    // A sunlit share stated larger than the lit share counts as the lit share.
+    expect(histogramWeightOf(0.0042, true, 0, 0.5)).toBe(histogramWeightOf(0.0042, true, 0, 0.0042));
+  });
+
+  it('ROUND 3: the night side from orbit - city lights on 0.82 % of the frame at 0.28 cd/m^2, nothing sunlit, the dark floor the prior - is metered as before round 2 (leo-night: EV -5.06, not 0.75)', () => {
+    const night = frame([[0.0082, 0.28]], { litObjectInView: false, sunLitFraction: 0 });
+    const r = meterExposure(night);
+    expect(r.evPrior).toBe(EV_DARK_FLOOR);
+    expect(r.histogramWeight).toBe(histogramWeightOf(0.0082, true, 1));
+    expect(r.histogramWeight).toBeLessThan(0.15);
+    expect(r.targetEv100).toBeLessThan(-4);
+    // (Round 2's weight, the same lit area counted as if the sun lit it: the target five stops up.)
+    expect(meterExposure({ ...night, sunLitFraction: 0.0082 }).targetEv100).toBeGreaterThan(r.targetEv100 + 4);
   });
 
   it('a lit area DIMMER than the prior keeps its linear ramp from half a per cent (request vfx-3): it is shown dark, not washed', () => {

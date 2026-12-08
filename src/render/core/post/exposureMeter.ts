@@ -15,6 +15,11 @@
  * terrain is lower than its mean sphere the picture shows the disc before the sphere test lets it rise
  * (`sunVisibilityAt`, frame/math.ts), and the meter sat at the dark floor while the disc and its glare were
  * drawn (a white frame at a lunar sunrise from orbit, 13 EV in a second when the sphere let the sun up).
+ *
+ * THE SUNLIT SHARE OF THE FRAME (round picture-stability 3; METER2 rule 8 (b) weighs by it): every geometry pixel the
+ * histogram counts also adds the share of its light that the sun's beam gives it, as the lighting wrote it
+ * ('scene.sunLit'). Not derived from luminance: city lights, lamps and the ground a flame lights are as bright as
+ * sunlit ground at night and count nothing here (`MeterInput.sunLitFraction`).
  */
 import type { FrameContext, RenderContext } from '@/core/contracts/render';
 import type { Perf } from '../perf';
@@ -26,7 +31,14 @@ import { DEFAULT_LOOK } from './tonemap';
 const SECTIONS = 3;
 /** After them, the solar disc's counts: points in the frame, of those seen; points outside it, of those seen. */
 const DISC_WORDS = 4;
-const BUFFER_BYTES = (HISTOGRAM_BINS * SECTIONS + DISC_WORDS) * 4;
+/**
+ * Then one word: the metered geometry pixels' sunlit shares summed, in 1/SUN_LIT_UNIT (round picture-stability 3).
+ * Each pixel the histogram counts adds the share of its light that the sun's beam gives it, as the lighting wrote it
+ * ('scene.sunLit', lighting/deferred.ts SUN_LIT_FORMAT); summed in the workgroup first (one global add a workgroup).
+ */
+const SUN_LIT_WORDS = 1;
+export const SUN_LIT_UNIT = 255;
+const BUFFER_BYTES = (HISTOGRAM_BINS * SECTIONS + DISC_WORDS + SUN_LIT_WORDS) * 4;
 /** Points of the solar disc the meter tests. */
 export const DISC_SAMPLES = 64;
 /** Geometry nearer than this (m) in front of the disc does not hide the sun from the scene (the craft, a tower, the cabin). */
@@ -44,11 +56,14 @@ const STRIDE = 4;
 
 const HISTOGRAM_CS = /* wgsl */ `
 #include "frame"
-struct Histogram { bins: array<atomic<u32>, ${HISTOGRAM_BINS * SECTIONS + DISC_WORDS}> }
+struct Histogram { bins: array<atomic<u32>, ${HISTOGRAM_BINS * SECTIONS + DISC_WORDS + SUN_LIT_WORDS}> }
 @group(1) @binding(0) var<storage, read_write> histogram: Histogram;
 @group(1) @binding(1) var hdrTex: texture_2d<f32>;
 @group(1) @binding(2) var depthTex: texture_depth_2d;
+@group(1) @binding(3) var sunLitTex: texture_2d<f32>;
 const DISC = ${HISTOGRAM_BINS * SECTIONS}u;
+const SUN_LIT = DISC + ${DISC_WORDS}u;
+var<workgroup> sunLitLocal: atomic<u32>;
 
 /// True when the ray from the eye along unit d meets the reference sphere of a non-star frame body the eye is above.
 fn discBodyHides(d: vec3f) -> bool {
@@ -94,24 +109,36 @@ fn disc(@builtin(local_invocation_index) li: u32) {
   if (!discBodyHides(d)) { atomicAdd(&histogram.bins[DISC + 3u], 1u); }
 }
 
-@compute @workgroup_size(8, 8)
-fn main(@builtin(global_invocation_id) id: vec3u) {
-  let size = textureDimensions(hdrTex);
-  let p = id.xy * ${STRIDE}u + vec2u(${STRIDE >> 1}u);
-  if (p.x >= size.x || p.y >= size.y) { return; }
+/// One sampled pixel into the histograms; returns its sunlit share in 1/${SUN_LIT_UNIT} (metered geometry only, else 0).
+fn meterPixel(p: vec2u) -> u32 {
   let d = textureLoad(depthTex, p, 0);
   // Absolute luminance in cd/m^2 (the target is pre-exposed).
   let lum = luminance(writeHdr(textureLoad(hdrTex, p, 0).rgb)) / frame.exposure.x;
-  if (!(lum >= ${LUMINANCE_FLOOR})) { return; }
+  if (!(lum >= ${LUMINANCE_FLOOR})) { return 0u; }
   let b = u32(clamp((log2(lum) - (${HISTOGRAM_MIN_LOG2}.0)) / ${HISTOGRAM_RANGE_LOG2}.0 * ${HISTOGRAM_BINS}.0, 0.0, ${HISTOGRAM_BINS - 1}.0));
   if (d == 0.0) {
     // Sky: never metered as lit geometry. Counted apart for what a cabin's windows show of a daylight sky
     // (black space is under the floor; the solar disc and its glare are over the limit).
     if (lum <= ${SKY_METER_MAX}.0) { atomicAdd(&histogram.bins[${2 * HISTOGRAM_BINS}u + b], 1u); }
-    return;
+    return 0u;
   }
   atomicAdd(&histogram.bins[b], 1u);
   if (viewZFromDepth(d) < ${INTERIOR_RANGE}.0) { atomicAdd(&histogram.bins[${HISTOGRAM_BINS}u + b], 1u); }
+  return u32(round(saturate(textureLoad(sunLitTex, p, 0).r) * ${SUN_LIT_UNIT}.0));
+}
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) li: u32) {
+  let size = textureDimensions(hdrTex);
+  let p = id.xy * ${STRIDE}u + vec2u(${STRIDE >> 1}u);
+  var sunLit = 0u;
+  if (p.x < size.x && p.y < size.y) { sunLit = meterPixel(p); }
+  if (sunLit > 0u) { atomicAdd(&sunLitLocal, sunLit); }
+  workgroupBarrier();
+  if (li == 0u) {
+    let n = atomicLoad(&sunLitLocal);
+    if (n > 0u) { atomicAdd(&histogram.bins[SUN_LIT], n); }
+  }
 }
 `;
 
@@ -158,6 +185,9 @@ export class ExposureMeter {
   private group: GPUBindGroup | null = null;
   private hdr: GPUTextureView | null = null;
   private depth: GPUTextureView | null = null;
+  private sunLitView: GPUTextureView | null = null;
+  /** The share of the frame that is sunlit geometry, as the last histogram read back counted it (round picture-stability 3). */
+  private sunLitFraction = 0;
   private pendingRead: { buffer: GPUBuffer; samples: number } | null = null;
   /** Reads under way, and the count of restarts: a read started before a restart is dropped when it arrives. */
   private readonly reads = new Set<Promise<void>>();
@@ -185,6 +215,7 @@ export class ExposureMeter {
         { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
         { binding: 1, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float' } },
         { binding: 2, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'depth' } },
+        { binding: 3, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float' } },
       ],
     });
     this.buffer = device.createBuffer({ label: 'core.histogram', size: BUFFER_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
@@ -210,13 +241,13 @@ export class ExposureMeter {
   }
 
   /** Target EV100 for this frame from the most recent histogram that has been read back. */
-  evaluate(input: Omit<MeterInput, 'histogram' | 'histogramNear' | 'histogramSky' | 'sampleCount' | 'emitterHeldSeconds'>, dt = 0): MeterResult {
+  evaluate(input: Omit<MeterInput, 'histogram' | 'histogramNear' | 'histogramSky' | 'sampleCount' | 'emitterHeldSeconds' | 'sunLitFraction'>, dt = 0): MeterResult {
     this.sunVis = input.sunVisibility;
     // How long a small emitter has stood in the frame (METER2, rule 3): it earns the exposure by lasting, and
     // loses what it earned at the same rate while it is gone (a train of pulses earns nothing).
     const small = smallEmitterInFrame(input.emissive);
     this.emitterHeld = small ? this.emitterHeld + Math.max(0, dt) : Math.max(0, this.emitterHeld - Math.max(0, dt));
-    this.input = { ...input, emitterHeldSeconds: this.emitterHeld, histogram: this.histogram, histogramNear: this.histogramNear, histogramSky: this.histogramSky, sampleCount: this.sampleCount };
+    this.input = { ...input, emitterHeldSeconds: this.emitterHeld, histogram: this.histogram, histogramNear: this.histogramNear, histogramSky: this.histogramSky, sampleCount: this.sampleCount, sunLitFraction: this.sunLitFraction };
     this.result = meterExposure(this.input);
     // Whether the light itself is rising (METER2, rule 5): then the exposure follows it as it always did.
     const light = lightRises(this.lightSlow, this.result.evPrior, dt);
@@ -262,11 +293,13 @@ export class ExposureMeter {
     return this.sunVis;
   }
 
-  run(encoder: GPUCommandEncoder, frame: FrameContext, perf: Perf, frameGroup: GPUBindGroup, hdr: GPUTextureView, depth: GPUTextureView): void {
+  /** `sunLit`: the lighting's sunlit share of each pixel ('scene.sunLit', lighting/deferred.ts SUN_LIT_FORMAT). */
+  run(encoder: GPUCommandEncoder, frame: FrameContext, perf: Perf, frameGroup: GPUBindGroup, hdr: GPUTextureView, depth: GPUTextureView, sunLit: GPUTextureView): void {
     const device = this.ctx.device;
-    if (!this.group || hdr !== this.hdr || depth !== this.depth) {
+    if (!this.group || hdr !== this.hdr || depth !== this.depth || sunLit !== this.sunLitView) {
       this.hdr = hdr;
       this.depth = depth;
+      this.sunLitView = sunLit;
       this.group = device.createBindGroup({
         label: 'core.histogram',
         layout: this.layout,
@@ -274,6 +307,7 @@ export class ExposureMeter {
           { binding: 0, resource: { buffer: this.buffer } },
           { binding: 1, resource: hdr },
           { binding: 2, resource: depth },
+          { binding: 3, resource: sunLit },
         ],
       });
     }
@@ -318,6 +352,7 @@ export class ExposureMeter {
         this.discRing.push({ onScreen: data[d]!, onScreenSeen: data[d + 1]!, offScreen: data[d + 2]!, offScreenSeen: data[d + 3]! });
         if (this.discRing.length > DISC_CYCLE) this.discRing.shift();
         this.disc = sumDiscCounts(this.discRing);
+        this.sunLitFraction = data[d + DISC_WORDS]! / SUN_LIT_UNIT / this.sampleCount;
       },
       () => {
         this.inFlight--;
@@ -337,6 +372,7 @@ export class ExposureMeter {
     this.histogramNear = new Uint32Array(HISTOGRAM_BINS);
     this.histogramSky = new Uint32Array(HISTOGRAM_BINS);
     this.sampleCount = 1;
+    this.sunLitFraction = 0;
     this.disc = null;
     this.discRing = [];
   }

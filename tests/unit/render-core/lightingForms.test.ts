@@ -56,7 +56,9 @@ describe('the forms of the lighting shader', () => {
     expect(sites).toContain('lit += brdfDirect(s, ll.xyz) * frame.lights[i].intensity.rgb * (ll.w * vis);');
     expect(loop).toContain('lightDir = ll.xyz; lightE = frame.lights[i].intensity.rgb; lightK = ll.w * spotVis;');
     // The one product, and the ambient term behind the sun's slot with the sun's source size taken back.
-    expect(loop).toContain('if (lightOn) { lit += brdfDirect(s, lightDir) * lightE * lightK; } if (slot == 0u) { s.lightAlpha = 0.0; lit += brdfAmbient(s, amb); }');
+    // (Round picture-stability 3: slot 0's product is read off the sum for the meter's sunlit share, SUN_LIT_FORMAT.)
+    expect(loop).toContain('if (lightOn) { lit += brdfDirect(s, lightDir) * lightE * lightK; } if (slot == 0u) { sunLight = lit; s.lightAlpha = 0.0; lit += brdfAmbient(s, amb); }');
+    expect(sites).toContain('lit += brdfDirect(s, sunDir) * sunE * shadow; } } let sunLight = lit; s.lightAlpha = 0.0;');
     expect(loop).toContain('let slots = 3u + min(frame.counts.y, MAX_LIGHTS);');
   });
 
