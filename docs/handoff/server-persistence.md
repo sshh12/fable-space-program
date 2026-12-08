@@ -59,10 +59,12 @@ ITEMS (builder 18):
   it stands held for its pilot (a resume window, a socket lost), stands behind, waits for ground, or stands between two
   landings of the canonical cut that the pass did not reach; a take in such a pass can hold an `input` operation (queued
   ahead, stamped at its tick), a `stepped` record, a clock; (b) for a session whose pilot has no vessel in an island of
-  the host (not seated, cruising above the physics warp, held by the directory): its takes carry what the stream hands
-  it and no frame ever; (c) for the islands of a take that are not the pilot's (the stream hands a session only its
-  pilot's island's operations: `IslandStream`'s rule; the near tier is its own messages). NOT PROVEN BY A CASE (read,
-  this context); a case would fly the rig and count takes with entries against frames in the same part.
+  the host (not seated, cruising above the physics warp, held by the directory): no frame ever (its takes are then
+  empty: `IslandStream.take` hands a session its pilot's island alone, src/universe/messages.ts); (c) a take that
+  holds an `islandEnter` in a pass the island did not move: the enter states the island whole where it stands, and no
+  key follows it (`s.key` is cleared and the tick is the last frame's). Control frames in a take (`controlFrameOf`)
+  are not frames of where the server stood. NOT PROVEN BY A CASE (read); a case would fly the rig and count, per
+  pass, takes with entries against a key or a posed delta in the same part.
   (3) **REQUEST server-persistence-22 (replica.test.ts seed 3 under contact's new crash law): NOT RESTATED, by the lead's
   word**; what the case sees: the next line once it is flown (the stack is held by the kill ranges).
 - RULE THIS BUILDER BROKE, SAID: at 18:27Z I ran `sed -i` on docs/requests/server-persistence-21.md's status line; THE
