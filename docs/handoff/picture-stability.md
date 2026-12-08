@@ -10,6 +10,40 @@ qa-entry-day (THE DEFINITIONS' HASH MOVES). HEAD's sunrises (job j1, pages of e2
 every frame) are the BEFORE. Requests written: app-integration-39 (the sky's switches), terrain-render-15 (fov 8).
 Next: the after-flights (sunrises, entries, the pad's orbs, the night lift-off), the checkpoints' EVs, the gate.
 
+### Round 2, what is built (680e51c6, 310a1d81) and why
+
+- ITEM 1 (B07), post/exposure.ts METER2 rule 8, and the meter's sun in renderer.ts:
+  - (a) LIT_PRESENT (0.02 %): was a switch of the prior between the dark floor and sunny 16 (and of the rules under
+    the sun); now a weight over the decade under it, in the log of the share (`shareWeight`).
+  - (b) the histogram's weight for a lit area BRIGHTER than the prior (it was nothing under LIT_PRIOR_ONLY 0.5 %, then
+    linear to LIT_FULL_BRIGHT 2 %): now from LIT_FROM 0.05 % to 2 % in the log of the share (`histogramWeightOf`).
+    The DIM side keeps its linear ramp from 0.5 % (request vfx-3 and the crescent's case: a dim sparse area must not
+    open the exposure; it is shown dark, never washed). Every other share rule is unchanged, each with its reason in
+    rule 8's text (they are continuous already; lowering them would move every daylight frame).
+  - the meter's sun is the picture's disc share where the disc is in the frame, else the spheres' (round 1 took the
+    larger: in qa-lunar-orbit's geometry, the terrain HIGHER than the sphere, the sphere let a sun up that the picture
+    did not show for 0.65 deg: near-black frames and the 13 EV in a second).
+  - THE DATA (job j1, pages of e2935d37, the meter's input recorded with every frame; replayed through both rule sets
+    by out/scratch/picture-stability-2/replay.ts, HEAD's replay matching the recorded exposure to 0.000 EV): the lit
+    share during the lunar sunrise is 0.44 to 0.90 %; HEAD's target -6 until sunFromLimb -0.27, then 9.1 -> 15 in 2 s
+    (614 frames over mean luma 40; 1-s rise 13.11 EV). The new rules on the same inputs: 5.1 -> 9.0 smoothly through
+    the whole approach, then 15 when the disc comes out of the terrain (+0.40).
+  - THE LIMB LOWER THAN THE SPHERE (the trailer's case), by the height authority: out/scratch/picture-stability-2/
+    limbSearch.ts (qa-lunar-orbit's orbit as a conic, the body system's sun, heightAt over data/tiles at 400 m, every
+    sphere sunrise of 16 days; out/scratch/picture-stability-2/limbSearch.json): 8.63 days after the start (UT
+    939270677.1) the grazing point is at 2.24 S 87.22 E (Mare Smythii), the terrain 3.8 km under the sphere, the
+    picture's sunrise 0.34 deg before the sphere's. Scene f-sunrise-moon-low (a job of its own: rails warp at 100 km
+    over the Moon is x1000 at most, 12 min for the 8.6 days).
+- ITEM 2 (B09): METER2_EV_MAX 18 -> 21 (the sheath at its data's flux, 3 MW/m^2, 9.0e5 cd/m^2, asks 20.0 from 16 m; a
+  stop of margin; the lunar return's own peak, 2.52 MW/m^2, asks 19.63). Recorded inputs (tests/unit/render-core/
+  fixtures): only entryPeakHeating moves (18 -> 19.63); every daylight record the same to the bit. qa-entry-day:
+  qa-entry fifty days earlier (its start is a BCI state: the sun moves with the date, not the hour), the sun 39 deg
+  up at the peak heating (out/scratch/picture-stability-2/entryDay.ts).
+- ITEM 4 (B13), post/postProcess.ts: the first downsample clips what enters the bloom at BLOOM_CLIP_STOPS = 10 over
+  look 3's white (16 pre-exposed: 16384), its colour kept (core.bloomDownClip, created ahead). PROVISIONAL until the
+  pad's orbs are measured with the switch off and on (HDR_MAX, 60000, is already in exposed units: 11.9 stops).
+- Switches for the measure (coredebug=1, `__core.setStages`): `bloomClip`, `meterSunFromPicture`.
+
 ## ROUND 1
 
 Builder of the round, 2026-12-08 (the machine's clock is UTC). Requests core-12, vfx-13, sky-lighting-13; the bugs

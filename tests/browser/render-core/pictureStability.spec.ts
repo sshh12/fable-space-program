@@ -649,7 +649,7 @@ test('f-sunrise-moon-stills: the solar disc coming up behind the lunar terrain, 
 const LOW_LIMB_UT = 939270677.1;
 
 test('f-sunrise-moon-low: an orbital sunrise over a mare\'s limb, the terrain under the sphere (B07)', async ({ page, pageLog }) => {
-  test.skip(!wanted('f-sunrise-moon-low'), 'not in STABILITY_SCENES');
+  test.skip(WANTED.length > 0 && !WANTED.includes('f-sunrise-moon-low'), 'not in STABILITY_SCENES (named whole: f-sunrise-moon-low, a job of its own: the warp takes 12 min)');
   const shot: Shot = {
     id: 'f-sunrise-moon-low',
     title: 'sunrise from low lunar orbit over Mare Smythii (the terrain 3.8 km under the sphere at the grazing point): the Sun 10 deg beside the craft, the eye 80 m behind it, fov 50, from 1.4 deg under the limb to 0.8 deg over it',
@@ -660,7 +660,8 @@ test('f-sunrise-moon-low: an orbital sunrise over a mare\'s limb, the terrain un
   await assertDiscreteGpu(page);
   await revealed(page);
   await trailerCam(page);
-  await warpUntil(page, 9, `window.__app.brief().ut >= ${LOW_LIMB_UT - 1500}`, 300_000);
+  // (Rails warp at 100 km over the Moon goes to x1000 at most: the 8.6 days take 12 min of the page.)
+  await warpUntil(page, 8, `window.__app.brief().ut >= ${LOW_LIMB_UT - 1500}`, 900_000);
   await warpUntil(page, 7, `${SUN_FROM_LIMB} > -2.5`);
   await warpUntil(page, 5, `${SUN_FROM_LIMB} > -1.5`);
   await holdChase(page, { look: 'sun', dist: 80, dazDeg: 10 });
