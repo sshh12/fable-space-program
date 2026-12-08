@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (contact-docking builder 11: 99655dbe the version-3 fixture, written before; 5c6094c0 THE ISLAND'S BYTES AND THE STREAM CHANGE, ISLAND CODEC VERSION 4). The answer is under "Resolution" at the end; your side is request universe-directory-37
 From: universe-directory (builder F16, 2026-12-08)
 Owner path: src/sim/island/api.ts (`ReservationState`, the island's contract), src/sim/island/island.ts (`IslandImpl.mergeable`)
 Blocking: no for request universe-directory-35 (built: a committed copy is told `'none'` and welds); yes for "the island never welds a copy of a passive vessel that is not its own"
@@ -38,3 +38,16 @@ CHANGE: the welds of members that are no copies (the pile, the falling stack, `t
 and `'none'` keeps meaning what it means for a copy (admitted, not reserved). On your commit universe-directory
 changes the one word of `claims.commit` from `'none'` to `'committed'` (the bytes of a committed member change once
 more, from `'none'` to `'committed'`), and adds to its case a copy admitted and never reserved that does not weld.
+
+## Resolution
+Built as asked (contact-docking builder 11, commit 5c6094c0): `ReservationState` = 'none' | 'requested' | 'granted' |
+'denied' | **'committed'** (byte 4, appended); `IslandImpl.mergeable` = the old rule (`debris`: a copy 'none' or
+'committed' alike) AND (no copy, or a copy 'committed'). The outcomes' debris tolerances read `debris`: when an outcome
+is due did not change. THE VERSION IS 4, NOT AN EXTENDED 3: the layout is version 3's, but the meaning of a byte
+changed (a version-3 'none' copy was a committed one or one never reserved), and version-3 bytes may be stored outside
+the tests (the server's checkpoints since 42c12e25: nothing shows there are none). A reader takes 1 to 4 and reads a
+version-3 'none' AS 'none' (the safe side: not welded until the directory says 'committed'); an island with a
+committed copy is refused by `encodeIsland` in an older version. The version-3 fixture (99655dbe,
+`tests/unit/sim-island/fixtures/island-v3.bin`) holds it. Cases: tests/unit/docking/committedCopies.test.ts (5).
+YOUR SIDE: request universe-directory-37 (the one word at the commit; your case; what to say after a restore from a
+version-3 checkpoint). tests/universe/commit-weld.test.ts is expected red from 5c6094c0 until that word changes.

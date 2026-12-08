@@ -8,6 +8,12 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 11, RUNNING (section 16). **99655dbe** the version-3 fixture (written before the step);
+  **5c6094c0 THE ISLAND'S BYTES AND THE STREAM CHANGE: ISLAND CODEC VERSION 4** (request contact-docking-5 resolved: a
+  reservation 'committed'; the weld rule takes an admitted copy only once committed). TO THE LEAD: **request
+  universe-directory-37 filed** (the universe's commit must say 'committed'; tests/universe/commit-weld.test.ts is
+  expected red from 5c6094c0 until it does). Golden flight and gate on 5c6094c0: running. Next: request
+  contact-docking-6 (the lead's decision, 00492b6f), then items 2 to 6.
 - 2026-12-08, builder 10, LATER: **a7c75fa0** FINDING [3] (the rule; WHAT A CONTACT DOES CHANGES: an undock's nascent part
   pairs), **e1821cf7** finding [7] (the view), **319012cd** B17 documented, **5b6f113c** the scenes' note on entry (request
   universe-directory-35 answered by 24388539), **6c64829e** finding [8] (WHAT A CONTACT DOES CHANGES: a part at its
