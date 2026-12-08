@@ -2967,6 +2967,19 @@ the table says otherwise.
   whose shell the camera is in or near gets the full march; others use the far path.
 - The sun disc, penumbrae and the exposure prior scale with the sun's distance.
 
+**AMENDED 2026-12-08 (the lead; `planet-render` round 1): A BODY'S PICTURE HAS THREE PARTS, EACH WITH ONE
+OWNER.** Its SURFACE: a solid body's is the terrain renderer's; a body with `surface: 'none'` has a cloud
+deck, drawn by the feature `src/render/giants` INTO THE G-BUFFER, lit by the frame's one lighting like every
+other surface (nothing of a giant has a lighting of its own). Its SHELL: the atmosphere feature's, generic
+over bodies, per-body parameters, marched on the body's ellipsoid (the body's space scaled so that the
+ellipsoid of `BodyDef.shape` is a sphere). Its RINGS: drawn by the feature that draws the deck (the two
+shadows couple them and the ring's data is read once), not by the sky feature as the second bullet above
+said; the planet's shadow on the rings is analytic in the rings' own shader; THE RINGS' SHADOW ON ANYTHING -
+the deck, a moon, a craft - is the frame's sun visibility, which takes thin annulus occluders with a radial
+optical depth (the core's; not built at this amendment). The second bullet's "drawn by the atmosphere
+feature as a cloud-top sphere" is replaced by this: a deck is a surface, and the shell over it is the same
+march that stands over the Earth's ground.
+
 ### 18.7 Many vessels
 
 - The vehicle feature keys presentation state by `craftId/instanceId` and takes cockpit interior, seats and
