@@ -1636,11 +1636,10 @@ export interface MessagesOptions {
    * WHEN THE ISLAND TAKES IT: one queued for a later tick when it is queued, stamped at its tick; one applied in the
    * call at the island's tick - EXACTLY ONCE to each session that holds the island's bytes from before it, never to
    * the author of a command - IN PLACE OF THE ISLAND SAID AGAIN (`UNCARRIED`). `IslandStream.inputTaken` has the
-   * rule. OFF BY DEFAULT UNTIL
-   * EVERY GATEWAY THAT FEEDS A RECEIVER STATES IT: false is the stream of protocol 9 (the island said again for each,
-   * `UNCARRIED_BEFORE_PROTOCOL_10`), which a receiver that does not read the operation needs, and which the
-   * client's harness server (tests/net/client/harness/server.ts, `CarrierStream`, its own carrier laid over this
-   * stream) needs while it carries the inputs itself: with both on, every input would reach its replicas twice.
+   * rule. ON BY DEFAULT SINCE F20 (requests netcode-client-12, resolved by the client's builder 15 in 9ba228f2: its
+   * harness flies this stream and carries nothing over it; server-persistence-20: the shard states true): false is
+   * the stream of protocol 9 (the island said again for each, `UNCARRIED_BEFORE_PROTOCOL_10`), for a receiver that
+   * does not read the operation - a gateway that feeds one states it.
    */
   carryInputs?: boolean;
 }
@@ -1701,7 +1700,7 @@ export class IslandStream implements HostListener {
   ) {
     this.withholdDuePoses = options.withholdDuePoses ?? true;
     this.followsOut = options.followOut ?? true;
-    this.carriesInputs = options.carryInputs ?? false;
+    this.carriesInputs = options.carryInputs ?? true;
     this.told = options.told;
     host.taps.push(this);
   }

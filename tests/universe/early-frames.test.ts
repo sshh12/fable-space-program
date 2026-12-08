@@ -221,9 +221,10 @@ describe('a watcher is told of another pilot\'s input when it is journaled (requ
       expect(slots).not.toBeNull();
       expect(slots![1]).not.toBe(slots![0]);
       expect(server.compare(replicas[watcher])).toBeGreaterThan(80);
-      // (The directory's removal is an input of the island that no message carries: the watcher is sent the island
-      // for it, with the input in its queue. And for the frame it was told before: a slot that is not that member's.)
-      expect(replicas[watcher].reasons()).toEqual([['entered', 1], ['input remove', 1], ['input unplaced', 1]]);
+      // (The directory's removal is an input of the island: protocol 10's `input` operation, the stream's default since
+      // F20 - on protocol 9's stream the watcher was sent the island for it, 'input remove'. For the frame it was told
+      // before, a slot that is not that member's, it is sent the island: 'input unplaced', which nothing carries.)
+      expect(replicas[watcher].reasons()).toEqual([['entered', 1], ['input unplaced', 1]]);
       rg.host.dispose();
     },
     600_000,

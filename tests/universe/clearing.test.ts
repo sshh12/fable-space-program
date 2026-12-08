@@ -275,7 +275,10 @@ describe('U5 on real islands: the clearing effect and what the host hands the is
 describe('U5 at the timeout: the move reaches a replica as an operation (lead decision D-U5)', () => {
   it('the island reports ONE pose operation in the wire\'s canonical form, stamped with the tick of the timeout; a session aboard the moved ship, fed nothing but the wire\'s messages, holds the server\'s island at every control tick before and after the move (TODAY the end of the pair is an islandEnter, which holds the move: the clearing pair has no carrier, request universe-directory-6)', async () => {
     const rg = await hostRig(undefined, { recordOps: true, padDuties: false, canonicalPose: canonicalPoseOp });
-    const feed = messagesOver(rg.host, rg.u);
+    // (PROTOCOL 9's STREAM, stated since the carrier is the default (F20): the end of the pair said again as the island, as
+    // a receiver that does not read the `input` operation is sent it. The carried pair, the replica in the replicated
+    // form: request -41 case (a) below.)
+    const feed = messagesOver(rg.host, rg.u, { carryInputs: false });
     rg.ship('victim', 'vic');
     // (Entered in the instant the victim was, its head a second ahead: the piloted ship is the later arrival by the tie-break.)
     enterIntruder(rg, rg.u.liveTick() + TPS, 1.2, v3.zero());

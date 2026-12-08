@@ -56,7 +56,9 @@ const words = (tick: number, kind: string, vesselId: string): string => `${tick}
  */
 async function meet(closing: number, watcher: boolean, passes: number, leaves: number | null = null, asBefore = false): Promise<Flown> {
   // (The rule is an option of the assembler, on by default: `MessagesOptions.followOut`. `asBefore`: a gateway that states `false`.)
-  const { rg, feed } = await rigWithMessages(undefined, asBefore ? { followOut: false } : {});
+  // (PROTOCOL 9's STREAM, stated since the carrier is the default (F20): these cases count the island's operations, and on
+  // protocol 10's an input the island took for beta at +3, before anything here happens, is an operation too.)
+  const { rg, feed } = await rigWithMessages(undefined, asBefore ? { followOut: false, carryInputs: false } : { carryInputs: false });
   rg.parked('alpha', 'ann', 0, undefined, CAPSULE);
   rg.parked('beta', watcher ? 'bob' : null, 60, undefined, FERRY, -closing);
   const { islandId } = rg.seat('ann', 'alpha');

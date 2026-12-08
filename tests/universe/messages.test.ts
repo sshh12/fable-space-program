@@ -206,14 +206,15 @@ describe('a replica fed only the host\'s messages, through the wire\'s codec, is
     expect(merged).toBeGreaterThan(0);
     expect(burnt).toBe(true);
     // One island holds both from the merge on. NEITHER REPLICA WAS SENT THE ISLAND FOR THE OTHER PILOT'S LEVERS (23
-    // inputs of bob's reached ann as control frames): each was sent it when it entered, when the merge was
-    // decided (the merge tick is a directory input, which the wire cannot carry) and at the merge itself (ann: a
-    // vessel entered with its seat; bob: he is in another island). After his burn bob leaves: the island splits,
-    // he is in another island again, and ann, who stayed, is sent a `remove` operation and no island.
+    // inputs of bob's reached ann as control frames): each was sent it when it entered and at the merge itself (ann: a
+    // vessel entered with its seat; bob: he is in another island). The merge tick, a directory input, is protocol 10's
+    // `input` operation (the stream's default since F20; on protocol 9's stream it cost each the island said again,
+    // 'input mergeAt'). After his burn bob leaves: the island splits, he is in another island again, and ann, who
+    // stayed, is sent a `remove` operation and no island.
     expect(together).toBe(true);
     expect(heldBack).toBeGreaterThan(10);
-    expect(ann.reasons()).toEqual([['entered', 1], ['input mergeAt', 1], ['add', 1]]);
-    expect(bob.reasons()).toEqual([['entered', 1], ['input mergeAt', 1], ['moved', 2]]);
+    expect(ann.reasons()).toEqual([['entered', 1], ['add', 1]]);
+    expect(bob.reasons()).toEqual([['entered', 1], ['moved', 2]]);
     expect(ann.kinds.get('controlFrame') ?? 0).toBeGreaterThanOrEqual(20);
     expect(bob.kinds.get('controlFrame') ?? 0).toBe(0);
     // (A floor of what was compared: before the two meet each craft coasts alone and its island rests between the looks of formation.)
