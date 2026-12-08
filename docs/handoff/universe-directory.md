@@ -21,8 +21,11 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
 - **FIRST FOR THE LEAD: ITEM 1's TWO RESTORE DIFFERENCES ARE TRACED AND CURED: COMMIT f6b0e7be** (item 2 of F19 stays in:
-  nothing taken back). Its lanes at length (restore lane shared 1-1,000 in process and over the mirror, the island gate
-  shared 1-3,000) ARE FLOWN ON THE ITEM-2 COMMIT (below) when it is made: NOT YET. Context: about 60 % left at this line.
+  nothing taken back). Its lanes at length are flown ON 86b3b51e (items 1, 2, 4 and 5 in), each range through the gate
+  (`gate.mjs <label> --athead 86b3b51e --env HOST_RIG_SHARED=1 --env FUZZ_ISLAND_FROM=<n> --env
+  FUZZ_ISLAND_RESTORE_SEQUENCES=250 restoreIslands`, over the mirror with `--env HOST_RIG_PORT=mirror`; the island gate
+  `fuzzIslands` with `FUZZ_ISLAND_SEQUENCES`): the restore lane in process 1-250 (sr1) UNDER WAY; the rest: the lines
+  below as they end. Context: about 40 % left at this line.
 - f6b0e7be's GATES: tests/universe AT-HEAD (f20/g1-universe.log, 137 s) 903 passed, 3 skipped, 0 red. THE EIGHT
   DIRECTORIES AT-HEAD (f20/g1-lead.log, 407 s): 2,216 passed, 7 skipped, 8 red - the known four (wreckStream's two,
   transport's proxy, headSnapshot) AND tests/unit/sim-island/fixtureV7.test.ts and fixtureV6b.test.ts, 2 each ("flown on
