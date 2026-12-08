@@ -502,12 +502,13 @@ async function entryDistances(page: Page, prefix: string): Promise<void> {
 /**
  * WHAT THE FRAME DRAWS OVER ANYTHING THE SUN LIGHTS (round picture-stability 3, item 2): the HDR target as the frame
  * left it (the effects composited, before the resolve, the bloom and the display curve), in absolute luminance. The
- * pixels over DRAWN_OVER_SUNLIT cd/m^2 (four times a white card square to the sun at 1 AU: nothing lit by the sun
- * is that bright, so they are emitters as drawn): their share of the frame, their luminance-weighted level, the share
- * drawn within 4 stops of that level, the 99th percentile and the brightest; beside them what the meter was told
- * (`emissive` of its input: each hint's luminance and coverage) and its sunlit share.
+ * pixels over DRAWN_OVER_SUNLIT cd/m^2 (twice a white card square to the sun at 1 AU: nothing the sun lights
+ * diffusely is that bright, so they are emitters as drawn): their share of the frame, their luminance-weighted level,
+ * the share drawn within 4 stops of that level, the 99th percentile and the brightest, and the share of the frame in
+ * each octave from 2^16 cd/m^2 up; beside them what the meter was told (`emissive` of its input: each hint's luminance
+ * and coverage) and its sunlit share.
  */
-const DRAWN_OVER_SUNLIT = 1.6e5;
+const DRAWN_OVER_SUNLIT = 8e4;
 async function drawnEmitters(page: Page): Promise<Record<string, unknown>> {
   return page.evaluate(async (over) => {
     const core = (globalThis as unknown as { __core: { renderer: { exposureInfo(): { exposure: number; ev100: number }; readHdrPixels(t: 'hdr'): Promise<{ width: number; height: number; data: Float32Array }>; meterInput(): { emissive?: { luminance: number; coverage: number; inside?: boolean }[]; sunLitFraction?: number } | null } } }).__core;
@@ -530,7 +531,17 @@ async function drawnEmitters(page: Page): Promise<Record<string, unknown>> {
     const level = s1 > 0 ? s2 / s1 : 0;
     const within = lums.filter((l) => l >= level / 16).length;
     const m = core.renderer.meterInput();
+    const octaves: Record<string, number> = {};
+    for (const l of lums) {
+      const o = Math.floor(Math.log2(l));
+      octaves[`2^${o}`] = (octaves[`2^${o}`] ?? 0) + 1;
+    }
+    for (const o of Object.keys(octaves)) octaves[o] = +(octaves[o]! / n).toFixed(5);
+    const displayLevel = (globalThis as unknown as { __core: { displayLevel(x: number): number } }).__core.displayLevel;
     return {
+      // (The display level the curve in use gives a grey of 1, 2, 4, 8 and 16 pre-exposed: where white begins.)
+      curve: [1, 2, 4, 8, 16].map((x) => Math.round(displayLevel(x))),
+      octaves,
       ev100: +e.ev100.toFixed(3),
       share: +(lums.length / n).toFixed(5),
       level: +level.toExponential(3),
