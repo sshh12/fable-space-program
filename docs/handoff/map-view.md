@@ -2,10 +2,16 @@
 
 ## FLIGHT-VIEW (round of 2026-12-08; map-view + flight-ui + the chase camera's framing)
 
-STATE: items 1 (7f53312c, src/camera mapFraming / mapRig), 2 (384b09e1, src/map labelledBodies), 3 (484a9dea,
-src/camera chaseSubject) and 4 (822ee1cb, src/ui/hud warmRoots + hud.ts warm copies) committed and unit-proven;
-their pictures (tests/browser/flight-ui/flightView.spec.ts, fa9dda83) in flight, the warm-up's trace
-(hudWarm.spec.ts) not yet flown; the image gate not yet compared. FINDING 1 IS THE PRODUCT'S, NOT THE SPEC'S: the mission spec
+STATE: items 1 (7f53312c, src/camera mapFraming / mapRig), 2 (384b09e1, src/map labelledBodies), 3 (484a9dea +
+eafd7ddc the lens shift, src/camera chaseSubject) and 4 (822ee1cb, src/ui/hud warmRoots + hud.ts warm copies)
+committed and unit-proven. PICTURES (tests/browser/flight-ui/flightView.spec.ts, pages of 0c217bce, 8 of 8, every
+one looked at, out/screens/flight-view/): the map by the M key alone on the pad, in the parking orbit, after the
+injection, in lunar orbit, on the lunar surface, on the way back, at the entry, under drogues - each on the craft's
+sphere's body, no far body named; and map-3b: opened at the Earth, warped into the Moon's sphere, opened again: on
+the Moon. ITEM 3's FIRST PICTURES MISSED: the canopies in, the capsule behind the HUD's bottom housing - cured by
+eafd7ddc (lens shift), RE-FLYING with the warm-up's trace (hudWarm.spec.ts, class gpu). The image gate not yet
+compared. Before | after composites: out/scratch/flight-view/item1-*.png, item2-*.png (pair.mjs).
+FINDING 1 IS THE PRODUCT'S, NOT THE SPEC'S: the mission spec
 (`tests/browser/mission/lunar-direct.spec.ts` `setViewAndWait`) takes its `-map` shots with
 `window.__test.setView('map')` alone - no focus, no zoom, no orbit; the map rig (`src/camera/mapRig.ts`) keeps the
 focus of its FIRST opening (the Earth, on the pad) for the rest of the flight, and nothing moves it at a change of
