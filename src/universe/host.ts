@@ -61,7 +61,6 @@ import {
   decodeIsland,
   FarSet,
   isDebris,
-  nextGridTick,
   orbitOf,
   railsStateAt,
   reachTime,
@@ -2898,6 +2897,16 @@ export class UniverseHost {
     const far = this.far(h.clockId);
     if (far.terrainHeld()) return false;
     if (this.movingIn.size > 0 && this.awaitsMoveIn(h)) return false;
+    // A JUMP IS ONE LANDING (request contact-docking-9, the lead's decision; island codec version 7): under the canonical
+    // cut the island is told where its next landing is - the `jump` input, stamped WHERE IT STANDS (stamped at the
+    // directory's tick it would name its own tick and be refused) - and its one rails advance lands there in one call.
+    // The input is the fact (state in the island's bytes, journaled, carried to replicas); the advance is a landing the
+    // rule implies (`rails`: not written). Not again while the island holds that jump (it landed short of it at an event
+    // of its own and goes on to it). Without the cut a jump changes no landing: nothing is given. Switch `host.jump`.
+    if (h.island.canonicalCut && h.island.jumpTo !== rec.tick && !ruleOff('host.jump')) {
+      const receipt = this.giveInput(h, { tick: h.island.tick, accountId: DIRECTORY_ACCOUNT, seq: this.u.nextInputSeq(h.id) ?? 0, kind: 'jump', toTick: rec.tick });
+      if (receipt.report) this.absorb(h, receipt.report);
+    }
     return this.rails(h, far, rec.tick) !== null;
   }
 
@@ -4300,7 +4309,8 @@ export class UniverseHost {
             // landing - the next tick of the grid of its rate (`nextGridTick`), an event of its own, its merge tick - is
             // beyond the tick the pass asks of it, it stands where it stands (on rails, short of its due tick by less
             // than a stride, never stepped to catch up) and the pass is not short (`onCut`).
-            const grid = nextGridTick(h.island.tick, h.island.rate);
+            // (The island's next landing of the cut: the next tick of its grid, or of a jump in force - `nextCutTick`.)
+            const grid = h.island.nextCutTick();
             const own = h.island.nextEvent();
             if (limit < grid && (own === null || own.tick > limit) && (h.island.mergeTick === null || h.island.mergeTick > limit)) {
               onCut = true;

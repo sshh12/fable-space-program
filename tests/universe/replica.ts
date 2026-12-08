@@ -22,7 +22,7 @@ import type { SimEvent } from '@/core/contracts/sim';
 import { decodeFrame, encodeFrame, encodeMessage } from '@/net/codec/framing';
 import { HandleTableIn, HandleTableOut } from '@/net/codec/handles';
 import { quantizePose } from '@/net/codec/quant';
-import { decodeIsland, decodeIslandInput, nextGridTick, opOfWire, type Island, type IslandInput } from '@/sim/island';
+import { decodeIsland, decodeIslandInput, opOfWire, type Island, type IslandInput } from '@/sim/island';
 import type { SeatInput } from '@/universe/host';
 import { HostMessages, controlsOfWire, inputOfCommandEvent, inputsOfControlState, type EnterReason, type MessagesOptions, type SessionKey } from '@/universe/messages';
 import { TPS } from './fixtures';
@@ -315,7 +315,8 @@ export class Replica {
           continue;
         }
       }
-      if (this.cut === 'canonical') next = Math.min(next, nextGridTick(now, island.rate));
+      // (The island's next landing of the cut: its grid's next tick, or a jump in force - `nextCutTick`.)
+      if (this.cut === 'canonical') next = Math.min(next, island.nextCutTick());
       if (!island.mustIntegrate()) island.advanceTo(next);
       if (island.tick === now) island.step();
     }
