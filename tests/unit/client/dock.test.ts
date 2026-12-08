@@ -45,9 +45,11 @@ function dock(copier: 'state' | 'codec'): Dock {
   server.recordOps = true;
   server.applyInput(input(server.tick, { kind: 'seat', vesselId: 'visitor', aboard: true }));
   const before = server.members.map((m) => m.vessel.id);
-  const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, copier: copier === 'state' ? stateCopier : codecCopier });
+  // (By the server's schedule, as every session's replica since request contact-docking-6: fed the server's `stepped` records and a frame of every control tick.)
+  const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, copier: copier === 'state' ? stateCopier : codecCopier, followSchedule: true });
   replica.enter({ island: 1, islandId: server.id, epoch: 1, tick: server.tick }, server.encode());
   const queue: { at: number; fn: () => void }[] = [];
+  const stream: { at: number; fn: () => void }[] = [];
   const later = (ticks: number, fn: () => void): void => void queue.push({ at: server.tick + ticks, fn });
   const asked: string[] = [];
   const opKinds: Record<string, number> = {};
@@ -60,6 +62,15 @@ function dock(copier: 'state' | 'codec'): Dock {
       opKinds[op.body.op] = (opKinds[op.body.op] ?? 0) + 1;
       const m: IslandOpMessage = { type: 'islandOp', island: 1, epoch: 1, tick: op.tick, seq: ++opSeq, vesselId: op.vesselId, body: op.body as IslandOpBody, checksum: op.checksum };
       later(WAY, () => replica.op(m));
+    }
+    // (The schedule and the frames on their own list: they never stop coming, and "everything delivered" is of the operations.)
+    if (r.stepped) {
+      const record: IslandOpMessage = { type: 'islandOp', island: 1, epoch: 1, tick: r.stepped.first + r.stepped.count, seq: ++opSeq, vesselId: '', body: { op: 'stepped', first: r.stepped.first, count: r.stepped.count }, checksum: null };
+      stream.push({ at: server.tick + WAY, fn: () => replica.op(record) });
+    }
+    if (server.tick % 4 === 0) {
+      const at = server.tick;
+      stream.push({ at: server.tick + WAY, fn: () => replica.frame(at) });
     }
     if (r.events.some((e) => e.type === 'docked')) docked = true;
     if (server.tick % 120 === 0) {
@@ -78,6 +89,7 @@ function dock(copier: 'state' | 'codec'): Dock {
       if (i < 0) break;
       queue.splice(i, 1)[0]!.fn();
     }
+    while (stream.length > 0 && stream[0]!.at <= server.tick) stream.shift()!.fn();
     replica.advance(server.tick + LEAD);
     if (replica.needsResync) {
       asked.push(replica.needsResync);

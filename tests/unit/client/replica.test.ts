@@ -49,7 +49,7 @@ class Twin {
   stalledUntil = -Infinity;
   /** A key at every second of the server's ticks (a test that counts restores switches them off). */
   autoKeys = true;
-  private readonly queue: { at: number; fn: () => void }[] = [];
+  private readonly queue: { at: number; fn: () => void; record?: true }[] = [];
   /** The control ticks of the server whose frame is on its way to the replica (`PredictingReplica.frame`: what a session hears as a delta). */
   private readonly frames: number[] = [];
   private opSeq = 0;
@@ -68,7 +68,8 @@ class Twin {
     // The pilot's thrusters push from the start: the island is integrated, so the ring holds every tick.
     this.serverInput({ kind: 'command', vesselId: 'alpha', command: { kind: 'rcs', on: true } }, this.server.tick);
     this.serverInput({ kind: 'controls', vesselId: 'alpha', controls: controls({ translate: { x: 0.3, y: 0, z: 0 } }), sasHold: null }, this.server.tick);
-    this.replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, ringStride: STRIDE, copier: COPIER === 'codec' ? codecCopier : stateCopier });
+    // (On the server's schedule, as a session's replica is: the Twin sends the run of every step it makes, request contact-docking-6.)
+    this.replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, ringStride: STRIDE, copier: COPIER === 'codec' ? codecCopier : stateCopier, followSchedule: true });
     this.enter();
     this.advance();
   }
@@ -96,6 +97,12 @@ class Twin {
 
   private report(r: AdvanceReport): void {
     for (const op of r.ops) this.sendOp(op);
+    // (The server's schedule, as every stream of protocol 9 carries it: the run of the step, behind its operations.)
+    if (r.stepped) {
+      const record: IslandOpMessage = { type: 'islandOp', island: 1, epoch: 1, tick: r.stepped.first + r.stepped.count, seq: ++this.opSeq, vesselId: '', body: { op: 'stepped', first: r.stepped.first, count: r.stepped.count }, checksum: null };
+      // (In the stream's order with the operations and the keys; marked, because it never stops coming: "everything delivered" is of the rest.)
+      this.queue.push({ at: this.server.tick + WAY, fn: () => this.replica.op(record), record: true });
+    }
     for (const event of r.events) {
       if (event.type !== 'stageFired' && event.type !== 'legsToggled') continue;
       const tick = this.server.tick;
@@ -179,10 +186,12 @@ class Twin {
   /** Both stand at one control tick with nothing on the wire: the server is brought to the replica's tick and the replica is the server's island to the bit. */
   expectTheServersIsland(): void {
     this.run(2 * WAY);
-    for (let i = 0; i < 400 && (this.queue.length > 0 || (this.server.tick + LEAD) % 4 !== 0); i++) this.run(1);
-    expect(this.queue.length, 'everything was delivered').toBe(0);
+    const waiting = (): number => this.queue.filter((x) => x.record !== true).length;
+    for (let i = 0; i < 400 && (waiting() > 0 || (this.server.tick + LEAD) % 4 !== 0); i++) this.run(1);
+    expect(waiting(), 'everything was delivered').toBe(0);
     const at = this.replica.tick;
-    while (this.server.tick < at) this.server.step();
+    // (Each step reported as the stream would: its run goes onto the wire, or the replica later reads those ticks as rails.)
+    while (this.server.tick < at) this.report(this.server.step());
     expect(this.replica.needsResync).toBeNull();
     expect(this.replica.island!.members.map((m) => m.vessel.id)).toEqual(this.server.members.map((m) => m.vessel.id));
     expect(this.replica.island!.hash()).toBe(this.server.hash());
@@ -743,7 +752,8 @@ describe.each([
     const cruise = (hold: boolean): { replica: PredictingReplica; t0: number } => {
       const server = make();
       expect(server.mustIntegrate()).toBe(false);
-      const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 60, tailTicks: 360, copier: COPIER === 'codec' ? codecCopier : stateCopier });
+      // (On the server's schedule as a session's replica is; the link is lost here, so nothing of it is known past the island sent.)
+      const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 60, tailTicks: 360, copier: COPIER === 'codec' ? codecCopier : stateCopier, followSchedule: true });
       replica.enter({ island: 1, islandId: 'i-1', epoch: 1, tick: server.tick }, server.encode());
       let ms = 0;
       for (let i = 1; i <= 90; i++) replica.advance(server.tick + i * STEP, (ms += FRAME));

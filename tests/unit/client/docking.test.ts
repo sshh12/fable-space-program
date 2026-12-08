@@ -44,6 +44,7 @@ import { quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
 import { v3 } from '@/core/math/vec3';
 import { createDockingPilot } from '@/pilot';
+import { TOLERANCE } from '@/client/net/replica';
 import { decodeIsland } from '@/sim/island';
 import { UNCARRIED } from '@/universe/messages';
 import { armTargetPort, FERRY_PORT, STATION_PORT, tandemLibrary } from '../docking/dockSession';
@@ -429,7 +430,7 @@ describe('two pilots through a hard dock and an undock over the wire, each a Net
     const kinds = (bot: Bot): SimEvent[] => bot.events.map((e) => e.event).filter((e) => DOCKING.has(e.type));
     const statsOf = (bot: Bot): string => {
       const st = bot.stats;
-      return `the island asked for ${st.resyncsAsked} time(s) ${JSON.stringify(st.resyncReasons.map((x) => x.slice(0, 140)))}, checksum mismatches ${st.checksumMismatches}, islands entered ${st.enters}; corrections ${st.corrections.count} (the largest ${st.corrections.maxSize.toFixed(4)} m), RESYNCED ${st.corrections.resynced}; reversals ${st.reversals} ${JSON.stringify(st.reversalKeys)}; hashes ${bot.hashes.different} of ${bot.hashes.compared} differ unexplained (${bot.hashes.atOperation} at an operation, ${bot.hashes.inContact} with a member followed through a contact, ${bot.hashes.atEnter} at an island's entry, ${bot.hashes.queued} queued; first ${JSON.stringify(bot.hashes.first)})`;
+      return `the island asked for ${st.resyncsAsked} time(s) ${JSON.stringify(st.resyncReasons.map((x) => x.slice(0, 140)))}, checksum mismatches ${st.checksumMismatches}, islands entered ${st.enters}; corrections ${st.corrections.count} (the largest ${st.corrections.maxSize.toFixed(4)} m), RESYNCED ${st.corrections.resynced}; reversals ${st.reversals} ${JSON.stringify(st.reversalKeys)}; hashes ${bot.hashes.different} of ${bot.hashes.compared} differ unexplained (${bot.hashes.atOperation} at an operation, ${bot.hashes.inContact} with a member followed through a contact, ${bot.hashes.atEnter} at an island's entry, ${bot.hashes.afterMerge} of an assembly merged from copies held to the tolerances (the largest ${bot.hashes.afterMergeLargest.position.toExponential(2)} m, ${bot.hashes.afterMergeLargest.velocity.toExponential(2)} m/s), ${bot.hashes.queued} queued; first ${JSON.stringify(bot.hashes.first)})`;
     };
     // THE ISLANDS EACH SESSION WAS SENT, BY THE SERVER'S REASON (`HostMessages.entersOf`).
     const sent = { ann: Object.fromEntries(world.server.feed.entersOf('ann')), bob: Object.fromEntries(world.server.feed.entersOf('bob')) };
@@ -480,19 +481,22 @@ describe('two pilots through a hard dock and an undock over the wire, each a Net
       // THE LEAD'S DECISION: the island names its steps (contact-docking's 99ad1b1f), the stream carries them as `stepped`
       // records (protocol 9, 520d1558; the host's stream 261948cd), the replica's settled ticks follow them (69bde095, and
       // `NetSession` turns it on).
-      // ONE KIND IS LEFT, ON THE STATED-POSE STREAM AND IN ANN'S REPLICA ALONE (builder 10, traced member by member): the
-      // ASSEMBLY THE HARD DOCK MADE, from four ticks after its merge, 1.65 um and some nm/s off the server's with the
-      // same step count, mode and thermal state - the two craft were followed through their contact up to the merge,
-      // where this stream holds a replica's copy of them to the tolerances (their poses are stated and corrected only
-      // beyond 0.2 mm), and the merge made the assembly of those copies. On the compact stream the contact's state forms
-      // make the copies the server's, and the assembly is (0). Not the schedule, not the record's `thresholdWatch` (the
-      // same on both sides): 10 settled control ticks on the tree of d4cf4aba, 8 on that of c9bc4e5a (the rest of the
-      // assembly's ticks there are under queued inputs of Bob's helm). Asserted to EXIST, after the dock and nowhere else,
-      // so that the case turns red the day the stated-pose stream holds a merge after a contact to the bit.
-      if (!COMPACT && bot === ann) {
-        expect(bot.hashes.different, line).toBeGreaterThan(0);
-        for (const at of bot.hashes.first) expect(Number(at.slice(at.indexOf('@') + 1)), line).toBeGreaterThan(dockedAt);
-      } else expect(bot.hashes.different, line).toBe(0);
+      expect(bot.hashes.different, line).toBe(0);
+      // THE KIND `afterMerge`, EXPLAINED AND BOUNDED (builder 10 traced it member by member; the lead's decision): ON THE
+      // STATED-POSE STREAM the two craft are followed through their contact up to the merge, where that stream holds a
+      // replica's copies of them to the reconciliation tolerances (stated poses, corrected only beyond them), and the
+      // hard dock's assembly is made of those copies: Ann's replica holds it 1.65 um and 3 to 10 nm/s off the server's,
+      // with the same step count, mode, temperatures and thresholdWatch, until a whole state of it is sent (the island her
+      // undock costs her). The stream is not changed for it: it holds a member in contact to its tolerances by
+      // construction. HELD: within the tolerances (`TOLERANCE`, the classification's own bound, every other member the
+      // server's exactly), and none before the dock. ON THE COMPACT STREAM NONE: its state forms make the copies exact.
+      if (COMPACT) expect(bot.hashes.afterMerge, line).toBe(0);
+      else {
+        expect(bot.hashes.afterMergeLargest.position, line).toBeLessThanOrEqual(TOLERANCE.position);
+        expect(bot.hashes.afterMergeLargest.velocity, line).toBeLessThanOrEqual(TOLERANCE.velocity);
+        if (bot === ann) expect(bot.hashes.afterMerge, line).toBeGreaterThan(0);
+      }
+      expect(dockedAt, line).toBeLessThan(Infinity);
     }
     // NO ISLAND IS SENT FOR THE DOCK OR FOR A PARTING (reasons 'moved', 'epoch', 'asked': none). THE ISLANDS THE WIRE'S
     // MISSING CARRIERS COST, BY THEIR REASON (src/universe/messages.ts `UNCARRIED`; REQUEST universe-directory-6, open):

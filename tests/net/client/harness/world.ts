@@ -21,10 +21,10 @@ import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type UniverseRules } from '@/
 import type { SimEvent, SimSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { NetSession, type NetSessionOptions, type NetStats } from '@/client/net';
-import { codecCopier } from '@/client/net/replica';
+import { codecCopier, TOLERANCE } from '@/client/net/replica';
 import { createLoopbackPair, injectTransport, ManualScheduler, roundTripProfile, type InjectedTransport, type InjectorProfile, type Transport } from '@/net';
 import { tickOfInstant } from '@/sim/clock';
-import { islandHash } from '@/sim/island';
+import { decodeIsland, islandHash } from '@/sim/island';
 import { scenarioOf } from '@/sim/island/start';
 import { v3 } from '@/core/math/vec3';
 import { loadLibrary } from '../../../../tools/sim/realWorld';
@@ -112,9 +112,11 @@ export class Bot {
    * FLIGHT: its bytes are the server's island as it stood when it was encoded, after the inputs that reached it while
    * it stood at that tick, and the server's hash of the tick was taken when it came there, before them; builder 10,
    * found when the replay by the schedule had cleared every other tick of the two pilots: Bob's island of Ann's first
-   * undock held her five commands queued, the server's hash of that tick none): `compare`.
+   * undock held her five commands queued, the server's hash of that tick none), and `afterMerge` (on the stated-pose
+   * stream, an assembly a hard dock merged from two members held to the tolerances, within them: `afterMerge`, with the
+   * largest offsets it was found at): `compare`.
    */
-  readonly hashes = { compared: 0, different: 0, atOperation: 0, resting: 0, inContact: 0, atEnter: 0, queued: 0, first: [] as string[] };
+  readonly hashes = { compared: 0, different: 0, atOperation: 0, resting: 0, inContact: 0, atEnter: 0, afterMerge: 0, afterMergeLargest: { position: 0, velocity: 0 }, queued: 0, first: [] as string[] };
   /**
    * THE PIECES ON SCREEN, HELD AGAINST THE SERVER'S ISLAND AT THE SAME TICK (review 1, finding 5: on the simulation
    * with the pile, contact-docking's 57c41887, a server WELD was counted as "pieces rejoined" and a weld the
@@ -435,11 +437,56 @@ export class Bot {
         else if (server.contactTicks.has(`${replica.islandId}@${t}`)) this.hashes.inContact++;
         // (The state of the tick is the island the server sent at it: of a later instant of that tick than its hash.)
         else if (replica.enteredAt(t)) this.hashes.atEnter++;
+        // (AN ASSEMBLY MERGED FROM TWO MEMBERS HELD TO THE TOLERANCES, on the stated-pose stream: within them, the rest exact.)
+        else if (this.afterMerge(server, replica, t)) this.hashes.afterMerge++;
         else {
           this.hashes.different++;
           if (this.hashes.first.length < 5) this.hashes.first.push(`${replica.islandId}@${t}`);
         }
       }
+    }
+  }
+
+  /**
+   * THE KIND `afterMerge` (the lead's decision of 2026-12-08 on builder 10's finding): ON THE STATED-POSE STREAM a member
+   * the server follows through a contact is held by a replica to the reconciliation tolerances (its stated poses are
+   * corrected only beyond them), and an assembly a hard dock merges from two such copies inherits what they were off by.
+   * A settled tick is of this kind when it is the stream's (not the compact one, whose state forms make the copies the
+   * server's), an assembly of the island was merged before it from members the server followed through a contact
+   * (`InProcessServer.merges`), no whole state of the island has been sent since (`enteredSince`), THAT ASSEMBLY'S
+   * POSITION AND VELOCITY ARE WITHIN THE TOLERANCES OF THE SERVER'S (`TOLERANCE`) AND EVERY OTHER MEMBER'S ARE THE
+   * SERVER'S EXACTLY. The largest offsets are kept (`afterMergeLargest`). Anything else stays unexplained.
+   */
+  private afterMerge(server: InProcessServer, replica: NetSession['replica'], t: number): boolean {
+    if (server.contact.compact) return false;
+    let merge: InProcessServer['merges'][number] | null = null;
+    for (const m of server.merges) if (m.islandId === replica.islandId && m.tick < t && m.afterContact && (merge === null || m.tick > merge.tick)) merge = m;
+    if (merge === null || replica.enteredSince(merge.tick)) return false;
+    // (A scratch island with a terrain policy of its own: nothing of the live island's ground is held or let go by it.)
+    const d = replica.deps;
+    const mine = decodeIsland({ defs: d.defs, system: d.system, terrain: d.terrain, rules: d.rules, ...(d.resolver ? { resolver: d.resolver } : {}), ...(d.ground ? { ground: d.ground } : {}) }, replica.bytesAt(t)!, { mode: 'predict' });
+    try {
+      let found = false;
+      let dr = 0;
+      let dv = 0;
+      for (const m of mine.members) {
+        const theirs = server.poses.get(`${m.vessel.id}@${t}`);
+        const s = mine.stateOf(m.vessel.id);
+        if (!theirs || !s) return false;
+        const r = v3.dist(theirs.r, s.r);
+        const v = v3.dist(theirs.v, s.v);
+        if (m.vessel.id === merge.vesselId) {
+          if (r > TOLERANCE.position || v > TOLERANCE.velocity) return false;
+          found = true;
+          dr = r;
+          dv = v;
+        } else if (r !== 0 || v !== 0) return false;
+      }
+      if (!found) return false;
+      this.hashes.afterMergeLargest = { position: Math.max(this.hashes.afterMergeLargest.position, dr), velocity: Math.max(this.hashes.afterMergeLargest.velocity, dv) };
+      return true;
+    } finally {
+      mine.dispose();
     }
   }
 

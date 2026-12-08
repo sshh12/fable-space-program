@@ -204,14 +204,18 @@ describe("the session's cost on the app's thread", () => {
     }
     // (The copier is made of the replica's own deps: its islands' terrain asks go through the replica's slot guard.)
     let made: ReturnType<typeof timedCopier> | null = null;
-    const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, ringStride: stride, copier: (deps: IslandDeps) => (made = timedCopier(copierOf(kind, deps))) });
+    // (On the server's schedule, as a session's replica is: the server's runs are handed over as they are made.)
+    const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, ringStride: stride, copier: (deps: IslandDeps) => (made = timedCopier(copierOf(kind, deps))), followSchedule: true });
     const timed = made as unknown as ReturnType<typeof timedCopier>;
     replica.enter({ island: 1, islandId: 'i-1', epoch: 1, tick: server.tick }, server.encode());
+    server.recordOps = true;
     let ms = 0;
+    let recordSeq = 0;
     /** The ring's share of the last frame (its copies and restores), ms. */
     let ringOfLast = 0;
     const frame = (): number => {
-      server.step();
+      const stepped = server.step().stepped;
+      if (stepped) replica.op({ type: 'islandOp', island: 1, epoch: 1, tick: stepped.first + stepped.count, seq: ++recordSeq, vesselId: '', body: { op: 'stepped', first: stepped.first, count: stepped.count }, checksum: null });
       ms += 1000 / 120;
       const r0 = timed.ms;
       const t0 = performance.now();

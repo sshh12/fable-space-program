@@ -90,7 +90,7 @@ class Fall {
   constructor(foresee = true) {
     this.server = decodeIsland(s.deps, bytes, { mode: 'authoritative' });
     this.server.recordOps = true;
-    this.replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, foresee });
+    this.replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, foresee, followSchedule: true });
     this.replica.enter({ island: 1, islandId: this.server.id, epoch: 1, tick: this.server.tick }, this.server.encode());
     this.advance();
   }
@@ -108,6 +108,11 @@ class Fall {
         if (m.vesselId === craftId) this.late.set(m.tick, Math.max(this.late.get(m.tick) ?? -Infinity, this.replica.tick - m.tick));
         this.replica.op(m);
       });
+    }
+    // (The server's schedule, as every stream of protocol 9 carries it: the run of the step, behind its operations.)
+    if (r.stepped) {
+      const record: IslandOpMessage = { type: 'islandOp', island: 1, epoch: 1, tick: r.stepped.first + r.stepped.count, seq: ++this.opSeq, vesselId: '', body: { op: 'stepped', first: r.stepped.first, count: r.stepped.count }, checksum: null };
+      this.later(() => this.replica.op(record));
     }
   }
 

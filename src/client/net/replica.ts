@@ -258,9 +258,10 @@ export interface ReplicaOptions {
    * replica has been sent (`scheduleTo`) is advanced BY IT - a step exactly where a run names the tick, rails elsewhere
    * (src/sim/island/schedule.ts `followSchedule`) - and what it did ahead of what it was told is put to the server's
    * schedule when that arrives (`checkSchedule`: a replay from the first tick at which the two differ). False: its own
-   * rule everywhere (a step while its island must integrate, else rails), for a feeder whose stream does not carry the
-   * schedule. Default false; `NetSession` turns it on (every stream of protocol 9 carries the records: the host's since
-   * universe-directory's 261948cd); the replica-level suites that feed a replica no records leave it off.
+   * rule everywhere (a step while its island must integrate, else rails): what a replica did before protocol 9, kept for
+   * the one case that shows what the schedule cures (tests/unit/client/schedule.test.ts, "on the replicas' own rule").
+   * DEFAULT TRUE: every stream of protocol 9 carries the records (the host's since universe-directory's 261948cd), and
+   * every suite that flies a replica feeds them as the stream does.
    */
   followSchedule?: boolean;
 }
@@ -533,6 +534,8 @@ export class PredictingReplica {
   private enteredTick = -Infinity;
 
   private readonly stride: number;
+  /** `ReplicaOptions.followSchedule` (default true). */
+  private readonly follows: boolean;
   /** The residue of the ticks the ring holds a state of while the island is integrated (`onGrid`). */
   private phase = 0;
 
@@ -546,6 +549,7 @@ export class PredictingReplica {
     this.deps = this.slots.deps;
     this.copier = typeof options.copier === 'function' ? options.copier(this.deps) : (options.copier ?? stateCopier(this.deps));
     this.foresee = options.foresee ?? true;
+    this.follows = options.followSchedule ?? true;
   }
 
   /**
@@ -678,7 +682,7 @@ export class PredictingReplica {
 
   /** The server's schedule is known before `to` now (`scheduleTo`): what the replica did at the ticks it passed before it knew is put to it. */
   private learnSchedule(to: number): void {
-    if (this.options.followSchedule !== true || !this.island || to <= this.scheduleTo) return;
+    if (!this.follows || !this.island || to <= this.scheduleTo) return;
     const from = this.scheduleTo;
     this.scheduleTo = to;
     this.checkSchedule(from, to);
@@ -880,7 +884,7 @@ export class PredictingReplica {
       if (m.tick <= this.enteredTick) return;
       this.runs = joinRuns([...this.runs, { first: m.body.first, count: m.body.count }]);
       // (A record of ticks the replica already held for known, as rails, arrived after a frame of a later tick: what it did there is checked again.)
-      if (this.options.followSchedule === true && m.body.first < this.scheduleTo) this.checkSchedule(m.body.first, Math.min(m.tick, this.scheduleTo));
+      if (this.follows && m.body.first < this.scheduleTo) this.checkSchedule(m.body.first, Math.min(m.tick, this.scheduleTo));
       this.learnSchedule(m.tick);
       return;
     }
@@ -1577,7 +1581,7 @@ export class PredictingReplica {
     for (const t of this.told) if (t.tick > now && t.tick < next) next = t.tick;
     for (const t of this.samples.keys()) if (t > now && t < next) next = t;
     // (Following the server's schedule: where a run of its steps begins.)
-    if (this.options.followSchedule === true) for (const r of this.runs) if (r.first > now && r.first < next) next = r.first;
+    if (this.follows) for (const r of this.runs) if (r.first > now && r.first < next) next = r.first;
     return next;
   }
 
@@ -1597,7 +1601,7 @@ export class PredictingReplica {
    */
   private advanceOnce(now: number, target: number): { reports: AdvanceReport[]; stepped: boolean } | null {
     const island = this.island!;
-    const following = this.options.followSchedule === true;
+    const following = this.follows;
     if (following && now < this.scheduleTo) {
       const step = steppedAt(this.runs, now);
       let to = now + 1;
@@ -1648,7 +1652,7 @@ export class PredictingReplica {
       const stepped = made.stepped;
       this.stats.steps++;
       // (Following the schedule: the replica's own schedule as it was flown, a step from `now` or none from `now` to where it landed.)
-      if (this.options.followSchedule === true) {
+      if (this.follows) {
         if (stepped) this.ownSteps.add(now);
         else if (this.ownSteps.size > 0) for (const t of this.ownSteps) if (t >= now && t < island.tick) this.ownSteps.delete(t);
       }
@@ -1807,6 +1811,11 @@ export class PredictingReplica {
   /** True when the ring's state of `tick` is the island the server sent (`enter`): its bytes as they were encoded, after whatever reached the server's island while it stood at that tick. */
   enteredAt(tick: number): boolean {
     return tick === this.enteredTick;
+  }
+
+  /** True when the island the replica holds was sent after `tick` (a whole state of every member since then). */
+  enteredSince(tick: number): boolean {
+    return this.enteredTick > tick;
   }
 
   /** True when the log holds an operation of the server stamped with `tick` (the ring's state of that tick is of before it: `bytesAt`). */

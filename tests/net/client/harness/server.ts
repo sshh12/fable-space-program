@@ -233,6 +233,12 @@ export class InProcessServer implements ServerHost {
   readonly keysSent: { tick: number; vesselIds: readonly string[]; slots: readonly number[] }[] = [];
   /** Events the host told of, in order. */
   readonly events: { tick: number; event: import('@/core/contracts/sim').SimEvent }[] = [];
+  /**
+   * The hard docks the host told of (`docked`): the island, the assembly the merge made and its tick, and whether the
+   * island followed a member through a contact in the ticks before it (`contactTicks`): the merged vessel is then made of
+   * two members a replica holds to the tolerances on the stated-pose stream (`Bot.hashes.afterMerge`).
+   */
+  readonly merges: { islandId: string; vesselId: string; tick: number; afterContact: boolean }[] = [];
   private readonly gates = new Set<Gate>();
   private readonly byAccount = new Map<string, Gate>();
   private readonly byToken = new Map<string, string>();
@@ -271,7 +277,14 @@ export class InProcessServer implements ServerHost {
         this.notePoses(island);
       },
       events: (source, events) => {
-        for (const event of events) this.events.push({ tick: source.tick, event });
+        for (const event of events) {
+          this.events.push({ tick: source.tick, event });
+          if (event.type === 'docked' && source.islandId !== null) {
+            let afterContact = false;
+            for (let t = source.tick - 4; t < source.tick; t++) if (this.contactTicks.has(`${source.islandId}@${t}`)) afterContact = true;
+            this.merges.push({ islandId: source.islandId, vesselId: event.vesselId, tick: source.tick, afterContact });
+          }
+        }
       },
     });
   }
