@@ -28,6 +28,12 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
   NOT TAKEN - it does not fall out of the IDENT writer (the carried block is another block); a successor's. Next: the golden
   flight and the gate on B's export, then C.
 
+- 2026-12-08, builder 23, LAST (section 28; context: about 700k tokens used): **ALL FOUR ITEMS DONE AND PROVEN ON THEIR
+  EXPORTS. 4d02154f (item 1, settleNascent) and 3584bd1b (item 4, the helm's edges): the golden flight unmoved on both (38 of 39,
+  d534fd6218d2189d at 596,915 steps). The gate on 3584bd1b: 16 red, all the parent's but ONE NEW BY MY SEAT RULE in another
+  package (tests/unit/client/schedule.test.ts: request netcode-client-15).** Open for the lead: the limit of 28.1 (a nascent pair
+  judged on a replica's own state where the server follows a member untold), the twin of an Armed piece (28.3), tests/net not
+  run (28.6). Clean tree of mine.
 - 2026-12-08, builder 23, RUNNING (section 28; context: about 640k tokens used): **ITEM 4 BUILT (28.5, the helm's edges,
   island.ts; no layout change): levers recorded off the helm, the helm follows life, the `helm` input at a seat's own control
   part, the helm record never stale (null or the pilot), a seat refused in a craft another account sits in. helmEdges O3-O6
@@ -4646,3 +4652,19 @@ accepted; the seat in Sam's craft accepted); GREEN on HEAD's src with this islan
 the old rule; each says why): sim-island/inputs.test.ts (a passenger's lever recorded, x2 accounts), inputCarrier.test.ts (the
 queued lever off the helm RECORDED without a step or a landing; a replica given its bytes is the server's, one not given them is
 not; its scene seats pilot-b in the helm's craft by naming none). src/sim/view/seat.ts: one comment made true.
+
+### 28.6 The proofs of 3584bd1b (item 4), and what was not run
+- THE GOLDEN FLIGHT ON ITS EXPORT (`mission-3584bd1b.log`): 38 of 39, :524 and :525 green (596,915 steps, d534fd6218d2189d),
+  :526 the tile identity the one red. (On 4d02154f the same: 28.1.)
+- THE GATE ON ITS EXPORT (`gate-3584bd1b.log`): 2,529 passed, 16 red, 7 skipped. Against 7fa29e6c's 22 (28.4): gone - codec x2
+  and attach-copy x4 (builder 22's 02b03479), crash seed 6 (restated by its owner, bd8c5507); NEW, MINE BY THE SEAT RULE:
+  tests/unit/client/schedule.test.ts "A FLIGHT WITH A REFUSED INPUT" (it seats pilot-b by naming the craft pilot-a sits in;
+  request netcode-client-15). Every other red is the parent's.
+- ITEM 1's ASKED PROOF, `vitest run tests/unit/net/replica.test.ts tests/unit/client`: on 0152dd07 (`client-0152dd07.log`) 0 red
+  (288 passed); on 9fbf205a (builder 21's gate) crash seed 6, pile seed 171, replica seed 3; on 3584bd1b pile seed 171 (the law's:
+  netcode-client-13) and pile's two weld scenes (red on 7ba4d2f0, builder 22's export, not on 9fbf205a), replica seed 3 (its
+  count alone: server-persistence-22, answered), schedule x1 (netcode-client-15). No red of either suite is a replica's
+  disagreement.
+- NOT RUN: tests/net (the stack's suites: the two pilots' docking flight of the client) - the stack slot was not taken; the
+  docking pilot's unit cases (tests/unit/docking/dockingPilot*.test.ts, tests/unit/client/docking.test.ts) are green in the gate.
+  The reviewer's `p-own` itself was not run again: its O3 to O6 are helmEdges.test.ts's cases.
