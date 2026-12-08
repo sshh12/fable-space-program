@@ -62,6 +62,16 @@ materials as the same objects: not a value of LC-1 moves. Concrete, asphalt, ref
 site feature reads each body's set once at its start (`SiteFeatureOptions.materialSet`, default the client build's
 `<assetsUrl>/terrain/<set>/set.json`) and writes nothing of any pad before (`stepPads`); a failed read is reported
 and the pads drawn as before. No site data changes: the definitions' hash does not move.
+PICTURES (tests/browser/terrain/second-site.spec.ts, SECOND_SITE=madrakah, the terrain's own cameras; AFTER on the
+pages of a44f6430, which holds fc368786: out/screens/second-site/fleet-pads-b3-after/; BEFORE: the terrain's run of
+the same spec on the pages of 9fddc0b6, out/screens/second-site/after-9fddc0b6/ - the sheet the lead named), side by
+side in out/screens/fleet-pads/b3-ground/, looked at: madrakah-noon-pad-100m-before-after (the stone field round
+the mount, dark grey before, now a pale grey-tan fill a little greyer and smoother than the desert it lies on; the
+concrete deck as it was), madrakah-noon-row-600m-before-after (the stone field and the ring road's shoulders pale;
+the asphalt ring dark as asphalt is; the far pad's the same), madrakah-sunset-pad-100m-before-after. WHAT STAYS
+DARK on purpose: the asphalt and, along the ring road's outer edge in the 600 m view, a speckled dark band - the
+security fence's chain-link fabric at that distance (crop-row-600m-road-edge.png; steel, 'chainlink', the same at
+Ka Lae), not stone: if that is what the lead saw as boulders, it is the fence, untouched by this item.
 
 ### Item 4: the wordmarks from the menu's turntable
 
