@@ -8,6 +8,13 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 23, RUNNING (section 28; context: about 150k tokens used): **ITEM 1 TRACED (28.1): the replica's nascent
+  list parts from the server's by a fault of `settleNascent`, NOT by a graze inside a nascent pair (the law judges none: a pair
+  born of a separation is skipped whole, unchanged).** The cure (a pair born of an operation of the tick is put back until the
+  tick's last operation) is proven on a patched export of HEAD's src (breakupOutcomes 3 of 3) and WAITS for builder 22's commit
+  of island.ts (its step B is uncommitted in that file: I commit no file it holds). The other packages' three (replica seed 3,
+  crash seed 6, pile seed 171) are NOT this fault: their agreement holds, their scenes' counts moved by the law.
+
 - 2026-12-08, builder 22, RUNNING (section 27; context: about 300k tokens used): **REQUEST contact-docking-14 (vessel and craft
   ids unique by construction, the design approved). ITEM 0 DONE (tests and fixtures only, no byte changed): island-v7b.bin
   written by 9fbf205a's export, fixtureV7b.test.ts 4 green.** STOPPING POINTS PLANNED (where the tree is whole and green in my
@@ -4387,3 +4394,48 @@ IDS THE WRITING COMMIT ISSUED for eight divisions (each part of each tower cut o
 the record; decoded to the island and written again byte for byte; every division issues the writer's ids (and craft ids);
 240 ticks on as the island encoded anew, to the writer's record. On the working tree (src/sim = HEAD 9fbf205a): 4 passed
 (`b22/v7b-wt.log`); typecheck:paths OK (`b22/tc-0.log`).
+
+## 28. BUILDER 23 (2026-12-08): THE LAW'S OPEN REDS (the replica's nascent list, lostWord), THE LUNAR SURFACE SCENE, THE HELM'S EDGES
+
+Logs and scratch: `out/scratch/contact-docking/b23/` (git-ignored; each file names its command). `trace-nascent.test.ts` is the
+trace (run against an export's src by `vitest.over.config.ts`); `patched/src` is HEAD's src with a cure under trial
+(`vitest.patched.config.ts`), never a proof of a commit.
+
+### 28.1 Item 1: WHERE THE SERVER'S AND THE REPLICA'S NASCENT LISTS PART (breakupOutcomes seeds 5 and 6), TRACED
+
+THE PHYSICS FIRST. Nothing in seeds 5 and 6 grazes inside a nascent pair, and the law judges no such graze: a pair born of a
+separation is skipped whole by the pass until it has cleared (island.ts `pairGroups`, `origin === 'separation'` -> not asked),
+as before 9fbf205a. What the two seeds fly (trace on 9fbf205a's export, `trace-seed5.txt`, `trace-seed6.txt`; on the parent
+0152dd07 `parent/`): the first stage is dropped 2 to 5 s after lift-off, NEARLY FULL (1,876 t: `stack~interstage-1` with the
+nine engines, `m1`, `m1-retro`); its pair with the stack clears 0.9 s later (+850 / +894); at +938 / +1002 it comes down on the
+pad and meets a 24 t launch clamp it knocked loose at lift-off at 28.9 / 29.4 m/s. BY THE LAW the clamp meets the stage at
+28.6 m/s (its parts 0 and 3 destroyed) and the stage meets the clamp at 0.37 m/s (no part of it judged over a tolerance); its
+eleven engine joints break in that tick by the joint rule (g, unchanged). ON THE PARENT the same meeting destroyed the stage's
+interstage part itself (the energy rule gave a part of a 1,876 t vessel half the loss of the effective mass): the pieces were
+born of a destroy then, of a joint break now. RIGHT BY THE LEAD'S LAW: a 24 t body barely changes a 1,876 t one's velocity.
+
+THE FAULT (a replica's, of the first order; NOT the law's). The split of +938 makes eleven pieces and eleven nascent pairs on
+both sides, among them `stack~interstage-1` / `stack~m1`, born touching (vesselClearance 0.0000 against the clearance 0.05;
+the server keeps it). The replica applies the tick's operations one by one and judges its pairs again after each
+(`opAccess.settled` -> `settleNascent`, `clearNascent`). The falling stage was followed by the server within the DEBRIS
+tolerances: the replica's copy stood 0.29 m from the server's, and its pieces were cut there. The outcomes come in id order:
+after `stack~interstage-1`'s outcome (the server's state) and before `stack~m1`'s (still the replica's own), the pair is judged
+on states of NEITHER SIDE - 0.289 m apart - and let go. `settleNascent` puts back only what the list held before the replica's
+own upkeep of the tick; a pair BORN OF AN OPERATION OF THE TICK and let go between two of its operations is never put back,
+and `m1`'s outcome finds the list without it (`replica applied outcome stack~interstage-1: nascent lost [stack~interstage-1
+stack~m1]` in the trace; seed 6 the same at +1002, 0.298 m). Latent before the law: on the parent the meeting destroyed the
+interstage part and the pair was never born.
+
+THE CURE (by the rule the code states: "when the last operation of the tick has been applied the states are the server's, and
+so is the list"): `nascentBefore` keeps, besides the list before the upkeep, EVERY PAIR THE TICK'S OPERATIONS BRING in the order
+they come, an empty list's included (it was not kept for an empty list); each settle puts back both (of members still here)
+before the judgement. After the last operation every pair is judged on the server's states. No byte, no state, no rule of the
+server changes (the record is a predicting island's, not state). ON A PATCHED EXPORT OF HEAD's src (`patched-1.log`):
+breakupOutcomes 3 of 3 (seeds 5 and 6 green). NOT COMMITTED YET: island.ts holds builder 22's uncommitted step B; the edit
+goes in when that is committed.
+
+THE OTHER PACKAGES' THREE ARE NOT THIS FAULT (`patched-1.log`, the cure in): tests/unit/net/replica.test.ts seed 3 AGREES at
+every control tick (its (a) and (b) throw at the first miss; the red is the count of control ticks at which no debris is
+followed, 165 of 240 against 180: more pieces survive to grind on the ground under the law); crash.test.ts seed 6 (its
+collision event is no longer made by that seed) and pile.test.ts seed 171 (no weld in that seed's pile) are scenes the law
+flies otherwise. Each stays its owner's request (server-persistence-22, netcode-client-13) with this answer.
