@@ -55,6 +55,12 @@ const AFTER_KEY_SECONDS = 4;
  * time (the lead: a trace runs in class gpu, the numbers in gpu-quiet).
  */
 const TRACE = process.env.COLDSTART_TRACE === '1';
+/**
+ * `COLDSTART_TRACE=boot`: the boot itself is traced, from before the navigation to four seconds after the scene's
+ * first frame (out/scratch/app-integration-1/traces/coldstart-boot-<run>.json; the first frame marked
+ * `legs:begin:1`): where the shell's raster ahead falls and what the GPU process does around the first frame.
+ */
+const TRACE_BOOT = process.env.COLDSTART_TRACE === 'boot';
 const TRACE_CATEGORIES = ['toplevel', 'gpu', 'gpu.dawn', 'disabled-by-default-gpu.dawn', 'gpu.service', 'viz', 'devtools.timeline', 'blink.user_timing', 'v8.gc'];
 /** A list of frame intervals in one line: how many, the median, those of 33 ms or more with their place and the seconds into the list at which each fell. */
 const intervalLine = (list: readonly number[]): { frames: number; median: number; longest: number; of33: { i: number; atS: number; ms: number }[] } => {
@@ -141,6 +147,11 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     }).observe({ type: 'longtask', buffered: true });
   });
 
+  const bootTracePath = path.resolve('out', 'scratch', 'app-integration-1', 'traces', `coldstart-boot-${runName() || 'run'}.json`);
+  if (TRACE_BOOT) {
+    fs.mkdirSync(path.dirname(bootTracePath), { recursive: true });
+    await page.context().browser()!.startTracing(page, { path: bootTracePath, categories: TRACE_CATEGORIES });
+  }
   t0 = Date.now();
   const seconds = (): number => (Date.now() - t0) / 1000;
   const marks: Record<string, number> = {};
@@ -200,6 +211,13 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   };
   await until(() => (window.__app?.frames() ?? 0) > 0, 'the first frame of the scene');
   marks['first frame of the scene'] = seconds();
+  if (TRACE_BOOT) {
+    await page.evaluate(() => performance.mark('legs:begin:1'));
+    // (Four seconds of the moving title after the first frame, then the trace is let go: the marks after it stand.)
+    await page.waitForTimeout(4000);
+    await page.context().browser()!.stopTracing();
+    console.log(`cold start: traced the boot to 4 s after the first frame: ${bootTracePath} (the first frame at the mark legs:begin:1)`);
+  }
   // THE FIRST FRAMES' OWN FUNCTION, BY STAGE, FEATURE AND HOOK (read before the reset below wipes it): runs c15 and
   // c16 had a task of 467 to 688 ms between the end of the wait and the first frame's stamp, which is set at the end
   // of the first frame's function.
