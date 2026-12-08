@@ -84,7 +84,12 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   marked resolved, -48 its items' status.
 - GATES SO FAR: 63443ec6's eight directories AT-HEAD (f21/g1, 420 s): 2,335 passed, 7 skipped, 7 red in 5 files, NONE
   NEW - wreckStream, transport's proxy, headSnapshot (the known), viewReference x3 (as at F20's g4), weld-rows (restated
-  in a5d87181). 0cff95bc and a5d87181 are gated together on a5d87181 (the later holds the earlier): UNDER WAY.
+  in a5d87181). 0cff95bc and a5d87181 are gated together on a5d87181 (the later holds the earlier; neither alone):
+  THE GOLDEN FLIGHT ON a5d87181 (f21/m1, 137 s) 38 of 39, d534fd6218d2189d at 596,915 steps, the one red the tile lines
+  (63443ec6 and 0cff95bc not flown alone: a5d87181 holds them); THE EIGHT DIRECTORIES AT-HEAD ON a5d87181 (f21/g2,
+  396 s): 2,339 passed, 7 skipped, 6 red in 4 files, NONE OURS - wreckStream, transport's proxy, headSnapshot,
+  viewReference x3 (the known); tests/universe inside it: 0 red. The island gate with shared hosts 1-3,000 on a5d87181:
+  UNDER WAY (f21/sh1..3, a range a job).
 - **ITEM 4 (request -45, a pad's hold before the seat): NOT BUILT - context.** What F21 read and would build: the hold of
   a pad is today the interval booked AT the seat (pads.ts books it and calls `takeSeat`, which opens the island at
   once; the `padHold` timer is armed from `seatedUpMs`). OF THE REQUEST'S TWO WAYS, (a) KEEPS ONE TRUTH: the pad's
