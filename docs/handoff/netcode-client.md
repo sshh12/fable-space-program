@@ -62,7 +62,13 @@ STATE (the newest line is the truth):
   (1.214 m with the reach raised), near-tier thrust 2.570 m. SEEDS 0 TO 99: stated 0 reversals, 12 resyncs in 9 staging runs
   (3, 12, 15, 30, 54, 66, 72, 84, 90 - the same runs), 239 of 2,896 overtaken; compact 0 / 0 / 0 of 3,125 - builder 14's and
   12's exactly. THE LANDING LINE 7 of 7 EACH STREAM. REQUEST netcode-client-12 RESOLVED (dated section: THE UNIVERSE'S DEFAULT
-  CAN TURN). RUNNING: the tick-by-tick check (`b15/ticks.sh 9ba228f2`). Context: about 40 % left.
+  CAN TURN). Context: about 40 % left.
+- **THE TICK-BY-TICK CHECK ON 9ba228f2** (builder 11's probe, `b15/ticks.sh 9ba228f2`, the overlay `b11/b15-ticks`, gated, each
+  stream; `b15/ticks-{stated,compact}-9ba228f2.jsonl`, by `b11/tickdiff.mjs`): THE 419,991 SETTLED CONTROL TICKS COMPARED ARE
+  BUILDER 12's SET TICK FOR TICK (against `b12/ticks-cut.jsonl`, 9bc08f87 on the harness's server of before the carrier): 0
+  only mine, 0 only builder 12's, every one the server's (0 unexplained); the compact stream's set is the stated one's, tick
+  for tick. (Builder 14 did not run it: the product's stream and the carrier between leave the compared ticks where they were.)
+  RUNNING: the browser batch (gpu-shared, `b15/browser-batch.log`).
 - **ITEM 3 (THE RIG): NOT BUILT THIS ROUND - REQUEST server-persistence-21 FILED (5fc82a73).** What I read: `ShardCore`
   (server/shard/core.ts) builds its host `shared: true` (:494, :561) and speaks the link (`ToShard` / `FromShard`,
   server/link/messages.ts); tests/unit/server/rig.ts passes it on a clock the test moves (`makeRig`; `rig.seed`,
