@@ -68,3 +68,16 @@ What each cure is, once the lead says in which file:
    port's face), whose model fleet-pads or the next vehicle builder then draws; `kestrel-les`'s model stays the
    lunar stack's to the byte.
 The pin in tests/unit/vehicle/parts.test.ts stays.
+
+## fleet-pads builder 2, 2026-12-08: the lead's two cures, built; NEITHER COMMITTED (docs/handoff/fleet-pads.md, item 5)
+
+1. Atoll (the lead's cure: the port at the hull's radius on a saddle part): IT DOES NOT FIT UNDER THE FAIRING. With
+   the saddle (`dock-saddle-h`, built and measured) the port's base stands at 2.25 m from the axis and its 2.9 m rim
+   reaches 3.468 m where the 6.6 m ogive fairing's inner wall is at 3.240 m (parts.test.ts: "sc-aft-port reaches
+   through sc-fairing"); on the bare skin it would still reach 3.33 m. The port sits inside the hull because only
+   there it fits. The lead's choice: the aft port on the core's aft end (on the axis), a type C port on the side, or a
+   wider fairing. Pinned by name in tests/unit/vehicle/seats.test.ts. The saddle's files: out/scratch/fleet-pads/b2/saddle/.
+2. Kestrel LF (the lead's cure: `kestrel-les-lf`): built (part, model, assembly line, the pin dropped: parts.test.ts
+   green) and kept in out/scratch/fleet-pads/b2/kestrel-les-lf/; the corpus's Kestrel LF blobs (codec v4, recorded
+   under the current definition) must be re-recorded and re-pinned before it can be committed green
+   (tests/unit/sim-vessel/codec.test.ts, tools/dev/guard-pins.test.ts: not fleet-pads' paths).
