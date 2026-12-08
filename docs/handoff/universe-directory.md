@@ -107,9 +107,9 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   lines and looks counted: f18/probe/warp-company.test.ts, w2.log.) Not covered: an island whose members are ALL
   unattended and not let go on a warped clock - none was found by these scenes; F17's figure was by reading.
 - ITEM 5, THE PROOFS OWED (F17's chain2), each a gated job on its commit's export: THE RESTORE LANE OVER THE MIRROR ON
-  4b1bd168, seeds 1-500 (r4bA, 1,171 s - too near twenty minutes, so the rest is cut to 250 a job): 2,994 kills and
-  restores, 19,975 operations compared, 0 sequences differ. THE REST RUNNING from 12:50Z as out/scratch/universe-
-  directory/f18/chain3.sh fde74d64 (4b1bd168's 501-1000 over the mirror; on fde74d64 the island gate over the mirror
+  4b1bd168, seeds 1-1,000 (r4bA 1-500 in 1,171 s - too near twenty minutes, so the rest is cut to 250 a job; r4bB,
+  r4bC): 5,996 kills and restores, 39,975 operations compared, 0 SEQUENCES DIFFER. THE REST RUNNING from 13:22Z as
+  out/scratch/universe-directory/f18/chain3.sh fde74d64 (on fde74d64 the island gate over the mirror
   6 x 500, the restore lane in process and over the mirror 4 x 250 each, the session's gate): results in f18/*-summary.log.
 - **ITEM 4, BISECTED: THE TWO VESSELS OF SEED 1696 ARE contact-docking's 78693abb** ("IT CHANGES WHAT A DESTRUCTIVE
   CONTACT DOES"; seed 1696 alone, `FUZZ_ISLAND_FROM=1696 FUZZ_ISLAND_SEQUENCES=1`, the DONE line's counts, each on the
