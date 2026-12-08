@@ -96,7 +96,12 @@ function alone(): Pair & { id: string } {
  * destroyed (THE CRASH LAW of request contact-docking-15: the adapter meets the tower at 150 x 3.8 / 15.8 = 36 m/s; it met
  * the apex cover of 60 kg that struck it until the law at 0.75 m/s, and lost nothing), the engine that hung on it is a
  * piece of its own, born of the break and followed from its birth.
- * THE HOST THEN REMOVES THE ADAPTER'S REMAINS (an operation, as a recovery or an expiry is): the piece is alone.
+ * THE HOST THEN REMOVES WHAT IS LEFT OF BOTH WRECKS BUT THE PIECE (an operation each, as a recovery or an expiry is): the piece
+ * is alone. (Until the law the striker was a 60 kg cover that the blow destroyed whole, and the adapter's remains were the
+ * only neighbour to take away. A striker heavy enough to break a part off 12 t under the law is a wreck of its own: the
+ * tower's `les` part is destroyed and its jettison motor flies on beside the piece at some 130 m/s, inside the Armed margin
+ * (200 m) for about 140 ticks - longer than the follow time this case is about (builder 23, hand-off 28.3). The case's law is
+ * "a piece whose neighbours are gone"; the scene now takes them all, and no number of the scene changed.)
  */
 function bornAlone(): Pair & { id: string; removedAt: number } {
   const server = createIsland(deps, { id: 'i-1', tick: TICK0 - 5, bodyId: 'earth' });
@@ -115,11 +120,15 @@ function bornAlone(): Pair & { id: string; removedAt: number } {
     piece = server.members.map((m) => m.vessel.id).find((id) => id !== 'alpha' && id !== a.id && id.startsWith('wreck-a')) ?? null;
   }
   if (piece === null) throw new Error('the scene: no piece was born of the break');
-  // (The host's own operation: it applies it to the island and sends it to every holder, stamped with this tick.)
+  // (The host's own operations: it applies each to the island and sends it to every holder, stamped with this tick.)
+  const rests = server.members.map((m) => m.vessel.id).filter((id) => id !== 'alpha' && id !== piece);
+  if (!rests.includes(a.id)) throw new Error('the scene: the adapter is gone already');
   for (const island of [server, p.replica]) {
-    const rest = island.member(a.id);
-    if (rest === null) throw new Error('the scene: the adapter is gone already');
-    island.applyOp({ op: 'remove', slot: rest.slot, reason: 'removed' });
+    for (const id of rests) {
+      const rest = island.member(id);
+      if (rest === null) throw new Error(`the scene: "${id}" is not a member of both`);
+      island.applyOp({ op: 'remove', slot: rest.slot, reason: 'removed' });
+    }
   }
   return { ...p, id: piece, removedAt: server.tick };
 }
@@ -166,10 +175,17 @@ describe('the word about a member in the Armed tier', () => {
     expect(armedAt).toBeGreaterThan(0);
     expect(armedAt).toBeLessThan(120);
     expect(after.length).toBeGreaterThan(0);
-    // HELD AGAINST ITS TWIN AS IT IS AT THE TICK: the one exact word when its follow time is over, and no more. (Read
-    // where it stood when it was Armed, the piece "left" the debris tolerance every few ticks: fifteen state forms
-    // of a state half a second old, each under the island's stamp, until this round.)
-    expect(after.length).toBeLessThanOrEqual(2);
+    // HELD AGAINST ITS TWIN AS IT IS AT THE TICK: every word of it is of the island's tick - the replica refuses none
+    // (read where it stood when it was Armed, as until the round of the finding, each was a state half a second old under
+    // the island's stamp, and refused) - and NONE AFTER ITS FOLLOW TIME but the one exact word that ends it.
+    // RESTATED UNDER THE CRASH LAW (builder 23, hand-off 28.3): the law asked "the one exact word, and no more", which the
+    // scene of before met because its piece barely turned. Under the law the piece is an engine thrown by two blasts and
+    // tumbling at 18.5 rad/s; its twin is integrated where the member and the replica's copy go on their conic in the Armed
+    // tier, and it parts from them by the debris tolerance of angle within a control interval: the piece is told at each
+    // control tick of its follow time, the replica's copy found the server's member TO THE BIT before every one of those
+    // words (b23/lostword2.txt). Exact and bounded by the follow time; the count is no law of the island.
+    const followTicks = Math.round(deps.rules.contact.outcomeFollowTime * 120);
+    expect(told.every((o) => o.tick - p.removedAt <= followTicks + 4), `${told.map((o) => o.tick - p.removedAt).join(', ')}`).toBe(true);
     expect(p.refused).toEqual([]);
     expect(p.replica.hash()).toBe(p.server.hash());
     expect(p.server.outcomePending(p.id)).toBe(false);
