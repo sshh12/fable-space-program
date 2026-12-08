@@ -312,7 +312,7 @@ export class IslandIsolate {
   static async start(o: IslandIsolateOptions): Promise<IslandIsolate> {
     const iso = new IslandIsolate(o);
     try {
-      const options = { universe: iso.mirror, terrain: o.terrain, recordOps: true, canonicalPose: canonicalPoseOp, checkpoints: o.cadence, materialise: (rec: PortVessel) => iso.materialise(rec) };
+      const options = { universe: iso.mirror, terrain: o.terrain, recordOps: true, shared: true, canonicalPose: canonicalPoseOp, checkpoints: o.cadence, materialise: (rec: PortVessel) => iso.materialise(rec) };
       // (The hook reads `host.frames`: the host is named before anything can ask it for a craft.)
       const t0 = performance.now();
       if (o.stored) iso.host = await restoreHost(options, o.stored);

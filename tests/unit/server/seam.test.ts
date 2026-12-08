@@ -180,7 +180,7 @@ function localHost(b: Awaited<ReturnType<typeof bench>>): Flier & { host: Univer
     warmStartSurface(host.frames, rec.bodyId, vessel, utOfTick(tick));
     return vessel;
   };
-  host = new UniverseHost({ universe: u, terrain: flatTerrain(defs), recordOps: true, canonicalPose: canonicalPoseOp, checkpoints: DEFAULT_CHECKPOINT_CADENCE, materialise });
+  host = new UniverseHost({ universe: u, terrain: flatTerrain(defs), recordOps: true, shared: true, canonicalPose: canonicalPoseOp, checkpoints: DEFAULT_CHECKPOINT_CADENCE, materialise });
   const lines = (): HostLine[] => [...host.islands.values()].sort((x, y) => (x.id < y.id ? -1 : 1)).map((h) => ({ islandId: h.id, clockId: h.clockId, tick: h.island.tick, hash: h.island.hash(), members: h.island.members.map((m) => m.vessel.id), behind: h.behind }));
   return {
     host,

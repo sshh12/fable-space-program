@@ -224,7 +224,7 @@ export class ShardCore {
   private readonly gate = new Told<FromShard>(() => this.port);
   private lanes!: LaneExecutor;
   /** What every host of this isolate is made with (`migrate` makes a second). */
-  private hostOptions!: { terrain: TerrainProvider; recordOps: boolean; canonicalPose: typeof canonicalPoseOp; checkpoints: CheckpointCadence; materialise: (rec: PortVessel) => Vessel | null };
+  private hostOptions!: { terrain: TerrainProvider; recordOps: boolean; shared: boolean; canonicalPose: typeof canonicalPoseOp; checkpoints: CheckpointCadence; materialise: (rec: PortVessel) => Vessel | null };
   private migrations = 0;
   private frames!: BodyFrames;
   private ground!: ShardGround;
@@ -489,7 +489,9 @@ export class ShardCore {
     this.rules = rulesOfSettings(defs, this.deps.settings);
     // (The pilots' last durable input numbers, up-time going on from the store's, the store's durable number: the directory's.)
     this.dir.begin(stored, inputs);
-    const options = { terrain: this.deps.terrain, recordOps: true, canonicalPose: canonicalPoseOp, checkpoints: this.deps.settings.cadence, materialise: (rec: PortVessel) => this.materialise(rec) };
+    // A HOST OF A SHARED UNIVERSE (request server-persistence-17; `HostOptions.shared`): it reads the rules' bound of an
+    // island's work (`contact.islandWorkPerTick`, a bucket) and lands its islands on the canonical cut.
+    const options = { terrain: this.deps.terrain, recordOps: true, shared: true, canonicalPose: canonicalPoseOp, checkpoints: this.deps.settings.cadence, materialise: (rec: PortVessel) => this.materialise(rec) };
     this.hostOptions = options;
     // THE GROUND THE SIMULATION IS PROMISED (`./ground.ts`): which bodies are home is `BodyFrames`' statement of the
     // library, read here and decided nowhere in server/. Every home body is in before anything of the universe is made.
@@ -556,7 +558,7 @@ export class ShardCore {
     const defs = this.deps.defs;
     this.system = createBodySystem(defs);
     this.rules = rulesOfSettings(defs, this.deps.settings);
-    const options = { terrain: this.deps.terrain, recordOps: true, canonicalPose: canonicalPoseOp, checkpoints: this.deps.settings.cadence, materialise: (rec: PortVessel) => this.materialise(rec) };
+    const options = { terrain: this.deps.terrain, recordOps: true, shared: true, canonicalPose: canonicalPoseOp, checkpoints: this.deps.settings.cadence, materialise: (rec: PortVessel) => this.materialise(rec) };
     this.hostOptions = options;
     this.frames = new BodyFrames(this.system, this.deps.terrain);
     this.ground = new ShardGround({ terrain: this.deps.terrain, ...homeGround(this.frames), pads: (siteId) => this.padGround(siteId), now: this.deps.now, log: this.deps.log });
