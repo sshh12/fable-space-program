@@ -7,22 +7,52 @@ B04 to B13 of docs/qa/v2/trailer-platform-feedback.md 2.2 and 2.3.
 
 THE TABLE, scene by scene. "Blinks" = single-frame events at T > 32 levels (luma of frame i over both neighbours),
 per 100 frames: all / of 16 px and more / of 256 px and more; the largest event in px; blink pixels per frame; the
-period (frames). 360 frames a scene unless said; 2560 x 1440, `scale=1&governor=off`. HEAD = pages of 6f5dc332 (job
-A) and 98cb147d (job B: the switches of the experiments, off; no pixel of the game moves).
+period (frames). 360 frames a scene unless said; 2560 x 1440, `scale=1&governor=off`. BEFORE = pages of 6f5dc332
+(job A) and 98cb147d (job B: the experiments' switches, off; no pixel of the game moves). AFTER = pages of 6acea7b0
+(job 7: holds f2b28840 rules 6 and 7, bf261018 the disc test, e5f3d3bc the bloom's history; NOT 669fbd2f the flare,
+NOT 2d7d0a5e the meter's larger share), and on the same page the bloom as it was (`~bloomhist`, the A/B).
 
 | scene | blinks before (HEAD) | cause (by experiment) | cure | blinks after |
 |---|---|---|---|---|
-| a-moon-crescent (B10) | 8.1 / 6.7 / 3.9; largest 1,235 px (5,761 at T>16), a glow ball one frame in 8 to 32 (events on two jitter phases: app frame mod 8 = 3 or 0; NOT the probe's 12); EV flat at -6 | experiments next | - | - |
-| b-pad-floodlit (B13, B12), sun 6 deg under the horizon | 2,484 / 8.6 / 0; largest 27 px; 52 px a frame; period 8 (the jitter) | - | - | - |
-| c-cockpit-cw (B12), parking orbit, SAS and RCS lamps lit | 284 / 0 / 0; largest 6 px; 3.7 px a frame: THE LAMPS DO NOT STROBE IN A CALM CABIN | - | - | - |
-| c-cockpit-entry (B12), the peak heating | 50,000+ / 4,960 / 862 a 100 frames; 18,234 px a frame: EVERY EDGE - the cabin's vibration (cockpits/kestrel.json: 7.3, 11.9 and 17.6 Hz, up to 4 mm) moves the eye each frame | the shake, not the render (cockpit's) | - | - |
-| d-lunar-surface (B12) | 1,536 / 0 / 0; largest 8 px; 22 px a frame; period 8 | - | - | - |
-| d-lunar-surface-close (13 m) | 564 / 0 / 0; largest 8 px; period 8 | - | - | - |
-| e-plume-far (B11) | measuring (fov 8 failed: the terrain's pools, a page error) | - | - | - |
-| f-sunrise-leo (B08), 2,400 frames | blinks 1.3 px a frame, largest 18; THE EXPOSURE: target to -7 (EV_MIN) while the disc crosses the geometric limb (sunFromLimb -0.21 to 0), EV 5.2 -> -2.3 in 3 s, mean luma 12 -> 57, then back to 6 in one step | the rules under the sun held by the disc's visible share while the air takes all its light (transmittance 0 along the centre ray): the incident bound and the cap sit at sunny 16 of zero light | METER2 rule 6 (written, unit case green, not flown) | - |
-| f-sunrise-moon (B07) | measuring | - | - | - |
-| g-entry-chase (B09), night side, held at the peak | 0 blinks (a still frame). EV: target rises to 18 = METER2_EV_MAX (the top of the scale) at 72 km (1.28 MW/m2); at 16 m the sheath is white at EV 18; at 120 m the target is 14.8 and the exposure follows it up at 0.5 EV/s (rule 5) | - | - | - |
+| a-moon-crescent (B10), EV -6 | 8.1 / 6.7 / 3.9; largest 1,235 px (5,761 at T 16): a glow ball on jitter phases 0 and 3 of 8 | bloom off: largest 5 px; jitter frozen: NONE; resolve without history: 11.4 of 256 px a 100 frames, 2,875 px. The bloom of an energy the resolve keeps or loses with the jitter's phase (the crescent is clipped white either way). NOT the probe's 12 (it cycles on with the jitter frozen) | e5f3d3bc, the bloom's history | **0 / 0 / 0, nothing at T 16 either**; the old bloom on the same page: 8.1 / 7.2 / 4.7, 1,388 px |
+| d-lunar-surface-orbit (B12), the eye 13 m from the lander turning 3 deg/s | 1,256 / 22.8 / 6.4; largest 4,381 px: a one-frame glint ball on a leg's joint | the same: a one-frame spike of the resolved energy, spread by the bloom | e5f3d3bc | **1,234 / 10.6 / 0; largest 18 px**; the old bloom on the same page: 0.83 of 256 px a 100 frames, 4,046 px |
+| d-lunar-surface, -close (B12), still | 1,536 / 0 / 0, largest 8 px; 564 / 0 / 0, 8 px; period 8 | the resolve's jitter ripple on thin bright edges (foil seams, cone panels): jitter frozen leaves 1.6 px a frame, the resolve without history 5,574 | none needed (8 px) | 1,522 / 0 / 0, 8 px; 557 / 0 / 0, 8 px |
+| b-pad-floodlit (B13, B12), the sun 6 deg under the horizon | 2,484 / 8.6 / 0; largest 27 px; period 8 | not run (the static blinks are small) | - | not flown after |
+| c-cockpit-cw (B12), parking orbit, SAS and RCS lamps lit | 284 / 0 / 0; largest 6 px: THE LAMPS DO NOT STROBE IN A CALM CABIN | - | - | - |
+| c-cockpit-entry (B12), the peak heating | 18,234 px a frame, 8.6 of 256 px a frame: every edge | the cabin's vibration (data/defs/visuals/cockpits/kestrel.json: 7.3, 11.9, 17.6 Hz up to 4 mm) moves the eye each frame: the cockpit's | a request (cockpit) | 19,781 px a frame (the shake's) |
+| e-plume-far (B11), 7 km, fov 16, by day, 1,200 frames | 15,770 / 47.2 / 0; largest 204 px (the ground moving under the tracking camera) | no glow ball by day; at night not measured | - | - |
+| f-sunrise-leo (B08), 2,400 frames | target EV_MIN (-7) while the disc crosses the geometric limb (sunFromLimb -0.21 to 0); EV 5.2 -> -2.3 in 3 s, mean luma 12 -> 57; then 6 in one step; 1-s steps +6.58 / -4.26 EV | the rules under the sun held by the disc's visible share while the air takes all its light | f2b28840 (METER2 rule 6) | **target never under 4.15; EV 2.0 -> 14.0, 1-s steps +1.95 / -0.01 EV**; blinks largest 6 px |
+| f-sunrise-moon (B07), 1,800 frames | white (the meter at the dark floor, -6 / -4.6) until the mean sphere lets the sun up at sunFromLimb -0.26; then 13 EV in a second | the frame's lit geometry (sunlit peaks beyond the terminator, EV 11.6) is 0.42 % of the frame, under LIT_PRIOR_ONLY (0.5 %): the prior alone, and without the sun the prior is the dark floor. Here the terrain is HIGHER than the sphere | bf261018 alone made it WORSE here (white to +0.36, 23 s); 2d7d0a5e: the larger of the picture's and the spheres' shares (HEAD's behaviour where the terrain is higher; the picture's where it is lower, the trailer's c01) | with bf261018 alone: 23 s white, 12.35 EV in 1 s; with 2d7d0a5e: NOT FLOWN YET |
+| g-entry-chase (B09), the night side, held at the peak | no blink (a still frame); the target at the top of the scale, 18 (METER2_EV_MAX), from 72 km on; the sheath white at 16 m; at 120 m the target 14.8 and the exposure 3 EV under it, following at 0.5 EV/s (rule 5) | in this (night) entry the cap of the scale, 18, not a fall: the sheath wants 19.6 at 16 m. The trailer's fall (c22, a sunrise entry) is rule 4's half-released bounds | f2b28840 (METER2 rule 7, the sunrise case; unit case) | unchanged at night (no blink; the target at 18) |
 
+- 2026-12-08, step 5: THE IMAGE GATE on 2d7d0a5e running (job 8, compare only, BASELINE_ACTUAL_DIR=out/screens/picture-
+  stability/baselines). The flare's two fixes (669fbd2f, B04 and B05, src/render/sky/shaders.ts) and the meter's
+  larger share (2d7d0a5e) are not yet measured by the spec.
+- 2026-12-08, step 4: THE CURES, committed one by one:
+  - f2b28840 METER2 rule 6 (B08) and rule 7 (B09), post/exposure.ts; unit cases tests/unit/render-core/exposureLimb.test.ts
+    (tests/unit/render-core 362 passed). Rule 6: above every atmosphere the rules under the sun hold by the share of
+    the star's light that ARRIVES (sunDirectShare; the sky rule's weights SKY_SUN_FULL to SKY_SUN_NONE). Rule 7: an
+    emitter that covers 10 % of the frame and more is never exposed more openly than its own exposure less one stop
+    (whole from 15 %; a daylight flame of a few per cent still clips, vfx-4 and vfx-8; the top of the scale holds).
+    The rate limits (rules 3 and 5) are unchanged.
+  - bf261018 the meter's own test of the solar disc against the frame's depth (post/exposureMeter.ts: 64 points, the
+    jittered projection, geometry nearer than 4 km does not hide the sun from the scene; read back with the
+    histograms; core.histogramDisc, one module with core.histogram, created ahead); 2d7d0a5e: the meter takes the
+    larger of that share and the spheres' (see the table, B07).
+  - e5f3d3bc THE BLOOM HAS A HISTORY (post/postProcess.ts): the bloom mixed into the display is the chain's result
+    blended with its own of the frame before (0.75), reprojected by the velocity target (the sky by the camera's
+    rotation) and brought to this frame's exposure; a cut restarts it. One half-resolution pass (core.bloomTemporal,
+    created ahead) and two half-resolution targets. A steady glow is whole; a change takes a sixth of a second to
+    90 %. GHOSTING: the bloom of a moving bright thing lags by that much (a soft trail, not the object); the resolved
+    image itself is untouched.
+  - 669fbd2f the flare (src/render/sky/shaders.ts only; feature.ts and flare.ts untouched): B05 the visibility test
+    with the jittered projection and the share followed over two frames; B04 the starburst drawn over the disc's
+    cone where the ground stands in front of it.
+- 2026-12-08, step 3: THE EXPERIMENTS (job 6, pages of 98cb147d; out/screens/picture-stability/exp/): the Moon with the
+  bloom off, the jitter frozen, the resolve without history (above); the lander still: the bloom off 2,817 px a 100
+  frames (2,201 on), the jitter frozen 160, the resolve without history 557,407. The sky's probe and far-body images
+  have no switch a page reaches (the app wraps its features for its timings, src/app/featureTiming.ts): the jitter-
+  frozen run settles the probe.
 - 2026-12-08, step 1: THE MEASURE FLOWN (jobs A and B, class gpu-shared, logs out/scratch/picture-stability/logs/
   j4-head-A.log, j5-head-B.log; pictures out/screens/picture-stability/head/: per scene `<id>.json` (every frame),
   `<id>-heat.png` (every pixel that blinked over the capture, red over T 32, yellow over 16, on the last frame at a
@@ -37,4 +67,21 @@ A) and 98cb147d (job B: the switches of the experiments, off; no pixel of the ga
   frame counter must step by one between two captures and no frame may repeat. A blink: luma (Rec. 709 of the
   displayed 8-bit values) of frame i over both i - 1 and i + 1 by more than T = 16 and 32 levels; pixels within 2 px
   are one event. A moving camera (the `-orbit` shots) moves thin structures across pixels and the measure counts that
-  too: those shots compare a cure with HEAD, they are not a count of strobes.
+  too: those shots compare a cure with HEAD (or the A/B on one page), they are not a count of strobes.
+
+## 1. Findings for other packages (requests written)
+
+- The cockpit's shake (c-cockpit-entry): request to the cockpit (see docs/requests).
+- B13 / shell-menu-9 (the pad's lamp heads as fixed white orbs, discs while the camera moves): the lamp heads are far
+  over the HDR range and are clipped there, so their bloom is the clip's energy, not the lamp's, whatever the exposure
+  (the same size at EV 0 to -3); and the resolve keeps a sub-pixel source's energy by its motion (still: the
+  firefly rejection takes it; moving: it is kept). Not cured this round: docs/requests/vehicle-pad-15.md.
+- B11 (vfx-13): no glow ball from 7 km by day; the night lift-off is not measured.
+- B07's own cause in the lunar scene: a small bright lit area under LIT_PRIOR_ONLY is metered as nothing (a rule of
+  the look: the lead's).
+
+## 2. How to run
+
+    node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/render-core/pictureStability.spec.ts --project=functional
+    (STABILITY_SCENES, STABILITY_FRAMES, STABILITY_TAG, STABILITY_SWITCH: the spec's header)
+    node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/render-core
