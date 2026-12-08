@@ -82,6 +82,49 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   BEFORE THE COMMIT, on the working tree = the commit's files: typecheck:paths src/universe tests/universe tests/net
   tests/unit/client server OK; tests/universe and boundaries through the gate (f19/w3-universe-wt.log) 983 passed, 3
   skipped, 0 red. The gates at-head and the golden flight on the commit's export: the next STATE line.
+- ITEM 1's GATES, COMMIT 8aa0d66a: THE EIGHT DIRECTORIES AT-HEAD (f19/g1-lead.log, 265 s): 2,136 passed, 7 skipped, 4
+  red, ALL KNOWN - wreckStream's two lines, transport's stand-alone proxy, headSnapshot (the client's slots and two pilots
+  are green now). THE GOLDEN FLIGHT ON ITS EXPORT (f19/m1): 38 of 39, d534fd6218d2189d at 596,915 steps.
+- **THE LEAD'S RULING ON -43 C AND D (a rate change takes effect a stated lead after it is decided): NOT BUILT - THE TIME
+  MODEL CANNOT SAY IT WITHOUT A CONTRACT CHANGE; REQUEST lead-20 WRITTEN.** (1) THE CLOCK IS ONE SEGMENT (`ClockState`:
+  tick0, anchorUpMs, rate, untilTick; `clockTickAt`): a change at decision + lead means the old rate until that tick and
+  the new one from it - a pending change the schedule, `clockTickAt` and the clock's word must hold (net.ts and
+  universe.ts, the lead's; the codec, the wire's). (2) The lead is a rules field and the rules travel on the wire
+  (src/net/codec/common.ts): PROPOSED `time.rateChangeLead`, seconds, 0.25 s = 30 ticks (a 150 ms one-way trip, 18 ticks,
+  + a pass of the host and a flush of the session layer, 33 ms each = 216 ms; the table's `roundTripAllowance` is 0.25 s
+  for the same trip); read only where the host is shared (no lead in a LocalSession: the golden flight cannot move).
+  (3) The exceptions: U18's dilation (the island's own pace, applied as it happens - no lead possible or needed), U7's
+  stop above the physics warp (already lands at max(T, committed)), a held clock and a jump (no rate change), a change
+  above the physics warp (no island runs there: the clock's word is the only fact). What the HUD shows of a pending
+  rate: NOT LOOKED AT.
+- **THE LEAD'S FACT (3), A PILE's ISLAND A STRIDE PAST ITS DUE TICK: NOT TRACED. RULED OUT BY READING**: the trailing
+  lane's lag (default `lagCap` 0: every plan's due tick is its limit and its target, src/universe/scheduler.ts; the
+  shard's lanes.ts then makes one call a pass at its up-time); the cut's pass end (`run`: a rails advance is asked at
+  most `min(limit, ..)`, a step never past `limit`; a pass on the cut ends ON a landing at or before its limit, short,
+  never past). LEFT: a call whose island moved past the plan its wrapper read (`land`: rails to the directory's record
+  tick, which no plan bounds; or plans of another round of `runAwaited` than the last) - the server's case records the
+  call's up-time and both ticks; a case of mine is NOT written.
+- **ITEM 3, THE KNOB: COMMITTED ac8bd457** (`HOST_RIG_SHARED=1`, tests/universe/hostRig.ts; restored hosts take it with
+  the rig's options). FLOWN: see below as each job ends.
+- **ITEM 2 COUNTED (tests/universe/journal-cut.test.ts, a shared host, passes of a control tick, a second):** A CRAFT ON ITS
+  PAD IS AT REST TO THE CUT - it rests (one member: the clamp is a part of it until the launch; `rests`), lands nowhere,
+  journals and writes NOTHING. WHAT THE SERVER MEASURED IS ITS SEAT'S INPUTS: a seat at the helm sends its reference about
+  every 150 ms; each input ROUSES the resting island (`rouse`: brought to its clock's tick before the input is judged), and
+  under the cut the rouse WALKS THE GRID from where it rested, a landing, an `advance` row and a BATCH each: 41.2 landings,
+  41.2 `advance` rows + 6 inputs, 41.2 batches a second (not shared: 6 landings, 6 batches) - +35 batches a second a
+  craft, the server's "some 28". A FERRY COASTING ALONE AT RATE 1 rests: nothing. AT RATE 1,000 (physicsWarpMax raised so
+  an island runs there): 30 landings, 30 `advance` rows, 30 batches a second on the cut (100 without it: formation's
+  looks). TWO FERRIES COASTING IN ONE ISLAND: 30 a second with or without the cut (not the cut's). THE DECISION BUILT (in
+  the working tree, not committed yet): a landing the rule implies is not written - `rails` writes no `advance` row and
+  makes no batch of its own where the island landed on the cut by its own state (short of what it was asked, or on
+  `nextCutTick`), no member Armed; every other row under the cut says where its call began (`from` of a step run and of an
+  advance); a step the island's state did not force is written before the next row (`unforced`); the replay brings the
+  island by the rule between rows (`fillByRule`: rails while its state lets it, steps where it forces them). AFTER, on the
+  cut: the pad craft roused by its seat journals its 6 inputs and makes NO batch of its own; the lone ferry at 1,000 and the
+  two ferries journal and write NOTHING a second; every window's journal replayed from its checkpoint and brought by the
+  rule to the live island's tick IS THE LIVE ISLAND, BYTE FOR BYTE, before and after (20 of 20). The readers of the rows:
+  the replay (`replayRow`, cured), the restore's `carries` (a step or advance row: unchanged meaning), the stream (ignores
+  advance rows); none needs the grid's rows.
 - THE LEAD'S THREE FACTS OF 16:4xZ (from the server's builder 17), TAKEN INTO THE ITEMS: (1) the server passes `shared:
   true` since a3a91553 (the product's shard on the cut and the work bound). (2) ITEM 2 BEGINS WITH AN ISLAND AT REST ON A
   PAD: one pilot under thrust and four sitting on their pads take the store from 31 to 145 batches a second with the cut
