@@ -45,6 +45,37 @@ the climbing craft, with a picture at +5 s.
 | 2 | `pelican-tank` (module.hab: an MLI-wrapped tug body with radiators, fill couplings, a boss under its side port); the Azimuth family: `azimuth-s1`, `azimuth-s2` (with its RCS blocks), `azimuth-interstage`, `azimuth-payload-adapter`, `azimuth-fairing`, `launch-clamp-s` (the heavy clamp's drawing stretched), `wren-1` / `wren-1v` (one chamber, two bells), `lyra-k`, `pathfinder-bus` (new generator `probe.bus`); the lead's three notes on step 1; `solstice-pelican` and `azimuth-pathfinder` presentable | 6304db4c, 7fddf9cb |
 | 3 | The Meridian 9 m vehicles: `tank-lh2-9m` (white-foam cruiser tanks, cryocooler fairings, a ribbed forward deck cone for the depot's avionics ring), `nose-cap-9m` (cork-nosed tangent ogive, MERIDIAN wordmarks), `adapter-9m` (carbon interstage over the reactors), `thrust-structure-9m` (`structure.thrust`: thrust cones, three shadow shields, beams, feed lines), `truss-9m` (`structure.truss`: longerons and diagonals, radiators, RCS spheres, port rings, quad brackets, floodlight), `canopus-n` (`engine.liquid` reactor: pressure vessel, shield, drum actuators, long regenerative bell and radiative extension), `albatross-hab` (module.hab: windows, rails, dish on the forward cone), `egret-tank` (lander.descent: the four lobes the quads stand on), `egret-cabin` (the Kestrel mould line closed by a flat aft bulkhead, white blankets); `dock-adapter-h-c` (`dock.adapter`: an H mechanism turned over under a C one on a ribbed tunnel) | this commit |
 
+## Cost of a vessel's draw (each vehicle whole on the pad)
+
+Triangles of the full stack by LOD (tests/unit/vehicle/parts.test.ts, the budget's line: LOD 0 at most 1.6 M, LOD 2
+under 60 k, LOD 1 under 0.4 of LOD 0) and draw items (the vessel feature's `stats.instances` in the vehicle lab:
+one item a posed model; the mesh batch draws them by model):
+
+Height, largest diameter (over the retro motors and the RCS pods), their ratio and lift-off mass are
+`analyzeVehicle`'s, from the definitions (the body's own diameter beside it):
+
+| Vehicle | Height, m | Largest diameter, m (body) | Height / diameter (body) | Lift-off, t | LOD 0 | LOD 1 | LOD 2 | Items |
+|---|---|---|---|---|---|---|---|---|
+| meridian-lunar (unchanged) | 110.5 | 9.50 (9.0) | 11.6 (12.3) | 2,756.1 | 1,299,720 | 309,086 | 28,928 | 125 |
+| solstice-kestrel | 55.9 | 8.00 (6.6) | 7.0 (8.5) | 601.0 | 474,840 | 124,958 | 12,806 | 48 |
+| solstice-atoll | 56.6 | 8.00 (6.6) | 7.1 (8.6) | 611.5 | 459,576 | 121,084 | 13,924 | 51 |
+| solstice-pelican | 56.6 | 8.00 (6.6) | 7.1 (8.6) | 612.3 | 417,752 | 107,116 | 10,756 | 40 |
+| azimuth-pathfinder | 29.7 | 2.20 (2.2) | 13.5 (13.5) | 60.7 | 396,588 | 91,872 | 8,248 | 38 |
+| meridian-egret | 108.4 | 9.50 (9.0) | 11.4 (12.0) | 2,748.5 | 1,156,800 | 273,498 | 24,268 | 116 |
+| meridian-albatross | 152.0 | 9.50 (9.0) | 16.0 (16.9) | 2,771.7 | 1,394,160 | 332,324 | 27,792 | 97 |
+| meridian-pelican-heavy | 122.9 | 9.50 (9.0) | 12.9 (13.7) | 2,752.4 | 1,143,154 | 268,704 | 22,220 | 80 |
+
+The Albatross is as slender as it looks: 152 m on a 9 m body (16.9), half again the lunar stack's 12.3; the
+depot 13.7. (The definition's matter: no change here.)
+
+The Egret's three landing legs stand STOWED folded up beside the cabin, their pads above the cabin's top (the
+Heron's legs, one part definition, `lander.legs`); the deploy turns them down
+(out/screens/fleet-models/meridian-egret/landing-gear-half.png halfway, landing-gear-below.png deployed).
+
+Every new vehicle has fewer items than the lunar stack, and only the Albatross more LOD-0 triangles (+7 %; a
+stage's LOD 0 is drawn only where it is 700 px or more across). The GPU and CPU lines of vehicle.perf.spec.ts (G-buffer under 0.8 ms,
+shadows under 0.4 ms, instance update under 0.3 ms) were NOT re-measured on the new vehicles.
+
 ## Generators changed (every change leaves the lunar stack's models byte-identical: a hash of every model of every LOD of its parts, before and after, out/scratch/fleet-models/hashmodels.ts)
 
 - `fairing.petals`: `nose` 'ellipse' (as before) or 'ogive' (tangent ogive from `shoulderY` closed by a spherical

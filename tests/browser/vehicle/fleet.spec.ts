@@ -20,6 +20,8 @@ interface View {
   query: string;
   /** JavaScript run in the page before the picture settles. */
   eval?: string;
+  /** Directory under out/screens/fleet-models instead of the vehicle's. */
+  dir?: string;
   frames?: number;
 }
 
@@ -41,7 +43,7 @@ test('fleet pictures in the vehicle lab', async ({ page }) => {
     if (errors.length > 0) console.log(`[${v.vehicle}/${v.name}] page errors:\n  ${errors.slice(0, 12).join('\n  ')}`);
     if (v.eval) await page.evaluate(v.eval);
     await waitIdle(page, v.frames ?? 72);
-    const s = await saveScreenshot(page, `fleet-models/${v.vehicle}`, v.name);
+    const s = await saveScreenshot(page, `fleet-models/${v.dir ?? v.vehicle}`, v.name);
     const stats = await page.evaluate(() => {
       const f = window.__veh!.vehicle;
       return { vessels: f.stats.vessels, notShown: f.stats.notShown, instances: f.stats.instances, triangles: f.stats.triangles, status: f.status() };
