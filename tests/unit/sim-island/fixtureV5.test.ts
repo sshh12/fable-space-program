@@ -23,7 +23,7 @@ import { hashLibrary } from '@/core/defs/hash';
 import { decodeIsland, ISLAND_CODEC_VERSION, islandHash, type AdvanceReport, type Island } from '@/sim/island';
 import { encodeIsland } from '@/sim/island/codec';
 import type { IslandImpl } from '@/sim/island/island';
-import { encodeVessel, hashBytes } from '@/sim/vessel';
+import { encodeVessel, hashBytes, stateHash } from '@/sim/vessel';
 import { fixtureDefs, fixtureLibrary } from './fixtureDefs';
 import { loadLibrary, PILOT, relabelDefs, setup, type Setup } from './helpers';
 
@@ -103,5 +103,99 @@ describe('a version-5 island blob written by the export of the commit that close
     // Held whatever the day's product definitions are (c9b6ff59): flown under its own frozen definitions, every vessel in the record's own label.
     expect(events).toEqual(record.flownOnByTheWritingCommit.events);
     expect(describeIsland(restored)).toEqual(record.flownOnByTheWritingCommit.after);
+  });
+});
+
+/**
+ * THE SECOND VERSION-5 BLOB (builder 16, item 0 of the lead's order of 2026-12-08: what version 5 can hold that no fixture
+ * held, written FROM AN EXPORT of a commit that writes version 5 before any byte changes). `fixtures/island-v5b.bin`, by the
+ * export of the commit its record names (out/scratch/contact-docking/b16/write-v5b.test.ts), the scene built of the fixtures'
+ * frozen vehicles: A HELM PASSED BY RULE (the stack's pilot left her seat; the pilot aboard took it), EIGHT PIECES OF DEBRIS
+ * PROTECTED - THE CAP - and a protection beyond it queued, THE RETIRED IDS OF EVERY KIND A READER MUST SORT (of a lineage a
+ * member holds, with a second generation and a renamed root; of one no member holds; a launched craft's), A U5 CLEARING PAIR,
+ * A MERGE TICK, and QUEUED INPUTS OF EVERY KIND NO FIXTURE HELD QUEUED (a command, the levers, a helm hand-over, a timer, the
+ * reference, a rate, a protect, a remove, an add, a destruct, a merge withdrawn). A member is held by its state hash.
+ */
+interface DescribedB {
+  tick: number;
+  members: { id: string; mode: string; pilot: string | null; attended: boolean; parts: number; crafts: string[]; protected: boolean; weldable: boolean; stateHash: string }[];
+  seats: { accountId: string; vesselId: string | null; craftId: string | null; controlPart: string | null }[];
+  nascentPairs: string[];
+  clearingPairs: string[];
+  retired: string[];
+  mergeTick: number | null;
+  rate: number;
+  captures: number;
+  queue: string[];
+}
+interface FixtureRecordB {
+  commit: string;
+  codecVersion: number;
+  defsHash: string;
+  bytes: number;
+  hashOfVersion5Body: string;
+  at: DescribedB;
+  flownOnByTheWritingCommit: { ticks: number; events: string[]; after: DescribedB };
+}
+
+const describeB = (i: Island): DescribedB => ({
+  tick: i.tick,
+  members: i.members.map((m) => ({ id: m.vessel.id, mode: m.mode, pilot: m.pilot, attended: m.attended, parts: m.vessel.parts.length, crafts: m.vessel.crafts.map((c) => c.craftId), protected: m.protected, weldable: i.weldable(m.vessel.id), stateHash: stateHash(m.vessel) })),
+  seats: ['pilot-c', 'pilot-d'].map((a) => ({ accountId: a, vesselId: i.seatOf(a)?.vesselId ?? null, craftId: i.seatOf(a)?.craftId ?? null, controlPart: i.seatOf(a)?.controlPart ?? null })),
+  nascentPairs: i.nascentPairs.map((p) => `${p.a} ${p.b} ${p.origin}`),
+  clearingPairs: i.clearingPairs.map((p) => `${p.a} ${p.b} ${p.sinceTick}`),
+  retired: i.retiredIds().slice(),
+  mergeTick: i.mergeTick,
+  rate: i.rate,
+  captures: i.captures.length,
+  queue: (i as IslandImpl).queue.map((q) => `${q.kind}@${q.tick}`).sort(),
+});
+
+describe('the second version-5 island blob: the helm by rule, the protection cap, retired ids, a clearing pair, a merge tick, every kind of input queued (fixtures/island-v5b.bin)', () => {
+  let bytesB: Uint8Array;
+  let recordB: FixtureRecordB;
+  beforeAll(() => {
+    bytesB = new Uint8Array(fs.readFileSync(path.join(dir, 'island-v5b.bin')));
+    recordB = JSON.parse(fs.readFileSync(path.join(dir, 'island-v5b.json'), 'utf8')) as FixtureRecordB;
+  });
+
+  it('is the blob its record says, and holds what no other fixture holds', () => {
+    expect(recordB.codecVersion).toBe(5);
+    expect([bytesB[4], bytesB[5]]).toEqual([5, 0]);
+    expect(bytesB.length).toBe(recordB.bytes);
+    expect(islandHash(bytesB)).toBe(recordB.hashOfVersion5Body);
+    const at = recordB.at;
+    expect(at.seats.find((x) => x.accountId === 'pilot-c')!.vesselId).toBeNull();
+    expect(at.members.find((m) => m.id === 'alpha')!.pilot).toBe('pilot-d');
+    expect(at.members.filter((m) => m.protected)).toHaveLength(8);
+    expect(at.retired).toHaveLength(8);
+    expect(at.clearingPairs).toHaveLength(1);
+    expect(at.mergeTick).not.toBeNull();
+    expect(new Set(at.queue.map((q) => q.split('@')[0]))).toEqual(new Set(['command', 'controls', 'helm', 'timer', 'reference', 'rate', 'protect', 'remove', 'add', 'destruct', 'mergeAt']));
+  });
+
+  it('this build decodes it to the island it was written from; written again it is the blob, byte for byte', () => {
+    const island = decodeIsland(s.deps, bytesB);
+    expect(describeB(island)).toEqual(recordB.at);
+    const again = relabelDefs(encodeIsland(island as IslandImpl, true, 5), hashLibrary(s.defs), recordB.defsHash);
+    expect(again).toEqual(bytesB);
+  });
+
+  it("an island so restored steps on, tick for tick, as the same island encoded anew and decoded does - and arrives where the writing commit's code took it (every queued input applied: the cap refuses the ninth protection)", () => {
+    const restored = decodeIsland(s.deps, bytesB);
+    const anew = decodeIsland(s.deps, restored.encode());
+    restored.recordOps = true;
+    anew.recordOps = true;
+    const events: string[] = [];
+    for (let i = 0; i < recordB.flownOnByTheWritingCommit.ticks; i++) {
+      const r = restored.step();
+      for (const e of r.events) if (e.type !== 'engineIgnition' && e.type !== 'engineShutdown') events.push(`${e.type}@+${i}`);
+      const want = told(anew, anew.step());
+      expect(told(restored, r), `tick +${i}`).toBe(want);
+    }
+    expect(restored.encode()).toEqual(anew.encode());
+    expect(events).toEqual(recordB.flownOnByTheWritingCommit.events);
+    expect(describeB(restored)).toEqual(recordB.flownOnByTheWritingCommit.after);
+    expect(restored.member('wreck-9~fairing#panel0')).toBeNull();
   });
 });
