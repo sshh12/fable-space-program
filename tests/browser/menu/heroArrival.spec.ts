@@ -62,8 +62,10 @@ test('the craft screen while its craft arrives: the stage says what is arriving 
   expect(before.cells[0], "the arrival line takes the STAGES card's place in the strip").toBe('hero-arrival');
   expect(before.cells, 'no STAGES card and no switch').not.toContain('stages-apart');
   expect(before.cells.slice(1).every((c) => c.endsWith('(inert)')), 'the burn cells draw nothing apart').toBe(true);
-  for (const k of ['Take apart', 'Turn', 'Zoom']) expect(before.prompts.join(' | '), `no ${k} offered`).not.toContain(k);
-  expect(before.prompts.join(' | ')).toContain('Choose');
+  // (The prompt bar's words are drawn in capitals: compared without case.)
+  const promptsBefore = before.prompts.join(' | ').toLowerCase();
+  for (const k of ['take apart', 'turn', 'zoom']) expect(promptsBefore, `no ${k} offered`).not.toContain(k);
+  expect(promptsBefore).toContain('choose');
   await saveScreenshot(page, 'shell-menu', 'arrival-1-before');
   // X takes nothing apart while nothing is drawn.
   await page.keyboard.press('KeyX');
@@ -96,7 +98,7 @@ test('the craft screen while its craft arrives: the stage says what is arriving 
   expect(after.line, 'the line is gone').toBeNull();
   expect(after.cells[0]).toBe('stages-apart');
   expect(after.cells.some((c) => c.endsWith('(inert)')), 'every cell a control again').toBe(false);
-  for (const k of ['Take apart', 'Turn', 'Zoom']) expect(after.prompts.join(' | ')).toContain(k);
+  for (const k of ['take apart', 'turn', 'zoom']) expect(after.prompts.join(' | ').toLowerCase()).toContain(k);
   await saveScreenshot(page, 'shell-menu', 'arrival-4-after');
   await page.keyboard.press('KeyX');
   await page.waitForFunction(() => window.__shell!.hero().explode === 1, undefined, { timeout: 15_000 });

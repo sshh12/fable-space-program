@@ -12,16 +12,24 @@
  */
 import type { Page } from '@playwright/test';
 import { expect, expectNoErrors, test } from '../harness';
-import { click, heroSettled, openLab, press, shot, waitMain, waitState } from './menuPage';
+import { click, heroSettled, openLab, press, shot, waitFocus, waitMain, waitState } from './menuPage';
 
 test.setTimeout(12 * 60_000);
 
 const transitOf = (page: Page) => page.evaluate(() => window.__shell!.lastTransit());
 const storedView = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('fsp.menu.v1') ?? '{}') as { startView?: string }).startView ?? null);
 
-/** From "Choose a craft", the craft `vehicleId` (its row clicked: on to the pads), the pad offered first, its briefing. */
+/**
+ * From "Choose a craft", the craft `vehicleId` (its row clicked: on to the pads), the pad offered first, its briefing.
+ * The pointer is taken off the rail at once: left over it, it takes the pad screen's focus to whatever lies under it
+ * (run g2: Enter then chose a site card, not the pad).
+ */
 async function toBriefing(page: Page, vehicleId: string): Promise<void> {
-  await click(page, `vehicle-${vehicleId}`, 'deploy/pad');
+  await click(page, `vehicle-${vehicleId}`);
+  const vp = page.viewportSize()!;
+  await page.mouse.move(vp.width * 0.8, vp.height * 0.45);
+  await waitState(page, 'deploy/pad');
+  await waitFocus(page, 'pad-*');
   await heroSettled(page, 20);
   await heroSettled(page, 20);
   await press(page, 'Enter', 'deploy/briefing', 'launch-commit');
