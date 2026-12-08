@@ -14,8 +14,15 @@ before | after for five engines. ITEM 4: the previous craft dithered round the n
 flown). ITEM 2 MEASURED, NOT CURED (a miss): the site's p99 on the pad 0.51 ms at Ka Lae LC-1's chase view, 0.41 at LC-4's,
 1.32 at Madrakah LC-1's (class gpu, pages of 80493038; log out/scratch/fleet-pads/b4/jobD.log); the time is the near
 pad's own items and draws, the neighbours culled - a merged far pad would not cure the chase view (section Item 2).
-NOT RUN YET: the image gate (queued with the cured turntable, log jobE.log; item 1 may move views with a hot nozzle:
-a burn's equilibrium is as before, its first seconds are not), the whole unit gate.
+THE IMAGE GATE (compare only, never recorded; pages of 54fcde69, which hold every commit of mine; actuals
+out/screens/fleet-pads/b4-baselines/, log out/scratch/fleet-pads/b4/jobE.log): 25 OF 33 CLEAN, 8 DIFFER, NONE IN
+THIS PACKAGE'S DRAWING - looked at with crops (crop-*.png there): pad-noon 8,970 px, pad-sunset 6,188 px and shoreline
+23,936 px are the coast's surf (the hardware and the craft identical); sweep-separation-debris 33,445 px,
+sweep-rails-warp 31,475, sweep-map-translunar 31,483, sweep-lunar-orbit 31,374 and sweep-hud-leo 31,351 are the HUD's
+time panel in the top-left corner (its warp-limit message gone; elsewhere in sweep-hud-leo one pixel). ITEM 1 MOVES NO
+CHECKPOINT (every ascent view clean). The cured turntable on the same pages: the Egret and the Atoll solid at the
+first look (out/screens/fleet-pads/b4-turntable-cured/crop-cured.png). THE WHOLE UNIT GATE: running (log
+whole-<commit>-<range>.log).
 
 | Item | State | Commit |
 |---|---|---|
