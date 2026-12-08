@@ -185,6 +185,13 @@ export interface CoreStages {
   bloomHistory: boolean;
   bloomClip: boolean;
   meterSunFromPicture: boolean;
+  /**
+   * For the perf A/B only (round picture-stability 3, item 4; the picture changes with either off): the meter's test
+   * of the solar disc (its second dispatch in the histogram pass), and the histogram pass itself (off: the meter keeps
+   * what it last read back).
+   */
+  meterDisc: boolean;
+  meterHistogram: boolean;
 }
 
 export interface HdrPixels {
@@ -860,7 +867,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   let disposed = false;
   let historyReset = true;
   // Stages a measurement page has switched off (CoreDebugHandle.setStages); all on in the game.
-  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true, bloomClip: true, meterSunFromPicture: true };
+  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true, bloomClip: true, meterSunFromPicture: true, meterDisc: true, meterHistogram: true };
   let jitterEnabled = true;
   /** The gain on what an interior view shows beyond its cabin (1 = none), following its target as the exposure does. */
   let farGain = 1;
@@ -1406,7 +1413,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
 
     // 8b. exposure histogram of what is LIT: opaque geometry, water, atmosphere and clouds, before anything
     // that emits in front of them is drawn (a flame over the pad must not stop the camera down: request vfx-4).
-    meter.run(encoder, frame, perf, frameBindGroup, T.views.hdr, T.views.depthCopy, T.views.sunLit);
+    if (stages.meterHistogram) meter.run(encoder, frame, perf, frameBindGroup, T.views.hdr, T.views.depthCopy, T.views.sunLit, stages.meterDisc);
 
     // 9. transparents
     if (features.some((f) => f.drawTransparent)) {
@@ -1805,6 +1812,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
         if (s.bloomHistory !== undefined) stages.bloomHistory = s.bloomHistory;
         if (s.bloomClip !== undefined) stages.bloomClip = s.bloomClip;
         if (s.meterSunFromPicture !== undefined) stages.meterSunFromPicture = s.meterSunFromPicture;
+        if (s.meterDisc !== undefined) stages.meterDisc = s.meterDisc;
+        if (s.meterHistogram !== undefined) stages.meterHistogram = s.meterHistogram;
         return { ...stages };
       },
     };

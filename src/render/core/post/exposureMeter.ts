@@ -293,8 +293,11 @@ export class ExposureMeter {
     return this.sunVis;
   }
 
-  /** `sunLit`: the lighting's sunlit share of each pixel ('scene.sunLit', lighting/deferred.ts SUN_LIT_FORMAT). */
-  run(encoder: GPUCommandEncoder, frame: FrameContext, perf: Perf, frameGroup: GPUBindGroup, hdr: GPUTextureView, depth: GPUTextureView, sunLit: GPUTextureView): void {
+  /**
+   * `sunLit`: the lighting's sunlit share of each pixel ('scene.sunLit', lighting/deferred.ts SUN_LIT_FORMAT); `disc`
+   * false leaves the test of the solar disc out (the perf A/B's switch `meterDisc`: its counts then stay as last read).
+   */
+  run(encoder: GPUCommandEncoder, frame: FrameContext, perf: Perf, frameGroup: GPUBindGroup, hdr: GPUTextureView, depth: GPUTextureView, sunLit: GPUTextureView, disc = true): void {
     const device = this.ctx.device;
     if (!this.group || hdr !== this.hdr || depth !== this.depth || sunLit !== this.sunLitView) {
       this.hdr = hdr;
@@ -320,8 +323,10 @@ export class ExposureMeter {
     pass.setBindGroup(0, frameGroup);
     pass.setBindGroup(1, this.group);
     pass.dispatchWorkgroups(Math.ceil(gx / 8), Math.ceil(gy / 8));
-    pass.setPipeline(pipelines.disc);
-    pass.dispatchWorkgroups(1);
+    if (disc) {
+      pass.setPipeline(pipelines.disc);
+      pass.dispatchWorkgroups(1);
+    }
     pass.end();
     if (this.inFlight < 3) {
       const buffer = this.free.pop() ?? device.createBuffer({ label: 'core.histogramRead', size: BUFFER_BYTES, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });

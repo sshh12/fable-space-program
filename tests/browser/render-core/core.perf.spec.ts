@@ -94,6 +94,9 @@ test('core fixed GPU budget at 1440p, 1.5 M triangle scene, CPU frame time', asy
     const s = summarise(r);
     const ballast = r.passes['lab-heavy.burn']?.p50 ?? 0;
     console.log(`loaded GPU  (p99 ms, ballast ${ballast.toFixed(1)} ms): ${fmt(s.core)}; total ${s.total.toFixed(3)} (budget 3.0)`);
+    // (Round picture-stability 3: the tonemap + exposure line's three passes apart, p50 / p99, idle and loaded.)
+    const parts = (m: Measured): string => ['core.histogram', 'core.tonemap', 'core.tonemap.clear'].map((k) => `${k} ${(m.passes[k]?.p50 ?? 0).toFixed(3)}/${(m.passes[k]?.p99 ?? 0).toFixed(3)}`).join(', ');
+    console.log(`tonemap + exposure, its passes (p50/p99 ms): idle ${parts(idle)}; loaded ${parts(r)}`);
     console.log(`1.5 M triangle scene: ${r.tris.triangles} tris in the G-buffer; G-buffer p99 ${s.gbuffer.toFixed(3)} ms + shadows amortised ${s.shadows.toFixed(3)} ms = ${(s.gbuffer + s.shadows).toFixed(3)} (budget 2.0)`);
     console.log(`frame: GPU p50 ${r.perf.gpu.p50.toFixed(2)} p99 ${r.perf.gpu.p99.toFixed(2)} ms; CPU p50 ${r.perf.cpu.p50.toFixed(2)} p99 ${r.perf.cpu.p99.toFixed(2)} ms (idle run: p50 ${idle.perf.cpu.p50.toFixed(2)} p99 ${idle.perf.cpu.p99.toFixed(2)}); rAF p95 ${r.perf.raf.p95.toFixed(2)} ms`);
     console.log(`copies (2 depth + 2 colour, timed as the gaps between passes): p50 ${copies(r, 'p50').toFixed(3)} mean ${copies(r, 'mean').toFixed(3)} p99 ${copies(r, 'p99').toFixed(3)} ms (idle GPU: p50 ${copies(idle, 'p50').toFixed(3)} p99 ${copies(idle, 'p99').toFixed(3)}); depth pyramid p99 ${(r.passes['core.depthHalf']?.p99 ?? 0).toFixed(3)} ms`);
@@ -107,9 +110,12 @@ test('core fixed GPU budget at 1440p, 1.5 M triangle scene, CPU frame time', asy
       const rows: string[] = [];
       for (const on of [false, true, false, true]) {
         await page.evaluate(({ stage, v }) => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages({ [stage]: v }), { stage: ab, v: on });
-        const m = summarise(await measure(page, 330));
+        const raw = await measure(page, 330);
+        const m = summarise(raw);
         const c = (k: string): string => (m.core[k] ?? 0).toFixed(3);
-        rows.push(`${ab} ${on ? 'on ' : 'off'}: bloom ${c('bloom')}, tonemap + exposure ${c('tonemapExposure')}, TAA ${c('taa')}, lighting ${c('lighting')}; core total ${m.total.toFixed(3)}`);
+        // (Round picture-stability 3: the tonemap + exposure line's three passes apart, p50 and p99.)
+        const pass = (k: string): string => `${(raw.passes[k]?.p50 ?? 0).toFixed(3)}/${(raw.passes[k]?.p99 ?? 0).toFixed(3)}`;
+        rows.push(`${ab} ${on ? 'on ' : 'off'}: bloom ${c('bloom')}, tonemap + exposure ${c('tonemapExposure')} (p50/p99: histogram ${pass('core.histogram')}, tonemap ${pass('core.tonemap')}, tonemap.clear ${pass('core.tonemap.clear')}), TAA ${c('taa')}, lighting ${c('lighting')}; core total ${m.total.toFixed(3)}`);
         console.log(`[A/B on one page, p99 ms, ballast on] ${rows[rows.length - 1]}`);
       }
     }
