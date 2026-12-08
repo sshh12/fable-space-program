@@ -58,16 +58,26 @@ describe('the load normalisation (decision P3)', () => {
     const none = shellColumns(shell([0, 0, 0], 27000));
     const terms = fullPhaseTerms(none);
     for (const d of terms.deck) expect(d).toBeCloseTo(2 / 3, 5);
-    const n = deckNormalisation(0.52, [0.39, 0.39, 0.39], none, Infinity);
+    const n = deckNormalisation(0.52, [0.39, 0.39, 0.39], none, () => Infinity, [0.5, 0.5, 0.5]);
     expect(n.factor).toBeCloseTo(0.52 / ((2 / 3) * 0.39), 6);
     expect(n.modelAlbedo).toBeCloseTo(0.52, 6);
+    for (const b of n.balance) expect(b).toBeCloseTo(1, 12);
+  });
+
+  it('the colour balance gives the deck the chromaticity of render.meanColor and keeps the luminance', () => {
+    const none = shellColumns(shell([0, 0, 0], 27000));
+    const n = deckNormalisation(0.41, [0.21, 0.57, 0.54], none, () => Infinity, [0.24, 0.45, 0.57]);
+    expect(n.modelAlbedo).toBeCloseTo(0.41, 6);
+    const m = [0.24, 0.45, 0.57];
+    const lm = 0.2126 * m[0]! + 0.7152 * m[1]! + 0.0722 * m[2]!;
+    n.modelColour.forEach((c, i) => expect(c).toBeCloseTo(m[i]! / lm, 6));
   });
 
   it('a Rayleigh shell darkens the deck it covers and adds its backscatter; the factor makes up the difference', () => {
     const cols = shellColumns(shell([2.0e-6, 4.0e-6, 9.7e-6], 27000));
     expect(cols.scattering[2]).toBeCloseTo(9.7e-6 * 27000, 9);
     expect(cols.backscatterPerSr[0]).toBeCloseTo(1.5 / (4 * Math.PI), 6);
-    const n = deckNormalisation(0.52, [0.42, 0.4, 0.37], cols, Infinity);
+    const n = deckNormalisation(0.52, [0.42, 0.4, 0.37], cols, () => Infinity, [0.42, 0.4, 0.37]);
     expect(n.modelAlbedo).toBeCloseTo(0.52, 6);
     expect(n.factor).toBeGreaterThan(0.52 / ((2 / 3) * 0.4));
     expect(n.shellShare).toBeGreaterThan(0);
@@ -78,10 +88,14 @@ describe('the load normalisation (decision P3)', () => {
     const hist = new Array<number>(1024).fill(0);
     hist[400] = 0.9;
     hist[800] = 0.1;
-    // 10 % of the map at 0.78: a factor above 1 / 0.78 would put it over 1.
-    const ceiling = ceilingFactorOf(hist, 0.005);
-    expect(ceiling).toBeCloseTo(1024 / 801, 6);
-    const n = deckNormalisation(0.52, [0.4, 0.4, 0.4], shellColumns(shell([0, 0, 0], 1000)), ceiling);
+    const flat = new Array<number>(1024).fill(0);
+    flat[100] = 1;
+    // 10 % of the map at 0.78 in the red channel: a factor above 1 / 0.78 would put it over 1.
+    const ceiling = ceilingFactorOf([hist, flat, flat], [1, 1, 1], 0.005);
+    expect(ceiling).toBeCloseTo(1024 / 801, 5);
+    // A balance that doubles the red halves the factor.
+    expect(ceilingFactorOf([hist, flat, flat], [2, 1, 1], 0.005)).toBeCloseTo(1024 / 801 / 2, 5);
+    const n = deckNormalisation(0.52, [0.4, 0.4, 0.4], shellColumns(shell([0, 0, 0], 1000)), () => ceiling, [0.4, 0.4, 0.4]);
     expect(n.ruleFactor).toBeGreaterThan(ceiling);
     expect(n.factor).toBe(ceiling);
     expect(n.modelAlbedo).toBeLessThan(0.52);

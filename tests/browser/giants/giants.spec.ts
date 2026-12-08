@@ -163,7 +163,8 @@ test('jupiter: the hand-over from the far image (4 to 12 px), then an approach f
       await window.__test!.waitFrames(12);
       const f = lab.app.renderer.frameContext!;
       const [w, h] = f.renderSize;
-      const half = Math.ceil(px) + 24;
+      // (The far image's wings reach 48 px.)
+      const half = Math.ceil(px) + 64;
       const rect = { x: Math.floor(w / 2 - half), y: Math.floor(h / 2 - half), width: 2 * half, height: 2 * half };
       const lum = await lab.readLuminance(rect);
       const omega = ((2 * Math.tan(f.camera.fovY / 2)) / h) ** 2;

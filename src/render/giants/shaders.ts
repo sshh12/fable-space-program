@@ -24,7 +24,7 @@ export const DECK_UNIFORM_FLOATS = 4 * (14 + RATE_VEC4S);
 
 const DECK_STRUCT = /* wgsl */ `
 struct DeckU {
-  info: vec4f,     // x = frame body index, y = map width (texels), z = albedo factor k, w = 1 when the map is bound (0: its disc-mean colour)
+  info: vec4f,     // x = frame body index, y = map width (texels), z = 0, w = 1 when the map is bound (0: its disc-mean colour)
   shape: vec4f,    // x = R / a, y = R / c (scales into the sphere space), z = R (m), w = equatorial radius a (m)
   cam: vec4f,      // the camera in the sphere space: xyz = unit direction from the centre (ROOT axes), w = distance from the centre (m)
   flow: vec4f,     // x = camera altitude above R in the sphere space (m, from float64), y = weight of flow phase 0, z, w = shift of phases 0 and 1 (s)
@@ -36,7 +36,7 @@ struct DeckU {
   dm1: vec4f,
   dm2: vec4f,
   t: vec4f,
-  spare0: vec4f,
+  factor: vec4f,   // rgb = what the map is multiplied by: the load normalisation's k x the colour balance (photometry.ts)
   spare1: vec4f,
   rates: array<vec4f, ${RATE_VEC4S}>,   // angular rate of the zonal drift (rad/s) at planetocentric latitudes -90 .. 90 every ${FLOW_LAT_STEP_DEG} deg
 }
@@ -138,7 +138,7 @@ fn deckRate(lat: f32) -> f32 {
     let c1 = textureSampleLevel(cloudMap, mapSampler, vec2f(u1, v), lod).rgb;
     albedo = mix(c1, c0, deck.flow.y);
   }
-  albedo = albedo * deck.info.z;
+  albedo = albedo * deck.factor.rgb;
 
   let prev = p + vec3f(dot(deck.dm0.xyz, p), dot(deck.dm1.xyz, p), dot(deck.dm2.xyz, p)) + deck.t.xyz;
   let g = gbufferPack(albedo, 1.0, n, 1.0, 0.0, MATERIAL_TERRAIN, 0.0,
@@ -229,7 +229,10 @@ fn ringPlanetShadow(rel: vec3f, sunDir: vec3f) -> f32 {
   // Scattering angle: between the sunlight's direction of travel (-sunDir) and the way to the eye (v).
   let cosTheta = dot(-sunDir, v);
   let pf = (1.0 - ring.phase.z) * ringHg(cosTheta, ring.phase.x) + ring.phase.z * ringHg(cosTheta, ring.phase.y);
-  let k = texel.rgb * (pf / (4.0 * PI));
+  let pOpposition = (1.0 - ring.phase.z) * ringHg(-1.0, ring.phase.x) + ring.phase.z * ringHg(-1.0, ring.phase.y);
+  // The strip's colour is the reflectance (I/F) of the ring where it is opaque, seen at opposition with the eye and
+  // the Sun at one elevation: the layer's single-scattering law is scaled to it (2 mu0 / (mu0 + mu) = 1 there).
+  let k = texel.rgb * (pf / pOpposition) * (2.0 / PI);
   var light = vec3f(0.0);
   if (dot(v, nz) * dot(sunDir, nz) > 0.0) {
     // The lit face: single-scattering reflection of the layer.

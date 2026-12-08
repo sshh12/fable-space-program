@@ -2,7 +2,7 @@
  * Worker of the giants feature: fetches and decodes a map off the main thread and hands the decoded image back
  * (transferred, not copied). For an equirectangular cloud-top map it also measures what the load normalisation
  * needs (photometry.ts): the mean LINEAR albedo per channel with the full-phase disc weights (cos^3 of the
- * planetocentric latitude), the area mean, and an area-weighted histogram of the brightest channel.
+ * planetocentric latitude), the area mean, and an area-weighted histogram of each channel.
  */
 import { HISTOGRAM_BINS, type MapWorkerReply, type MapWorkerRequest } from './mapStats';
 
@@ -36,7 +36,8 @@ scope.onmessage = (e) => {
       const area = [0, 0, 0];
       let wDisc = 0;
       let wArea = 0;
-      const hist = new Float64Array(HISTOGRAM_BINS);
+      const hist = [new Float64Array(HISTOGRAM_BINS), new Float64Array(HISTOGRAM_BINS), new Float64Array(HISTOGRAM_BINS)];
+      const bin = (v: number): number => Math.min(HISTOGRAM_BINS - 1, Math.floor(v * HISTOGRAM_BINS));
       for (let j = 0; j < h; j++) {
         const lat = (0.5 - (j + 0.5) / h) * Math.PI;
         const ca = Math.cos(lat);
@@ -53,7 +54,9 @@ scope.onmessage = (e) => {
           area[0]! += r * ca;
           area[1]! += gg * ca;
           area[2]! += b * ca;
-          hist[Math.min(HISTOGRAM_BINS - 1, Math.floor(Math.max(r, gg, b) * HISTOGRAM_BINS))]! += ca;
+          hist[0]![bin(r)]! += ca;
+          hist[1]![bin(gg)]! += ca;
+          hist[2]![bin(b)]! += ca;
         }
         wDisc += c3 * w;
         wArea += ca * w;
@@ -67,7 +70,7 @@ scope.onmessage = (e) => {
             height: h,
             discMean: [disc[0]! / wDisc, disc[1]! / wDisc, disc[2]! / wDisc],
             areaMean: [area[0]! / wArea, area[1]! / wArea, area[2]! / wArea],
-            brightestHistogram: Array.from(hist, (v) => v / wArea),
+            channelHistograms: [Array.from(hist[0]!, (v) => v / wArea), Array.from(hist[1]!, (v) => v / wArea), Array.from(hist[2]!, (v) => v / wArea)],
           },
         },
         [bitmap],

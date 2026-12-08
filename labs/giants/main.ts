@@ -144,7 +144,8 @@ async function boot(): Promise<void> {
     if (v.look === 'limb') {
       // Towards the deck's horizon, across the line to the Sun.
       const dip = Math.asin(Math.min(a / dist, 1));
-      forward = v3.normalize(v3.add(v3.scale(v3.neg(out), Math.cos(dip)), v3.scale(side, Math.sin(dip))));
+      const level = v3.normalize(v3.sub(side, v3.scale(out, v3.dot(side, out))));
+      forward = v3.normalize(v3.add(v3.scale(v3.neg(out), Math.cos(dip)), v3.scale(level, Math.sin(dip))));
     }
     const upHint = Math.abs(v3.dot(forward, axis)) > 0.98 ? side : axis;
     let q = lookRotation(forward, upHint);

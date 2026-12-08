@@ -15,6 +15,11 @@
  *   albedo times the phase function at 180 degrees (plane-parallel layer over the deck, homogeneous in the ratio of
  *   scattering to extinction).
  *
+ * The map is first BALANCED to the body's colour (`colourBalance`: one luminance-neutral factor per channel that gives
+ * its full-phase disc mean the chromaticity of `render.meanColor`, the colour the far image and the planetshine
+ * use): the hand-over keeps its colour, and a map composited in other colours (Hubble OPAL's cyan Neptune) takes the
+ * body's. The deck multiplies the map by k x balance (`rgbFactor`).
+ *
  * What the rule leaves out, measured in the pictures instead: the multiple scattering of the shell and between the
  * shell and the deck (both add light), the sphericity of the shell at the limb, the ellipsoid's projected area against
  * a sphere's. And a CEILING: the G-buffer holds an albedo of at most 1. Where the rule's k would put more than
@@ -108,26 +113,46 @@ export interface DeckNormalisation {
   modelColour: Rgb;
   /** Share of the luminance at full phase that the shell's single scattering gives. */
   shellShare: number;
+  /** The colour balance (luminance 1): per channel, what turns the map's disc-mean chromaticity into the body's `render.meanColor`. */
+  balance: Rgb;
+  /** What the deck multiplies the map by, per channel: factor x balance. */
+  rgbFactor: Rgb;
+}
+
+const luma = (c: Rgb): number => LUMA[0] * c[0] + LUMA[1] * c[1] + LUMA[2] * c[2];
+
+/**
+ * The colour balance of a map: per channel (meanColor_c / Y(meanColor)) / (discMean_c / Y(discMean)), luminance-neutral
+ * on the disc mean. The deck at full phase then has the chromaticity of `render.meanColor` (the far image's, the
+ * planetshine's), the shell aside.
+ */
+export function colourBalance(discMean: Rgb, meanColor: Rgb): Rgb {
+  const ld = luma(discMean);
+  const lm = luma(meanColor);
+  return [0, 1, 2].map((c) => (meanColor[c]! / lm) / (discMean[c]! / ld)) as Rgb;
 }
 
 /**
- * The factor of the rule. `discMean` = the map's mean linear albedo per channel with the full-phase disc weights;
- * `ceilingFactor` = the factor at which CEILING_SHARE of the map reaches 1 (from the map's histogram:
- * `ceilingFactorOf`).
+ * The factor of the rule, on the map balanced to `meanColor` (colourBalance). `discMean` = the map's mean linear
+ * albedo per channel with the full-phase disc weights; `ceilingOf(balance)` = the factor at which CEILING_SHARE of the
+ * balanced map reaches 1 (`ceilingFactorOf` on the map's histograms).
  */
-export function deckNormalisation(geometricAlbedo: number, discMean: Rgb, cols: ShellColumns, ceilingFactor: number): DeckNormalisation {
+export function deckNormalisation(geometricAlbedo: number, discMean: Rgb, cols: ShellColumns, ceilingOf: (balance: Rgb) => number, meanColor: Rgb): DeckNormalisation {
   const { deck, shell } = fullPhaseTerms(cols);
+  const balance = colourBalance(discMean, meanColor);
+  const balanced = [0, 1, 2].map((c) => discMean[c]! * balance[c]!) as Rgb;
   let lumDeck = 0;
   let lumShell = 0;
   for (let c = 0; c < 3; c++) {
-    lumDeck += LUMA[c]! * discMean[c]! * deck[c]!;
+    lumDeck += LUMA[c]! * balanced[c]! * deck[c]!;
     lumShell += LUMA[c]! * shell[c]!;
   }
   if (!(lumDeck > 0)) throw new Error('deck normalisation: the map is black');
   const ruleFactor = Math.max(geometricAlbedo - lumShell, 0) / lumDeck;
+  const ceilingFactor = ceilingOf(balance);
   const factor = Math.min(ruleFactor, ceilingFactor);
-  const colour: Rgb = [0, 1, 2].map((c) => factor * discMean[c]! * deck[c]! + shell[c]!) as Rgb;
-  const modelAlbedo = LUMA[0] * colour[0] + LUMA[1] * colour[1] + LUMA[2] * colour[2];
+  const colour: Rgb = [0, 1, 2].map((c) => factor * balanced[c]! * deck[c]! + shell[c]!) as Rgb;
+  const modelAlbedo = luma(colour);
   return {
     factor,
     ruleFactor,
@@ -135,21 +160,33 @@ export function deckNormalisation(geometricAlbedo: number, discMean: Rgb, cols: 
     modelAlbedo,
     modelColour: colour.map((v) => v / Math.max(modelAlbedo, 1e-9)) as Rgb,
     shellShare: lumShell / Math.max(modelAlbedo, 1e-9),
+    balance,
+    rgbFactor: balance.map((b) => b * factor) as Rgb,
   };
 }
 
 /**
- * The factor at which `share` of the map (area-weighted) reaches 1 on its brightest channel, from an area-weighted
- * histogram of the brightest channel's linear value: `hist[i]` = the area share with that value in [i, i + 1) / bins.
+ * The factor s at which `share` of the map (area-weighted) reaches 1 on some channel once channel c is multiplied by
+ * balance_c x s, from the area-weighted histograms of the channels' linear values (`hists[c][i]` = the area share with
+ * that value in [i, i + 1) / bins). The share over 1 is bounded by the sum over the channels (a texel over 1 in two
+ * channels counts twice): the factor is on the safe side.
  */
-export function ceilingFactorOf(hist: ArrayLike<number>, share = CEILING_SHARE): number {
-  const bins = hist.length;
-  let total = 0;
-  for (let i = 0; i < bins; i++) total += hist[i]!;
-  let above = 0;
-  for (let i = bins - 1; i >= 0; i--) {
-    above += hist[i]! / total;
-    if (above > share) return bins / Math.max(i + 1, 1);
+export function ceilingFactorOf(hists: readonly ArrayLike<number>[], balance: Rgb, share = CEILING_SHARE): number {
+  const over = (s: number): number => {
+    let sum = 0;
+    hists.forEach((h, c) => {
+      const bins = h.length;
+      for (let i = bins - 1; i >= 0 && ((i + 1) / bins) * balance[c]! * s >= 1; i--) sum += h[i]!;
+    });
+    return sum;
+  };
+  if (over(1e6) <= share) return Infinity;
+  let lo = 0;
+  let hi = 1e6;
+  for (let k = 0; k < 60; k++) {
+    const mid = 0.5 * (lo + hi);
+    if (over(mid) > share) hi = mid;
+    else lo = mid;
   }
-  return Infinity;
+  return lo;
 }

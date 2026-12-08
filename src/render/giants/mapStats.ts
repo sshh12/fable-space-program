@@ -17,8 +17,8 @@ export interface MapStats {
   discMean: [number, number, number];
   /** Area mean per channel (cos of the latitude). */
   areaMean: [number, number, number];
-  /** Area share of the map per bin of its brightest channel's linear value (HISTOGRAM_BINS bins over 0..1). */
-  brightestHistogram: number[];
+  /** Area share of the map per bin of each channel's linear value (r, g, b; HISTOGRAM_BINS bins over 0..1 each). */
+  channelHistograms: [number[], number[], number[]];
 }
 
 export type MapWorkerReply = { id: number; bitmap: ImageBitmap; stats: MapStats | null } | { id: number; error: string };

@@ -208,7 +208,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     g.stats = stats;
     const atm = def.render.atmosphere;
     const cols = atm ? shellColumns(atm) : { scattering: [0, 0, 0] as [number, number, number], absorption: [0, 0, 0] as [number, number, number], backscatterPerSr: [0, 0, 0] as [number, number, number] };
-    g.norm = deckNormalisation(def.render.geometricAlbedo, stats.discMean, cols, ceilingFactorOf(stats.brightestHistogram));
+    g.norm = deckNormalisation(def.render.geometricAlbedo, stats.discMean, cols, (balance) => ceilingFactorOf(stats.channelHistograms, balance), def.render.meanColor);
     g.map = makeUpload(`${id}.map.${g.id}`, decoded.bitmap, true);
     if (ringStrip && data.rings) {
       const geometry = ringOf(def, ringStrip.desc, ringStrip.file);
@@ -272,8 +272,9 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     const cam = cameraInSphereSpace(pose, s);
     const flow = flowPhases(frame.snapshot.ut, g.periodS);
     const d = g.deckData;
-    const k = g.norm!.factor;
-    d.set([index, g.map!.width, k, mapWhole ? 1 : 0], 0);
+    const k = g.norm!.rgbFactor;
+    d.set([index, g.map!.width, 0, mapWhole ? 1 : 0], 0);
+    d.set([k[0], k[1], k[2], 0], 48);
     d.set([s.R / s.a, s.R / s.c, s.R, s.a], 4);
     d.set([cam.up.x, cam.up.y, cam.up.z, cam.distance], 8);
     d.set([cam.altitude, flow.weight[0], flow.shift[0], flow.shift[1]], 12);
