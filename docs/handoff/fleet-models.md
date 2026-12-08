@@ -113,10 +113,27 @@ shadows under 0.4 ms, instance update under 0.3 ms) were NOT re-measured on the 
 - The escape tower's windows: a tower that stands where its model does not fit is named, and the one known case is
   pinned with its request (fleet-data-9).
 
-## Not yet done (in order)
+## Proofs after the vehicles
 
-Pictures of step 3; B15 committed with its case; the image gate after the vehicles; the flown lift-off
-(fleet-liftoff.spec.ts); the menu turntable (fleet-turntable.spec.ts); B14 is the effects package's (the canopies,
-cut ones on the water included, are drawn by src/render/vfx/chutes.ts): not taken here.
+- Image gate (compare only, `BASELINE_ACTUAL_DIR=out/screens/fleet-models/baselines`): 33 of 33 on the pages of
+  6ec6057a (every fleet commit, the bus's rework and B15 in it). The lunar stack's models are byte-identical at
+  every step (out/scratch/fleet-models/hashmodels.ts).
+- The shared engine (the Solstice's first-stage bells are the lunar stack's `atlas-9m`): with the new engine detail
+  switched on in the lab only (`vparam=atlas-9m:gasSide=tinted,injectorFace=true`), the chase view and the 100 m
+  pad view are indistinguishable from the part as it is (out/screens/fleet-models/shared-engine/): the lead's word,
+  the part stays as it is.
+- A flown lift-off in the game (tests/browser/vehicle/fleet-liftoff.spec.ts, `solstice-kestrel` from its pad, +7 s,
+  101 m): the climbing craft carries 22 parts and no clamp; the four clamps are one landed vessel
+  (out/screens/fleet-models/solstice-kestrel/liftoff-plus5s.png).
+- At-head proofs: 7fddf9cb (vehicle, render/vehicle, fakes, core defs and fakes, audio, cockpit, vfx, session, sky,
+  fleet validate, app settings, boundaries: 98 files, 868 tests); tests/unit/vehicle 66 of 66 on every later step.
+
+## Not taken, and why
+
+- B14 (cut canopies with teal stripes on the water): the canopies are the effects package's
+  (src/render/vfx/chutes.ts), not this package's.
+- The bare pads (request fleet-data-6): `siteGround` throws for a pad with structures and no survey, and the
+  survey tool (tools/vehicle/site-ground.ts, outside this package's paths) surveys the FIRST pad of a site only;
+  each new pad needs `pads[<id>].survey` written by that tool, then its structures. Not started.
 No new marking could be added: the decal atlas is baked by tools/vehicle (not this package's path); the new
 families wear the library's generic markings (flag, stencils, placards), no wordmark of their own.
