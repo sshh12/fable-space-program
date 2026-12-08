@@ -63,6 +63,15 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   a pass of the server, and the bucket (69 a tick, 276 a pass) is not what holds it. (The probe with the per-pass
   lines and looks counted: f18/probe/warp-company.test.ts, w2.log.) Not covered: an island whose members are ALL
   unattended and not let go on a warped clock - none was found by these scenes; F17's figure was by reading.
+- **ITEM 4, BISECTED: THE TWO VESSELS OF SEED 1696 ARE contact-docking's 78693abb** ("IT CHANGES WHAT A DESTRUCTIVE
+  CONTACT DOES"; seed 1696 alone, `FUZZ_ISLAND_FROM=1696 FUZZ_ISLAND_SEQUENCES=1`, the DONE line's counts, each on the
+  commit's own export through the gate: 4b1bd168 15, 8f271a23 15, 78693abb 13, 24388539 13, 67bb83ac 13; f18/bis-*.
+  report). THE RULE, in one sentence: since 78693abb every pair's collision plan of a tick is made on the tick's state
+  and applied once to each vessel, and a part a collision names destroyed is destroyed even where it sits on a piece
+  the same collision cuts off (found by instance id and craft lineage), so a collision of seed 1696 that cut pieces off
+  and destroyed parts on them now leaves two vessels fewer - the pieces themselves NOT TRACED (which two, by reading of
+  the commit, not by a trace of the seed). Neither a weld nor the first-touch commit: those came later (24388539,
+  17933958), and seed 1696's commit counts (asked 1, committed 2) are unchanged by 78693abb.
 - ITEM 0: the working tree's request -40 work saved (out/scratch/universe-directory/f18/wt-at-start.diff, the untracked
   case as protect-cap.test.ts.wt); THE CANONICAL CUT'S PART TAKEN BACK to HEAD's (`HostOptions.canonicalCut`, the
   run loop's `onCut`, `replayJournal`'s option, tests/universe/replica.ts `cut`, step-bound.test.ts's replay): kept in
