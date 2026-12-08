@@ -24,6 +24,7 @@ import type { BudgetOptions } from '@/net/session/budget';
 import { assembleFrame, decodeFrame, encodeMessage } from '@/net/codec/framing';
 import { randomMessage } from '@/net/codec/messages';
 import { Gen } from '@/net/codec/schema';
+import { encodeIslandInput, type IslandInput } from '@/sim/island';
 import { NO_LOAN, TestGateway, type Sent } from './helpers/gateway';
 
 type Key = Extract<ServerMessage, { type: 'islandKey' }>;
@@ -1210,6 +1211,87 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
     // ON THE STRUCTURAL LOAN, nothing held for the cap.
     expect(stats.loanBytes).toBeGreaterThan(0);
     expect(stats.capHeld).toBe(0);
+  });
+
+  /**
+   * A CARRIED INPUT (protocol 10's `input` operation; request server-persistence-20: in the shard's stream since
+   * `carryInputs: true`, server/shard/core.ts `streamOf`) IS A CONTROL RECORD: no outcome, sent at once, never
+   * superseded, NEVER HELD FOR THE CAP (budget.ts, "CARRIED INPUTS"). The scene is the own craft's starved one (its
+   * seed 6) with the inputs of OTHER members: forty state forms of an earlier round wait beyond the loan's cap; a
+   * seat, a protect, another pilot's lights and a rate (no vessel) are offered at four control ticks, each leaves in
+   * the flush of its offer; a `destroy` of another member offered then WAITS FOR THE CAP (the twin: a structural
+   * operation that is no carried input), and the next carried input takes it out ahead of itself (the order of the
+   * stream).
+   */
+  it('A CARRIED INPUT IS A CONTROL RECORD THAT IS NEVER HELD FOR THE CAP: forty state forms wait beyond the loan\'s cap, and a seat, a protect, another pilot\'s lights and a rate each leave in the flush of their offer, once, in order; a destroy of another member waits for the cap, and the next input takes it out ahead of itself', () => {
+    const sent: Sent[] = [];
+    const gw = withholding({ bytesPerSecond: 3000, burstSeconds: 0, structureBorrowSeconds: 1 }, (s) => sent.push(s));
+    const OTHERS = 40;
+    gw.session.setOwnSlot(0);
+    gw.session.setKeyMembers(Array.from({ length: OTHERS + 1 }, (_, k) => idOf(k)));
+    gw.at(1000);
+    gw.push(key(120, OTHERS + 1));
+    sent.length = 0;
+    const form = (k: number, tick: number): Op => op(idOf(k), tick, { op: 'outcome', slot: k, outcomes: [], member: new Uint8Array(100).map((_, i) => (i === 0 ? 0 : i === 1 ? 1 : (k + tick) & 0xff)) });
+    for (let k = OTHERS; k >= 1; k--) gw.push(form(k, 124));
+    gw.push(delta(124, 120, OTHERS + 1));
+    for (const t of [1033, 1066, 1100]) gw.at(t);
+    // THE BUDGET IS AT ITS CAP: the forms still wait, and one of them is counted as held for it.
+    expect(gw.session.budget.stats.capHeld).toBeGreaterThanOrEqual(1);
+    // Inputs as the island encodes them (`encodeIslandInput`), stamped at their tick, of the kinds the shard's stream carries.
+    const made: Record<number, IslandInput> = {};
+    const input = (vesselId: string, tick: number, n: number): Op => {
+      const base = { tick, accountId: 'directory', seq: n };
+      const i: IslandInput =
+        n === 1 ? { ...base, kind: 'seat', vesselId, aboard: true, craftId: vesselId }
+        : n === 2 ? { ...base, kind: 'protect', vesselId, on: true }
+        : n === 3 ? { ...base, accountId: 'bob', kind: 'command', vesselId, command: { kind: 'lights' } }
+        : n === 4 ? { ...base, kind: 'rate', rate: 10 }
+        : { ...base, kind: 'helm', vesselId, pilot: 'bob', craftId: null, controlPartKey: null };
+      made[n] = i;
+      return op(vesselId, tick, { op: 'input', input: encodeIslandInput(i) });
+    };
+    const offered: { pump: number; seq: number; what: string }[] = [];
+    const left: { pump: number; seq: number; what: string }[] = [];
+    const pump = (n: number, atMs: number, record: Op, what: string): void => {
+      const from = sent.length;
+      gw.at(atMs);
+      // (THE WRECK GRINDS ON: ten more state forms a control tick, ten times what the link carries.)
+      for (let k = 30; k >= 21; k--) gw.push(form(k, 124 + 4 * n));
+      gw.push(record);
+      offered.push({ pump: n, seq: record.seq, what });
+      gw.push(delta(124 + 4 * n, 120, OTHERS + 1));
+      for (const s of sent.slice(from)) {
+        if (s.type !== 'islandOp') continue;
+        const o = decodeOne(s.record) as Op;
+        if (o.body.op !== 'outcome') left.push({ pump: n, seq: o.seq, what: offered.find((x) => x.seq === o.seq)?.what ?? o.body.op });
+      }
+    };
+    pump(1, 1133, input(idOf(3), 140, 1), 'seat');
+    pump(2, 1166, input(idOf(5), 144, 2), 'protect');
+    pump(3, 1200, input(idOf(9), 148, 3), 'lights');
+    pump(4, 1233, input('', 152, 4), 'rate');
+    pump(5, 1266, op(idOf(11), 156, { op: 'destroy', slot: 11, parts: [1], cause: 'collision' }), 'destroy');
+    const heldAfter5 = left.filter((l) => l.what === 'destroy').length;
+    pump(6, 1300, input(idOf(13), 160, 5), 'helm');
+    const stats = gw.session.budget.stats;
+    console.log(`carried inputs under a budget at its cap: left ${JSON.stringify(left)}; held for the cap ${stats.capHeld}, carried forced ${stats.carriedForced} (${stats.carriedForcedBytes} B), the loan's peak ${Math.round(stats.loanPeakBytes)} B; the inputs' bytes ${Object.values(made).map((i) => encodeIslandInput(i).length).join(', ')}`);
+    // EACH CARRIED INPUT IN THE FLUSH OF ITS OFFER, ONCE, IN ORDER; THE DESTROY WAITED FOR THE CAP AND LEFT AHEAD OF THE NEXT INPUT.
+    expect(heldAfter5).toBe(0);
+    expect(left).toEqual([
+      { pump: 1, seq: offered[0]!.seq, what: 'seat' },
+      { pump: 2, seq: offered[1]!.seq, what: 'protect' },
+      { pump: 3, seq: offered[2]!.seq, what: 'lights' },
+      { pump: 4, seq: offered[3]!.seq, what: 'rate' },
+      { pump: 6, seq: offered[4]!.seq, what: 'destroy' },
+      { pump: 6, seq: offered[5]!.seq, what: 'helm' },
+    ]);
+    // ON THE CARRIED INPUTS' CLAIM, beyond the cap: the records counted are the inputs and what had to precede them.
+    expect(stats.carriedForced).toBeGreaterThanOrEqual(5);
+    // NEVER SUPERSEDED: to the end of the stream each input arrives exactly once.
+    for (let t = 1333; t <= 30_000; t += 33) gw.at(t);
+    const inputs = sent.filter((s) => s.type === 'islandOp').map((s) => decodeOne(s.record) as Op).filter((o) => o.body.op === 'input');
+    expect(inputs.map((o) => o.seq)).toEqual([0, 1, 2, 3, 5].map((i) => offered[i]!.seq));
   });
 
   it('an operation that names a member still pins its waiting outcome before itself, and a pose offered after it leaves after both', () => {

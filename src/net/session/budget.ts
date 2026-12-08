@@ -120,6 +120,17 @@
  * dropped and its own records that still wait (an enter, a key, a slow message: `OfferInfo.frame`) go into
  * level 1 ahead of it, so a client reads every slot in the member list as it stands where the frame arrives.
  *
+ * CARRIED INPUTS (protocol 10; request server-persistence-20, from universe-directory-43 item 5). An `input` operation
+ * (`OfferInfo.carried`: an input the island took, carried in place of the island said again) is A CONTROL RECORD: it
+ * is state in the island's bytes and hash, so a replica that misses it or gets it late is not its server's island.
+ * It is an operation that is no outcome (level 1, in the order offered, paid by the bucket, the structure reserve,
+ * then THE STRUCTURAL LOAN: it leaves in the flush of its offer), never replaced, and NEVER HELD FOR THE LOAN'S CAP:
+ * when nothing else pays the lane's head, the first carried input that waits leaves with what must precede it
+ * (`forceCarried`, the rule of the own craft's structural operation), whatever the loan stands at. Tens of bytes a
+ * handful of times a flight (a seat, the helm, a reservation, a lights switch); what forcing one takes the loan
+ * beyond its cap by is what waited in the lane ahead of it, and the frames repay it like the rest
+ * (`stats.carriedForced`).
+ *
  * THE ACCOUNT'S PART (`BudgetAccount`, `adopt`): the bucket, the burst intervals and the draws on the structure
  * reserve belong to the account and outlive the socket.
  *
@@ -201,6 +212,8 @@ interface Waiting {
   seq: number;
   /** Counted in `stats.capHeld` already. */
   capHeld: boolean;
+  /** A CARRIED INPUT (`OfferInfo.carried`): a control record of the operations' lane, never held for the loan's cap. */
+  carried: boolean;
 }
 
 export interface BudgetStats {
@@ -246,6 +259,9 @@ export interface BudgetStats {
   loanBytes: number;
   loanPeakBytes: number;
   capHeld: number;
+  /** CARRIED INPUTS (`OfferInfo.carried`) that left when the ordinary rules and the loan as far as any record may draw it did not pay the lane's head, with what had to precede them (each record counted), and their bytes. */
+  carriedForced: number;
+  carriedForcedBytes: number;
 }
 
 export interface BudgetOptions {
@@ -293,6 +309,12 @@ export interface OfferInfo {
   stateOutcome?: boolean;
   /** An operation or an outcome OF THE SESSION'S OWN CRAFT: it is never held behind another member's outcome nor for the bucket ("THE OWN CRAFT" in the module comment). */
   own?: boolean;
+  /**
+   * A CARRIED INPUT (protocol 10's `input` operation; request server-persistence-20): a CONTROL RECORD of the operations'
+   * lane - no outcome, never replaced, and NEVER HELD FOR THE LOAN'S CAP ("CARRIED INPUTS" in the module comment). With
+   * `op` only.
+   */
+  carried?: boolean;
 }
 
 /** Records released, in the order to send them, each with the key a sender queue may still supersede it under. */
@@ -421,7 +443,7 @@ export class DownstreamBudget {
     this.acct.tokens = this.bucket;
     this.censusCredit = this.bucket * this.floorShare;
     this.outcomeCredit = this.bucket * this.outcomeShare;
-    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0, framesDropped: 0, framesPinned: 0, nearDropped: 0, outcomesFromReserve: 0, outcomeReserveBytes: 0, posesWithheld: 0, stateOutcomes: 0, stateOutcomesLost: 0, outcomesDeadAtEnter: 0, ownAhead: 0, ownForced: 0, ownForcedBytes: 0, loanBytes: 0, loanPeakBytes: 0, capHeld: 0 };
+    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0, framesDropped: 0, framesPinned: 0, nearDropped: 0, outcomesFromReserve: 0, outcomeReserveBytes: 0, posesWithheld: 0, stateOutcomes: 0, stateOutcomesLost: 0, outcomesDeadAtEnter: 0, ownAhead: 0, ownForced: 0, ownForcedBytes: 0, loanBytes: 0, loanPeakBytes: 0, capHeld: 0, carriedForced: 0, carriedForcedBytes: 0 };
   }
 
   /** The account's balance, bytes: what the bucket holds (negative: in debt) less the structural loan outstanding. */
@@ -538,7 +560,7 @@ export class DownstreamBudget {
         }
       }
     }
-    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false, frameOf: info.frame && info.island !== undefined ? info.island : null, reserve: false, rank: info.rank ?? 0, round: 0, state: false, member: null, opIsland: info.op ? info.island ?? null : null, opTick: info.op ? info.tick ?? null : null, own: cls === 1 && info.op !== null && info.op !== undefined && info.own === true, names: null, seq: ++this.offers, capHeld: false };
+    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false, frameOf: info.frame && info.island !== undefined ? info.island : null, reserve: false, rank: info.rank ?? 0, round: 0, state: false, member: null, opIsland: info.op ? info.island ?? null : null, opTick: info.op ? info.tick ?? null : null, own: cls === 1 && info.op !== null && info.op !== undefined && info.own === true, names: null, seq: ++this.offers, capHeld: false, carried: cls === 1 && info.op !== null && info.op !== undefined && info.op.outcomeOf === null && info.carried === true };
     // AN ISLAND SENT WHOLE AT A TICK MAKES ITS OLDER OUTCOMES DEAD WEIGHT (the lead's word of 2026-12-03, from the
     // client's line: nine islands were sent again in a run, and each whole member that still waited from before
     // was paid for nothing and arrived after the island it no longer belonged to): the outcomes of that island
@@ -791,8 +813,21 @@ export class DownstreamBudget {
     return ks >= 0 && this.forceAt(ks, nowMs, out, true);
   }
 
-  /** `forceOwn` for the own craft's record at `k` of the lane; `beyondCap`: paid on the loan whatever it stands at. */
-  private forceAt(k: number, nowMs: number, out: Released[], beyondCap: boolean): boolean {
+  /**
+   * A CARRIED INPUT IS NEVER HELD FOR THE CAP (request server-persistence-20; "CARRIED INPUTS" in the module comment):
+   * the head of the control lane or of the operations' lane cannot be paid by the ordinary rules, nor on the loan as
+   * far as any record may draw it, nor by the own craft's claim, and a carried input waits in the operations' lane:
+   * the first of them leaves now with what must precede it (as the own craft's structural operation does:
+   * `forceAt`), on the loan whatever it stands at. (Where there is a loan at all.) False: none waits.
+   */
+  private forceCarried(nowMs: number, out: Released[]): boolean {
+    if (this.loanCap <= 0) return false;
+    const k = this.ops.findIndex((o) => o.carried);
+    return k >= 0 && this.forceAt(k, nowMs, out, true, 'carried');
+  }
+
+  /** `forceOwn` for the own craft's record at `k` of the lane (`forceCarried`: a carried input's, `why` 'carried'); `beyondCap`: paid on the loan whatever it stands at. */
+  private forceAt(k: number, nowMs: number, out: Released[], beyondCap: boolean, why: 'own' | 'carried' = 'own'): boolean {
     let ahead = 0;
     while (ahead < this.control.length && this.control[ahead]!.seq < this.ops[k]!.seq) ahead++;
     const needed: number[] = [k];
@@ -825,8 +860,13 @@ export class DownstreamBudget {
     if (!beyondCap && !this.lends(credit, true)) return false;
     const forced = (o: Waiting, from: 'reserve' | 'loan'): void => {
       this.release(o, nowMs, out, from);
-      this.stats.ownForced++;
-      this.stats.ownForcedBytes += o.cost;
+      if (why === 'carried') {
+        this.stats.carriedForced++;
+        this.stats.carriedForcedBytes += o.cost;
+      } else {
+        this.stats.ownForced++;
+        this.stats.ownForcedBytes += o.cost;
+      }
     };
     for (const c of this.control.splice(0, ahead)) forced(c, 'loan');
     needed.forEach((i, n) => forced(this.ops[i]!, fromReserve[n] ? 'reserve' : 'loan'));
@@ -1092,7 +1132,7 @@ export class DownstreamBudget {
       if (c.cost <= this.tokens) this.release(c, nowMs, out);
       else if (this.lends(c.cost, false)) this.release(c, nowMs, out, 'loan');
       else if (this.tokens > -this.bucket) this.release(c, nowMs, out);
-      else if (this.forceOwn(nowMs, out)) continue;
+      else if (this.forceOwn(nowMs, out) || this.forceCarried(nowMs, out)) continue;
       else {
         this.held(c);
         return out;
@@ -1109,7 +1149,7 @@ export class DownstreamBudget {
       else if (w.reserve && w.cost <= this.structureLeft(nowMs)) this.release(w, nowMs, out, 'reserve');
       else if (this.lends(w.cost, w.own)) this.release(w, nowMs, out, 'loan');
       else if (this.mayBorrow(w)) this.release(w, nowMs, out);
-      else if (this.forceOwn(nowMs, out)) continue;
+      else if (this.forceOwn(nowMs, out) || this.forceCarried(nowMs, out)) continue;
       else {
         this.held(w);
         break;
