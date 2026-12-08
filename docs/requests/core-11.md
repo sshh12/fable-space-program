@@ -61,3 +61,19 @@ direct path's pages (`?scenario=`: every start before the first frame, one after
 
 THE APP'S SIDE WHEN THE CALL EXISTS: src/app/game.ts makes it where the first stage's starts have begun
 (`stageStarts`, `onBegin` of the last first-stage feature) - tell this package its name.
+
+## Answer (first-frame round, 2026-12-07; docs/handoff/first-frame.md)
+
+1. DONE at b31ec636 (core round): a replaced chunk's new source is begun at the registration; the stale creation is
+   let go. Kept, with its unit case.
+2. DONE at b31ec636: `renderer.stageBegins()` / `renderer.stageRegistered()`. Since 076352b1 the terrain registers
+   its chunks in its start's head, so the lighting is created once without the calls (run c14: once).
+3. WHY ONE LIGHTING PIPELINE TAKES 3 TO 4 s: THE WATER'S BRDF INSIDE IT. The core round's measurement (it ran on
+   54fc4b81 after its builder was cut off; out/scratch/core-round/logs/j1-lightingStart.log): the lighting alone
+   from a fresh source 4.6 s; with the water's direct and ambient terms taken out 0.41 s (the direct term alone out
+   1.49 s, the ambient alone out 3.17 s; the land's and the regolith's out 4.59 s - nothing). The compiler is DXC
+   (Chrome 158, D3D12). The one cheaper form on hand ('loop', 2.4 s) moves 144 pixels of each view: not taken.
+   The first-frame round's job 2 (out/scratch/first-frame/logs/j2-together.log): the lighting and the sea's
+   surface are created side by side on two threads of the GPU process, so the lighting does not wait for any
+   other creation; the first frame waited for the sea's surface, which it no longer does (request ocean-21).
+Open: the lighting's own time (a split by material is the candidate for a later round, judged by the image gate).

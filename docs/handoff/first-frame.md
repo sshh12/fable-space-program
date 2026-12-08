@@ -10,6 +10,21 @@ pad, the core at warp.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-07, step 3.
+  - ITEM 1(c) ANSWERED, GPU job 2 (class gpu; pages of 0e5f87bf; log out/scratch/first-frame/logs/j2-together.log,
+    record out/core-round/lightingStart-ff-j2.json): `core.lighting` AND `ocean.surface` COMPILE SIDE BY SIDE, ON
+    TWO THREADS OF THE GPU PROCESS (Dawn's `CreatePipelineAsyncEvent::InitializeImpl` of the two overlap; alone,
+    one after the other, every creation ran on one thread), NOT ONE BEHIND THE OTHER: EACH IS THAT SLOW ALONE.
+    From sources the device has not seen: the lighting alone 3,650 and 4,281 ms (131,976 characters), the
+    surface alone 7,851 and 8,120 ms (199,426 characters); begun in the same turn lighting 4,790 + surface 9,669
+    ms, and surface 7,866 + lighting 3,818 ms (some contention in one pair of two, none in the other). So the
+    order of beginning does not matter; what matters is not to wait for the surface (ce0be86e). THE LIGHTING'S
+    OWN TIME IS NOT CUT IN THIS ROUND: the one candidate on hand, the 'loop' form (2.4 s), moves 144 pixels in
+    each view; its cost is the water's BRDF inside it (4.6 s with it, 0.41 s without: the core round's job 1).
+    A candidate for a later round, judged by the image gate: the deferred lighting split by material into two
+    pipelines (they would compile side by side).
+  - IMAGE GATE (GPU job 3, gpu-shared, compare only, out/screens/first-frame/baselines): RUNNING.
+
 - 2026-12-07, step 2 (the commits after ce0be86e).
   - FLOWN, GPU job 1 (class gpu; pages of 2f7c018d, which holds ce0be86e; log
     out/scratch/first-frame/logs/j1-ocean-ahead-budget.log): 3 PASSED. tests/browser/ocean/ahead.perf.spec.ts

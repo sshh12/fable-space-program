@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit ce0be86e, first-frame round; the ocean's own proof flew on 2f7c018d - the cold start's re-fly is the app's)
 From: app-integration-1 (builder 4, 2026-12-03; the lead's routing of the cold start's run c12)
 Owner path: src/render/ocean/oceanFeature.ts (`init`)
 Blocking: yes for T1 (the title over the live planet within 8 s) and for T3 (nothing waits without need): the start holds the main thread, and with it the two starts behind it, for half a second
@@ -36,3 +36,19 @@ pipelines asked for FIRST, and the cascades built behind them (nothing of the ne
 orbit: 0.00 ms of the ocean's passes at the title, run k2). What must not change: `brdf_water` is registered in
 the start's first synchronous part (the core's lighting is created once only if every chunk it includes is
 there when the first start ends: requests core-11, terrain-render-11), and the constants it is built from.
+
+## Resolution
+
+Commit ce0be86e (first-frame round, docs/handoff/first-frame.md). THE START BUILDS NO TABLE: `brdf_water` is
+registered in its first synchronous part, as before, from the same two constants - the roughness field's mean,
+now RECORDED in the definition (`roughnessFieldMean` of data/defs/render/earth.ocean.json, held to `fieldMean` to
+the bit by tests/unit/ocean/tables.test.ts) and the long-wave layer's slope variance computed without the layer
+(`longSlopeVariance`, the layer's own number to the bit, a couple of milliseconds). The near sea's tables (the four
+cascades, the long-wave layer, the foam's lace: 415 + 108 + 54 ms on the ocean lab) are built IN A WORKER
+(src/render/ocean/tables.ts, tablesWorker.ts: the same functions with the same arguments, handed over without a
+copy) when the near sea is begun - a task after the first frame the feature prepares, or when the host asks
+(`OceanFeature.beginNearSea()`); the page uploads them a body a task. Until they are in, the far form is drawn
+and the feature is busy. The ocean's proofs on the pages of 2f7c018d: tests/browser/ocean/ahead.perf.spec.ts 2 of
+2, the GPU budget's ceilings met (out/scratch/first-frame/logs/j1-ocean-ahead-budget.log). The start's task on the
+lab: tests/browser/cold-start/featureStarts.perf.spec.ts with STARTS=ocean (the hand-off has the number). Moves
+the definitions' hash once (a field of the ocean's render file).

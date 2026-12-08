@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commits ce0be86e and 0e5f87bf, first-frame round; the cold start's re-fly is the app's)
 From: app-integration-1 (builder 4, 2026-12-04; the cold start's run c14)
 Owner path: src/render/ocean (oceanFeature.ts `init`: `pipes.ready()` at its end; pipelines.ts), or src/render/core (the wait before a first frame: renderer.ts `warm`, shaders/library.ts `warmed`) - the lead routes
 Blocking: YES for T1 (the title over the live planet within 8 s): it is the 2.7 s between the first frame the page could draw and the one it draws
@@ -56,3 +56,28 @@ the page under 1.7 s (its fragment source is the longest of the page: shaders/su
 What must not change: `brdf_water` registered in the start's synchronous part; every pipeline of the ocean made
 ahead of its first use and asynchronously (3ae41f96: the first sight of the low sea was once one display interval
 of 6,284 ms).
+
+## Resolution
+
+BOTH, by the lead's word of the first-frame round (docs/handoff/first-frame.md):
+
+1. THE OCEAN (commit ce0be86e; NOTHING OF THE APP CHANGES): `init` begins no pipeline of the package. The near sea
+   - every pipeline of the package and its tables (request ocean-20) - is begun in a task after the first frame
+   the feature prepares, outside any frame, or earlier when the host asks (`OceanFeature.beginNearSea()`; called
+   before `init` it is begun at the end of `init` and the host's `renderer.warm()` waits for it as before). The
+   feature is busy until the near sea is in (the title's key waits for it as today); the far form is drawn
+   meanwhile. So the app's `renderer.warm()` no longer waits for `ocean.surface`. Proof on the pages of 2f7c018d
+   (out/scratch/first-frame/logs/j1-ocean-ahead-budget.log): tests/browser/ocean/ahead.perf.spec.ts 2 of 2 - the
+   near sea begun at 3,024 ms in the ocean lab, every pipeline asynchronous first, none of the ocean's in a frame,
+   nothing after the page settled, the longest interval from the cut 16.9 / 16.7 ms.
+2. THE CORE (commit 0e5f87bf): `renderer.warm({ first: (label) => boolean })`, the wait for the core's own
+   pipelines and those the host names (request app-integration-38 for the call).
+
+WHY `ocean.surface` TAKES SO LONG (GPU job 2 of the round, pages of 0e5f87bf, out/scratch/first-frame/logs/
+j2-together.log): ALONE, from a source the device has not seen, 7,851 and 8,120 ms (199,426 characters after the
+library's expansion; the lighting's 131,976 take 3,650 and 4,281 ms). It is not slow because it waits for the
+lighting: begun in the same turn the two are created on two threads of the GPU process, side by side. What in
+its source costs DXC that time is not measured (the lighting's equivalent showed its water BRDF to be 4.2 of its
+4.6 s); the near sea is no longer on any first frame's way, so it is not this round's.
+
+The cold start's re-fly on ce0be86e is the app's (status stays with the app's run).
