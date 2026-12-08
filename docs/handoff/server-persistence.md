@@ -1,9 +1,14 @@
 # server-persistence: hand-off (RUNNING STATE; builder 18 of several; a successor continues from the list below, then section 6)
 
-**BUILDER 18's STATE LINE (kept true at every commit): ITEM 1 IN - request server-persistence-20 RESOLVED (464df77e the
-sender's class: a carried input is a control record never held for the cap; c9a3a855 the shard states
-`carryInputs: true`); request -19 marked resolved by a3a91553. ITEMS 2 TO 5 UNDER WAY (below). Nothing of this
-builder's runs but what the item lines name.**
+**BUILDER 18's STATE LINE (19:10Z; kept true at every commit): ITEM 1 IN (464df77e, c9a3a855: request -20 resolved;
+-19 marked resolved by a3a91553); REQUEST -21 IN (ec9112c9). ITEM 2: the kill suite sees a restore that is not the
+island killed (93c88266, check 1c); seeds 0-59 on HEAD with F20's cure 60 of 60 green, twin at the restore's tick in
+19, all the same; NO "BEFORE" ON THE STACK (the cure was committed first). ITEM 3 BUILT (7058bfce), `tail` RED at its
+largest age in both shapes (254.9 a new worst commit; 262.5 a late turn, 244.5 on exact timers). ITEM 4 NOT BUILT:
+request universe-directory-45 (the seat IS the reservation and opens the island). ITEM 5 restated, red at one line:
+request contact-docking-17. A FINDING FOR THE CLIENT: a take carrying an input queued ahead came with no frame (2 of
+938). Request -22: not restated, what the case sees said. Nothing of this builder's runs; every path committed but
+scratch.**
 
 **BUILDER 18's RUNNING STATE (2026-12-08 from 17:20Z machine time; builder 17's list below it stands where this one does
 not say otherwise). THE LEAD'S ORDER TO BUILDER 18, IN ORDER: (1) request -20: `carryInputs: true` and the sender's
@@ -63,10 +68,27 @@ ITEMS (builder 18):
   empty: `IslandStream.take` hands a session its pilot's island alone, src/universe/messages.ts); (c) a take that
   holds an `islandEnter` in a pass the island did not move: the enter states the island whole where it stands, and no
   key follows it (`s.key` is cleared and the tick is the last frame's). Control frames in a take (`controlFrameOf`)
-  are not frames of where the server stood. NOT PROVEN BY A CASE (read); a case would fly the rig and count, per
-  pass, takes with entries against a key or a posed delta in the same part.
+  are not frames of where the server stood. FLOWN (the case `b18/frameAfterTake.test.ts.keep`, NOT COMMITTED BECAUSE
+  RED; both rig shapes the same, on 8d723610): Ann and Bob in one island in orbit (Bob's seat off/on, SAS, socket lost
+  and back, lights), then two pilots lifting off from pads: of 938 passes whose part held stream entries, 936 also held
+  a key, a delta that is no control frame, or an enter (a delta states only the groups that changed against its key: for
+  the two crafts on their pads 87 of 116 such deltas carried NO POSE - the key's stood); **THE TWO WITHOUT: ANN's, THE
+  TAKES OF BOB's SAS AND OF HIS LIGHTS** - each the carried `input` queued for its tick ahead of the island (the SAS
+  with Bob's control frame at that tick) and nothing else, while HER ISLAND HAD MOVED (319 -> 324, 499 -> 504) since
+  her last frame. So a take that carries an input queued ahead can come with no frame of where the server stood. NOT
+  TRACED (my reading: the input is taken into the stream when the command is handled, and that take may leave outside
+  the pass's part, before the pass that frames the island; to be traced in server/shard/core.ts `command` and the
+  directory's flush). FOR THE CLIENT: do not rely on a frame after every take yet.
   (3) **REQUEST server-persistence-22 (replica.test.ts seed 3 under contact's new crash law): NOT RESTATED, by the lead's
-  word**; what the case sees: the next line once it is flown (the stack is held by the kill ranges).
+  word**. WHAT THE CASE SEES (tests/unit/net/replica.test.ts through at-head on d4157314, b18/replica-s3.log): seed 3
+  of the 42-part stack red at its count only - 165 of 240 control ticks at the server's hash where the case asks 180
+  (three in four). AT EVERY ONE OF THE 240 the replica agrees with the server by the island's law (`replicaAgrees`:
+  the case throws at the first tick it does not, and it did not), and AT EVERY TICK AT WHICH THE SERVER FOLLOWS NO
+  PIECE OF DEBRIS THROUGH A CONTACT IT IS THE SERVER's HASH (the case throws there too, and did not): the 75 others are
+  all ticks at which a piece of debris is followed through a contact within its tolerance. So the case's misses are
+  not a difference the replica's law sees; a nascent pair the server keeps and the replica dropped would be invisible to
+  it only if both its members are such followed debris at those ticks. The 180 (three in four) is the seed's number
+  under the old law, not a law of the replica's.
 - RULE THIS BUILDER BROKE, SAID: at 18:27Z I ran `sed -i` on docs/requests/server-persistence-21.md's status line; THE
   PERMISSION SYSTEM REFUSED IT (nothing ran) and the line was changed with the Edit tool; not tried another way.
 - **ITEM 3 BUILT (7058bfce): the reserve = control tick + THE LARGEST of the last 128 commits + the turns' lateness
@@ -108,6 +130,11 @@ ITEMS (builder 18):
   |---|---|---|---|---|---|
   | 0-19 | 4a9e22a9 (holds f6b0e7be) | 20 / 0 | 0 / 125 / 200 | 8 of 20 / 8 / **0** | 0 to 1 cpu slots held, 1 to 2 gpu |
   | 20-39 | 86b3b51e | 20 / 0 | 0 / 50 / 200 | 6 of 20 / 6 / **0** | 0 to 2 cpu slots held, 2 gpu |
+  | 40-59 | dfb1823b | 20 / 0 | -50 / 108 / 200 | 5 of 20 / 5 / **0** | 2 to 3 cpu slots held, 1 to 2 gpu |
+  SEEDS 0 TO 59 ON HEAD WITH F20's CURE: 60 OF 60 GREEN, re-run at most 200 ms (none over the row's 250), and THE
+  NEVER-KILLED TWIN READ AT THE RESTORE's TICK IN 19 OF 60 POINTS, ALL 19 THE SAME HASH. Reservation points among them
+  (49 is one): all 'absent' (the item 4 note above), re-run 0 to 200 ms. THE KILL ROW's OTHER RESERVATION POINTS (106,
+  124, 148, 175): NOT FLOWN by this builder (builder 17 flew 106 and 124 on 6c12b057: 33.3 and 75.0 ms).
   THE TWIN'S REACH: a read of /ops.json takes some 30 to 50 ms here, so 9 to 82 reads a point catch about two pass
   ends in three, and the restore's tick in 8 of 20 points. NOTED (item 4): every reservation point of the range ended
   'absent' (the spawn had not been carried out at the kill) - under 6c12b057 a spawn on a cold pad waits 0.5 to 1 s
