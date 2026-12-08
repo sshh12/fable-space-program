@@ -141,7 +141,13 @@ describe('assemblies in one island', () => {
     expect(whole().id).toBe(id);
     expect(whole().links).toHaveLength(2);
     expect(whole().crafts).toHaveLength(3);
-    // A second link released: now the forest divides.
+    // A second link released: now the forest divides. CRAFT SOVEREIGNTY: the link between b and c is neither side the
+    // craft the pilot sits in (a's); refused until she sits in c (a seat input naming the craft), then hers to let go.
+    const refused = island.applyInput(input(island.tick, { kind: 'command', vesselId: id, command: { kind: 'undock', portId: second!.otherPartId } }));
+    expect(refused.outcome).toMatchObject({ ok: false, reason: 'Neither side of this link is your craft' });
+    expect(island.members).toHaveLength(1);
+    expect(island.applyInput(input(island.tick, { kind: 'seat', vesselId: id, aboard: true, craftId: 'station-c' })).accepted).toBe(true);
+    expect(island.seatOf(PILOT)).toMatchObject({ vesselId: id, craftId: 'station-c' });
     const r2 = island.applyInput(input(island.tick, { kind: 'command', vesselId: id, command: { kind: 'undock', portId: second!.otherPartId } }));
     expect(r2.outcome).toMatchObject({ ok: true });
     expect(island.members).toHaveLength(2);

@@ -6,7 +6,9 @@
  * (`Readouts.target`: the range port to port and the velocity relative to the target in the CTL frame), the
  * navball's target marker (the direction from the own port to the target port, in the craft's axes) and the
  * port's own module state. It acts through `PlayerCommands` (`setControlPoint`, `armPort`, `setTarget`,
- * `setSasMode('portAlign')`, `undock`) and the levers (the three translation axes, the roll axis).
+ * `setSasMode('portAlign')`, `undock`) and the levers (the three translation axes, the roll axis). It arms ONLY ITS
+ * OWN PORT (craft sovereignty: a pilot arms only a port of the craft she sits in); the target's port is its owner's
+ * to arm, and a start docked to a port that is not armed is refused in words.
  *
  * THE FLIGHT, from a craft that is DOCKED by the port it is told (the start of a ferry that leaves a station
  * and comes back) or from one that has a port targeted already:
@@ -230,9 +232,15 @@ class Pilot extends PilotCore implements DockingPilot {
     if (!this.must(this.cmd.setSasEnabled(true), 'enable the SAS')) return;
     if (!this.must(this.cmd.armPort?.(this.o.ownPort, true), 'arm the own port')) return;
     if (port.state === 'hard' && port.peer !== null) {
-      // DOCKED: the port it is docked to is a part of this vessel while the two are one: armed from here, then let go.
+      // DOCKED: the port it is docked to is a part of this vessel while the two are one. CRAFT SOVEREIGNTY: a pilot arms
+      // only her own craft's ports, so the port docked to must have been armed by its owner (the scenario's start); one
+      // that is not could never capture her again, and the pilot says so before it lets go.
       this.peerKey = port.peer.partKey;
-      if (!this.must(this.cmd.armPort?.(this.peerKey, true), 'arm the port docked to')) return;
+      const peer = this.portState(this.v.parts.find((p) => keyOf(p) === this.peerKey) ?? null);
+      if (!peer?.armed) {
+        this.fail(`the port docked to (${this.peerKey}) is not armed by its owner: a pilot arms only her own craft's ports`);
+        return;
+      }
       if (!this.must(this.cmd.undock?.(this.o.ownPort), 'undock')) return;
       this.go('depart', 180, `undocked from ${this.peerKey}`);
       return;

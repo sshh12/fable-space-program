@@ -3573,7 +3573,7 @@ export class IslandImpl implements Island {
         // that sets a switch, and any other leaves the replica's copy unknown.
         const s = this.following() ? this.shadows.get(rec) : undefined;
         const exact = s !== undefined && s.ok && this.shadowIs(rec, s);
-        const result = this.command(rec, input.command);
+        const result = this.command(rec, input.command, seat.craftId ?? this.helmCraftId(rec));
         if (s !== undefined && result === null && this.shadows.get(rec) === s) {
           if (exact && !rec.removed && rec.vessel.hold === null) this.shadowFrom(rec, encodeMember(this, rec)).touch = s.touch;
           else if (!s.ok || !this.commandOnTwin(rec, s, input.command)) this.voidShadow(rec);
@@ -3815,8 +3815,19 @@ export class IslandImpl implements Island {
     }
   }
 
-  /** Execute a seat's command on its vessel now. Returns null when it was done, else why not (the words of v1's commands). */
-  private command(rec: Rec, c: IslandCommand): string | null {
+  /**
+   * Execute a seat's command on its vessel now. Returns null when it was done, else why not (the words of v1's commands).
+   * `craftId` is the craft the seat sits in (`Seat.craftId`; a seat that states none, the helm's craft).
+   *
+   * CRAFT SOVEREIGNTY (the brief; review 1, "against the brief"): a pilot arms or disarms ONLY A PORT OF THE CRAFT HER SEAT
+   * SITS IN ('Not a port of your craft'), and undocks ONLY A LINK ONE SIDE OF WHICH IS HER CRAFT ('Neither side of this
+   * link is your craft') - at the helm of an assembly too: the ferry's pilot who took a station's vacant helm at the dock
+   * cannot release another owner's craft docked to it, nor arm the station's ports. A CRAFT WITH NOBODY ABOARD (a station
+   * its owner left): its ports keep the state its owner left them in, and nobody else arms or disarms them; a link between
+   * it and a visitor is the visitor's to undock (one side of it is hers). Who may sit in an empty craft is the directory's
+   * lend policy, not the island's.
+   */
+  private command(rec: Rec, c: IslandCommand, craftId: string | null): string | null {
     const v = rec.vessel;
     const ut = this.ut;
     switch (c.kind) {
@@ -3841,12 +3852,16 @@ export class IslandImpl implements Island {
       }
       case 'armPort': {
         const i = findPartByKey(v, c.portId);
-        if (i < 0 || !armPort(v, i, c.armed)) return 'No such docking port';
+        if (i < 0 || dockFace(v.parts[i]!) === null) return 'No such docking port';
+        if (v.crafts[v.parts[i]!.craft]?.craftId !== craftId) return 'Not a port of your craft';
+        if (!armPort(v, i, c.armed)) return 'No such docking port';
         return null;
       }
       case 'undock': {
         const i = findPartByKey(v, c.portId);
         if (i < 0) return 'No such docking port';
+        const link = v.links.find((l) => l.a === i || l.b === i);
+        if (link && v.crafts[v.parts[link.a]!.craft]?.craftId !== craftId && v.crafts[v.parts[link.b]!.craft]?.craftId !== craftId) return 'Neither side of this link is your craft';
         return undockPort(this, rec, i);
       }
       case 'controlPoint': {

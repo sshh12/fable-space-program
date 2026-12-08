@@ -7,7 +7,24 @@
  * station is the second craft of the vehicle. Undocked by the pilot's command they are two vessels of one island.
  */
 import type { DefLibrary, ScenarioDef, VehicleDef } from '@/core/contracts/defs';
+import type { Island } from '@/sim/island';
+import { armPort } from '@/sim/vessel/modules/dockingPortState';
 import { orbitScenario } from '../session/fixtures';
+
+/**
+ * THE STATION'S OWNER ARMED ITS PORT, IN THE SCENARIO'S START (craft sovereignty: the ferry's pilot arms only her own
+ * craft's ports, so the port she is docked to is armed by its owner before she flies; a scenario has no word for a
+ * port's state, so it is put in by value, before anything steps), in the island of a local session (`LocalSession.island`).
+ * Throws when the island has no such port.
+ */
+export function armTargetPort(session: object): void {
+  const island = (session as { island: Island }).island;
+  for (const m of island.members) {
+    const i = m.vessel.parts.findIndex((p) => p.instanceId === STATION_PORT);
+    if (i >= 0 && armPort(m.vessel, i, true)) return;
+  }
+  throw new Error(`the island has no port "${STATION_PORT}" to arm`);
+}
 
 /** Instance ids of the two ports (a part key is `craftId/instanceId`). */
 export const FERRY_PORT = 'port';

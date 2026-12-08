@@ -31,7 +31,7 @@ import { portsOf } from '@/sim/island/docking';
 import type { Vessel } from '@/sim/vessel';
 import { input, loadLibrary as loadIslandLibrary, PILOT, setup, TICK0 } from '../sim-island/helpers';
 import { active, controls, flatTerrain, loadLibrary, makeSim } from '../session/fixtures';
-import { FERRY_PORT, STATION_PORT, tandemLibrary } from './dockSession';
+import { armTargetPort, FERRY_PORT, STATION_PORT, tandemLibrary } from './dockSession';
 import { craft, FERRY, lowOrbit } from './scenes';
 
 const TARGET = process.env.DOCK_TARGET === 'station' ? 'station' : 'buoy';
@@ -64,10 +64,16 @@ describe('the session\'s share of docking: the instrument and the commands', () 
     s = sim.peek();
     expect(active(s).helm.controlPart).toBe(own);
     expect(s.readouts.docking).toMatchObject({ ownPort: own, targetPort: theirs, phase: 'hard', axial: 0, closing: 0, compatible: true, within: { lateral: true, angle: true, roll: true, closing: true, lateralSpeed: true, rate: true } });
-    // The two ports armed while they are one vessel, then let go: two vessels, the pilot in the ferry.
+    // CRAFT SOVEREIGNTY: the pilot arms her own port and not the station's (another craft's, though one vessel with
+    // hers); the station's port is its owner's to arm (the scenario's start, `armTargetPort`). Then let go: two
+    // vessels, the pilot in the ferry.
     expect(s.readouts.docking!.targetArmed).toBe(false);
     expect(sim.commands.armPort!(own, true)).toEqual({ ok: true });
-    expect(sim.commands.armPort!(theirs, true)).toEqual({ ok: true });
+    expect(sim.commands.armPort!(theirs, true)).toEqual({ ok: false, reason: 'Not a port of your craft' });
+    expect(sim.peek().readouts.docking!.targetArmed).toBe(false);
+    armTargetPort(sim);
+    // (Put in by value: the view sees it from the next step.)
+    sim.step();
     expect(sim.peek().readouts.docking!.targetArmed).toBe(true);
     expect(sim.commands.undock!(own)).toEqual({ ok: true });
     for (let i = 0; i < 240; i++) sim.step();
@@ -181,6 +187,10 @@ describe.each(['buoy', 'station'] as const)('the docking pilot at a %s', (target
   it('a ferry that starts docked undocks, backs away, aligns and rolls to a step, comes back, is captured, hard-docks, undocks and leaves by the target card: through the snapshot, the levers and the commands alone', async () => {
     const { lib, scenario } = tandemLibrary(await loadLibrary(), target);
     const sim = await makeSim(lib, scenario, flatTerrain(lib));
+    // (The target's port is armed by its owner in the scenario's start: the pilot arms only her own.)
+    armTargetPort(sim);
+    // (Put in by value: the view sees it from the next step.)
+    sim.step();
     const start = sim.peek();
     const own = keyOf(active(start), FERRY_PORT);
     const theirs = keyOf(active(start), STATION_PORT);
