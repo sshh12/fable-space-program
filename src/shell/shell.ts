@@ -1426,6 +1426,8 @@ export function createShell(deps: ShellDeps): Shell {
       let n = 0;
       const next = (): void => {
         if (warm.state !== 'shown') return;
+        // A list's scroll cue comes in as the live screen's does: a frame after the list, by its transition.
+        if (n === 0) for (const f of frames) for (const b of Array.from(f.querySelectorAll<HTMLElement>('.sh-scrollbox'))) b.dataset['more'] = 'true';
         if (++n < WARM_FRAMES) {
           requestAnimationFrame(next);
           return;
@@ -1454,9 +1456,9 @@ export function createShell(deps: ShellDeps): Shell {
     const stageOf = el('div', 'sh-stage', el('div', '', ...(v.stage ? [v.stage] : [])), el('div', 'sh-side'));
     const bottom = el('div', 'sh-bottombar', status.cloneNode(true), el('div', 'sh-prompts', ...promptButtons(v.prompts().slice(0, 5), 'menu')));
     f.append(el('div', 'sh-shade'), stageOf, bar, railOf, bottom);
-    // Every list's scroll cue drawn (a gradient over the list's foot: the screen shows it whenever its list is longer
-    // than the window allows, which depends on the window).
-    for (const b of Array.from(f.querySelectorAll<HTMLElement>('.sh-scrollbox'))) b.dataset['more'] = 'true';
+    // The screen's entrance, as `render` gives a screen that changes (every list's scroll cue - a gradient over the
+    // list's foot, shown whenever the list is longer than the window allows - comes on a frame after: `warmAhead`).
+    if (!reduced) v.main.classList.add('sh-enter');
     // The focus where the screen would put it (its look is part of the screen's first frame).
     const focusOn = v.focus ?? railOf.querySelector<HTMLElement>('[data-focus]')?.dataset['focus'];
     for (const e of Array.from(f.querySelectorAll<HTMLElement>('[data-focus]'))) if (e.dataset['focus'] === focusOn) e.classList.add('is-focus');
