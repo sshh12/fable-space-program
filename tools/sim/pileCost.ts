@@ -199,7 +199,7 @@ if (process.env.PILE_SCENES === 'ended') {
     const at = [0, Math.floor(list.length / 4), Math.floor(list.length / 2), list.length - 1].map((k) => `add ${k + 1}: ${list[k]!.members} members, ${list[k]!.visited} visited, ${list[k]!.peers} peers, ${list[k]!.read} records read`);
     const linear = Math.max(...list.map((w) => w.visited / Math.max(1, w.members - 1)));
     console.log(
-      `  ${name}: ${times.length} adds ${sum(times).toFixed(2)} ms (the largest ${Math.max(...times).toFixed(3)} ms), of it the walk ${sum(list.map((w) => w.ms)).toFixed(2)} ms (the largest ${Math.max(...list.map((w) => w.ms)).toFixed(3)} ms); ` +
+      `  ${name}: ${times.length} adds ${sum(times).toFixed(2)} ms WITH THIS TOOL'S COUNTING IN IT (the largest ${Math.max(...times).toFixed(3)} ms); THE WALK ITSELF ${sum(list.map((w) => w.ms)).toFixed(2)} ms (the largest ${Math.max(...list.map((w) => w.ms)).toFixed(3)} ms); ` +
         `MEMBERS VISITED ${sum(list.map((w) => w.visited))} in all, at most ${Math.max(...list.map((w) => w.visited))} an add (visited / the members it joins at most ${linear.toFixed(3)}); PEERS at most ${Math.max(...list.map((w) => w.peers))}; ` +
         `RECORDS READ ${sum(list.map((w) => w.read))} in all, at most ${Math.max(...list.map((w) => w.read))} an add; ${at.join('; ')}`,
     );

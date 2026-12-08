@@ -120,12 +120,13 @@ interface HostFlown {
  * THE PILE A HOST WELDS ENTERED THROUGH A HOST BY VALUE, as the client's harness (tests/net/client/harness) and the
  * server's shard enter vessels: the piloted craft `{ seated: true }` for its pilot's seat, every other member into the far
  * set of the live clock, all at one tick; the pilot seated (her island admits the covers as copies, the directory grants
- * them); the island with `recordOps` and `compactOutcomes`, on a host of a shared universe (the canonical cut, the rules'
- * work bound). Flown the scene's `ticks` from the tick they entered at.
+ * them); the island with `recordOps` and `compactOutcomes`. `shared`: on a host of a shared universe, as the server's shard
+ * (the canonical cut, the rules' work bound); else as the client's harness holds its host (not shared, the canonical cut set
+ * on the island). Flown the scene's `ticks` from the tick they entered at.
  */
-async function flyHosted(): Promise<{ scene: WeldScene; f: HostFlown }> {
+async function flyHosted(shared: boolean): Promise<{ scene: WeldScene; f: HostFlown }> {
   // (The scene's rules, the default document with the pair budget stated: the directory and every island read the same.)
-  const rg = await hostRig(wreckRules({ contactPairBudget: PILE_PAIR_BUDGET }), { recordOps: true, padDuties: false, shared: true });
+  const rg = await hostRig(wreckRules({ contactPairBudget: PILE_PAIR_BUDGET }), { recordOps: true, padDuties: false, shared });
   const hs = setup(rg.defs);
   const scene = pileAHostWelds(hs, shedPieces(hs), rg.u.rules);
   // (Held of the scene as it is made: the host takes its vessels and flies them.)
@@ -159,6 +160,7 @@ async function flyHosted(): Promise<{ scene: WeldScene; f: HostFlown }> {
   });
   const { islandId, island } = rg.seat('ann', own.id);
   island.compactOutcomes = true;
+  if (!shared) island.canonicalCut = true;
   const record = rg.u.islands.get(islandId)!;
   const clearing = new Set<string>();
   await rg.fly(scene.ticks / 120, () => {
@@ -279,31 +281,36 @@ describe('the shared scenes', () => {
     expect(fly(pileAHostWelds(s, pieces), true).island.hash()).toBe(f.island.hash());
   });
 
-  it('A PILE A HOST WELDS, ENTERED THROUGH A HOST BY VALUE (every member at one tick on the live clock, the piloted craft for its pilot\'s seat, the covers admitted to her island as copies; a host of a shared universe, recordOps and compactOutcomes): no U5 clearing pair among them; the host commits the covers on their first touch and the pair budget then welds at least WELD_PAIRS less the budget times within the scene\'s ticks, each weld a remove and a replace; the piloted craft never touched and not destroyed; no second over half the rules\' downstream rate; the same flight twice', async () => {
-    const { scene, f } = await flyHosted();
-    const perSecond = bytesPerSecond(f.outcomes);
-    console.log(`the pile a host welds, through a host: welds ${f.welds.map((w) => `${w.vesselId} into ${w.intoVesselId} (${w.rule}) at ${w.tick}`).join('; ')}; committed on the touch ${f.committed.map((c) => `${c.vesselId} at ${c.tick}`).join(', ')}; ${f.replaces} replace, ${f.removes} remove; outcome bytes a second ${perSecond.join(' ')}; ${f.members} members at the end; ops digest ${f.digest}, hash ${f.hash}`);
-    expect(f.clearing).toEqual([]);
-    expect(f.welds.length).toBeGreaterThanOrEqual(scene.welds);
-    for (const w of f.welds) {
-      expect(w.rule).toBe('contact');
-      expect(w.tick).toBeGreaterThan(scene.meets[0]! * 120);
-      expect(w.tick).toBeLessThan(scene.ticks);
-      // AFTER THE COMMITS THE HOST MADE ON THE FIRST TOUCH: both pieces committed, at the weld's tick or before.
-      for (const id of [w.vesselId, w.intoVesselId]) {
-        const c = f.committed.find((x) => x.vesselId === id);
-        expect(c, `${id} committed`).toBeDefined();
-        expect(c!.tick).toBeLessThanOrEqual(w.tick);
+  it('A PILE A HOST WELDS, ENTERED THROUGH A HOST BY VALUE (every member at one tick on the live clock, the piloted craft for its pilot\'s seat, the covers admitted to her island as copies; recordOps and compactOutcomes; a host of a shared universe as the server\'s shard, and a host as the client\'s harness holds it): no U5 clearing pair among them; the host commits the covers on their first touch and the pair budget then welds at least WELD_PAIRS less the budget times within the scene\'s ticks, each weld a remove and a replace; the piloted craft never touched and not destroyed; no second over half the rules\' downstream rate; the same flight twice', async () => {
+    const holds = (name: string, scene: WeldScene, f: HostFlown): void => {
+      const perSecond = bytesPerSecond(f.outcomes);
+      console.log(`the pile a host welds, through ${name}: welds ${f.welds.map((w) => `${w.vesselId} into ${w.intoVesselId} (${w.rule}) at ${w.tick}`).join('; ')}; committed on the touch ${f.committed.map((c) => `${c.vesselId} at ${c.tick}`).join(', ')}; ${f.replaces} replace, ${f.removes} remove; outcome bytes a second ${perSecond.join(' ')}; ${f.members} members at the end; ops digest ${f.digest}, hash ${f.hash}`);
+      expect(f.clearing, name).toEqual([]);
+      expect(f.welds.length, name).toBeGreaterThanOrEqual(scene.welds);
+      for (const w of f.welds) {
+        expect(w.rule).toBe('contact');
+        expect(w.tick).toBeGreaterThan(scene.meets[0]! * 120);
+        expect(w.tick).toBeLessThan(scene.ticks);
+        // AFTER THE COMMITS THE HOST MADE ON THE FIRST TOUCH: both pieces committed, at the weld's tick or before.
+        for (const id of [w.vesselId, w.intoVesselId]) {
+          const c = f.committed.find((x) => x.vesselId === id);
+          expect(c, `${name}: ${id} committed`).toBeDefined();
+          expect(c!.tick).toBeLessThanOrEqual(w.tick);
+        }
       }
-    }
-    expect(f.replaces).toBeGreaterThanOrEqual(f.welds.length);
-    expect(f.removes).toBeGreaterThanOrEqual(f.welds.length);
-    expect(f.alphaTouched).toEqual([]);
-    expect(f.alphaAtEnd).toBe(true);
-    expect(f.destructive).toBe(0);
-    expect(Math.max(...perSecond)).toBeLessThan(scene.rules.limits.downstreamBytesPerSecond / 2);
+      expect(f.replaces).toBeGreaterThanOrEqual(f.welds.length);
+      expect(f.removes).toBeGreaterThanOrEqual(f.welds.length);
+      expect(f.alphaTouched, name).toEqual([]);
+      expect(f.alphaAtEnd, name).toBe(true);
+      expect(f.destructive, name).toBe(0);
+      expect(Math.max(...perSecond), name).toBeLessThan(scene.rules.limits.downstreamBytesPerSecond / 2);
+    };
+    const { scene, f } = await flyHosted(true);
+    holds('a shared host', scene, f);
     // DETERMINISTIC: the same flight again, every operation of the island in its order and the island at the end.
-    const again = await flyHosted();
+    const again = await flyHosted(true);
     expect([again.f.digest, again.f.hash, again.f.welds]).toEqual([f.digest, f.hash, f.welds]);
+    const harness = await flyHosted(false);
+    holds('a host as the client\'s harness holds it', harness.scene, harness.f);
   }, 600_000);
 });

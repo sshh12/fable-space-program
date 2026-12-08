@@ -78,7 +78,9 @@ member; `host.settle()`; ann seated in `alpha` (`u.connect`, `u.attach`); her is
 `ticks` / 120 s in slices of 0.1 s. Every cover is admitted to her island as a copy, granted, and committed by the host on
 its touch; NO U5 PAIR among the members at any slice (the directory's record and the island's `clearingPairs`). Flown
 twice: every operation of the island in its order (digest afa93c3db77fdc47), the island's hash at the end (9c5ea24d91c37f50)
-and the welds the same. HOLD THE SCENE BEFORE YOU ENTER IT: the host takes its vessels and flies them.
+and the welds the same. AND AS THE CLIENT'S HARNESS HOLDS ITS HOST (`shared: false`, the island's `canonicalCut` set after
+the seat; added in this round's last commit, hand-off 22.3): the same welds, commits, bytes, digest and hash. HOLD THE SCENE
+BEFORE YOU ENTER IT: the host takes its vessels and flies them.
 
 THE PROOF: `npx vitest run tests/unit/docking/wreckScenes.test.ts --reporter=verbose` (4 cases, about 4 s; the two new ones
 print the welds, the commits and the bytes a second). The other two scenes are unchanged; `pileTheWeldRuleTakes` cannot be

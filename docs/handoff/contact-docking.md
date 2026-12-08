@@ -8,6 +8,15 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 17, LAST (section 22; context: about 230k tokens used): **BOTH ITEMS DONE; NO COMMIT TOUCHES src/sim,
+  NO BYTE CHANGED.** ITEM 1: 9074a58a A PILE A HOST WELDS (request contact-docking-10 resolved, 9618f156), held on a bare
+  island and through a host of both forms (the server's shared host; the client's harness's) - at least 2 welds within 5,833
+  ticks, after the host's commits on the touch. ITEM 2 (0449c309, 6317384c: pileCost `PILE_SCENES=ended`): AN ADD IS LINEAR
+  AND SMALL - it visits every member but itself once (ratio 1.000 at all 222 adds counted) and reads 2 x (peers + 1) x the
+  lineage's ended roots records (882 at most); 0.12 us a member visited; the worst ended-id bytes of a 42-part wreck 6,046 B
+  = 21 members x 21 roots, builder 16's bound exactly; the steps never ask the walk (8 digests the same). NOTHING CURED. The
+  gate on 9074a58a: the 8 known red, 2,244 passed (commit-weld:110 and decodeSweep:200 green there); on this last commit:
+  section 22.3.
 - 2026-12-08, builder 17, RUNNING (section 22; context: about 150k tokens used): **ITEM 1 DONE, REQUEST contact-docking-10
   RESOLVED: 9074a58a "A PILE A HOST WELDS"** (`pileAHostWelds`, tests/unit/docking/wreckScenes.ts; tests only, no byte
   changes): a capsule and 3 pairs of covers that start 6 m apart as U5 measures them (`u5Gap`), close at half the
@@ -3785,3 +3794,53 @@ says so now.
   true })`, `compactOutcomes`): no U5 pair at any tenth of a second, each pair committed by the host on its touch (5,464,
   5,584, 5,704 from the entry) and the welds at 5,580 and 5,700 after them, 2 replace and 2 remove, the capsule never in
   contact, at most 1,442 B a second (half the rules' rate 3,000), flown twice to one operation digest and one hash.
+- The gate on 9074a58a's export (`b17/gate-9074a58a.log`): 2,244 passed, 7 skipped, 8 red - THE 8 KNOWN (slots 30 m,
+  weldRing, transport, wreckStream x4, headSnapshot). commit-weld.test.ts:110 and decodeSweep.test.ts:200 are GREEN there
+  (their owners' restatements are in).
+
+### 22.2 Item 2: THE COST OF WAY 2 AT A LARGE ADD - LINEAR AND SMALL; NOTHING CHANGED IN src/sim
+
+`PILE_SCENES=ended npx tsx tools/sim/pileCost.ts` (0449c309, 6317384c; the label fixed with this section), through the gate,
+class cpu, on 6317384c's export (`b17/ended-6317384c.log`; other jobs on the machine: times provisional, PACKAGE_RULES 16;
+the counts are not). THE COUNTERS: the tool wraps `IslandImpl.shareEnded` and counts every call from the state it is made
+in - members visited (the walk: every member but the newcomer), peers (members of one of its lineages), records read (the
+pool's merge reads every record of the newcomer and its peers; each of them then filters the whole pool) - and times the
+call alone. WITHOUT: the same scenes with the method a no-op. The island's code is not changed.
+
+| scene | adds | members visited | records read | the walk itself | the add without the walk |
+|---|---|---|---|---|---|
+| the review's 200 launched craft, built (`lattice(deps, 200, true)`) | 201 | 20,100 in all; at most 200 an add; VISITED / THE MEMBERS IT JOINS = 1.000 at every add | 0 (no lineage shared, no record) | 2.58 and 2.38 ms for the 201 (0.12 us a member visited) | 0.56 and 0.41 ms for the 201 |
+| THE LARGE ADD: a wreck of one craft at its worst moment (21 members of the lineage, 441 records) into that island, one by one | 21 | 4,431 in all; at most 221 an add; = 1.000 | 9,660 in all; at most 882 an add = 2 x (20 peers + 1) x 21 roots | 1.76 and 3.22 ms for the 21 (the largest 0.13 to 0.37 ms) | 0.05 and 0.06 ms for the 21 |
+
+- THE WRECK: the whole stack (no stage fired: 42 parts) as one craft cut at its 41 joints by one `split` (42 pieces, a piece
+  a part). UNDER THE RULES' OWN BUDGETS IT WELDS NOTHING in 484 steps (42 members are under the vessel budget of 64, and its
+  pieces never put more than the pair budget of 8 in contact) and keeps no record (0449c309's run). Flown under a vessel
+  budget of HALF ITS PIECES (21: members of the lineage x ended roots is greatest at half): 21 welds of the vessel budget at
+  the first control tick, 21 members left. THE WORST MOMENT: 6,046 B of ended-id records in the members' bytes, 441 records =
+  21 members x 21 ended roots - BUILDER 16's BOUND EXACTLY (every member of the lineage keeps the lineage's records; 13.7 B a
+  record); the island's blob then 31,647 B. (The island's own set before way 2 held each of those 21 ids once.)
+- LINEAR: an add visits every member but itself, once (the ratio is 1.000 at every one of the 222 counted adds), and reads
+  2 x (peers + 1) x R records, R the lineage's ended roots - linear in the members it joins; R is bounded by the parts of the
+  craft (the pieces left plus the roots ended are the pieces made), not by the members. An index by lineage would make the
+  walk O(peers) but not the add: `IslandImpl.insert` is linear in the members too (the sorted splice and the slots after it).
+  A large add of N members is N adds, each linear: the same with or without the walk.
+- SMALL: the walk is 0.12 us a member visited; the worst add here 0.37 ms (882 records); against a step of the same island of
+  35 to 62 ms (medians). It is the larger part of an add's own cost (0.41 to 0.56 ms for 201 adds without it, 2.4 to 2.6 ms
+  the walk), which is itself small.
+- THE STEP'S COST WITH AND WITHOUT (the tool's unit, ms a step, 124 steps; the arms flown twice in turn): the island of both
+  after the large add: medians 61.84 and 39.08 with, 36.29 and 36.39 without; the review's 200 launched craft alone: 46.10 and
+  35.16 with, 40.80 and 46.25 without. THE STEPS NEVER ASK THE WALK (`shareEnded` runs at an `add`, and a division or a weld
+  gives its records itself): the spread is the machine's, and ALL EIGHT DIGESTS ARE THE SAME (1e0397ad53bb3c0f, 15 welds,
+  207 members; a079f3e166530766, 0 welds, 201 members) - where each peer already holds its lineage's records, as a wreck moved
+  whole does, the walk changes nothing.
+- NOT MEASURED: way 2's other walk, `endedTo` at a weld (every member, the ended record to each of the lineage): once per weld.
+
+### 22.3 What was not run, and the commits
+
+- 9074a58a (item 1, tests), 9618f156 (its resolution, documents), 0449c309 and 6317384c (item 2's tool), and this section's
+  commit: the tool's label (the with-arm's add total has the tool's counting in it), and THE HOST CASE FLOWN ALSO ON A HOST
+  AS THE CLIENT'S HARNESS HOLDS IT (not shared, the island's canonical cut set after the seat): the same welds (5,580,
+  5,700), commits, bytes, operation digest and hash as the shared host (`b17/scenes-3.log`, 4 passed). NO COMMIT TOUCHES
+  src/sim: no golden flight was owed and none was flown.
+- NOT RUN: tests/net and the browser; tests/unit/fleet; the client's harness itself with the new scene (wreckStream's line is
+  the server's builder's to restate on it).
