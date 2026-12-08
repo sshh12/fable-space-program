@@ -3,7 +3,21 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
-## BUILDER 12 (2026-12-08): THE REPLICA'S REPLAY AND THE SESSION LAND BY THE CANONICAL CUT - RUNNING STATE, read this first; it overrides every section below where they differ
+## BUILDER 13 (2026-12-08): PROTOCOL 10 (THE `input` OPERATION), weldRing ON A SHARED SCENE, slots' HARD LANDING - RUNNING STATE, read this first; it overrides every section below where they differ
+
+STATE (the newest line is the truth):
+- AT THE START (HEAD ae2f0c8c): `git status --short` of the package's paths, src/net and src/core/contracts: EMPTY. The
+  lead's items in order: (1) protocol 10, the client's and the contract's half (request netcode-client-8); (2) weldRing on
+  `pileAHostWelds`; (3) slots.test's hard landing (waits for contact-docking's answer); (4) what a pilot sees on a stack
+  whose server is not on the cut. Probes and logs: `out/scratch/netcode-client/b13/`.
+- **ITEM 1 IS BLOCKED AT ITS FIRST LINE BY A FILE NOT MINE: REQUEST contact-docking-11 FILED (2d438c06).** The variant
+  `{ op: 'input'; input: Uint8Array }` breaks ONE line outside the wire's codec: src/sim/island/ops.ts:109 `opOfWire`'s
+  `default: return body` (probed on an export of ae2f0c8c with the variant laid over, both tsconfigs; nothing of
+  src/universe or server/). Asked for an arm right before and after the variant (`'input' in body ? null : body`), so the
+  contract commit leaves no moment of a shared tree that does not compile. Until it is in, item 1 is built and proven on
+  an overlay (`b13/probe`), not in the shared tree. Context: about 85 % left.
+
+## BUILDER 12 (2026-12-08): THE REPLICA'S REPLAY AND THE SESSION LAND BY THE CANONICAL CUT - superseded by builder 13's section above where they differ
 
 STATE (the newest line is the truth):
 - **VERDICT: NOT READY FOR REVIEW 2** - the item is built and its lines are green but for TWO UNIT REDS: weldRing.test.ts (its
