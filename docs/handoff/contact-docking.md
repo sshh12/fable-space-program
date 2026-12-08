@@ -8,6 +8,17 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 22, LAST (section 27; context: about 880k tokens used, near my end): **REQUEST contact-docking-14 RESOLVED:
+  VESSEL AND CRAFT IDS UNIQUE BY CONSTRUCTION - VESSEL CODEC 6, ISLAND CODEC 8 (7ba4d2f0), every item of the request built and
+  proven; no contradiction of the design found.** THE GATE ON b0f76f0d's EXPORT (`b22/gate-b0f76f0d.log`): 2,544 passed, 16 red,
+  7 skipped; THE PACKAGE'S OWN THREE DIRECTORIES ALL GREEN (the corpus rows, crashIds 15, uniqueIds 9, idFuzz, fixtureV1-V8).
+  The 16: the known four (transport's proxy, wreckStream x2, headSnapshot); the crash law's of 9fbf205a with their requests
+  (pad-launch, weld-rows, net/replica seed 3, client pile seed 171, viewReference x3); THIS STEP'S, by design, each its request:
+  client pile.test x2 (netcode-client-14, resolved by its builder in its tree) and universe refused-birth x2
+  (universe-directory-48); and client/schedule.test x1 'A FLIGHT WITH A REFUSED INPUT' (its seat input refused) - green on
+  02b03479's export, red after builder 23's 3584bd1b (the helm's edges): builder 23's (`b22/schedule-02b03479.log`). The golden
+  flight held on both commits that touched src/sim. NOT DONE: the lead's note on `linkCarried` (a successor's).
+
 - 2026-12-08, builder 22, RUNNING (section 27; context: about 830k tokens used): **STOPPING POINTS B, C, D, E (but p-ids3 and
   p-ids4) AND F COMMITTED (27.2-27.5).** THE GOLDEN FLIGHT HELD on the export of both commits that touched src/sim (7ba4d2f0,
   02b03479: 38 of 39, 596,915 steps, d534fd6218d2189d; :526 the tile line). The corpus in vessel codec 6 (8d723610), island-v8.bin

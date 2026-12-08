@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (contact-docking builder 22: 0c217bce, 7ba4d2f0, 02b03479, 8d723610, ebcc4c4b, 49994f30, b0f76f0d; the answer is under "Resolution" at the end)
 From: the lead (2026-12-08, 17:50Z), on the independent review 3 of contact-docking (docs/qa/v2/contact-docking.review-3.md, finding 1, BLOCKER: an issued vessel id is issued again for another craft and a host's executor throws at it)
 Owner path: src/sim/vessel (the parts' state, `separateVessel`, the codec), src/sim/island (the naming of pieces, the codec), with requests to src/core/defs, src/universe and netcode-client as the design lists them
 Blocking: the review's verdict
@@ -49,3 +49,27 @@ It is APPROVED AS THE SCHEME TO BUILD:
 - The requests the design lists to other owners are written by the builder with the exact change each needs (the
   alphabet in src/core/defs; the scenes' `debrisOf`; the stream and the state form with netcode-client; the universe's
   lineage and host).
+
+## Resolution
+BUILT AS DESIGNED (contact-docking builder 22; hand-off section 27). NO CONTRADICTION OF THE DESIGN WAS FOUND IN THE CODE. What
+the design left to the builder, and one change of the design's own text:
+- THE STATE (src/sim/vessel/ident.ts; S1 to S8, R1 to R5): `PartRuntime.originCraft` / `.originName` / `.rooted`,
+  `CraftRuntime.solo`, each held ONLY WHERE IT IS NOT WHAT ITS PLACE SAYS, in memory as in the bytes - so a vessel that never
+  welded has the leaves and the shape's mark it had (the state form, the state copy and the client's ring see nothing new).
+- VESSEL CODEC 6, ISLAND CODEC 8 (7ba4d2f0, one commit with the scheme): the IDENT block only when something is stated; reading
+  1-5 by R1-R5; written in 5 as ENDED records, in 1-4 nothing; island 8 no layout of its own, reads 1-8.
+- THE GUARD (S8) gives a piece the division made the craft id of its new solo id too (else bytes of before holding two parts of
+  one origin would make one craft id twice: island-v7b's twins). Counted in `Island.idGuard`; 0 in every case and flight.
+- `Island.retiredIds()` is always empty; `Island.retire` reads ids of before into counts; the identity is of a state copy's vessel
+  shape.
+- THE ALPHABET: '@' refused in issued ids and '#' in launch names by the vessel package; NOT the craft id 'a' (tests of other
+  packages name a craft 'a'): request lead-24.
+THE PROOFS: THE GOLDEN FLIGHT on the export of both commits that touched src/sim: 38 of 39, 596,915 steps, d534fd6218d2189d.
+island-v7b.bin BEFORE any byte changed (0c217bce); every stored fixture reads to the ids it has (fixtureV1-V7b; v5b drops five
+records that name no part, as the design's table; v6 written again byte for byte; v7b's two records without their part dropped
+and named, its eight divisions the writer's vessel ids). The corpus in vessel codec 6 (8d723610), island-v8.bin (ebcc4c4b). THE
+ACCEPTANCE: the reviewer's p-ids I1-I3, p-ids2, p-ids3 (both craft, her three sets) and p-ids4 (through a host, her seven sets:
+no throw, refusedBirths 0), the designer's d-names N2-N4 and way 5 (tests/unit/docking/uniqueIds.test.ts, crashIds.test.ts); THE
+FUZZ (idFuzz.test.ts, 40 x 400 operations, a replica of each island): 0 flights with a finding, 40 of 40 on 45b43990 (29 with a
+vessel id issued again); the round-trip sweep green. Requests: lead-24, universe-directory-48, netcode-client-14,
+server-persistence-23. NOT TAKEN: the lead's note on `linkCarried` (the carried block a read gives a vessel): a successor's.
