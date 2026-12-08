@@ -228,6 +228,9 @@ export const PASS_LANDINGS = 65_536;
  */
 const islandBytesVersion = (bytes: Uint8Array): number => (bytes.length < 6 ? 0 : bytes[4]! | (bytes[5]! << 8));
 
+/** A row and a vessel of the same craft (the same craft ids, in any order). */
+const sameCrafts = (a: readonly { craftId: string }[], b: readonly { craftId: string }[]): boolean => a.length === b.length && a.every((c) => b.some((d) => d.craftId === c.craftId));
+
 /** The operations of an island a touch makes (`UniverseHost.firstTouch`): what names a copy among them commits it. */
 const TOUCH_OPS: ReadonlySet<string> = new Set(['split', 'destroy', 'merge', 'capture', 'release', 'outcome']);
 
@@ -620,6 +623,9 @@ export class UniverseHost {
   /** How many passes of the executor ended an island at the bound of its landings (`PASS_LANDINGS`), and the last one in words. */
   guardedPasses = 0;
   guardedLast: string | null = null;
+  /** Births of an island the directory refused because their id was issued before (`refusedBirth`), and the last one in words. */
+  refusedBirths = 0;
+  refusedBirthLast: string | null = null;
   /** The up-time tick of the host's last pass that gave its islands work (the work bound's buckets are written against it: `hostedDoc`, `host/pass`). */
   private passUpTick: number | null = null;
 
@@ -3155,10 +3161,27 @@ export class UniverseHost {
       // is reopened, one a weld retired is refused. Before, a birth under any row was passed over, and a craft
       // that came out of an assembly by a break, or a piece borne again after a roll-back, had no row.)
       const row = this.u.vessels.get(a.vesselId);
-      if (row && row.status !== 'tombstone') continue;
+      if (row && row.status !== 'tombstone') {
+        // ONLY A ROW THAT IS THIS MEMBER - this island's, of the same craft - is passed over (the design of
+        // contact-docking-14, section 5: before F20 every standing row was, and a piece born under the id of a vessel
+        // that lives elsewhere shared its row, "read, not run"). Any other is another craft's: the birth is refused.
+        if ((row.islandId === h.id && sameCrafts(row.crafts, m.vessel.crafts)) || ruleOff('host.refusedBirth')) continue;
+        this.refusedBirth(h, a.vesselId, a.fromVesselId, `the vessel whose row stands ${row.islandId !== null ? `in island ${row.islandId}` : `(${row.status})`}`);
+        continue;
+      }
       this.orderOf(a.vesselId);
       const born = this.bornOf(island, m);
-      if (this.u.islands.has(h.id)) this.u.holder.born(h.id, born, this.epochOf(h.id));
+      const held = this.u.islands.has(h.id);
+      const entered = held ? this.u.holder.born(h.id, born, this.epochOf(h.id)) : null;
+      // A BIRTH UNDER AN ID THE DIRECTORY ISSUED BEFORE, TO A VESSEL THAT IS GONE (review 3 of contact-docking, finding 1:
+      // the island's fault; `lineage.bornInIsland` refuses it without a throw since F20): the piece is not born.
+      if (held && entered === null && !this.u.vessels.get(a.vesselId) && !ruleOff('host.refusedBirth')) {
+        // (The order the host had just given it goes with it.)
+        if (this.cadence !== null && this.orders.delete(a.vesselId)) this.put('host', `order/${a.vesselId}`, null);
+        this.policy.drop(`vessel:${a.vesselId}`);
+        this.refusedBirth(h, a.vesselId, a.fromVesselId, 'a vessel that is gone');
+        continue;
+      }
       this.tell('born', h.id, a.vesselId, a.fromVesselId);
     }
     // THE ROWS FOLLOW A WELD (`AdvanceReport.merged`; request universe-directory-26): after the vessels born in this
@@ -3328,6 +3351,32 @@ export class UniverseHost {
     }
     this.renamed(h, vesselId);
     h.replan.add(intoVesselId);
+  }
+
+  /**
+   * A PIECE THE ISLAND ISSUED UNDER AN ID THE DIRECTORY ISSUED BEFORE, TO A VESSEL THAT IS GONE (review 3 of
+   * contact-docking, finding 1: two craft of one vehicle, a weld across their wrecks and a break of it, the lineage's own
+   * piece of that name destroyed - the island's fault, whose cure is the island's; F20). The directory refused it
+   * (`lineage.bornInIsland`); until F20 it threw "was issued before" out of `absorb`, through the step, the executor and
+   * the pass: every island after it in the pass was not run. NOW THE PIECE IS NOT BORN, IN THE DIRECTORY OR IN THE
+   * ISLAND: the host takes it out of the island at the island's tick (a `remove` row: a replay takes it out where the
+   * live island did, and every session aboard is handed the `remove` operation, so a replica holds the island as it
+   * is), nobody is told of a vessel born or gone, and the fault is counted (`refusedBirths`) and said (a `log` effect
+   * with the id, the island and the vessel it came off). WHY NOT A FRESH ID: an id the directory would issue in the
+   * island's place is of a form the island's rule of ids does not know (contact-docking's), and the island's next
+   * division of that piece would derive the same id again; removed, the island and the directory hold one truth with
+   * nothing of either's rule bent. Its price: the piece's parts are lost to the world (a piece of wreckage, in every
+   * case the review flew). Switch `host.refusedBirth`.
+   */
+  private refusedBirth(h: HostedIsland, vesselId: string, fromVesselId: string, whose: string): void {
+    this.refusedBirths++;
+    const detail = `a piece born in island ${h.id} at tick ${h.island.tick} off "${fromVesselId}" under the id "${vesselId}", which the directory issued before to ${whose}, is not born: it is taken out of the island (the island issued an id twice)`;
+    this.refusedBirthLast = detail;
+    this.row(h, 'remove', h.island.tick, { vesselId, reason: 'removed' });
+    if (this.queuedInputs.size > 0) this.dropQueued(h, vesselId);
+    h.island.remove(vesselId, 'removed');
+    h.replan.delete(vesselId);
+    this.tell('effect', { kind: 'log', what: 'born', detail });
   }
 
   /** A row that a dock or an undock made a tombstone while its vessel lives on under another id: what the host kept by the id goes with it. Nothing is gone: no fate is told. */

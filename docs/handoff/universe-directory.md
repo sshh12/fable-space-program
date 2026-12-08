@@ -20,8 +20,20 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F20 (2026-12-08): A SHARED HOST'S RESTORE IS THE ISLAND THAT WAS KILLED; A PASS NEVER THROWS; REQUEST -44. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
-- **FIRST FOR THE LEAD: ITEM 1's TWO RESTORE DIFFERENCES ARE TRACED AND CURED IN THE WORKING TREE (commit: the next STATE
-  line); their lanes at length NOT FLOWN YET.** Context: about 75 % left at this line.
+- **FIRST FOR THE LEAD: ITEM 1's TWO RESTORE DIFFERENCES ARE TRACED AND CURED: COMMIT f6b0e7be** (item 2 of F19 stays in:
+  nothing taken back). Its lanes at length (restore lane shared 1-1,000 in process and over the mirror, the island gate
+  shared 1-3,000) ARE FLOWN ON THE ITEM-2 COMMIT (below) when it is made: NOT YET. Context: about 60 % left at this line.
+- f6b0e7be's GATES: tests/universe AT-HEAD (f20/g1-universe.log, 137 s) 903 passed, 3 skipped, 0 red. THE EIGHT
+  DIRECTORIES AT-HEAD (f20/g1-lead.log, 407 s): 2,216 passed, 7 skipped, 8 red - the known four (wreckStream's two,
+  transport's proxy, headSnapshot) AND tests/unit/sim-island/fixtureV7.test.ts and fixtureV6b.test.ts, 2 each ("flown on
+  by the canonical cut ...: expected 54 to be greater than 100"; "decodes it to the island it was written from ...") -
+  NOT THIS PACKAGE'S: neither imports src/universe (contact-docking's fixtures; the definitions moved under them in
+  f823d98b, fleet-pads, nine engine visual files - not verified on its parent). THE GOLDEN FLIGHT ON ITS EXPORT
+  (f20/m1-mission.log): 38 of 39, d534fd6218d2189d at 596,915 steps, the one red the tile lines.
+- IN THE WORKING TREE, NOT COMMITTED: item 2 (src/universe/host.ts `refusedBirth`, lineage.ts, ruleSwitch.ts, tests/
+  universe/refused-birth.test.ts: 5 of 5 with the twins); item 4 (messages.ts: `carryInputs` ON BY DEFAULT - the client's
+  builder 15 retired its CarrierStream in 9ba228f2 and resolved netcode-client-12 "the default can turn"; the shard states
+  true since c9a3a855); item 5's case (step-bound.test.ts, the pile with the bound off). Each is committed with its proof.
 - AT THE START (HEAD fa9dda83): src/universe and tests/universe clean against HEAD. Scratch: out/scratch/universe-directory/
   f20/ (gate.mjs is F19's; vitest.config.ts runs the probes of the directory, `p-lane.test.ts` is the island fuzz with a
   per-kill trace, `P_LOG=<file>`).
@@ -52,6 +64,47 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   queue at 10 written as [] when empty); a host not shared writes the documents it wrote.
 - PROOF SO FAR (working tree): host-restore.test.ts WITH SHARED HOSTS 7 OF 7 (f20/t3-hrs-shared.log, 363 s; the long
   scenario's seed 1 alone t2); the lane's seed 29 shared: 0 differ (t5); the two cases and their twins 4 of 4 (t6).
+- **ITEM 2, A PASS NEVER THROWS AT A BIRTH (review 3, finding 1's second half; with what contact-docking-14.design.md
+  section 5 asks of this package):** THE DIRECTORY REFUSES WITHOUT A THROW (lineage.ts): `bornInIsland` - an id issued
+  before to a vessel that is gone, or whose row stands (another vessel's), null and a `log` effect (it threw out of
+  `addVessel`); `dock` - a new assembly's id issued before, refused before anything changes (null: the host's "not
+  followed" log); `undock` - a piece's id issued before, the whole undock refused before anything changes ([]: the
+  host's "not followed" log). THE HOST (`refusedBirth`, switch `host.refusedBirth`): a piece born under an id the
+  directory refused as gone, OR under the id of a standing row that is not this very member (this island's, the same
+  craft ids - before, every standing row was passed over and the piece shared another craft's row) IS NOT BORN ANYWHERE:
+  taken out of its island at the island's tick by a `remove` row (a replay takes it out where the live island did; every
+  session aboard is handed the `remove` operation, so its replica is the island), no `born` and no fate told, counted
+  (`UniverseHost.refusedBirths`, `refusedBirthLast`) and said (a `log` effect with the id, the island, the vessel it came
+  off and whose the id was). WHY REMOVAL AND NOT A FRESH ID: an id of a form no rule issues is the directory inventing
+  in the island's rule of ids (contact-docking's: its design 14 makes ids unique by construction and keeps this as the
+  backstop); removed, the island and the directory are one truth and no rule is bent. ITS PRICE: the piece's parts are
+  lost to the world (wreckage in every flight the review made; a piece that held a seat would take it with it - not met,
+  not cased). CASES tests/universe/refused-birth.test.ts: `p-dir` at the directory (both arms null, said, the rows as
+  they were); `p-ids4`'s seed 7919 (ten ferries, budget 24; threw in pass 0) through a host NOT shared and a SHARED one,
+  30 passes: no throw, every refused id held only where its row says, the count, the store restored after the
+  refusals the live islands to the hash; twins red.
+- THE THROW SITES A PASS CAN REACH (`run` -> plans, `replayTail`, `land`, `upkeep`, `advanceTo`, `step` -> `absorb`,
+  `after`, `settle`, `drain`; and the directory through the port), WHAT EACH DOES NOW: the directory's `addVessel` "was
+  issued before" - NO LONGER REACHED FROM A PASS (bornInIsland, dock, undock refuse first; its callers left are the
+  directory's own ids: `Universe.enter`, a pad's launch, hostGone's release); host `docked` "the directory names the
+  vessel of the dock ..." - an invariant (both sides derive one rule), kept; host `undocked` "... a piece of the undock
+  ..." - unreachable now (the directory takes the island's ids or refuses); host `settle` "the effects of the directory
+  did not settle" - a loop's bound, kept; `policy.throwIfBroken` - the terrain authority failed, kept; `run` "a pilot
+  aboard ... deferred lane" - the scheduler's invariant, kept; `replayTail` in `run` (a restored island whose tail waited
+  for ground) - `ReplayLanding` and malformed rows propagate (a store that is not the host's), kept; the directory's
+  `setState` "head would decrease (U1)" from a report - an invariant, kept; `reopen` "not a tombstone" - guarded by its
+  callers. A WIRE BOUND is not in a pass (the session layer encodes); F18 cured the one met (`limitedBy` of 201).
+- **ITEM 4, `carryInputs` BY DEFAULT: BUILT IN THE WORKING TREE** - the client's builder 15 committed 9ba228f2 (its
+  harness makes `HostMessages(host, { ...streamOptions, carryInputs: carrierSetting() })`, `CarrierStream` retired) and
+  wrote in netcode-client-12 "RESOLVED ... THE UNIVERSE'S DEFAULT CAN TURN"; `git log -- tests/net/client/harness/server.ts`
+  shows 9ba228f2 newest; the shard states true (c9a3a855). messages.ts: `options.carryInputs ?? true`; restated: messages.
+  test.ts's rendezvous (Ann 'entered', 'add'; Bob 'entered', 'moved' x2 - the merge tick carried, no 'input mergeAt'),
+  early-frames.test.ts's watcher ('entered', 'input unplaced' - the removal carried, no 'input remove'). Every stream
+  outside tests/universe states the option itself (the shard true, the harness its setting); src/session makes no
+  stream (no golden flight owed by it).
+- **ITEM 5, THE PILE'S ISLAND A STRIDE PAST ITS DUE TICK (bound off): A CASE WRITTEN, NOT FLOWN YET** -
+  step-bound.test.ts "THE REVIEW'S 200 CRAFT WITH THE BOUND OFF": 90 passes of a control tick, after every pass Ann's
+  pile and Bob's flight each at or short of the tick its plan was due at.
 
 ## F19 (2026-12-08): PROTOCOL 10's STREAM, THE JOURNAL UNDER THE CUT, THE CUT UNDER THE FUZZERS, WAY 2's CASE, THE JUMP. A RUNNING STATE: READ THIS FIRST
 

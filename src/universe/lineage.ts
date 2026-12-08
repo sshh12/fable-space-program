@@ -69,6 +69,10 @@ export function isRetired(rec: { readonly status: VesselRec['status']; readonly 
  * as it is. A tombstone under that id is the row of the same craft come back (a craft that a dock absorbed and a
  * break freed) and is reopened; A ROW A WELD RETIRED IS NOT (`isRetired`): the birth is refused (null) and said
  * (a `log` effect), and the lineage of the welded piece stands.
+ * AN ID THE DIRECTORY ISSUED BEFORE IS NEVER ENTERED AGAIN FOR A BIRTH (ARCHITECTURE 3; review 3 of contact-docking,
+ * finding 1: an island can offer one - the island's fault, its cure contact's), NOR ONE WHOSE ROW STANDS (another
+ * vessel's): REFUSED WITHOUT A THROW (null, and said), as every refusal of a rule. Until F20 the first threw out of
+ * `addVessel` through the host's pass ("was issued before"), and every island after it in the pass was not run.
  */
 export function bornInIsland(u: UniverseCore, islandId: string, v: BornVessel): VesselRec | null {
   const island = u.islandRec(islandId);
@@ -76,6 +80,11 @@ export function bornInIsland(u: UniverseCore, islandId: string, v: BornVessel): 
   const existing = u.vessels.get(v.id);
   if (existing && isRetired(existing) && !ruleOff('lineage.retired')) {
     u.effect({ kind: 'log', what: 'born', detail: `a vessel born in ${islandId} under the id "${v.id}" is not entered: a weld retired that id (its parts went into "${existing.mergedInto}"), and a tombstoned row is never reopened by another craft` });
+    return null;
+  }
+  if (existing ? existing.status !== 'tombstone' : u.issuedIds.has(v.id)) {
+    const whose = existing ? `the row of a vessel that stands (${existing.islandId !== null ? `in island ${existing.islandId}` : existing.status})` : 'a vessel that is gone';
+    u.effect({ kind: 'log', what: 'born', detail: `a vessel born in ${islandId} under the id "${v.id}" is not entered: the directory issued that id before, to ${whose}, and an id is never issued twice` });
     return null;
   }
   const rec =
@@ -119,6 +128,11 @@ export function dock(u: UniverseCore, baseId: string, otherId: string, at: numbe
     // The same two docked, parted and docked again within one tick: the id is a function of ids and the
     // tick, so it is the same assembly's row, reopened (an id never names two vessels).
     const old = u.vessels.get(id);
+    // (An id issued before to another vessel is never issued again: refused, said, no throw - F20, a pass never throws.)
+    if (!(old && old.status === 'tombstone') && u.issuedIds.has(id)) {
+      u.effect({ kind: 'log', what: 'dock', detail: `the dock of "${otherId}" into "${baseId}" at tick ${tick} is not entered: its assembly's id "${id}" was issued before to another vessel, and an id is never issued twice` });
+      return null;
+    }
     keep = old && old.status === 'tombstone' ? u.reopen(id, { ...body, tick: Math.max(tick, old.headTick) }) : u.addVessel({ id, ...body });
     enterIsland(u, island, keep, pilots.length > 0);
     gone.push(base, other);
@@ -216,6 +230,19 @@ export function undock(u: UniverseCore, assemblyVesselId: string, pieces: readon
     const best = keeper >= 0 ? pieces[keeper]! : null;
     if (!best || p.craftIds.length > best.craftIds.length || (p.craftIds.length === best.craftIds.length && lowest < [...best.craftIds].sort()[0]!)) keeper = i;
   });
+  // (A piece under an id issued before to another vessel is never entered: the undock is refused before anything of it
+  // is changed, said, no throw - F20, a pass never throws; its holder says it is not followed.)
+  const keeps = (p: Piece, i: number): boolean => i === keeper && isAssemblyId(whole.id) && (p.vesselId === undefined || p.vesselId === whole.id);
+  for (const [i, p] of pieces.entries()) {
+    if (keeps(p, i)) continue;
+    const n = p.craftIds.filter((id) => craftOf.has(id)).length;
+    const id = p.vesselId ?? (n > 1 ? assemblyId([...p.craftIds].sort()[0]!, [...p.craftIds].sort()[0]!, tick) : p.singleVesselId ?? p.craftIds[0]!);
+    const old = u.vessels.get(id);
+    if (!(old && old.status === 'tombstone') && u.issuedIds.has(id)) {
+      u.effect({ kind: 'log', what: 'undock', detail: `the undock of "${whole.id}" at tick ${tick} is not entered: its piece's id "${id}" was issued before to another vessel, and an id is never issued twice` });
+      return [];
+    }
+  }
   const pilots = u.pilotsAboard(whole.id);
   const out: VesselRec[] = [];
   const ids: string[] = [];
