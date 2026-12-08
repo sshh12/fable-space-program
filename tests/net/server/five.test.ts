@@ -28,7 +28,7 @@ const mb = (bytes: number): number => Math.round((bytes / 2 ** 20) * 10) / 10;
 function between(a: Ops, b: Ops): Record<string, unknown> {
   const main = mainThreadBetween(a, b);
   const cpuS = (b.cpu.user + b.cpu.system - a.cpu.user - a.cpu.system) / 1e6;
-  return { seconds: main.seconds, vCpu: cpuS / main.seconds, mainThreadUtilisation: main.utilisation, mainMsPerS: main.msPerS, transactions: b.store.transactions - a.store.transactions, socketBytesPerS: ((b.gateway?.bytesOut ?? 0) - (a.gateway?.bytesOut ?? 0)) / main.seconds, commitP99Ms: b.store.commitP99 };
+  return { seconds: main.seconds, vCpu: cpuS / main.seconds, mainThreadUtilisation: main.utilisation, mainMsPerS: main.msPerS, transactions: b.store.transactions - a.store.transactions, storeBatchesPerS: (b.store.batches - a.store.batches) / main.seconds, storeRowsPerS: (b.store.rows - a.store.rows) / main.seconds, storeBytesPerS: (b.store.bytes - a.store.bytes) / main.seconds, socketBytesPerS: ((b.gateway?.bytesOut ?? 0) - (a.gateway?.bytesOut ?? 0)) / main.seconds, commitP99Ms: b.store.commitP99 };
 }
 
 function standing(o: Ops): Record<string, unknown> {
