@@ -1453,8 +1453,9 @@ export class IslandImpl implements Island {
   }
 
   mustIntegrate(): boolean {
-    // An input that is due and not applied yet may start a burn: the next step applies it and then knows.
-    if (this.queue.some((i) => i.tick <= this.tick)) return true;
+    // An input that is due and not applied yet may start a burn: the next step applies it and then knows. ONE THAT WILL
+    // BE REFUSED FORCES NO STEP (request contact-docking-6): a rails advance applies it (refuses it, told as ever).
+    if (this.dueInputMayStep()) return true;
     for (const rec of this.active) if (this.memberMustIntegrate(rec, this.envAt(rec, this.ut), this.ut)) return true;
     return false;
   }
@@ -1595,6 +1596,8 @@ export class IslandImpl implements Island {
     }
     report.incompleteTerrain = incomplete;
     this.tick += 1;
+    // THE SCHEDULE'S RECORD (`AdvanceReport.stepped`): this tick was integrated.
+    if (this.recordOps) report.stepped = { first: this.tick - 1, count: 1 };
     this.stampAges();
     this.counters.steps++;
     this.railsWarp = false;
@@ -3487,6 +3490,37 @@ export class IslandImpl implements Island {
     }
     this.report = outer;
     return mine;
+  }
+
+  /**
+   * A DUE INPUT MAY MAKE THE ISLAND STEP (`mustIntegrate`), unless it will be refused when it is applied (request
+   * contact-docking-6, the lead's decision: a refused input forces no step; a replica is never told of it). Decided here,
+   * before the island decides to integrate, from what an advance on rails does not change - the seats, the helms, the
+   * membership, a member's command authority: the levers and the navball's reference of an account that is not at the
+   * helm of the vessel the input names (`applyNow`'s 'Not at the helm', and for the levers its command authority) will
+   * be refused. That is judged of each due input alone only when every due input is one of those two kinds (they change
+   * no seat, helm or member); when another kind is due (a seat, a helm, a command, an addition ...), the step stays as it
+   * was. NOTHING IS REFUSED AT THE QUEUE that is not refused there already (an invalid tick): an input queued for a later
+   * tick may be made acceptable by a seat or a helm queued before it.
+   */
+  private dueInputMayStep(): boolean {
+    let due = false;
+    for (const i of this.queue) {
+      if (i.tick > this.tick) continue;
+      due = true;
+      if (i.kind !== 'controls' && i.kind !== 'reference') return true;
+    }
+    if (!due) return false;
+    for (const i of this.queue) if (i.tick <= this.tick && !this.refusedAtTheHelm(i as Extract<IslandInput, { kind: 'controls' | 'reference' }>)) return true;
+    return false;
+  }
+
+  /** The levers or the navball's reference will be refused when applied now (the conditions of `applyNow`, read without applying). */
+  private refusedAtTheHelm(input: Extract<IslandInput, { kind: 'controls' | 'reference' }>): boolean {
+    const seat = this.seats.get(input.accountId);
+    const rec = this.rec(input.vesselId);
+    if (!seat || seat.vesselId !== input.vesselId || rec?.pilot !== input.accountId) return true;
+    return input.kind === 'controls' && rec.controllable === false;
   }
 
   /** The tick of the earliest input queued for a later tick; null = none. */

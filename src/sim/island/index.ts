@@ -16,6 +16,7 @@ export { checksumOfVessel, checksumsAgree, craftListHash, IslandOpError, opOfWir
 export { ISLAND_CODEC_VERSION } from './codec';
 export { IslandStateError, sameIslandShape } from './state';
 export { ArmedAuditError } from './armed';
+export { followSchedule, joinRuns, ScheduleError, steppedAt, type ScheduleLog } from './schedule';
 export { controlsOfWire, inputOfCommandEvent, inputsOfControlState, wireControlsOf } from './wire';
 export { pairReach, reachTime, underThresholdWatch, ROTATION_WARP_LIMIT, SAS_TRACK_ERROR, type Seat } from './island';
 

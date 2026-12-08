@@ -446,6 +446,24 @@ export interface AdvanceReport {
    * the craft that one had left, and the vessel that holds its parts now. Absent in every other report.
    */
   merged?: MergedFragment[];
+  /**
+   * THE SCHEDULE'S RECORD (request contact-docking-6; the lead's decision of 2026-12-07: WHERE AN AUTHORITATIVE ISLAND
+   * INTEGRATES IS PART OF WHAT ITS REPLICAS ARE TOLD): the run of ticks this advance INTEGRATED - a `step()` that was
+   * made reports `{ first: <the tick it began at>, count: 1 }`; a rails advance and a held step report none. Given by
+   * an island that journals its operations (`recordOps`). THE RULE, ONE FOR BOTH SIDES (./schedule.ts): a replica
+   * integrates EXACTLY the ticks its server's records name and advances on rails everywhere else, whatever its own
+   * `mustIntegrate()` would say - every step of a recording island is named, for no rule that a replica could apply
+   * by itself sees every reason a server steps (a contact it follows, an input of another account, a lever of another
+   * pilot). Adjacent records are one run (`SteppedRun`: `joinRuns`); a stream carries runs, stamped (the operations'
+   * rule) at `first + count`, the tick the island stood at when the run was complete.
+   */
+  stepped?: SteppedRun;
+}
+
+/** A run of ticks an island integrated: a `step()` from each of `first` ... `first + count - 1` (`AdvanceReport.stepped`). */
+export interface SteppedRun {
+  first: number;
+  count: number;
 }
 
 /** One piece of debris welded into another (`AdvanceReport.merged`). */

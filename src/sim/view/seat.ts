@@ -139,7 +139,8 @@ export class PilotSeat {
   private sendHold(): void {
     const h = this.h;
     const seat = h.view.present ? h.island.seatOf(this.accountId) : null;
-    if (!seat) return;
+    // (Not at the helm of its craft: the island would refuse the levers; nothing is resent - request contact-docking-6.)
+    if (!seat || seat.vesselId !== this.craft.id || h.island.member(this.craft.id)?.pilot !== this.accountId) return;
     const mode = this.craft.sas.mode;
     const hold = mode === 'maneuver' ? h.plan.maneuverHold() : (SAS_TARGET_MODES as readonly SasMode[]).includes(mode) ? h.view.targetHold(mode) : null;
     if (hold !== null || seat.sasHold !== null) this.input({ kind: 'controls', vesselId: this.craft.id, controls: seat.controls, sasHold: hold });
@@ -149,8 +150,12 @@ export class PilotSeat {
   sendReference(): void {
     const h = this.h;
     if (!h.view.present) return;
+    // (A seat that is not at the helm of its craft cannot change the reference: the island refuses it 'Not at the helm'.
+    // Nothing is sent - request contact-docking-6: a refused input forced a step a replica was never told of.)
+    const seat = h.island.seatOf(this.accountId);
+    if (seat === null || seat.vesselId !== this.craft.id || h.island.member(this.craft.id)?.pilot !== this.accountId) return;
     const reference = h.plan.navballMode === 'surface' ? 'surface' : 'orbit';
-    if (h.island.seatOf(this.accountId)?.reference !== reference) this.input({ kind: 'reference', vesselId: this.craft.id, reference });
+    if (seat.reference !== reference) this.input({ kind: 'reference', vesselId: this.craft.id, reference });
   }
 
   /**
