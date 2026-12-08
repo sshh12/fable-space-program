@@ -8,6 +8,12 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 16, RUNNING (section 21): ISLAND CODEC VERSION 6, the lead's step. **ITEM 0 DONE: 13500671**
+  island-v5b.bin, written by the export of 12755bff (version 5) before any byte changes - a helm passed by rule, the
+  protection cap (8 protected, the ninth refused), 8 retired ids of every kind, a clearing pair, a merge tick, eleven queued
+  kinds; fixtureV1..V5 on its export 20 of 20 (`b16/fixtures-13500671.log`). ITEM 1 (settle, clearing as inputs): in work,
+  nothing of it committed. Items 2 and 3 not begun.
+
 - 2026-12-08, builder 15, LAST (section 20): **BOTH ITEMS BUILT, COMMITTED AND PROVEN ON THEIR EXPORTS; NO BYTE OF THE ISLAND
   CHANGED.** **913e8e99 THE ISLAND FIXTURES CARRY THEIR DEFINITIONS** (fixtures/island-defs.json: the 3 vehicles and 37 parts
   the five blobs need, from 2ae6d958's library; the blobs not written again): fixtureV1..V5 green on its export and, 17 of 17,
@@ -3616,3 +3622,21 @@ changed (`recordOps`): redundant once the input is carried; kept until asked.
 - NOT RUN: tests/net and the browser (nothing there reads what changed); tests/unit/fleet; a red-before run of the carrier's
   cases (the file does not load before 285e87fb: no `encodeIslandInput`); the client's replica with the carrier (request
   netcode-client-8, its builder's); `settle` / `clearing` as inputs (decided, not built).
+
+## 21. BUILDER 16 (2026-12-08): ISLAND CODEC VERSION 6 (the lead's step: settle and clearing as inputs; `retired` by way 2)
+
+Logs and scratch: `out/scratch/contact-docking/b16/` (git-ignored; each file names its command).
+
+### 21.0 Item 0: what version 5 can hold, in a fixture, before any byte changes (13500671; tests and fixtures only)
+
+The five blobs held no retired id, no clearing pair, no merge tick, no helm passed by rule, no piece protected at the cap,
+and of the queued kinds only levers, seats, protect and reservation. `fixtures/island-v5b.bin` (19,923 bytes, body hash
+fef7b4bc7966e089) was written BY THE EXPORT OF 12755bff (a commit that writes version 5) by `b16/write-v5b.test.ts`, the
+scene built of the fixtures' frozen vehicles (`fixtureLibrary`): the stack "alpha" whose pilot-c LEFT HER SEAT (the helm
+passed by rule to pilot-d), "beta" in a U5 clearing pair with it, ten pieces of debris of ten wrecks with EIGHT PROTECTED
+(the cap; the ninth refused), the retired ids "alpha~les", "alpha~les~2", "alpha~les+2" (a lineage and a part a member
+holds), "alpha~fairing#panel0" (a lineage a member holds, a part it holds no more), "wreck-8~les-jettison-motor" (a piece
+destructed in the continuation), "wreck-3~fairing#panel0", "gone~apex-cover" (a lineage no member holds) and "gone-2" (a
+launched craft's), a merge tick, and eleven kinds queued (command, levers, helm, timer, reference, rate, protect beyond the
+cap, remove, add, destruct, mergeAt). fixtureV5.test.ts holds it in three rows as the others (a member by its state hash).
+On 13500671's export fixtureV1..V5: 20 passed (`b16/fixtures-13500671.log`).
