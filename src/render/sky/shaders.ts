@@ -434,10 +434,13 @@ fn bodyHides(d: vec3f) -> bool {
     var t = vec3f(1.0);
     let bi = i32(visParams.atmo.x);
     if (bi >= 0) { t = atmosphereSunTransmittance(transmittanceLut, u32(bi), visParams.atmo.y, visParams.atmo.z); }
-    // The disc's share a point of it more or less is still a jitter's phase at a skyline: it is followed over two
-    // frames (half the step each frame), when the frame before measured it too (visible.w = that frame's index).
+    // The disc's share a point of it more or less is still a jitter's phase at a skyline: it is followed over the
+    // jitter's cycle (an eighth of the step each frame; round picture-stability 2: followed over two frames, the
+    // starburst of a sun coming out from behind a lunar ridge still flashed on every other frame, 1,300 px at T 32,
+    // once the meter no longer held that frame black), when the frame before measured it too (visible.w = that
+    // frame's index).
     var seen = sum / 64.0;
-    if (bitcast<u32>(flareState.visible.w) + 1u == frame.counts.z) { seen = mix(flareState.visible.x, seen, 0.5); }
+    if (bitcast<u32>(flareState.visible.w) + 1u == frame.counts.z) { seen = mix(flareState.visible.x, seen, 0.125); }
     flareState.visible = vec4f(seen, saturate(cloud), inView, bitcast<f32>(frame.counts.z));
     flareState.transmittance = vec4f(t, 1.0);
   }

@@ -241,8 +241,8 @@ interface CoreHandle {
  *   exposure   the exposure held where it stands (`renderer.setExposureOverride`)
  *   flare      no lens flare (`__test.setCinema({ flare: false })`)
  *   specular   the standard BRDF without its specular terms (`corespec=0` in the page's address)
- * (The sky's probe and far-body images have no switch a page reaches: the app registers each feature wrapped for
- * its timings, `src/app/featureTiming.ts`, and the wrapper has the contract's members only.)
+ *   probe      the sky's environment probe (`__features['sky'].parts.probe = false`; request app-integration-39)
+ *   impostors  the far bodies' images (`__features['sky'].parts.impostors = false`)
  */
 const SWITCHES: Record<string, (page: Page, off: boolean) => Promise<void>> = {
   bloom: (page, off) => page.evaluate((o) => void (globalThis as unknown as { __core: CoreHandle }).__core.setStages({ bloom: !o }), off),
@@ -256,6 +256,9 @@ const SWITCHES: Record<string, (page: Page, off: boolean) => Promise<void>> = {
       r.setExposureOverride(o ? r.exposureInfo().ev100 : null);
     }, off),
   flare: (page, off) => page.evaluate((o) => void window.__test!.setCinema!({ flare: o ? false : null }), off),
+  // The sky's own parts (request app-integration-39: the app publishes its registered features, unwrapped, at `__features` with coredebug=1).
+  probe: (page, off) => page.evaluate((o) => void ((window as unknown as { __features: Record<string, { parts: Record<string, boolean> }> }).__features['sky']!.parts['probe'] = !o), off),
+  impostors: (page, off) => page.evaluate((o) => void ((window as unknown as { __features: Record<string, { parts: Record<string, boolean> }> }).__features['sky']!.parts['impostors'] = !o), off),
   specular: async () => {},
 };
 /**

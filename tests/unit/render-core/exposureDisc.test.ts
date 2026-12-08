@@ -5,7 +5,7 @@
  * and the reference spheres decide (`sunVisibilityAt`, exactly).
  */
 import { describe, expect, it } from 'vitest';
-import { discVisibilityOf, DISC_NEAR_OCCLUDER, DISC_SAMPLES } from '@/render/core/post/exposureMeter';
+import { discVisibilityOf, DISC_CYCLE, DISC_NEAR_OCCLUDER, DISC_SAMPLES, sumDiscCounts } from '@/render/core/post/exposureMeter';
 
 describe('the solar disc as the picture shows it', () => {
   it('is the share of its points seen, in the frame by the depth and outside it by the spheres', () => {
@@ -28,5 +28,22 @@ describe('the solar disc as the picture shows it', () => {
     expect(DISC_NEAR_OCCLUDER).toBeGreaterThan(3000);
     // A terrain limb seen from a low orbit is hundreds of kilometres away; a horizon on the ground a few.
     expect(DISC_NEAR_OCCLUDER).toBeLessThan(10_000);
+  });
+});
+
+describe("the disc's share over the jitter's cycle (round picture-stability 2)", () => {
+  it("a point that the jitter's phase shows on every other frame gives one steady share, not 1/64 and 0 in turn", () => {
+    const frames = Array.from({ length: 4 * DISC_CYCLE }, (_, k) => ({ onScreen: DISC_SAMPLES, onScreenSeen: k % 2, offScreen: 0, offScreenSeen: 0 }));
+    const shares: number[] = [];
+    for (let k = DISC_CYCLE; k <= frames.length; k++) shares.push(discVisibilityOf(sumDiscCounts(frames.slice(k - DISC_CYCLE, k)))!);
+    for (const v of shares) expect(v).toBeCloseTo(0.5 / DISC_SAMPLES, 12);
+    expect(sumDiscCounts([])).toBeNull();
+  });
+
+  it("a disc that leaves the frame mixes the frames that saw it with those that did not, and is the spheres' when none did", () => {
+    const on = { onScreen: DISC_SAMPLES, onScreenSeen: DISC_SAMPLES, offScreen: 0, offScreenSeen: 0 };
+    const off = { onScreen: 0, onScreenSeen: 0, offScreen: DISC_SAMPLES, offScreenSeen: 0 };
+    expect(discVisibilityOf(sumDiscCounts([on, on, off, off]))).toBeCloseTo(0.5, 12);
+    expect(discVisibilityOf(sumDiscCounts([off, off]))).toBeNull();
   });
 });

@@ -31,6 +31,14 @@ const BUFFER_BYTES = (HISTOGRAM_BINS * SECTIONS + DISC_WORDS) * 4;
 export const DISC_SAMPLES = 64;
 /** Geometry nearer than this (m) in front of the disc does not hide the sun from the scene (the craft, a tower, the cabin). */
 export const DISC_NEAR_OCCLUDER = 4000;
+/**
+ * Readbacks of the disc's counts summed for its share (round picture-stability 2): the jitter's cycle. Where the disc
+ * grazes a skyline a point of it falls on one side or the other by the jitter's phase, and since the meter's sun is
+ * the picture's share (renderer.ts) a lunar sunrise from orbit flipped the target between 8.9 and 11.3 on every
+ * other frame while the disc came out of the terrain (one point of 64 seen, then none). Summed over the cycle the
+ * share is the cycle's.
+ */
+export const DISC_CYCLE = 8;
 
 const STRIDE = 4;
 
@@ -125,11 +133,26 @@ export function discVisibilityOf(c: DiscCounts | null): number | null {
   return all > 0 ? (c.onScreenSeen + c.offScreenSeen) / all : null;
 }
 
+/** The disc's counts of several readbacks, summed (null for none). */
+export function sumDiscCounts(ring: readonly DiscCounts[]): DiscCounts | null {
+  if (ring.length === 0) return null;
+  const s: DiscCounts = { onScreen: 0, onScreenSeen: 0, offScreen: 0, offScreenSeen: 0 };
+  for (const c of ring) {
+    s.onScreen += c.onScreen;
+    s.onScreenSeen += c.onScreenSeen;
+    s.offScreen += c.offScreen;
+    s.offScreenSeen += c.offScreenSeen;
+  }
+  return s;
+}
+
 export class ExposureMeter {
   private readonly layout: GPUBindGroupLayout;
   private readonly pipeline: Tracked<{ histogram: GPUComputePipeline; disc: GPUComputePipeline }>;
   private readonly buffer: GPUBuffer;
   private disc: DiscCounts | null = null;
+  /** The last DISC_CYCLE readbacks of the disc's counts (summed into `disc`). */
+  private discRing: DiscCounts[] = [];
   private readonly free: GPUBuffer[] = [];
   private inFlight = 0;
   private group: GPUBindGroup | null = null;
@@ -292,7 +315,9 @@ export class ExposureMeter {
         this.histogramSky = data.subarray(2 * HISTOGRAM_BINS, 3 * HISTOGRAM_BINS);
         this.sampleCount = Math.max(1, read.samples);
         const d = SECTIONS * HISTOGRAM_BINS;
-        this.disc = { onScreen: data[d]!, onScreenSeen: data[d + 1]!, offScreen: data[d + 2]!, offScreenSeen: data[d + 3]! };
+        this.discRing.push({ onScreen: data[d]!, onScreenSeen: data[d + 1]!, offScreen: data[d + 2]!, offScreenSeen: data[d + 3]! });
+        if (this.discRing.length > DISC_CYCLE) this.discRing.shift();
+        this.disc = sumDiscCounts(this.discRing);
       },
       () => {
         this.inFlight--;
@@ -313,6 +338,7 @@ export class ExposureMeter {
     this.histogramSky = new Uint32Array(HISTOGRAM_BINS);
     this.sampleCount = 1;
     this.disc = null;
+    this.discRing = [];
   }
 
   /** Resolves when every read started so far has arrived: the next evaluation sees the last submitted frame. */
