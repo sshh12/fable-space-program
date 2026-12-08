@@ -124,6 +124,9 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   NOT MINE, said by builder 19: the client's replica must read `nextCutTick()` and the jumps it was carried.
 - **ITEM 2: COMMITTED 9148220d** (above: counted, the decision built, the replays byte for byte; switch
   `journal.implied` with its rule case).
+- THE GATES ON 4be55f3e (items 2 and 5): THE EIGHT DIRECTORIES AT-HEAD (f19/g2-lead.log, 307 s) 2,157 passed, 7 skipped, 4
+  red, ALL KNOWN (wreckStream's two, transport's proxy, headSnapshot); THE GOLDEN FLIGHT ON ITS EXPORT (f19/m2) 38 of
+  39, d534fd6218d2189d at 596,915 steps. The shared-host restore lane after item 2 (f19/sr1): the next line when it ends.
 - **ITEM 4 (way 2's own case): NOT BUILT** (context spent on items 1, 2, 5). BY READING, `Island.retire` IS STILL NEEDED BY
   STORED ROWS AND THE HOST STILL WRITES THEM: `UniverseHost.add` puts into an `add` row the ids retired where the vessel
   came from that the island it enters does not hold yet (`moveIn`: `from.island.retiredIds()`; an arrival:
