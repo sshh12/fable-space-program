@@ -105,7 +105,25 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   tick, which no plan bounds; or plans of another round of `runAwaited` than the last) - the server's case records the
   call's up-time and both ticks; a case of mine is NOT written.
 - **ITEM 3, THE KNOB: COMMITTED ac8bd457** (`HOST_RIG_SHARED=1`, tests/universe/hostRig.ts; restored hosts take it with
-  the rig's options). FLOWN: see below as each job ends.
+  the rig's options). FLOWN ON ac8bd457 (BEFORE item 2): THE RESTORE LANE IN PROCESS WITH SHARED HOSTS, seeds 1-250
+  (f19/sr0, 493 s): 902 kills and restores, 6,157 operations compared, **1 SEQUENCE DIFFERS - A FINDING: SEED 29**, killed
+  before every 5th operation, operation 25 ("wait 2"): the flight never killed says a run of `clock` effects of the private
+  clock c15 where the restored one says none; the first batch that differs, 7000: the restored writes `host near/i10`
+  null, the other the clock c15 (tick0 112588927504, rate 1). NOT TRACED. (The same lane without the knob, F18 on
+  fde74d64: 0 differ.) The island gate with shared hosts: NOT FLOWN yet.
+- **ITEM 5, THE JUMP's HOST SIDE: COMMITTED 4be55f3e** - `land` gives the island the `jump` input stamped where it stands
+  (toTick the directory's tick) through `giveInput`, only on the cut and only when the island does not hold that jump
+  (switch `host.jump`); the pass and the universe's replica read `nextCutTick()`. THE INPUT STAYS, THE ADVANCE IS NOT
+  WRITTEN (a landing the rule implies, item 2): the journal says the fact once. CASE jump-cut.test.ts: 60 s, an hour, 30
+  days - ONE rails advance from where the island stood to the jump's tick, no pass guarded, never behind; the jump input
+  and no advance row; replayed from a checkpoint before and one after the jump, the live island to the byte; the replica
+  fed the stream (carryInputs on) the island's replicated hash at every pass end from the jump, one islandEnter; twins red.
+  FOUND ON THE WAY: a jump off the LIVE clock forks a private clock and the vessel moves by value into a new island (the
+  session is sent it, 'moved'): the case jumps a clock of Ann's own. After the landing at T (off the grid) the next pass
+  STEPS the island one tick (its journal: `step` from T, written - the replica steps by the log's run): not traced why.
+  NOT MINE, said by builder 19: the client's replica must read `nextCutTick()` and the jumps it was carried.
+- **ITEM 2: COMMITTED 9148220d** (above: counted, the decision built, the replays byte for byte; switch
+  `journal.implied` with its rule case).
 - **ITEM 2 COUNTED (tests/universe/journal-cut.test.ts, a shared host, passes of a control tick, a second):** A CRAFT ON ITS
   PAD IS AT REST TO THE CUT - it rests (one member: the clamp is a part of it until the launch; `rests`), lands nowhere,
   journals and writes NOTHING. WHAT THE SERVER MEASURED IS ITS SEAT'S INPUTS: a seat at the helm sends its reference about
