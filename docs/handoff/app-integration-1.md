@@ -82,6 +82,14 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   over 6.0 ms in that leg), and the 83 / 100 ms at the first screens are gone with first-leg's 99c7617b (the warm
   roots drawn at 0.001: the raster ahead was 'done', shown at 7.9 s, before the key at 23.8 s). A TRACED RUN IS NO
   NUMBER: the legs and the cold start are re-flown in gpu-quiet on HEAD (b6-quiet-both.sh: both in one job).
+  THE STACK IS HELD UNTIL THE USER ACTS (the lead's word, ~11:25Z: a hung test in cpu[2] since 10:52Z, another
+  builder's quiet job inside its stack waiting for it). QUEUED AND LEFT QUEUED: the cold start traced (b6c2t, class
+  gpu in the stack; log b6-c2t-coldstart-traced.log). THEN, IN ITS OWN JOB WHEN THE STACK FREES (not queued yet):
+  `STACK_NAME=fsp-app-integration-1 STACK_BOOT_PACK=d5568d26a82417ffeb20846be8e907ec npm run stack -- --page=build
+  --shape=split -- node tools/dev/heavy.mjs --class=gpu-quiet -- bash out/scratch/app-integration-1/b6-quiet-both.sh
+  l4 b6c3` (a line `heavy: gpu-quiet STARTS BESIDE ...` in its log goes with every number of it). FLYING WITHOUT THE
+  STACK, class gpu: the mission through the menu to MAX_Q (log b6-m7-mission-menu-maxq.log), then B24's first views
+  traced, then the whole mission.
 
 - 2026-12-07, BUILDER 5, RUNNING (the lead's four items of 2026-12-07; builder 4's line below stands for what is
   not said here). THE COMMANDS (the stack OUTSIDE, the GPU gate INSIDE; FROM THE LEAD'S 73cc5fc6 THE STACK'S
