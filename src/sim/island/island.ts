@@ -23,13 +23,13 @@ import { collidersOf } from '../vessel/collide/colliders';
 import { planCollision, type CollisionPlan } from '../contact/damage';
 import { BLOW_LEVER, makePairPass, motionBound, type PairPass } from '../contact/pass';
 import { contactTuning, debrisOutcomeTolerance, type ContactTuning, type DebrisOutcomeTolerance } from '../contact/tuning';
-import { destroyParts, EXPLOSION_ENERGY_PER_KG, EXPLOSION_MAX_DELTA_V, presentedArea } from '../dynamics/failure';
+import { destroyParts, EXPLOSION_ENERGY_PER_KG, EXPLOSION_MAX_DELTA_V, loseCrewToBlow, presentedArea } from '../dynamics/failure';
 import { substepForces, substepIntegrate, type StepOptions, type SubstepRun } from '../dynamics/integrator';
 import { eventPartId, findPartByKey, findPartOfLineage, partKeyOf } from '../vessel/ids';
 import { vesselLeaves } from '../vessel/leaves';
 import { computeMassProps } from '../vessel/massProps';
 import { armPort } from '../vessel/modules/dockingPortState';
-import { applyImpulse, separateVessel } from '../vessel/split';
+import { applyImpulse, crewAliveOf, separateVessel } from '../vessel/split';
 import { cloneVessel, defaultControlPart } from '../vessel/assemble';
 import { dockFace } from '../vessel/dock';
 import { weldDebris } from '../vessel/weld';
@@ -2749,7 +2749,7 @@ export class IslandImpl implements Island {
       twoOwners: boolean;
     }
     const planned: Planned[] = [];
-    const share = new Map<Rec, { k: number; destroy: Set<number>; cut: Set<number>; done: boolean }>();
+    const share = new Map<Rec, { k: number; destroy: Set<number>; cut: Set<number>; crew: Set<number>; done: boolean }>();
     // The parts of an impact, by their index in the vessel as it stands now (-1: no longer a part of it).
     const now = (k: number, v: Vessel, i: number): number => {
       const was = lists[k]!;
@@ -2770,11 +2770,12 @@ export class IslandImpl implements Island {
       }
       const plan = planCollision(this.deps.rules, va, vb, hits);
       planned.push({ a, b, idA: va.id, idB: vb.id, plan, relSpeed: hits.relSpeed, destroyed: plan.destroyA.map((i) => partKeyOf(va, i)).concat(plan.destroyB.map((i) => partKeyOf(vb, i))), twoOwners: ownersOf(va) !== ownersOf(vb) });
-      for (const [rec, k, destroy, cut] of [[a, ia, plan.destroyA, plan.cutA], [b, ib, plan.destroyB, plan.cutB]] as const) {
+      for (const [rec, k, destroy, cut, crew] of [[a, ia, plan.destroyA, plan.cutA, plan.crewA], [b, ib, plan.destroyB, plan.cutB, plan.crewB]] as const) {
         let s = share.get(rec);
-        if (!s) share.set(rec, (s = { k, destroy: new Set(), cut: new Set(), done: false }));
+        if (!s) share.set(rec, (s = { k, destroy: new Set(), cut: new Set(), crew: new Set(), done: false }));
         for (const i of destroy) s.destroy.add(i);
         for (const i of cut) s.cut.add(i);
+        for (const i of crew) s.crew.add(i);
       }
     }
     if (planned.length === 0) return null;
@@ -2788,7 +2789,8 @@ export class IslandImpl implements Island {
         const v = rec.vessel;
         const destroy = [...s.destroy].sort((x, y) => x - y);
         const cut = [...s.cut].filter((i) => !s.destroy.has(i) && !s.destroy.has(v.parts[i]!.parent)).sort((x, y) => x - y);
-        this.applyPlan(v, atStepEnd(results[s.k] as StepContext, ut), destroy, cut, out.later, made);
+        const crew = [...s.crew].filter((i) => !s.destroy.has(i)).sort((x, y) => x - y);
+        this.applyPlan(v, atStepEnd(results[s.k] as StepContext, ut), destroy, cut, crew, out.later, made);
       }
       for (const v of made) this.late.add(v);
       if (made.length > cap) {
@@ -2815,7 +2817,13 @@ export class IslandImpl implements Island {
    * takes it away is a new craft, and its part KEY there is another (by the key the part was looked for and
    * not found, and flew on whole in the piece while both players were told it was destroyed).
    */
-  private applyPlan(v: Vessel, ctx: StepContext, destroy: readonly number[], cut: readonly number[], later: Map<Vessel, number[]>, made: Vessel[]): void {
+  private applyPlan(v: Vessel, ctx: StepContext, destroy: readonly number[], cut: readonly number[], crew: readonly number[], later: Map<Vessel, number[]>, made: Vessel[]): void {
+    if (crew.length > 0) {
+      // The crews the blow takes (the plan's `crewA` / `crewB`: the crew's rule 3), on the vessel as the plan saw it.
+      for (const i of crew) for (const m of v.parts[i]!.modules) if (m.type === 'command' && m.crew > 0) m.crewAlive = false;
+      v.crewAlive = crewAliveOf(v.parts);
+      ctx.events.push({ type: 'crewLost', ut: ctx.ut, vesselId: v.id, cause: 'Collision' });
+    }
     if (destroy.length === 0 && cut.length === 0) return;
     const before = ctx.spawned.length;
     const names = destroy.map((i) => ({ craftId: v.crafts[v.parts[i]!.craft]!.craftId, instanceId: v.parts[i]!.instanceId }));
@@ -2971,6 +2979,9 @@ export class IslandImpl implements Island {
         if (other.mode === 'rails') this.leaveRails(other);
         other.coastTime = 0;
         applyImpulse(v, dir.x * push, dir.y * push, dir.z * push);
+        // The push is a blow to its crew (the crew's rule 3, src/sim/dynamics/failure.ts): made wherever the push is, as the
+        // push is - a pure function of the state it acts on.
+        loseCrewToBlow(v, push / v.mp.mass, 'Impact', ev.ut, this.report.events);
         this.report.replan.push(v.id);
         if (inStep && this.recordOps && !this.outcomes.has(other)) this.outcomes.set(other, []);
         if (this.mode !== 'authoritative') continue;

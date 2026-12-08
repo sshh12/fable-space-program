@@ -4,29 +4,43 @@
  * recorded them. It decides; the island executes (parts destroyed with the cause 'collision', joints cut),
  * so that every outcome is an operation of the island's journal.
  *
- * Three regimes by the normal closing speed at the contact:
+ * THE CRASH LAW (request contact-docking-15, the lead's decision of 2026-12-08; the same law as the ground's,
+ * src/sim/dynamics/contact.ts): A PART IS DESTROYED WHEN THE SPEED AT WHICH IT MEETS WHAT IT HITS IS OVER ITS CRASH
+ * TOLERANCE (`crashToleranceOf`: `PartDef.crashTolerance`, else the lowest of its contact points', else
+ * `contact.defaultCrashTolerance`). Against another vessel that speed is THE PART'S VESSEL'S CHANGE OF VELOCITY IN AN
+ * INELASTIC MEETING, seen from the frame the two share after the blow (their centre of mass):
  *
- *  CONTACT   nothing is over its tolerance: the impulses of the pass were the whole of it.
- *  CRASH     the pass's solve stands (the vessels bounced or stopped). Each impact between two parts lost the
- *            energy E = 1/2 mu vn^2 (1 - e^2) (mu the effective mass at the contact along the normal, e the
- *            restitution of the solve); each of the two parts takes half and is destroyed when its half
- *            exceeds 1/2 m_part tol^2, tol being the part's crash tolerance (`PartDef.crashTolerance`, else
- *            the lowest of its contact points', else `contact.defaultCrashTolerance`): "this part survives
- *            hitting something immovable at this speed", as against the ground. AND THE TOLERANCE IS A FLOOR:
- *            no contact destroys a part while the normal closing speed at that part is at or under its own
- *            tolerance, whatever the masses of the two craft (the energy share alone broke a light part
- *            between two heavy craft far below the speed its data calls survivable). JOINTS: the velocity change
- *            of each vessel, (sum of the normal impulses) / mass, taken over the nominal impact time, is an
- *            acceleration; every joint whose `maxAccelG` is below it breaks.
- *  HYPERVELOCITY   above `contact.hypervelocitySpeed` nothing is solved. The lighter vessel is the impactor.
- *            When its kinetic energy at the relative speed, over the target's mass, exceeds
+ *     dv_own = |v_rel| x m_other / (m_own + m_other)
+ *
+ * with |v_rel| the whole relative speed of the two contact points at the impact (normal and tangential: `ImpactRecord.speed`)
+ * and the masses the two vessels' own (a vessel held on the body included: what it carries is its mass, not the body's).
+ * Against a much heavier vessel a part meets nearly the whole closing speed, as against the ground; against an equal one
+ * half of it; against a much lighter one nearly nothing. No other factor: a part that may meet faster by design says so in
+ * its definition. At the tolerance is within `TOLERANCE_RELATIVE_ERROR` of it. Each impact (a pair of parts that touched
+ * closing faster than the restitution speed: a contact that goes on - resting, sliding - is none) is judged once, at the
+ * fastest meeting of the tick. (THE ENERGY RULE OF BEFORE IS GONE: half of 1/2 mu vn^2 (1 - e^2) against 1/2 m_part tol^2
+ * read the part's mass against the effective mass at the contact, which no form of this law does - the 60 kg cover lived at
+ * 9 m/s against the station. Its floor, the normal closing at or under the tolerance destroys nothing, is in the law: dv_own
+ * is never more than |v_rel|.)
+ *
+ * Three regimes:
+ *
+ *  CONTACT   no part is over its tolerance: the impulses of the pass were the whole of it.
+ *  CRASH     the pass's solve stands (the vessels bounced or stopped); the parts the law names are destroyed. JOINTS: the
+ *            velocity change of each vessel, (sum of the normal impulses) / mass, taken over the nominal impact time, is
+ *            an acceleration; every joint whose `maxAccelG` is below it breaks. THE CREW: a crewed command part that is not
+ *            destroyed loses its crew when its vessel's dv_own is over `crewBlowLimit` (src/sim/dynamics/failure.ts).
+ *  HYPERVELOCITY   above `contact.hypervelocitySpeed` of normal closing nothing is solved. The lighter vessel is the
+ *            impactor. When its kinetic energy at the relative speed, over the target's mass, exceeds
  *            `contact.hypervelocitySpecificEnergy`, every part of both vessels is destroyed. Otherwise the
  *            impactor is destroyed and the target loses the mass m_impactor (v / reference speed)^2: its
  *            parts in order of the distance of their centres from the impact point (ties by part index),
- *            taken whole until that mass is reached. Survivors keep their velocity.
+ *            taken whole until that mass is reached; and the law's parts besides (a target whose dv_own at the impact
+ *            is over a part's tolerance). Survivors keep their velocity.
  */
 import type { UniverseRules } from '@/core/contracts/net';
 import { G0 } from '@/core/math/scalar';
+import { crewBlowLimit } from '../dynamics/failure';
 import { partMass } from '../vessel/massProps';
 import { partPoint } from '../vessel/structure';
 import type { PartRuntime, Vessel } from '../vessel/types';
@@ -46,6 +60,9 @@ export interface CollisionPlan {
   /** The equivalent acceleration each vessel's joints were judged by, g (crash regime; 0 otherwise). */
   gA: number;
   gB: number;
+  /** Crewed command parts that are not destroyed and lose their crew to the blow (their vessel's dv over `crewBlowLimit`), ascending. */
+  crewA: number[];
+  crewB: number[];
 }
 
 /** The speed above which a vessel-to-vessel contact destroys a part, m/s. */
@@ -98,12 +115,53 @@ function nearestParts(v: Vessel, point: readonly [number, number, number], mass:
 
 const all = (v: Vessel): number[] => v.parts.map((_, i) => i);
 
+/**
+ * THE SPEED EACH VESSEL OF A PAIR MEETS THE OTHER AT, for a meeting whose two contact points close at `speed` (their whole
+ * relative speed): each vessel's change of velocity in an inelastic meeting, `speed x m_other / (m_own + m_other)`.
+ */
+export function meetingSpeeds(a: Vessel, b: Vessel, speed: number): { a: number; b: number } {
+  const ma = a.mp.mass;
+  const mb = b.mp.mass;
+  const m = ma + mb;
+  if (!(m > 0)) return { a: 0, b: 0 };
+  return { a: (speed * mb) / m, b: (speed * ma) / m };
+}
+
+/** Over a part's crash tolerance (at it is within `TOLERANCE_RELATIVE_ERROR`). */
+const over = (speed: number, tol: number): boolean => speed > tol * (1 + TOLERANCE_RELATIVE_ERROR);
+
+/** Crewed command parts of `v` with a live crew, not among `destroyed`, that a blow of `dv` takes the crew of. */
+function crewLostTo(v: Vessel, dv: number, destroyed: ReadonlySet<number>): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < v.parts.length; i++) {
+    if (destroyed.has(i)) continue;
+    const p = v.parts[i]!;
+    if (p.modules.some((m) => m.type === 'command' && m.crew > 0 && m.crewAlive) && over(dv, crewBlowLimit(p))) out.push(i);
+  }
+  return out;
+}
+
 /** What the impacts of one pair in one tick destroy and break. `a` and `b` are the vessels of `rec.a` and `rec.b`. */
 export function planCollision(rules: UniverseRules, a: Vessel, b: Vessel, rec: PairImpacts): CollisionPlan {
   const cr = rules.contact;
   const { hypervelocityReferenceSpeed: HYPERVELOCITY_REFERENCE_SPEED, impactTime: IMPACT_TIME } = contactTuning(rules);
-  const plan: CollisionPlan = { regime: 'contact', destroyA: [], destroyB: [], cutA: [], cutB: [], gA: 0, gB: 0 };
+  const plan: CollisionPlan = { regime: 'contact', destroyA: [], destroyB: [], cutA: [], cutB: [], gA: 0, gB: 0, crewA: [], crewB: [] };
   if (rec.impacts.length === 0) return plan;
+  // THE LAW, at every impact of the tick; and the largest change of velocity of each vessel (its crew's blow).
+  const da = new Set<number>();
+  const db = new Set<number>();
+  let dvA = 0;
+  let dvB = 0;
+  for (const im of rec.impacts) {
+    const meets = meetingSpeeds(a, b, im.speed);
+    if (meets.a > dvA) dvA = meets.a;
+    if (meets.b > dvB) dvB = meets.b;
+    const pa = a.parts[im.partA];
+    const pb = b.parts[im.partB];
+    // (A part the vessel's own step has shed or destroyed since the pass looked is no longer this vessel's: index -1.)
+    if (pa && over(meets.a, crashToleranceOf(pa, rules))) da.add(im.partA);
+    if (pb && over(meets.b, crashToleranceOf(pb, rules))) db.add(im.partB);
+  }
   if (rec.hypervelocity) {
     plan.regime = 'hypervelocity';
     const ma = a.mp.mass;
@@ -122,41 +180,25 @@ export function planCollision(rules: UniverseRules, a: Vessel, b: Vessel, rec: P
     const hit = rec.impacts[0]!;
     if (aStrikes) {
       plan.destroyA = all(a);
-      plan.destroyB = nearestParts(b, hit.pointB, lost);
+      for (const i of nearestParts(b, hit.pointB, lost)) db.add(i);
+      plan.destroyB = ascending(db);
+      plan.crewB = crewLostTo(b, dvB, db);
     } else {
       plan.destroyB = all(b);
-      plan.destroyA = nearestParts(a, hit.pointA, lost);
+      for (const i of nearestParts(a, hit.pointA, lost)) da.add(i);
+      plan.destroyA = ascending(da);
+      plan.crewA = crewLostTo(a, dvA, da);
     }
     return plan;
   }
-  const da = new Set<number>();
-  const db = new Set<number>();
-  for (const im of rec.impacts) {
-    const e = im.speed > cr.restitutionMinSpeed ? cr.restitution : 0;
-    const half = 0.25 * im.mass * im.speed * im.speed * (1 - e * e);
-    const pa = a.parts[im.partA];
-    const pb = b.parts[im.partB];
-    // A PART'S CRASH TOLERANCE IS A FLOOR (the lead's rule of 2026-12-03): no contact destroys a part while the normal
-    // closing speed AT THAT PART is at or under its own tolerance; above it the energy rule decides. (The energy
-    // rule alone gave a light part half of what two craft of tonnes lose: a docking port of 350 kg between a ferry
-    // and a station fell at 1 m/s where its data says 2.5, and so would an antenna or a leg.)
-    // AT the tolerance is within `TOLERANCE_RELATIVE_ERROR` of it (review 1, finding 8: a ferry stated at exactly 2.5 m/s
-    // is recorded at 2.5000001596 - the sub-steps' forces - and lost a port whose tolerance is 2.5).
-    if (pa) {
-      const tol = crashToleranceOf(pa, rules);
-      if (im.speed > tol * (1 + TOLERANCE_RELATIVE_ERROR) && half > 0.5 * partMass(pa) * tol * tol) da.add(im.partA);
-    }
-    if (pb) {
-      const tol = crashToleranceOf(pb, rules);
-      if (im.speed > tol * (1 + TOLERANCE_RELATIVE_ERROR) && half > 0.5 * partMass(pb) * tol * tol) db.add(im.partB);
-    }
-  }
   plan.destroyA = ascending(da);
   plan.destroyB = ascending(db);
+  plan.crewA = crewLostTo(a, dvA, da);
+  plan.crewB = crewLostTo(b, dvB, db);
   plan.gA = a.mp.mass > 0 && a.hold === null ? rec.impulse / a.mp.mass / IMPACT_TIME / G0 : 0;
   plan.gB = b.mp.mass > 0 && b.hold === null ? rec.impulse / b.mp.mass / IMPACT_TIME / G0 : 0;
   plan.cutA = brokenJoints(a, plan.gA, da);
   plan.cutB = brokenJoints(b, plan.gB, db);
-  if (plan.destroyA.length > 0 || plan.destroyB.length > 0 || plan.cutA.length > 0 || plan.cutB.length > 0) plan.regime = 'crash';
+  if (plan.destroyA.length > 0 || plan.destroyB.length > 0 || plan.cutA.length > 0 || plan.cutB.length > 0 || plan.crewA.length > 0 || plan.crewB.length > 0) plan.regime = 'crash';
   return plan;
 }

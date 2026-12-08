@@ -12,8 +12,11 @@
 import { writeFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
-import { loadLibrary } from '../sim-island/helpers';
-import { fall, HEIGHTS, tableOf, type CraftKind, type Drop, type FallResult } from './hardFall';
+import { crashToleranceOf } from '@/sim/contact/damage';
+import type { Vessel } from '@/sim/vessel';
+import { loadLibrary, setup, type Setup } from '../sim-island/helpers';
+import { craftOf, fall, HEIGHTS, massRange, meeting, meetingLine, stackOf, tableOf, tunedTo, type CraftKind, type Drop, type FallResult, type MeetingResult } from './hardFall';
+import { shedPieces } from './wreckScenes';
 
 /**
  * The contact's own tolerance (crushedGear.test.ts): a sub-step of travel before the first touch is judged, and the give of a
@@ -71,4 +74,135 @@ describe("the client's case (tests/unit/client/slots.test.ts: the scenario lande
       lawHolds(flown({ body: 'moon', craft: 'scenario lander', height, clientStart: true }));
     });
   }
+});
+
+/**
+ * THE LAW BY THE WHOLE SPEED (request contact-docking-15): a part that meets the surface - sideways, on a slope, on water - faster
+ * than its tolerance is destroyed or breaks off. Every flight goes on to rest or for 100 s (a craft on a steep slope may slide on
+ * for good); on land nothing falls through (1 m: the depth's own bound is the flat drops'; on the sea a craft floats in it).
+ */
+function wholeLawHolds(r: FallResult): void {
+  const line = tableOf(r);
+  // (On the sea the `splash` is the buoyancy's: a craft destroyed at its first meeting with the water makes none.)
+  expect(r.parts.some((p) => p.first !== null), line).toBe(true);
+  expect(r.faults, line).toEqual([]);
+  if (!r.drop.water) expect(r.deepest, line).toBeGreaterThan(-1);
+}
+
+const meet = (d: Omit<Drop, 'height'>): Drop => ({ height: 0, ...d });
+
+describe("SIDEWAYS: a craft meets the Moon's flat ground at its equator (the ground turning under it, taken off) at 1 and 3 m/s down and 0 to 1,600 m/s across", () => {
+  for (const craft of ['capsule', 'touchdown lander'] as const) {
+    for (const sink of [1, 3]) {
+      for (const lateral of [0, 1, 3, 6, 20, 1600]) {
+        it(`${craft}, ${sink} m/s down, ${lateral} m/s across`, () => {
+          wholeLawHolds(flown(meet({ body: 'moon', craft, sink, lateral, equator: true })));
+        });
+      }
+    }
+  }
+});
+
+describe('SLOPES: a craft comes straight down onto a plane of 10, 30 and 45 degrees (the Moon, at the pole)', () => {
+  for (const craft of ['capsule', 'touchdown lander'] as const) {
+    for (const slopeDeg of [10, 30, 45]) {
+      for (const sink of [2, 5]) {
+        it(`${craft}, ${slopeDeg} deg, ${sink} m/s`, () => {
+          wholeLawHolds(flown(meet({ body: 'moon', craft, sink, slopeDeg })));
+        });
+      }
+    }
+  }
+});
+
+describe("WATER: the capsule and the lander meet the Earth's sea (the capsule's water tolerance 12 m/s, the pads' 8)", () => {
+  const drops: Omit<Drop, 'height'>[] = [
+    ...[5, 10, 13].map((sink) => ({ body: 'earth' as const, craft: 'capsule' as const, sink, water: true })),
+    ...[20, 100].map((lateral) => ({ body: 'earth' as const, craft: 'capsule' as const, sink: 3, lateral, water: true })),
+    ...[3, 9].map((sink) => ({ body: 'earth' as const, craft: 'touchdown lander' as const, sink, water: true })),
+  ];
+  for (const d of drops) {
+    it(`${d.craft}, ${d.sink} m/s down, ${d.lateral ?? 0} m/s across`, () => {
+      wholeLawHolds(flown(meet(d)));
+    });
+  }
+});
+
+describe("A CRAFT AT REST ON A TURNING BODY: set down gently at the Earth's equator (the ground 465 m/s inertial) loses nothing", () => {
+  for (const craft of ['capsule', 'touchdown lander'] as const) {
+    it(craft, () => {
+      const r = flown(meet({ body: 'earth', craft, sink: 0.3, equator: true }));
+      const line = tableOf(r);
+      wholeLawHolds(r);
+      expect(r.parts.filter((p) => p.destroyed !== null).map((p) => p.part), line).toEqual([]);
+      expect(r.legEvents, line).toEqual([]);
+      for (const e of r.end) expect(e.hold, line).toBe('asleep');
+    });
+  }
+});
+
+describe('VESSEL AGAINST VESSEL: each meets the other at |v_rel| x m_other / (m_own + m_other) - at mass ratios 1:1, 1:10 and 1:250, each way', () => {
+  let s: Setup;
+  /** One-part pieces first (the light one of a pair), then whole craft and stacks; each of them weighed from empty to full. */
+  let lights: Vessel[];
+  let heavies: Vessel[];
+  const lines: string[] = [];
+  beforeAll(() => {
+    s = setup(defs);
+    const pieces = shedPieces(s);
+    lights = pieces.filter((p) => p.parts.length === 1);
+    heavies = [...lights, ...pieces.filter((p) => p.parts.length > 1), craftOf(defs, 'capsule'), craftOf(defs, 'touchdown lander'), ...[2, 3, 4, 5].map((fired) => stackOf(defs, fired))];
+  });
+  afterAll(() => {
+    const file = process.env['HARD_FALL_TABLE'];
+    if (file) writeFileSync(`${file}.meetings`, `THE MEETINGS\n${lines.join('\n')}\n`);
+  });
+  /** A light piece and a heavy vessel whose masses, each tuned by its tanks, stand at exactly 1 : `ratio` (one-part lights first). */
+  const pairAt = (ratio: number): { light: Vessel; heavy: Vessel } => {
+    for (const l of lights) {
+      for (const h of heavies) {
+        const lr = massRange(l);
+        const hr = massRange(h);
+        const lo = Math.max(lr.min, hr.min / ratio);
+        const hi = Math.min(lr.max, hr.max / ratio);
+        if (lo > hi) continue;
+        const m = lr.min === lr.max ? lr.min : (lo + hi) / 2;
+        return { light: tunedTo(l, m), heavy: tunedTo(h, m * ratio) };
+      }
+    }
+    throw new Error(`no two vessels of the library weigh 1:${ratio}`);
+  };
+  const tolsOf = (v: Vessel): number[] => v.parts.map((p) => crashToleranceOf(p, s.deps.rules));
+  const judged = (r: MeetingResult): void => {
+    const line = meetingLine(r);
+    lines.push(line);
+    expect(r.collision, line).not.toBeNull();
+    // Each one: nothing lost when it meets the other under its lowest tolerance; a part at least when over its highest (a
+    // one-part piece: destroyed exactly when it meets the other over its tolerance).
+    for (const [side, dv] of [
+      [r.light, r.dvLight],
+      [r.heavy, r.dvHeavy],
+    ] as const) {
+      if (dv < side.tolLow) expect(side.left, line).toBe(side.parts);
+      if (dv > side.tolHigh) expect(side.left, line).toBeLessThan(side.parts);
+    }
+  };
+  for (const ratio of [1, 10, 250]) {
+    it(`1:${ratio}, around the tolerance of each (0.9 and 1.1 of the closing speed that puts it there), each moving`, () => {
+      const { light, heavy } = pairAt(ratio);
+      expect(heavy.mp.mass / light.mp.mass).toBeCloseTo(ratio, 6);
+      const m = light.mp.mass + heavy.mp.mass;
+      const speeds = [0.9 * Math.min(...tolsOf(light)), 1.1 * Math.max(...tolsOf(light))].map((dv) => (dv * m) / heavy.mp.mass);
+      // (Above the hypervelocity speed, 250 m/s of closing, nothing is solved and the regime's own rule adds to the law.)
+      const heavyAt = [0.9 * Math.min(...tolsOf(heavy)), 1.1 * Math.max(...tolsOf(heavy))].map((dv) => (dv * m) / light.mp.mass);
+      for (const v of heavyAt) if (v < 250) speeds.push(v);
+      for (const v of speeds) for (const mover of ['light', 'heavy'] as const) judged(meeting(s, light, heavy, v, 0, mover));
+    });
+  }
+  it('SIDEWAYS: a light piece meets a vessel 250 times its mass closing at 1 m/s and sliding along it at 8 m/s: it meets it at 8.06 m/s', () => {
+    const { light, heavy } = pairAt(250);
+    const r = meeting(s, light, heavy, 1, 8, 'light');
+    judged(r);
+    if (Math.max(...tolsOf(light)) < 7.9) expect(r.light.left, meetingLine(r)).toBeLessThan(r.light.parts);
+  });
 });

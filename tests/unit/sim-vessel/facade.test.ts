@@ -12,7 +12,7 @@ import { Prng } from '@/core/math/hash';
 import { quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
 import { v3 } from '@/core/math/vec3';
-import { destroyParts, EXPLOSION_IMPULSE_PER_KG, EXPLOSION_MAX_DELTA_V, presentedArea } from '@/sim/dynamics/failure';
+import { crewBlowLimit, destroyParts, EXPLOSION_IMPULSE_PER_KG, EXPLOSION_MAX_DELTA_V, presentedArea } from '@/sim/dynamics/failure';
 import {
   abort,
   assembleVessel as assembleInternal,
@@ -385,7 +385,11 @@ describe('structural failure', () => {
     expect(kick.y).toBeGreaterThan(1);
     expect(kick.y).toBeLessThan(20);
     expect(Math.hypot(kick.x, kick.z)).toBeLessThan(1e-6 + 0.05 * kick.y);
-    expect(v.crewAlive).toBe(true);
+    // THE CREW'S BLOW (request contact-docking-15; src/sim/dynamics/failure.ts): the push is one blow to the crew, lost when it
+    // is over what the capsule could meet anything at.
+    const capsule = v.parts.find((p) => p.instanceId === 'capsule')!;
+    expect(v.crewAlive).toBe(v3.len(kick) <= crewBlowLimit(capsule));
+    expect(ctx.events.some((e) => e.type === 'crewLost')).toBe(!v.crewAlive);
     // The engines right under the tank are thrown down and outward, each at a bounded speed.
     for (const s of ctx.spawned) {
       const dv = v3.sub(s.v, v0);

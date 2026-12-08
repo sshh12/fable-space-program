@@ -16,12 +16,11 @@ import { quat } from '@/core/math/quat';
 import { v3 } from '@/core/math/vec3';
 import type { Island } from '@/sim/island';
 import { comStateOf } from '@/sim/island/frames';
-import { vesselDistance } from '@/sim/vessel/collide/vessels';
+import type { IslandImpl } from '@/sim/island/island';
 import { dockMerge } from '@/sim/vessel/dock';
 import { controls, input, islandAt, loadLibrary, PILOT, setup, type Setup } from '../sim-island/helpers';
 import { arm, meet, middle } from './dockScenes';
 import { craft, FERRY, FERRY_NOSE, lowOrbit, STATION } from './scenes';
-import { debrisOf, shedPieces } from './wreckScenes';
 
 let s: Setup;
 beforeAll(async () => {
@@ -128,7 +127,7 @@ describe('a seat goes with its craft at every division', () => {
     expect(drift).toBeLessThan(0.01);
   });
 
-  for (const speed of [30, 60]) it(`A COLLISION AT ${speed} M/S CUTS A PILOTED FERRY OFF AN ASSEMBLY: her seat goes with her capsule, at its helm; the other pilot is at the helm of his`, () => {
+  it('THE DESTROY A COLLISION MAKES OF THE MATED PORTS CUTS A PILOTED FERRY OFF AN ASSEMBLY: her seat goes with her capsule, at its helm; the other pilot is at the helm of his', () => {
     const orbit = lowOrbit(s.defs, 'earth', 400e3);
     const island = islandAt(s, 'earth');
     // Two ferries mated nose to nose by value and merged: one vessel of two craft, `x-ferry` the base (equal mass: the lower id).
@@ -137,7 +136,6 @@ describe('a seat goes with its craft at every division', () => {
     const px = arm(x, 'sc-port');
     const py = arm(y, 'sc-port');
     meet(x, px, y, py, { gap: 0, lateral: 0, angleDeg: 0, rollDeg: 0, closing: 0, lateralSpeed: 0, rateDegPerS: 0 });
-    const junction = v3.scale(v3.add(x.r, y.r), 0.5);
     dockMerge(x, y, px.part, py.part, island.tick);
     island.add(x, { pilot: ANN, attended: true });
     const id = x.id;
@@ -146,29 +144,21 @@ describe('a seat goes with its craft at every division', () => {
     expect(island.applyInput(input(island.tick, { kind: 'seat', vesselId: id, aboard: true, craftId: 'x-ferry' }, BOB)).accepted).toBe(true);
     expect(island.member(id)!.pilot).toBe(ANN);
     holdsTheLaw(island, [[ANN, 'y-ferry'], [BOB, 'x-ferry']]);
-    // A piece of debris (the lightest a staging sheds: a cover) strikes the mated ports side on, half a tick's travel short of touching.
-    const ram = debrisOf(shedPieces(s).sort((p, q) => p.mp.mass - q.mp.mass)[0]!, 'wreck-r', v3.zero());
-    ram.r = v3.add(junction, { x: 6, y: 0, z: 0 });
-    ram.v = v3.add(x.v, { x: -speed, y: 0, z: 0 });
-    const x0 = ram.r.x;
-    let lo = -6;
-    let hi = 6;
-    for (let i = 0; i < 48; i++) {
-      const mid = (lo + hi) / 2;
-      ram.r.x = x0 + mid;
-      const d = vesselDistance(x, ram, 0.5);
-      if (d === null || d.distance > 0) hi = mid;
-      else lo = mid;
-    }
-    ram.r.x = x0 + hi + speed / 240;
-    island.add(ram);
+    // THE OPERATION A COLLISION MAKES: both mated ports destroyed (cause 'collision') at the speed's tick. (Until THE CRASH
+    // LAW of request contact-docking-15 a 60 kg cover struck the ports at 30 and 60 m/s and the energy rule took them; now the
+    // 22 t assembly meets a cover at 0.08 and 0.16 m/s and loses nothing, and every piece a staging sheds that is heavy
+    // enough strikes the ferries' hulls before their ports: the division is made here by the destroy it makes.)
+    const rec = (island as IslandImpl).rec(id)!;
+    const ports = rec.vessel.parts.map((p, i) => (p.instanceId === 'sc-port' ? i : -1)).filter((i) => i >= 0);
+    expect(ports).toHaveLength(2);
+    island.applyOp({ op: 'destroy', slot: rec.slot, parts: ports, cause: 'collision' } as never);
     const events: SimEvent[] = [];
     for (let i = 0; i < 120; i++) {
       for (const e of island.step().events) events.push(e);
       holdsTheLaw(island, [[ANN, 'y-ferry'], [BOB, 'x-ferry']]);
     }
     const destroyed = [...new Set(events.flatMap((e) => (e.type === 'collision' ? e.partsDestroyed : [])))];
-    console.log(`the ram at ${speed} m/s: destroyed ${destroyed.join(', ')}; ${events.filter((e) => e.type === 'jointBroken').length} joints broken; members ${island.members.map((m) => `${m.vessel.id}[${m.vessel.crafts.map((c) => c.craftId).join('+')}; pilot ${m.pilot}]`).join(' | ')}; Ann in ${island.seatOf(ANN)!.vesselId}/${island.seatOf(ANN)!.craftId}, Bob in ${island.seatOf(BOB)!.vesselId}/${island.seatOf(BOB)!.craftId}`);
+    console.log(`the ports destroyed: destroyed ${destroyed.join(', ')}; ${events.filter((e) => e.type === 'jointBroken').length} joints broken; members ${island.members.map((m) => `${m.vessel.id}[${m.vessel.crafts.map((c) => c.craftId).join('+')}; pilot ${m.pilot}]`).join(' | ')}; Ann in ${island.seatOf(ANN)!.vesselId}/${island.seatOf(ANN)!.craftId}, Bob in ${island.seatOf(BOB)!.vesselId}/${island.seatOf(BOB)!.craftId}`);
     // The collision divided the assembly (the vessel object stays with what holds its first part, x-ferry's): each
     // pilot is in her own piece, at its helm - Ann, who held the helm, in hers; Bob, who did not, at the helm of his.
     const ann = island.seatOf(ANN)!.vesselId;

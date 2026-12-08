@@ -50,10 +50,11 @@ export interface ImpactRecord {
   /** Indices of the two parts in their vessels' part lists at the impact. */
   partA: number;
   partB: number;
-  /** Normal closing speed at the contact, m/s. */
+  /**
+   * THE SPEED THE TWO PARTS MEET AT, m/s: the whole relative velocity of their contact points before the solve, normal and
+   * tangential (request contact-docking-15), at the fastest such impact of the pair of parts in the tick.
+   */
   speed: number;
-  /** Effective mass of the pair at the contact along the normal, kg. */
-  mass: number;
   /** The contact point on each vessel, in that vessel's VES. */
   pointA: [number, number, number];
   pointB: [number, number, number];
@@ -67,7 +68,7 @@ export interface PairImpacts {
   relSpeed: number;
   /** The first impact closed faster than the hypervelocity speed: nothing was solved. */
   hypervelocity: boolean;
-  /** One record per pair of parts (the fastest of its impacts), in the order they first touched. */
+  /** One record per pair of parts (the fastest meeting of its impacts), in the order they first touched. */
   impacts: ImpactRecord[];
   /** Sum of the normal impulses the pass applied between the two vessels in the tick, N s. */
   impulse: number;
@@ -312,6 +313,8 @@ interface Contact {
   l2: number;
   /** Closing speed before the solve; an impact when it touches within the sub-step faster than the restitution speed. */
   closing: number;
+  /** The whole relative speed of the two contact points before the solve, normal and tangential: the speed the parts meet at. */
+  meet: number;
   impact: boolean;
 }
 
@@ -794,6 +797,7 @@ export function makePairPass(rules: UniverseRules): PairPass {
       l1: 0,
       l2: 0,
       closing: 0,
+      meet: 0,
       impact: false,
     };
     return c;
@@ -808,6 +812,8 @@ export function makePairPass(rules: UniverseRules): PairPass {
     const vz = b.vz + (b.wx * c.rby - b.wy * c.rbx) - a.vz - (a.wx * c.ray - a.wy * c.rax);
     return vx * dx + vy * dy + vz * dz;
   };
+  /** The whole relative speed of the contact point on B against the one on A (the normal and the two tangents of the contact). */
+  const meetSpeed = (c: Contact): number => Math.hypot(relVel(c, c.nx, c.ny, c.nz), relVel(c, c.t1x, c.t1y, c.t1z), relVel(c, c.t2x, c.t2y, c.t2z));
 
   const solve = (a: PassMember, b: PassMember, runA: SubstepRun | null, runB: SubstepRun | null, tick: number, _subStep: number): void => {
     atTick(tick);
@@ -1013,6 +1019,7 @@ export function makePairPass(rules: UniverseRules): PairPass {
       c.k1 = bodyA.invMass + bodyB.invMass + angular(bodyA.I, c.rax, c.ray, c.raz, c.t1x, c.t1y, c.t1z) + angular(bodyB.I, c.rbx, c.rby, c.rbz, c.t1x, c.t1y, c.t1z);
       c.k2 = bodyA.invMass + bodyB.invMass + angular(bodyA.I, c.rax, c.ray, c.raz, c.t2x, c.t2y, c.t2z) + angular(bodyB.I, c.rbx, c.rby, c.rbz, c.t2x, c.t2y, c.t2z);
       c.closing = -relVel(c, c.nx, c.ny, c.nz);
+      c.meet = meetSpeed(c);
       const touches = c.gap <= c.closing * h;
       if (touches && c.closing > cr.restitutionMinSpeed) {
         c.impact = true;
@@ -1025,13 +1032,12 @@ export function makePairPass(rules: UniverseRules): PairPass {
       counters.impacts++;
       const had = rec.impacts.find((x) => x.partA === c.partA && x.partB === c.partB);
       if (had) {
-        if (c.closing > had.speed) {
-          had.speed = c.closing;
-          had.mass = c.kn > 0 ? 1 / c.kn : 0;
+        if (c.meet > had.speed) {
+          had.speed = c.meet;
           had.pointA = c.pa;
           had.pointB = c.pb;
         }
-      } else rec.impacts.push({ partA: c.partA, partB: c.partB, speed: c.closing, mass: c.kn > 0 ? 1 / c.kn : 0, pointA: c.pa, pointB: c.pb });
+      } else rec.impacts.push({ partA: c.partA, partB: c.partB, speed: c.meet, pointA: c.pa, pointB: c.pb });
     };
     if (hyper !== null) {
       // No rigid solve at this speed (ARCHITECTURE 7.4): the impact is recorded and the pair is left to the damage rules.

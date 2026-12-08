@@ -23,7 +23,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { v3 } from '@/core/math/vec3';
 import { createIsland, decodeIsland, isStateOutcome, type AppliedOp, type Island, type IslandDeps } from '@/sim/island';
-import type { Vessel } from '@/sim/vessel';
+import { vesselClearance, type Vessel } from '@/sim/vessel';
 import { applyStamped, loadLibrary, orbiter, PILOT, setup, TICK0, type Setup } from '../sim-island/helpers';
 import { debrisOf, EARTH_MU, LEO, shedPieces, wreckRules } from './wreckScenes';
 
@@ -92,8 +92,10 @@ function alone(): Pair & { id: string } {
 }
 
 /**
- * A capsule adapter of 12 t (three parts) struck by an apex cover at 150 m/s: the cover and the struck part are
- * destroyed, the engine that hung on it is a piece of its own, born of the break and followed from its birth.
+ * A capsule adapter of 12 t (three parts) struck by an escape tower of 3.8 t at 150 m/s: the tower and the struck part are
+ * destroyed (THE CRASH LAW of request contact-docking-15: the adapter meets the tower at 150 x 3.8 / 15.8 = 36 m/s; it met
+ * the apex cover of 60 kg that struck it until the law at 0.75 m/s, and lost nothing), the engine that hung on it is a
+ * piece of its own, born of the break and followed from its birth.
  * THE HOST THEN REMOVES THE ADAPTER'S REMAINS (an operation, as a recovery or an expiry is): the piece is alone.
  */
 function bornAlone(): Pair & { id: string; removedAt: number } {
@@ -102,7 +104,10 @@ function bornAlone(): Pair & { id: string; removedAt: number } {
   const adapter = pieces.find((x) => x.id.endsWith('~capsule-adapter'))!;
   const a = debrisOf(adapter, 'wreck-a', v3.zero());
   server.add(a);
-  server.add(debrisOf(pieces[0]!, 'wreck-b', { x: 8.5, y: -3, z: 0 }, { x: -150, y: 0, z: 0 }));
+  const tower = pieces.find((x) => x.id.endsWith('~les'))!;
+  const striker = debrisOf(tower, 'wreck-b', { x: 30, y: -3, z: 0 }, { x: -150, y: 0, z: 0 });
+  for (let i = 0; i < 40 && Math.abs(vesselClearance(a, striker) - 1) > 1e-6; i++) striker.r.x -= vesselClearance(a, striker) - 1;
+  server.add(striker);
   const p = pairOf(server);
   let piece: string | null = null;
   for (let k = 0; k < 40 && piece === null; k++) {

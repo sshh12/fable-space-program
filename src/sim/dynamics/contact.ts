@@ -20,7 +20,7 @@
 import type { SimEvent } from '@/core/contracts/sim';
 import type { VesselEnvironment } from '@/core/contracts/simInternal';
 import type { Quat } from '@/core/math/quat';
-import { LEG_BOTTOM_STIFFNESS, LEG_LATERAL_TOLERANCE_RATIO, LEG_LOCKED, LEG_OVERSTROKE, LEG_REBOUND_DAMPING_FACTOR } from '../vessel/modules/legs';
+import { LEG_BOTTOM_STIFFNESS, LEG_LOCKED, LEG_OVERSTROKE, LEG_REBOUND_DAMPING_FACTOR } from '../vessel/modules/legs';
 import { eventPartId } from '../vessel/ids';
 import type { Probe, Structure } from '../vessel/structure';
 import type { Vessel } from '../vessel/types';
@@ -307,13 +307,15 @@ export function evalContact(vessel: Vessel, st: Structure, env: VesselEnvironmen
     const vy = b.vy + m[3]! * cxv + m[4]! * cyv + m[5]! * czv - (sp.z * px - sp.x * pz);
     const vz = b.vz + m[6]! * cxv + m[7]! * cyv + m[8]! * czv - (sp.x * py - sp.y * px);
 
+    // THE SPEED AT WHICH THE PROBE MEETS THE SURFACE: its point's whole velocity against the turning ground (or the water
+    // on it), normal and tangential (request contact-docking-15; the ground is of no finite mass: its frame is the frame of
+    // the meeting).
+    const meet = Math.sqrt(vx * vx + vy * vy + vz * vz);
+
     // Water entry (crash check only; buoyancy comes from the spheres).
     if (st.waterHere) {
       const wet = pl - env.radius - st.waterHeight < 0;
-      if (wet && !pr.s.wet) {
-        const closing = -(vx * upx + vy * upy + vz * upz);
-        if (closing > pr.crashWater) addCrash(pr, out);
-      }
+      if (wet && !pr.s.wet && meet > pr.crashWater) addCrash(pr, out);
       pr.s.wet = wet;
     }
 
@@ -354,22 +356,20 @@ export function evalContact(vessel: Vessel, st: Structure, env: VesselEnvironmen
     const tvz = vz - vn * nz;
 
     if (!pr.s.inContact) {
-      // First contact: the touchdown event, then the crash tolerances.
-      const closing = -vn;
-      const lateral = Math.sqrt(tvx * tvx + tvy * tvy + tvz * tvz);
+      // First contact: the touchdown event, then THE CRASH LAW (request contact-docking-15): A PART IS DESTROYED OR BREAKS
+      // OFF WHEN THE SPEED AT WHICH IT MEETS WHAT IT HITS IS OVER ITS CRASH TOLERANCE - the whole speed of its point against
+      // the ground, whatever share of it is along the normal. A leg pad's leg collapses; any other probe's part is destroyed.
+      // No other factor: a part that may meet the ground faster by design says so in its definition. A contact that goes on
+      // (sliding, rolling, resting) is not judged again.
       if (vessel.airborneTime > 0.5 && !out.anyContact && !vessel.contact.anyContact) {
-        events.push({ type: 'touchdown', ut, vesselId: vessel.id, speed: Math.sqrt(vx * vx + vy * vy + vz * vz), surface: 'land', partId: eventPartId(vessel, vessel.parts[pr.part]!) });
+        events.push({ type: 'touchdown', ut, vesselId: vessel.id, speed: meet, surface: 'land', partId: eventPartId(vessel, vessel.parts[pr.part]!) });
         vessel.airborneTime = 0;
       }
-      if (lg !== null && crushed < 0) {
-        if (closing > pr.crash || lateral > LEG_LATERAL_TOLERANCE_RATIO * pr.crash) {
-          collapse(pr, Math.max(0, strutCompression(pr, dn, nx, ny, nz)));
-          return;
-        }
-      } else if (closing > pr.crash) {
+      if (meet > pr.crash) {
+        if (lg !== null && crushed < 0) collapse(pr, Math.max(0, strutCompression(pr, dn, nx, ny, nz)));
         // (What is left of a collapsed leg is judged by its pad's own tolerance: a leg that gave way because its pad met
         // the ground faster than that meets it at the same speed in the same sub-step, and the gear part is destroyed.)
-        addCrash(pr, out);
+        else addCrash(pr, out);
         return;
       }
       pr.s.inContact = true;

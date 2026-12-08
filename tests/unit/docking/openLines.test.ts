@@ -204,7 +204,10 @@ describe('what a pilot who misses the envelope sees', () => {
       lines.push(`${closing} m/s: captureLost { envelope, closing } x ${m.lost.length}; ${m.destroyed.length === 0 ? `bounced, leaving at ${m.after.toFixed(2)} m/s` : `DESTROYED ${m.destroyed.join(', ')}`}`);
     }
     console.log(`a miss at a type C port (a ferry of ${(scene.b.mp.mass / 1000).toFixed(1)} t at a station of ${(scene.a.mp.mass / 1000).toFixed(1)} t; the envelope's closing limit ${envelope.maxClosing} m/s, the port's crash tolerance ${tolerance} m/s):\n  ${lines.join('\n  ')}`);
-    // From just above the tolerance the damage regimes apply to a port as to any part: the first speed flown above it breaks it.
-    expect(breaksFrom).toBe(2.6);
+    // From just above the tolerance the damage regimes apply to a port as to any part: the first speed flown at which the
+    // ferry MEETS the station over it breaks it (THE CRASH LAW, request contact-docking-15: the ferry meets the station at
+    // |v_rel| x m_station / (m_ferry + m_station)).
+    const meetsAtTolerance = (tolerance * (scene.a.mp.mass + scene.b.mp.mass)) / scene.a.mp.mass;
+    expect(breaksFrom).toBe([0.25, 0.303, 0.35, 0.5, 0.7, 0.9, 1.0, 1.5, 2.0, 2.4, 2.6, 3.0, 4.0].find((c) => c > meetsAtTolerance));
   }, 120_000);
 });

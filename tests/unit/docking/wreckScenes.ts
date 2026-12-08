@@ -189,9 +189,15 @@ export function wreckOfTens(s: Setup, pieces: readonly Vessel[]): SharedScene {
  * (the slower pair; the heavier stays); the adapter then strikes the tower and the g rule CUTS THE JOINT THE WELD MADE
  * (the panel's own 12 g): the panel BREAKS OFF AGAIN as a new craft under the id of its generation, `pile~fairing#panel0~2`
  * (its derived id is the retired one: the two are of one wreck). Flown `ticks` (6 s).
+ * THE STRIKE'S SPEED UNDER THE CRASH LAW (request contact-docking-15): the welded tower (5.3 t) meets the 12 t adapter at
+ * |v_rel| x 12 / 17.3 and its struck part is destroyed over 6 m/s (from 8.65 m/s of closing); the panel's joint is cut by
+ * the solve's change of velocity, (1 + restitution) times that, over `impactTime` - over its 12 g from 7.07 m/s. The strike
+ * is 8 m/s, inside that window (the tower meets the adapter at 5.55 m/s, its joint takes 13.6 g); it was 12 until the law.
  */
 export const PILE_PAIR_BUDGET = 1;
-export const PILE_STRIKE = 12;
+export const PILE_STRIKE = 8;
+/** The break's strike (`pileAHostWeldsAndBreaks`), in the same window as `PILE_STRIKE`'s: its tower is struck across the plane. */
+export const BREAK_STRIKE = 7.5;
 export function pileTheWeldRuleTakes(s: Setup, pieces: readonly Vessel[], strike = PILE_STRIKE): SharedScene {
   const cover = pieces[0]!;
   const panel = pieces.find((p) => p.mp.mass > 1000 && p.mp.mass <= 2000)!;
@@ -383,7 +389,7 @@ export const STRIKE_PHASE = 0.25;
  *     tower; a `remove` and a `replace`) as the trigger pair comes within the pass's reach, MORE THAN 3 s AFTER THE FIRST
  *     TOUCH. (The trigger's towers are each heavier than the panel and still closing when they touch: never the slowest.)
  *  3. THE BREAK: the striker comes up the pile's axis from far below the plane (z(t) = z0 cos(n t) + (v / n) sin(n t), z0
- *     such that it meets the tower where the pile rests) at `strike` = `PILE_STRIKE` and meets the tower at `strikeAt` =
+ *     such that it meets the tower where the pile rests) at `strike` = `BREAK_STRIKE` and meets the tower at `strikeAt` =
  *     `meets[1]` + `BREAK_AFTER_WELD` - WITHIN A SECOND OF THE WELD: the crash rule's g of the welded body is over the
  *     panel's joint (as in `pileTheWeldRuleTakes`), THE JOINT THE WELD MADE IS CUT (a `split` of the welded body) and the
  *     panel is a new member under the id of its next generation, `<panel>~2` (its own id retired by the weld).
@@ -468,7 +474,7 @@ export function pileAHostWeldsAndBreaks(s: Setup, pieces: readonly Vessel[], rul
   const striker = turned(heavy, 'striker');
   const zTower = tower.r.z;
   tower.r.z = zAt(tower, t0) - comZ(tower);
-  comAtRadius(striker, 0, -30, PILE_STRIKE);
+  comAtRadius(striker, 0, -30, BREAK_STRIKE);
   for (let i = 0; i < 40 && Math.abs(vesselClearance(striker, tower)) > 1e-6; i++) striker.r.z += vesselClearance(striker, tower);
   const zMeet = striker.r.z + comZ(striker);
   tower.r.z = zTower;
@@ -481,7 +487,7 @@ export function pileAHostWeldsAndBreaks(s: Setup, pieces: readonly Vessel[], rul
     if (nearest() >= startGap) break;
     behind += startGap - nearest() + 0.5;
   }
-  comAtRadius(striker, 0, (zMeet - (PILE_STRIKE / n) * Math.sin(n * strikeAt)) / Math.cos(n * strikeAt) - comZ(striker), PILE_STRIKE);
+  comAtRadius(striker, 0, (zMeet - (BREAK_STRIKE / n) * Math.sin(n * strikeAt)) / Math.cos(n * strikeAt) - comZ(striker), BREAK_STRIKE);
   const members: SceneMember[] = [{ vessel: capsule, pilot: PILOT }, { vessel: tower }, { vessel: panel }, { vessel: trigA }, { vessel: trigB }, { vessel: striker }];
   return {
     members,
@@ -491,7 +497,7 @@ export function pileAHostWeldsAndBreaks(s: Setup, pieces: readonly Vessel[], rul
     closing,
     meets: [t0, t1],
     strikeAt,
-    strike: PILE_STRIKE,
+    strike: BREAK_STRIKE,
     tower: tower.id,
     panel: panel.id,
     trigger: [trigA.id, trigB.id],

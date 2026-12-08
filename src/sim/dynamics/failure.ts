@@ -1,6 +1,17 @@
 /**
  * Structural failure (sim-design 10.2, 10.3): part destruction with explosion impulses, joints broken by
  * over-acceleration or q-alpha, crew g-dose.
+ *
+ * THE CREW'S RULE (request contact-docking-15): a crew is lost
+ *  1. WITH ITS COMMAND PART, when that part is destroyed (by the crash law, heat, a break-up, a collision);
+ *  2. BY ITS G DOSE: the filtered g at its seats past 10 g accumulates, the crew lost past `G_DOSE_LIMIT` g s (a sustained
+ *     load: a burn, an entry, the springs of a ground contact);
+ *  3. BY A BLOW: when its vessel's velocity is changed AT ONCE - an explosion's push, a collision between vessels (its
+ *     vessel's change of velocity by the crash law) - by more than its command part could meet anything at
+ *     (`crewBlowLimit`). An impulse is no g (it does not pass the filter: one tick of 60 m/s is 6 g s of dose, under the
+ *     limit), so without this a capsule braked from 60 m/s to rest by the blasts of its own stages kept its crew while every
+ *     fall from 8 to 40 m/s took it. With it A CREW SURVIVES NO FALL THAT NO PART OF ITS CAPSULE WOULD SURVIVE: met by the
+ *     capsule, the capsule is destroyed; taken from it by a blast or a collision, the crew is lost to the blow.
  */
 import { quat } from '@/core/math/quat';
 import { v3 } from '@/core/math/vec3';
@@ -8,8 +19,43 @@ import { computeMassProps } from '../vessel/massProps';
 import { eventPartId } from '../vessel/ids';
 import { applyImpulse, separateVessel } from '../vessel/split';
 import { crewAliveOf } from '../vessel/split';
-import { invalidateStructure, partPoint, structureOf } from '../vessel/structure';
-import { G_DOSE_LIMIT, type StepContext, type Vessel } from '../vessel/types';
+import { invalidateStructure, partPoint, STRUCTURAL_CRASH_TOLERANCE, structureOf } from '../vessel/structure';
+import { G_DOSE_LIMIT, type PartRuntime, type StepContext, type Vessel } from '../vessel/types';
+
+/**
+ * THE BLOW A CREW SURVIVES, m/s: the fastest its command part may meet anything at by its definition - its own
+ * `crashTolerance`, else the highest of its contact points' (its strongest face; on water the water's own number is the
+ * meeting's, a blow is not a water entry), else the structural tolerance the engine gives a part without points. A blow over
+ * it is a meeting no face of the capsule survives.
+ */
+export function crewBlowLimit(p: PartRuntime): number {
+  if (p.def.crashTolerance !== undefined) return p.def.crashTolerance;
+  let high = -Infinity;
+  for (const c of p.def.contactPoints ?? []) if (c.crashTolerance > high) high = c.crashTolerance;
+  return Number.isFinite(high) ? high : STRUCTURAL_CRASH_TOLERANCE;
+}
+
+/**
+ * THE CREW'S BLOW (rule 3 above): every live crew of `vessel` whose command part's `crewBlowLimit` the change of velocity
+ * `dv` (m/s, at once) is over is lost, with one `crewLost` event. Returns whether a crew was lost.
+ */
+export function loseCrewToBlow(vessel: Vessel, dv: number, cause: string, ut: number, events: StepContext['events']): boolean {
+  let lost = false;
+  for (const p of vessel.parts) {
+    if (!(dv > crewBlowLimit(p))) continue;
+    for (const m of p.modules) {
+      if (m.type === 'command' && m.crew > 0 && m.crewAlive) {
+        m.crewAlive = false;
+        lost = true;
+      }
+    }
+  }
+  if (lost) {
+    vessel.crewAlive = crewAliveOf(vessel.parts);
+    events.push({ type: 'crewLost', ut, vesselId: vessel.id, cause });
+  }
+  return lost;
+}
 
 /** 'collision': destroyed by a contact with another vessel (the island's pair pass, ARCHITECTURE 7.4). */
 export type DestroyCause = 'impact' | 'overheat' | 'overstress' | 'explosion' | 'collision';
@@ -120,6 +166,7 @@ export function destroyParts(vessel: Vessel, indices: readonly number[], cause: 
     const area = presentedArea(v);
     const reach = Math.sqrt(area / Math.PI);
     const com = v3.add(v.r, quat.rotate(v.q, v.mp.com));
+    const v0 = v3.clone(v.v);
     for (const bl of blasts) {
       const d = v3.sub(com, bl.pos);
       const l = v3.len(d);
@@ -129,6 +176,8 @@ export function destroyParts(vessel: Vessel, indices: readonly number[], cause: 
       const impulse = Math.min((bl.impulse * area) / (4 * Math.PI * dist * dist), EXPLOSION_MAX_DELTA_V * v.mp.mass);
       applyImpulse(v, dir.x * impulse, dir.y * impulse, dir.z * impulse);
     }
+    // The blasts of one destruction are one blow to the crew of every piece they push (the crew's rule 3).
+    loseCrewToBlow(v, v3.dist(v.v, v0), 'Vehicle break-up', ctx.ut, ctx.events);
   }
 }
 

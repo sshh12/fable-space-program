@@ -4,28 +4,42 @@
  * piece a member as the island makes it), and at every tick, from outside the simulation, where each contact probe of each
  * member stands against the ground and how fast its point moves toward it:
  *
- * - THE MEETING SPEED OF A PROBE is its point's closing speed along the ground's normal (relative to the turning ground) at the
- *   END OF THE TICK BEFORE the tick at whose end it stands in or on the ground (`approach`), and at the end of that tick
- *   (`after`, when its part is still there). The simulation judges the speed at the sub-step it first touches, which lies
- *   between the two: `approach` exceeds it by at most one tick of gravity (1.6 cm/s on the Moon, 8.2 cm/s on the Earth) when
- *   nothing else of the craft is touching, and `after` is below it when something is.
- * - A PART'S TOLERANCE is its probes' own (`Probe.crash`: the definitions' `crashTolerance` of an authored contact point, a leg
- *   pad's included; the structural 6 m/s of a probe the engine synthesises from the bounds and of a leg's hinge).
- * - THE LAW (the lead's, 2026-12-08): A PART THAT MEETS THE GROUND FASTER THAN ITS CRASH TOLERANCE IS DESTROYED OR BREAKS OFF,
- *   whatever happened to the legs before it. A part's meeting is OVER when both `approach` and `after` exceed its probe's
- *   tolerance (`after` absent: the part was gone at the end of that tick); EDGE when only `approach` does.
+ * - THE MEETING SPEED OF A PROBE is its point's WHOLE speed against the turning ground (or the water on it) - normal and
+ *   tangential - at the END OF THE TICK BEFORE the tick at whose end it stands in or on the surface (`approachSpeed`), and at
+ *   the end of that tick (`afterSpeed`, when its part is still there); the share of it along the surface's normal is kept
+ *   beside it (`approach`, `after`: what the rule judged before request contact-docking-15). The simulation judges the speed
+ *   at the sub-step it first touches, which lies between the two: `approach` exceeds it by at most one tick of gravity (1.6
+ *   cm/s on the Moon, 8.2 cm/s on the Earth) when nothing else of the craft is touching, and `after` is below it when
+ *   something is.
+ * - A PART'S TOLERANCE is its probes' own (`Probe.crash`, on water `Probe.crashWater`: the definitions' of an authored contact
+ *   point, a leg pad's included; the structural 6 m/s of a probe the engine synthesises from the bounds and of a leg's hinge).
+ * - THE LAW (the lead's, request contact-docking-15): A PART IS DESTROYED OR BREAKS OFF WHEN THE SPEED AT WHICH IT MEETS WHAT IT
+ *   HITS IS OVER ITS CRASH TOLERANCE, whatever happened to the legs before it - the WHOLE speed. A part's meeting is OVER when
+ *   both `approachSpeed` and `afterSpeed` exceed its probe's tolerance (`afterSpeed` absent: the part was gone at the end of
+ *   that tick); EDGE when only `approachSpeed` does.
+ * - THE DROPS: from a height at rest (the table of builder 18), or MEETING THE SURFACE at a stated sink rate and sideways speed
+ *   (`sink`, `lateral`; the craft's lowest point 5 cm over it), on flat ground at the pole or at the equator (where the ground
+ *   turns under the craft and its own motion is taken off), on a plane of `slopeDeg`, on the Earth's sea.
+ * - VESSEL AGAINST VESSEL (`meeting`): two vessels in a low orbit closing at a stated speed (with a sideways share); each
+ *   vessel meets the other at its change of velocity in an inelastic meeting, |v_rel| x m_other / (m_own + m_other).
  * - A PART'S LOWEST POINT (`lowestOfParts` of crushedGear.ts, the rule the picture draws by): every structural probe's sphere and
  *   every deployed leg's pad moved up its strut by the leg's `compression`.
  */
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import type { SimEvent } from '@/core/contracts/sim';
+import type { TerrainProvider } from '@/core/contracts/terrain';
+import { oceanSwellHeight } from '@/core/geo/oceanSwell';
+import { DEG } from '@/core/math/scalar';
 import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { tickOfInstant } from '@/sim/clock';
+import { crashToleranceOf } from '@/sim/contact/damage';
 import { createIsland, type Island } from '@/sim/island';
 import { applyStartResources, attitudeAlong } from '@/sim/island/scenarioStart';
-import { assembleVessel, computeMassProps, seededCraftIds, structureOf, vesselBaseY, type Vessel } from '@/sim/vessel';
-import { setup, type Setup } from '../sim-island/helpers';
+import { assembleVessel, cloneVessel, computeMassProps, seededCraftIds, structureOf, vesselBaseY, vesselClearance, type Vessel } from '@/sim/vessel';
+import { singleCraftVesselId } from '@/sim/vessel/ids';
+import { flatTerrain } from '../session/fixtures';
+import { islandAt, setup, type Setup } from '../sim-island/helpers';
 
 /** The drop heights of the table (the craft's lowest point above the ground, m). */
 export const HEIGHTS = [3, 10, 30, 100, 225, 1000] as const;
@@ -57,21 +71,45 @@ export function craftOf(defs: DefLibrary, kind: CraftKind): Vessel {
   return v;
 }
 
+/** The stack of qa-powered-descent's vehicle with `fired` stages gone, free (its tanks as the vehicle fills them). */
+export function stackOf(defs: DefLibrary, fired: number): Vessel {
+  const sc = defs.scenarios['qa-powered-descent']!;
+  const v = assembleVessel(defs, sc.vehicle, { stagesAlreadyFired: fired, craft: { craftId: `stack-${fired}`, joinedTick: 0, ids: seededCraftIds() } });
+  v.hold = null;
+  v.surface = 'none';
+  v.anchor = null;
+  return v;
+}
+
 export interface Drop {
   body: 'moon' | 'earth';
   craft: CraftKind;
-  /** Moon: the height of the lowest point at rest; Earth: the Moon's height whose impact speed is given. */
+  /** Moon: the height of the lowest point at rest; Earth: the Moon's height whose impact speed is given. (Unread with `sink`.) */
   height: number;
   /** The slots case's own start instead: the craft's ORIGIN `height` m above the ground at rest in BCI, zero rate. */
   clientStart?: boolean;
+  /**
+   * A MEETING instead of a drop: the craft upright, its lowest point 5 cm over the surface, moving down at `sink` m/s and
+   * across the ground at `lateral` m/s (both against the turning ground), at the pole or, `equator`, where the ground turns
+   * under it; on a plane of `slopeDeg` (at the pole); on the sea (`water`, the Earth).
+   */
+  sink?: number;
+  lateral?: number;
+  equator?: boolean;
+  slopeDeg?: number;
+  water?: boolean;
 }
 
 export interface Meet {
   part: string;
   kind: 'pad' | 'crushed' | 'probe';
   tick: number;
+  /** The share along the surface's normal (what the rule judged before request contact-docking-15). */
   approach: number;
   after: number | null;
+  /** THE MEETING SPEED: the whole speed against the surface. */
+  approachSpeed: number;
+  afterSpeed: number | null;
   tol: number;
 }
 
@@ -126,24 +164,38 @@ interface ProbeView {
   key: string;
   part: number;
   kind: 'pad' | 'crushed' | 'probe';
-  /** Height of the probe's lowest point above the ground, m, and its closing speed toward it, m/s. */
+  /** Height of the probe's lowest point above the surface, m; its closing speed along the surface's normal and its whole speed against it, m/s. */
   gap: number;
   closing: number;
+  speed: number;
   tol: number;
 }
 
+/**
+ * THE SURFACE a drop meets, as the island's own environment makes it, in the body's inertial axes at the instant `ut`: its
+ * height over the body's radius under a point and its normal there; on the sea the water's height (sea level and the swell,
+ * sampled where the vessel stands, as the contact samples it) and the local vertical.
+ */
+interface Surface {
+  water: boolean;
+  height(p: Vec3, at: Vec3, ut: number): number;
+  normal(p: Vec3): Vec3;
+}
+
 /** Every contact probe of `v` as it stands (pads of deployed legs where their struts put them). */
-function probesOf(v: Vessel, state: { r: Vec3; v: Vec3 }, spin: Vec3, radius: number): ProbeView[] {
+function probesOf(v: Vessel, state: { r: Vec3; v: Vec3 }, spin: Vec3, radius: number, surface: Surface, ut: number): ProbeView[] {
   const st = structureOf(v);
   const out: ProbeView[] = [];
   const q: Quat = v.q;
-  const view = (key: string, part: number, kind: ProbeView['kind'], local: Vec3, pr: { radius: number; crash: number }): void => {
+  const view = (key: string, part: number, kind: ProbeView['kind'], local: Vec3, pr: { radius: number; crash: number; crashWater: number }): void => {
     const p = v3.add(state.r, quat.rotate(q, local));
     const pl = v3.len(p);
-    const up = v3.scale(p, 1 / pl);
+    const n = surface.normal(p);
     // `state` is the VES origin's (Island.stateOf); the point moves with it and the body rate about it.
     const vel = v3.sub(v3.add(state.v, quat.rotate(q, v3.cross(v.w, local))), v3.cross(spin, p));
-    out.push({ key, part, kind, gap: pl - radius - pr.radius, closing: -v3.dot(vel, up), tol: pr.crash });
+    // (On the sea a point is wet when it stands under the water's height: no probe radius, as the contact has it.)
+    const gap = pl - radius - surface.height(p, state.r, ut) - (surface.water ? 0 : pr.radius);
+    out.push({ key, part, kind, gap, closing: -v3.dot(vel, n), speed: v3.len(vel), tol: surface.water ? pr.crashWater : pr.crash });
   };
   const counts = new Map<number, number>();
   for (const pr of st.probes) {
@@ -163,18 +215,84 @@ function probesOf(v: Vessel, state: { r: Vec3; v: Vec3 }, spin: Vec3, radius: nu
   return out;
 }
 
+/**
+ * A SLOPE: a cone of `slopeDeg` about the body's pole (its spin axis, the fixed frame's +z), falling away from the pole - the
+ * same ground whichever way the body has turned, so that the table measures it in the inertial axes without the body's
+ * orientation. `cos` is the cosine of a direction's angle from the pole; the height is over the radius.
+ */
+const coneHeight = (radius: number, slopeDeg: number, cos: number): number => -Math.tan(slopeDeg * DEG) * radius * Math.acos(Math.min(1, Math.max(-1, cos)));
+
+/** The cone's outward normal under the unit direction `dir`, the pole `pole`: the radial leaned away from the pole by the slope. */
+function coneNormal(radius: number, slopeDeg: number, dir: Vec3, pole: Vec3): Vec3 {
+  const cos = v3.dot(dir, pole);
+  const away = v3.scale(v3.normalize(v3.sub(pole, v3.scale(dir, cos))), -1);
+  const r = radius + coneHeight(radius, slopeDeg, cos);
+  return v3.normalize(v3.add(dir, v3.scale(away, (Math.tan(slopeDeg * DEG) * radius) / r)));
+}
+
+/** The terrain of a drop: the suites' flat ground; the sea over ground 500 m under it; a cone about the pole. */
+function terrainOf(defs: DefLibrary, d: Drop): TerrainProvider {
+  if (d.water) return flatTerrain(defs, { [d.body]: -500 });
+  const flat = flatTerrain(defs);
+  const slope = d.slopeDeg;
+  if (slope === undefined || slope === 0) return flat;
+  const radius = defs.bodies[d.body]!.radius;
+  const z = { x: 0, y: 0, z: 1 };
+  return {
+    ...flat,
+    heightAt: (_bodyId: string, dir: Vec3): number => coneHeight(radius, slope, dir.z),
+    stableHeightAt: (_bodyId: string, dir: Vec3): number => coneHeight(radius, slope, dir.z),
+    normalAt: (_bodyId: string, dir: Vec3): Vec3 => coneNormal(radius, slope, dir, z),
+  };
+}
+
+/** The surface of a drop as the table measures against it (see `Surface`). */
+function surfaceOf(s: Setup, d: Drop): Surface {
+  const body = s.defs.bodies[d.body]!;
+  if (d.water) {
+    const o = body.ocean!;
+    const g = body.mu / body.radius ** 2;
+    const fixed = (p: Vec3, ut: number): Vec3 => quat.rotateInv(s.system.orientation(d.body, ut), v3.normalize(p));
+    return { water: true, height: (_p, at, ut) => o.seaLevel + oceanSwellHeight(o.swell, g, body.radius + o.seaLevel, fixed(at, ut), ut), normal: (p) => v3.normalize(p) };
+  }
+  const slope = d.slopeDeg ?? 0;
+  if (slope === 0) return { water: false, height: () => 0, normal: (p) => v3.normalize(p) };
+  const pole = v3.normalize(s.system.spin(d.body));
+  return { water: false, height: (p) => coneHeight(body.radius, slope, v3.dot(v3.normalize(p), pole)), normal: (p) => coneNormal(body.radius, slope, v3.normalize(p), pole) };
+}
+
 /** The island and the craft placed for the drop (the round trip's sweep flies the same start: roundTrip.ts). */
 export function place(s: Setup, d: Drop): { island: Island; vessel: Vessel } {
   const sc: ScenarioDef = s.defs.scenarios['qa-powered-descent']!;
   const tick = tickOfInstant(sc.startUt, 'qa-powered-descent');
-  const island = createIsland(s.deps, { id: 'fall', tick, bodyId: d.body, mode: 'authoritative' });
+  const island = createIsland(d.water || d.slopeDeg ? { ...s.deps, terrain: terrainOf(s.defs, d) } : s.deps, { id: 'fall', tick, bodyId: d.body, mode: 'authoritative' });
   const vessel = craftOf(s.defs, d.craft);
   const body = s.defs.bodies[d.body]!;
-  const up = { x: 0, y: 0, z: 1 };
   const spin = s.system.spin(d.body);
+  // At the pole, or at the equator (where the ground turns under the craft at |spin| x radius); on a slope 30 m from the
+  // cone's tip.
+  const pole = v3.normalize(spin);
+  const off = v3.normalize(v3.anyOrthogonal(pole));
+  const up = d.equator ? off : d.slopeDeg ? v3.normalize(v3.add(pole, v3.scale(off, 30 / body.radius))) : d.sink !== undefined ? pole : { x: 0, y: 0, z: 1 };
   // Upright (radialOut, as statePose makes it for a craft at rest).
   vessel.q = attitudeAlong(up, v3.anyOrthogonal(up));
-  if (d.clientStart) {
+  if (d.sink !== undefined) {
+    // A MEETING: the lowest point 5 cm over the surface, moving down at `sink` and across at `lateral` against the ground
+    // (across: eastward at the equator, along the attitude's own other axis at the pole).
+    const surface = surfaceOf(s, d);
+    const ut = island.ut;
+    vessel.r = v3.scale(up, body.radius + 50);
+    vessel.v = v3.zero();
+    vessel.w = v3.zero();
+    let low = Infinity;
+    for (const p of probesOf(vessel, { r: vessel.r, v: vessel.v }, spin, body.radius, surface, ut)) low = Math.min(low, p.gap);
+    vessel.r = v3.add(vessel.r, v3.scale(up, 0.05 - low));
+    const east = d.equator ? v3.normalize(v3.cross(spin, up)) : v3.normalize(v3.anyOrthogonal(up));
+    vessel.v = v3.add(v3.add(v3.cross(spin, vessel.r), v3.scale(up, -d.sink)), v3.scale(east, d.lateral ?? 0));
+    vessel.w = quat.rotateInv(vessel.q, spin);
+    // It comes from the air (a craft placed 5 cm up would not have flown the half second the `touchdown` event asks).
+    vessel.airborneTime = 1;
+  } else if (d.clientStart) {
     // The slots case's start: r = [0, 0, R + height], v = 0, attitude radialOut (statePose), no rate.
     vessel.r = v3.scale(up, body.radius + d.height);
     vessel.v = v3.zero();
@@ -203,13 +321,14 @@ export function fall(defs: DefLibrary, d: Drop): FallResult {
   const { island, vessel } = place(s, d);
   const body = defs.bodies[d.body]!;
   const spin = s.system.spin(d.body);
+  const surface = surfaceOf(s, d);
   const origin = vessel.id;
   const instance = new Map<string, string>(vessel.parts.map((p) => [p.instanceId, p.def.id]));
   const meets = new Map<string, Meet[]>();
   const touching = new Map<string, boolean>();
-  const lastClosing = new Map<string, number>();
-  /** Per part, its lowest probe at the end of the last tick: gap, closing speed, kind, tolerance. */
-  const lastLow = new Map<string, { gap: number; closing: number; kind: Meet['kind']; tol: number; tick: number }>();
+  const lastClosing = new Map<string, { closing: number; speed: number }>();
+  /** Per part, its lowest probe at the end of the last tick: gap, closing and whole speed, kind, tolerance. */
+  const lastLow = new Map<string, { gap: number; closing: number; speed: number; kind: Meet['kind']; tol: number; tick: number }>();
   const legEvents: number[] = [];
   const destroyed = new Map<string, { tick: number; cause: string }>();
   const brokeOff = new Map<string, { vesselId: string; tick: number }>();
@@ -231,7 +350,8 @@ export function fall(defs: DefLibrary, d: Drop): FallResult {
     const rep = island.step();
     tick = island.tick - start;
     for (const e of rep.events) {
-      if (e.type === 'touchdown' && touchdownTick < 0 && e.vesselId === origin) {
+      // (On the sea the first meeting is the `splash`.)
+      if ((e.type === 'touchdown' || e.type === 'splash') && touchdownTick < 0 && e.vesselId === origin) {
         touchdownTick = tick;
         const into = (e.ut - (island.ut - 1 / TPS)) * TPS * 4;
         touchdown = { speed: e.speed, part: nameOf(e), subStep: into };
@@ -239,10 +359,10 @@ export function fall(defs: DefLibrary, d: Drop): FallResult {
       if (e.type === 'partDestroyed') {
         const name = nameOf(e);
         if (!destroyed.has(name)) destroyed.set(name, { tick, cause: e.cause });
-        // A part destroyed by the ground in the tick it met it: its meeting is its lowest probe's closing speed at the end
-        // of the tick before (it is gone at the end of this one).
+        // A part destroyed by the ground in the tick it met it: its meeting is its lowest probe's speeds at the end of the
+        // tick before (it is gone at the end of this one).
         const low = lastLow.get(name);
-        if (e.cause === 'impact' && !meets.has(name) && low) meets.set(name, [{ part: name, kind: low.kind, tick, approach: low.closing, after: null, tol: low.tol }]);
+        if (e.cause === 'impact' && !meets.has(name) && low) meets.set(name, [{ part: name, kind: low.kind, tick, approach: low.closing, after: null, approachSpeed: low.speed, afterSpeed: null, tol: low.tol }]);
       }
       if (e.type === 'jointBroken' && nameOf(e) === 'landing-legs') legEvents.push(tick);
     }
@@ -278,20 +398,21 @@ export function fall(defs: DefLibrary, d: Drop): FallResult {
           }
         }
       }
-      for (const pv of probesOf(v, state, spin, body.radius)) {
+      for (const pv of probesOf(v, state, spin, body.radius, surface, island.ut)) {
         const was = touching.get(pv.key) ?? false;
         const now = pv.gap <= 0;
         if (now && !was) {
-          const meet: Meet = { part: partKey(v, pv.part), kind: pv.kind, tick, approach: lastClosing.get(pv.key) ?? pv.closing, after: pv.closing, tol: pv.tol };
+          const prev = lastClosing.get(pv.key);
+          const meet: Meet = { part: partKey(v, pv.part), kind: pv.kind, tick, approach: prev?.closing ?? pv.closing, after: pv.closing, approachSpeed: prev?.speed ?? pv.speed, afterSpeed: pv.speed, tol: pv.tol };
           const list = meets.get(meet.part) ?? [];
           list.push(meet);
           meets.set(meet.part, list);
         }
         touching.set(pv.key, now);
-        lastClosing.set(pv.key, pv.closing);
+        lastClosing.set(pv.key, { closing: pv.closing, speed: pv.speed });
         const name = partKey(v, pv.part);
         const low = lastLow.get(name);
-        if (!low || low.tick !== tick || pv.gap < low.gap) lastLow.set(name, { gap: pv.gap, closing: pv.closing, kind: pv.kind, tol: pv.tol, tick });
+        if (!low || low.tick !== tick || pv.gap < low.gap) lastLow.set(name, { gap: pv.gap, closing: pv.closing, speed: pv.speed, kind: pv.kind, tol: pv.tol, tick });
         if (pv.gap < deepest) {
           deepest = pv.gap;
           deepestAt = `${v.id === origin ? 'the craft' : v.id}'s ${partKey(v, pv.part)} (${pv.kind}) at tick ${tick}${touchdownTick >= 0 ? ` (+${tick - touchdownTick})` : ''}`;
@@ -302,23 +423,30 @@ export function fall(defs: DefLibrary, d: Drop): FallResult {
     // A probe whose part is gone at this tick's end: its meeting of this tick has no `after`.
     for (const [part, list] of meets) {
       const last = list[list.length - 1]!;
-      if (last.tick === tick && destroyed.get(part)?.tick === tick) for (const x of list) if (x.tick === tick) x.after = null;
+      if (last.tick === tick && destroyed.get(part)?.tick === tick) {
+        for (const x of list) {
+          if (x.tick !== tick) continue;
+          x.after = null;
+          x.afterSpeed = null;
+        }
+      }
     }
     if (allQuiet && touchdownTick >= 0) {
       if (quietSince < 0) quietSince = tick;
       if (tick - quietSince >= 2 * TPS) break;
     } else quietSince = -1;
-    if (island.members.length === 0 && touchdownTick >= 0) break;
+    if (island.members.length === 0) break;
     if (touchdownTick >= 0 && tick - touchdownTick >= AFTER_S * TPS) break;
     if (touchdownTick < 0 && tick >= fallTicks + AFTER_S * TPS) break;
   }
-  const over = (m: Meet): boolean => m.approach > m.tol && (m.after === null || m.after > m.tol);
+  // THE LAW BY THE WHOLE SPEED (request contact-docking-15).
+  const over = (m: Meet): boolean => m.approachSpeed > m.tol && (m.afterSpeed === null || m.afterSpeed > m.tol);
   const parts: PartFate[] = [...instance].map(([inst, def]) => {
     const list = meets.get(inst) ?? [];
     let worst: Meet | null = null;
-    for (const m of list) if (!worst || m.approach - m.tol > worst.approach - worst.tol) worst = m;
+    for (const m of list) if (!worst || m.approachSpeed - m.tol > worst.approachSpeed - worst.tol) worst = m;
     const aliveIn = island.members.find((m) => m.vessel.parts.some((p) => p.instanceId === inst))?.vessel.id ?? null;
-    const verdict: PartFate['verdict'] = list.length === 0 ? 'never met' : list.some(over) ? 'OVER' : list.some((m) => m.approach > m.tol) ? 'EDGE' : 'under';
+    const verdict: PartFate['verdict'] = list.length === 0 ? 'never met' : list.some(over) ? 'OVER' : list.some((m) => m.approachSpeed > m.tol) ? 'EDGE' : 'under';
     return { part: inst, def, first: list[0] ?? null, worst, destroyed: destroyed.get(inst) ?? null, aliveIn, brokeOff: brokeOff.get(inst) ?? null, verdict };
   });
   const faults: string[] = [];
@@ -327,15 +455,21 @@ export function fall(defs: DefLibrary, d: Drop): FallResult {
     const m = (meets.get(p.part) ?? []).find(over)!;
     // Destroyed, or broke off (left the craft as a piece) at or after the meeting.
     const kept = p.destroyed === null && (p.brokeOff === null || p.brokeOff.tick < m.tick - 1);
-    if (kept) faults.push(`${p.part} met the ground at ${m.approach.toFixed(2)} m/s (${m.kind}, tick ${m.tick}) over its tolerance ${m.tol} and is ${p.aliveIn ? `alive in ${p.aliveIn}` : 'gone'}${p.brokeOff ? `, broke off at ${p.brokeOff.tick}` : ''}`);
+    if (kept) faults.push(`${p.part} met the ${surface.water ? 'water' : 'ground'} at ${m.approachSpeed.toFixed(2)} m/s (normal ${m.approach.toFixed(2)}; ${m.kind}, tick ${m.tick}) over its tolerance ${m.tol} and is ${p.aliveIn ? `alive in ${p.aliveIn}` : 'gone'}${p.brokeOff ? `, broke off at ${p.brokeOff.tick}` : ''}`);
   }
   const end = island.members.map((m) => {
     const v = m.vessel;
     const state = island.stateOf(v.id)!;
-    const low = Math.min(...probesOf(v, state, spin, body.radius).map((x) => x.gap));
+    const low = Math.min(...probesOf(v, state, spin, body.radius, surface, island.ut).map((x) => x.gap));
     return { id: v.id, parts: v.parts.length, hold: v.hold, crew: v.crewAlive, lowest: low, speed: v3.len(v3.sub(state.v, v3.cross(spin, state.r))) };
   });
-  const label = d.clientStart ? `${d.body} ${d.craft}, origin ${d.height} m (the slots case's start)` : `${d.body} ${d.craft} ${d.body === 'moon' ? `from ${d.height} m` : `at the Moon's ${d.height} m speed`}`;
+  const where = `${d.water ? 'sea' : d.body}${d.equator ? ' equator' : ''}${d.slopeDeg ? ` slope ${d.slopeDeg} deg` : ''}`;
+  const label =
+    d.sink !== undefined
+      ? `${where} ${d.craft} sink ${d.sink} m/s across ${d.lateral ?? 0} m/s`
+      : d.clientStart
+        ? `${d.body} ${d.craft}, origin ${d.height} m (the slots case's start)`
+        : `${d.body} ${d.craft} ${d.body === 'moon' ? `from ${d.height} m` : `at the Moon's ${d.height} m speed`}`;
   return { drop: d, label, touchdownTick, touchdown, legs, legEvents, parts, pieces, end, deepest, deepestAt, deepestPart, goneInClientWindow, ticks: tick, faults };
 }
 
@@ -355,7 +489,7 @@ export function tableOf(r: FallResult): string {
   }
   for (const p of r.parts) {
     const m = p.worst;
-    const met = m ? `met ${f2(m.approach)}/${f2(m.after)} m/s (${m.kind}, ${rel(m.tick)}) tol ${m.tol} ${p.verdict}` : 'never met the ground';
+    const met = m ? `met WHOLE ${f2(m.approachSpeed)}/${f2(m.afterSpeed)} m/s, normal ${f2(m.approach)}/${f2(m.after)} (${m.kind}, ${rel(m.tick)}) tol ${m.tol} ${p.verdict}` : 'never met the surface';
     const fate = p.destroyed ? `DESTROYED ${rel(p.destroyed.tick)} (${p.destroyed.cause})` : p.aliveIn ? `alive in ${p.aliveIn}` : 'gone with its piece';
     lines.push(`  ${p.part.padEnd(18)} ${met}; ${fate}${p.brokeOff ? `; broke off ${rel(p.brokeOff.tick)} as ${p.brokeOff.vesselId}` : ''}`);
   }
@@ -364,4 +498,118 @@ export function tableOf(r: FallResult): string {
   lines.push(`  deepest ${r.deepest.toFixed(3)} m: ${r.deepestAt}; members gone within ${CLIENT_WINDOW_S} s of the start: ${r.goneInClientWindow}`);
   if (r.faults.length > 0) lines.push(`  THE LAW BROKEN: ${r.faults.join(' | ')}`);
   return lines.join('\n');
+}
+
+/** The mass a vessel can be given by its tanks, from every resource empty to every resource full, kg. */
+export function massRange(v: Vessel): { min: number; max: number } {
+  return { min: tunedTo(v, 0, true).mp.mass, max: tunedTo(v, 1, true).mp.mass };
+}
+
+/**
+ * A copy of `v` whose every resource stands at one fill fraction: the fraction itself (`asFraction`), or the one that gives
+ * the copy the mass `value` (the mass is linear in the fill). Throws when the tanks cannot make that mass.
+ */
+export function tunedTo(v: Vessel, value: number, asFraction = false): Vessel {
+  const fill = (f: number): Vessel => {
+    const c = cloneVessel(v);
+    for (const p of c.parts) p.resources = (p.def.resources ?? []).map((r) => r.capacity * f);
+    computeMassProps(c);
+    return c;
+  };
+  if (asFraction) return fill(value);
+  const lo = fill(0).mp.mass;
+  const hi = fill(1).mp.mass;
+  if (value === lo || hi === lo) {
+    if (Math.abs(value - lo) > 1e-9 * Math.max(1, lo)) throw new Error(`tunedTo: ${v.id} weighs ${lo} kg whatever its fill, not ${value}`);
+    return fill(0);
+  }
+  const f = (value - lo) / (hi - lo);
+  if (!(f >= 0 && f <= 1)) throw new Error(`tunedTo: ${v.id} weighs ${lo} to ${hi} kg, not ${value}`);
+  return fill(f);
+}
+
+/** One vessel of a meeting: its mass, the lowest and the highest crash tolerance of its parts (`crashToleranceOf`), its parts before and after. */
+export interface MeetingSide {
+  id: string;
+  mass: number;
+  tolLow: number;
+  tolHigh: number;
+  parts: number;
+  left: number;
+  /** The part keys the `collision` events say were destroyed. */
+  destroyed: string[];
+}
+
+export interface MeetingResult {
+  label: string;
+  light: MeetingSide;
+  heavy: MeetingSide;
+  /** What the law says each vessel meets the other at, from the stated relative speed: |v_rel| x m_other / (m_own + m_other). */
+  dvLight: number;
+  dvHeavy: number;
+  /** The relative speed the first `collision` event states (the centres of mass'), or null when none. */
+  collision: number | null;
+}
+
+/**
+ * VESSEL AGAINST VESSEL: `light` and `heavy` (copies, as members of a bare island in a low orbit), the light one 0.5 m off the
+ * heavy one's side along +x, closing at `closing` m/s with `across` m/s along +y besides (their relative velocity at the start;
+ * `mover`: the one that moves, the other on the orbit). Flown 2 s.
+ */
+export function meeting(s: Setup, lightIn: Vessel, heavyIn: Vessel, closing: number, across: number, mover: 'light' | 'heavy'): MeetingResult {
+  const LEO = 6_371_000 + 400_000;
+  const speed = Math.sqrt(s.defs.bodies['earth']!.mu / LEO);
+  const island = islandAt(s, 'earth');
+  const own = (src: Vessel, id: string): Vessel => {
+    // (One launched craft of its own: no lineage, its vessel id its craft id.)
+    const v = cloneVessel(src);
+    v.crafts[0]!.craftId = id;
+    v.crafts[0]!.parent = null;
+    v.id = singleCraftVesselId(v.crafts[0]!);
+    v.hold = null;
+    v.anchor = null;
+    v.surface = 'none';
+    v.w = v3.zero();
+    v.q = quat.identity();
+    computeMassProps(v);
+    return v;
+  };
+  const heavy = own(heavyIn, 'heavy');
+  const light = own(lightIn, 'light');
+  heavy.r = { x: LEO, y: 0, z: 0 };
+  // (A sideways meeting starts back along +y by what it slides before the gap closes: it meets the heavy one abreast.)
+  light.r = { x: LEO + 40, y: -across * (0.5 / closing), z: 0 };
+  for (let i = 0; i < 40 && Math.abs(vesselClearance(heavy, light) - 0.5) > 1e-6; i++) light.r.x += 0.5 - vesselClearance(heavy, light);
+  const orbit = { x: 0, y: speed, z: 0 };
+  const rel = { x: -closing, y: across, z: 0 };
+  heavy.v = mover === 'heavy' ? v3.sub(orbit, rel) : v3.clone(orbit);
+  light.v = mover === 'light' ? v3.add(orbit, rel) : v3.clone(orbit);
+  const side = (v: Vessel): MeetingSide => {
+    const tols = v.parts.map((p) => crashToleranceOf(p, s.deps.rules));
+    return { id: v.id, mass: v.mp.mass, tolLow: Math.min(...tols), tolHigh: Math.max(...tols), parts: v.parts.length, left: 0, destroyed: [] };
+  };
+  const sides = { light: side(light), heavy: side(heavy) };
+  const m = sides.light.mass + sides.heavy.mass;
+  const whole = Math.hypot(closing, across);
+  island.add(heavy);
+  island.add(light);
+  let collision: number | null = null;
+  for (let i = 0; i < 240; i++) {
+    for (const e of island.step().events) {
+      if (e.type !== 'collision' || e.vesselId !== 'light') continue;
+      collision ??= e.relSpeed;
+      for (const k of e.partsDestroyed) (k.startsWith('light') ? sides.light : sides.heavy).destroyed.push(k);
+    }
+  }
+  const partsLeft = (craft: string): number => island.members.reduce((n, x) => n + x.vessel.parts.filter((p) => x.vessel.crafts[p.craft]!.craftId.startsWith(craft)).length, 0);
+  sides.light.left = partsLeft('light');
+  sides.heavy.left = partsLeft('heavy');
+  const label = `${sides.light.mass.toFixed(0)} kg against ${sides.heavy.mass.toFixed(0)} kg (1:${(sides.heavy.mass / sides.light.mass).toFixed(1)}), closing ${closing.toFixed(2)} m/s across ${across} m/s, the ${mover} one moving`;
+  return { label, light: sides.light, heavy: sides.heavy, dvLight: (whole * sides.heavy.mass) / m, dvHeavy: (whole * sides.light.mass) / m, collision };
+}
+
+/** One meeting's line of the table. */
+export function meetingLine(r: MeetingResult): string {
+  const one = (name: string, x: MeetingSide, dv: number): string => `${name} meets at ${f2(dv)} m/s (tol ${x.tolLow}${x.tolHigh !== x.tolLow ? ` to ${x.tolHigh}` : ''}): ${x.parts - x.left} of ${x.parts} parts lost${x.destroyed.length > 0 ? ` [${x.destroyed.join(' ')}]` : ''}`;
+  return `${r.label}: collision ${r.collision === null ? 'NONE' : `at ${f2(r.collision)} m/s`}; ${one('the light', r.light, r.dvLight)}; ${one('the heavy', r.heavy, r.dvHeavy)}`;
 }
