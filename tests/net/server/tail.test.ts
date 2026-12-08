@@ -16,10 +16,13 @@
  *
  * WHAT IT HOLDS (asserted): every reservation is seated; the run made at least 1,000 transactions' ages (`ALONE_S`,
  * four minutes under thrust alone: the precondition); no transaction's oldest batch was older than the row's 250 ms
- * less one control tick when it became durable, in ninety-nine of a hundred; and THE LARGEST of them with the control
- * tick its pass stepped is within the kill row's 250 ms (what a player can lose), a line of its own (the two lines
- * soft: both are read in every run; `TAIL_ASSERT=0` only prints). The numbers: out/scratch/server-persistence/
- * tail.json. HOST NUMBERS, never a pinned-image or deployed number.
+ * less one control tick when it became durable, in ninety-nine of a hundred (`TAIL_ASSERT=0` only prints). THE
+ * LARGEST AGE IS REPORTED, NOT ASSERTED (the lead's decision of 2026-12-08, builder 18's miss: a line on the largest of
+ * a sample is a line no writer can keep - a commit can always be slower than every one before it, and a turn later
+ * than the host's timers were): printed with what made it - the wait for its turn, the commit, how late the writer's
+ * timer fired and the reserve it was armed with (`StoreStats.lagMax`) - and kept in the record. The kill row's own
+ * line (each kill's loss against 250 ms) is tests/net/server/kill.test.ts's. The numbers: out/scratch/
+ * server-persistence/tail.json. HOST NUMBERS, never a pinned-image or deployed number.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,11 +49,11 @@ const SAMPLES_MIN = 1000;
 const CONTROL_MS = (CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
 /** The row's bound on a batch's age when it is durable: 250 ms less the control tick its pass stepped. */
 const BOUND_MS = 250 - CONTROL_MS;
-/** THE KILL ROW's 250 ms (what a player can lose), a line of its own on the LARGEST age (the lead's decision): the largest age and the control tick its pass stepped. */
+/** THE KILL ROW's 250 ms (what a player can lose): the largest age and the control tick its pass stepped are REPORTED against it, not asserted (the lead's decision of 2026-12-08). */
 const ROW_MS = 250;
 const ASSERT = process.env.TAIL_ASSERT !== '0';
 
-type StoreLag = Ops['store'] & { lagP50: number | null; lagP99: number | null; lagMax: { ms: number; commitMs: number; waitedMs: number; batches: number; rows: number } | null; lagRecent: number[]; commitRecent: number[] };
+type StoreLag = Ops['store'] & { lagP50: number | null; lagP99: number | null; lagMax: { ms: number; commitMs: number; waitedMs: number; batches: number; rows: number; lateMs?: number | null; reserveMs?: number | null } | null; lagRecent: number[]; commitRecent: number[] };
 type Slow = { upMs: number; passMs: number; lateMs: number; what: string[] };
 
 describe('the reservation tail of the kill row, without a kill: combined shape, host stack, one isolate', () => {
@@ -168,16 +171,16 @@ describe('the reservation tail of the kill row, without a kill: combined shape, 
       // (`reserve`: what the writer kept of its interval at the end and its measured parts, server/db/reserve.ts; `uptimeS`: the transactions a second are `transactions / uptimeS`.)
       const samples = (end.store as { lagSamples?: number }).lagSamples ?? 0;
       // (`batches`: the store's batches of the process's life, so a run states its batches a transaction - what the reserve costs.)
-      report.whole = { transactions: end.store.transactions, batches: end.store.batches, lagSamples: samples, largestAgePlusControlTickMs: s.lagMax ? round(s.lagMax.ms + CONTROL_MS) : null, rowMs: ROW_MS, uptimeS: (end as { uptimeS?: number }).uptimeS ?? null, lagP50Ms: round(s.lagP50), lagP99Ms: round(s.lagP99), lagMax: s.lagMax, commitP50Ms: round(end.store.commitP50), commitP99Ms: round(end.store.commitP99), reserve: (end.store as { reserve?: unknown }).reserve ?? null, destroyed: pilot.of('event').filter((m) => m.event.type === 'partDestroyed').length };
+      // THE LARGEST AGE, REPORTED WITH WHAT MADE IT (not asserted): the wait for its turn, the commit, the turn's lateness and the reserve it was armed with.
+      const m = s.lagMax;
+      const largest = m ? { ageMs: round(m.ms), plusControlTickMs: round(m.ms + CONTROL_MS), againstRowMs: ROW_MS, waitedMs: round(m.waitedMs), commitMs: round(m.commitMs), turnLateMs: m.lateMs == null ? null : round(m.lateMs), reserveMs: m.reserveMs == null ? null : round(m.reserveMs), batches: m.batches, rows: m.rows } : null;
+      console.log(`THE LARGEST AGE of ${samples} (reported, not asserted): ${largest ? `${largest.ageMs} ms = waited ${largest.waitedMs} + commit ${largest.commitMs}; + a control tick ${largest.plusControlTickMs} ms against the kill row's ${ROW_MS}; the turn ${largest.turnLateMs === null ? 'not the writer\'s timer\'s' : `${largest.turnLateMs} ms late, armed with a reserve of ${largest.reserveMs} ms`}; ${largest.batches} batches, ${largest.rows} rows` : 'none'}`);
+      report.whole = { transactions: end.store.transactions, batches: end.store.batches, lagSamples: samples, largest, largestAgePlusControlTickMs: s.lagMax ? round(s.lagMax.ms + CONTROL_MS) : null, rowMs: ROW_MS, uptimeS: (end as { uptimeS?: number }).uptimeS ?? null, lagP50Ms: round(s.lagP50), lagP99Ms: round(s.lagP99), lagMax: s.lagMax, commitP50Ms: round(end.store.commitP50), commitP99Ms: round(end.store.commitP99), reserve: (end.store as { reserve?: unknown }).reserve ?? null, destroyed: pilot.of('event').filter((m) => m.event.type === 'partDestroyed').length };
       write();
       console.log(JSON.stringify(report, null, 1));
       // THE PRECONDITION: the percentile is read from at least `SAMPLES_MIN` ages (the store keeps every one of the run).
       expect(samples, `the ages the 99th percentile is read from (the store's; ${end.store.transactions} transactions)`).toBeGreaterThanOrEqual(SAMPLES_MIN);
-      if (ASSERT) {
-        expect.soft(s.lagP99!, `the 99th percentile of a batch's age when it is durable, of ${samples} (the row's 250 ms less a control tick; the largest: ${JSON.stringify(s.lagMax)})`).toBeLessThanOrEqual(BOUND_MS);
-        // THE LARGEST AGE, A LINE OF ITS OWN (what a player can lose at a kill: that batch and the control tick its pass stepped).
-        expect.soft(s.lagMax!.ms + CONTROL_MS, `the largest age of ${samples} and a control tick against the kill row's ${ROW_MS} ms: ${JSON.stringify(s.lagMax)}`).toBeLessThanOrEqual(ROW_MS);
-      }
+      if (ASSERT) expect(s.lagP99!, `the 99th percentile of a batch's age when it is durable, of ${samples} (the row's 250 ms less a control tick; the largest, reported: ${JSON.stringify(largest)})`).toBeLessThanOrEqual(BOUND_MS);
     } finally {
       clearInterval(pump);
       pilot.stop();

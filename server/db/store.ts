@@ -136,8 +136,13 @@ export interface StoreStats {
    * of a flight, less the control tick the batch's own pass stepped (the kill row's 250 ms is a bound on THIS).
    */
   lagMs: number[];
-  /** The largest such age since the start, with the commit's own length, how long its oldest batch had waited for its turn and what the transaction held. */
-  lagMax: { ms: number; commitMs: number; waitedMs: number; batches: number; rows: number } | null;
+  /**
+   * The largest such age since the start, with what made it: the commit's own length, how long its oldest batch had
+   * waited for its turn, what the transaction held; and of the turn that began it, when the writer's timer began it
+   * (null for a transaction asked at once, `flushNow`, or one that followed another's end): how late the timer fired
+   * past the delay it was armed for (`lateMs`) and the reserve it was armed with (`reserveMs`).
+   */
+  lagMax: { ms: number; commitMs: number; waitedMs: number; batches: number; rows: number; lateMs: number | null; reserveMs: number | null } | null;
   waiting: number;
   paused: boolean;
 }
@@ -292,6 +297,8 @@ export class PgStore implements UniverseStorage {
   private readonly handedAt = new Map<number, number>();
   private takenSeq = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** The writer's timer's turn that the next transaction begins with: how late it fired and the reserve it was armed with (`StoreStats.lagMax`); null once taken. */
+  private turn: { lateMs: number; reserveMs: number } | null = null;
   private running: Promise<void> | null = null;
   private paused = false;
   private stopped = false;
@@ -363,11 +370,14 @@ export class PgStore implements UniverseStorage {
   private arm(): void {
     if (this.timer !== null || this.paused || this.stopped || this.queue.length === 0) return;
     const oldest = this.handedAt.get(this.queue[0]!.seq) ?? performance.now();
-    const delay = Math.max(0, this.opts.intervalMs - this.reserveMs() - (performance.now() - oldest));
+    const reserveMs = this.reserveMs();
+    const delay = Math.max(0, this.opts.intervalMs - reserveMs - (performance.now() - oldest));
     const due = performance.now() + delay;
     this.timer = setTimeout(() => {
       this.timer = null;
-      this.reserve.late(performance.now() - due);
+      const lateMs = performance.now() - due;
+      this.reserve.late(lateMs);
+      this.turn = { lateMs, reserveMs };
       void this.commit();
     }, delay);
   }
@@ -440,6 +450,9 @@ export class PgStore implements UniverseStorage {
     const batches = this.queue;
     this.queue = [];
     this.stats.waiting = 0;
+    // (The timer's turn this transaction began with, if it did: a transaction asked at once or after another's end did not.)
+    const turn = this.turn;
+    this.turn = null;
     const run = (async (): Promise<void> => {
       const t0 = performance.now();
       const handed = this.handedAt.get(batches[0]!.seq) ?? t0;
@@ -462,7 +475,7 @@ export class PgStore implements UniverseStorage {
         const lag = end - handed;
         this.stats.lagMs.push(lag);
         if (this.stats.lagMs.length > LAG_KEPT) this.stats.lagMs.shift();
-        if (this.stats.lagMax === null || lag > this.stats.lagMax.ms) this.stats.lagMax = { ms: lag, commitMs: ms, waitedMs: t0 - handed, batches: batches.length, rows: this.stats.rows - rowsBefore };
+        if (this.stats.lagMax === null || lag > this.stats.lagMax.ms) this.stats.lagMax = { ms: lag, commitMs: ms, waitedMs: t0 - handed, batches: batches.length, rows: this.stats.rows - rowsBefore, lateMs: turn?.lateMs ?? null, reserveMs: turn?.reserveMs ?? null };
         this.opts.onDurable?.(this.durableSeq);
       } catch (e) {
         // Nothing of it was written: the batches are kept, in order, before whatever came since.
