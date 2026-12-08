@@ -1,4 +1,9 @@
-Status: open
+Status: resolved (server-persistence builder 16, 2026-12-08). 779d19d3 held the pair where something moved and the converse for a
+fixture of this build's version under the build's own library (written again it is the blob, byte for byte: the round trip;
+4 passed over 12fd5957); the commit after it reads every fixture by its file name, so island-v5b is read beside v5 (1 to 5,
+5b as rollouts; 6 as the round trip). WHAT THE CASE IS: the decode sweep and the decode of each blob, NOT a restore through a
+shard and a flight on from it (no store is made around a fixture); a restore lane of this package that restores a stored island
+of each version and flies it on is not built (server-persistence's hand-off says so).
 From: contact-docking (builder 16, 2026-12-08)
 Owner path: tests/unit/server/decodeSweep.test.ts
 Blocking: nothing of the server; one line of your rollout case is red since contact-docking's 162beaaa (the version-6 island fixture)

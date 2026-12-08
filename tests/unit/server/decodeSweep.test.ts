@@ -166,7 +166,9 @@ describe('the decode sweep at start (ARCHITECTURE 7.2, 15.4)', () => {
    * VERSION'S BLOB - 2aabb258's of version 1, written under the library hash 57d396c1188fa094, 035df847's of version
    * 2 under 68b519d6c1dd68f9, and the blobs of versions 3, 4 and 5 each written by the export of the last commit of
    * its version (e3c6f58b, b4b5bd3a, 2ae6d958) under 9cb0e3f572d39847, 6a00d79bbad80f1f and 4332b4bf247c7dc1; this
-   * build's library hash is none of them, and a blob of the version this build writes moves the hash alone). THE
+   * build's library hash is none of them; island-v5b (13500671: a helm passed by rule, protections at the cap, retired
+   * ids, a clearing pair, queued inputs of eleven kinds) beside v5; and island-v6, THIS build's version written under
+   * the frozen definitions by d4ae7194's export, read as a ROUND TRIP: decoded and written again, it is the blob). THE
    * BUILD'S PARTS AND VEHICLES ARE THE FIXTURES' FROZEN ONES (`fixtureLibrary`: tests/unit/sim-island/fixtureDefs.ts,
    * the definitions the blobs name as the library of 2ae6d958 held them; the bodies and the rest live): a product
    * vehicle's change since (c9b6ff59's Kestrel LF) is not what this case is about. WHAT A STORE KEEPS
@@ -185,13 +187,16 @@ describe('the decode sweep at start (ARCHITECTURE 7.2, 15.4)', () => {
     const live = await loadLibrary();
     const defs = fixtureLibrary(live);
     const deps = { defs, system: createBodySystem(defs), terrain: flatTerrain(defs), rules: DEFAULT_UNIVERSE_RULES };
-    // EVERY VERSION THERE IS A FIXTURE OF (1 to 5 at least; a later one is read as soon as its blob is in the directory).
-    const versions = fs.readdirSync(dir).flatMap((f) => /^island-v(\d+)\.bin$/.exec(f)?.[1] ?? []).map(Number).sort((a, b) => a - b);
+    // EVERY FIXTURE THERE IS (island-v<N>[x].bin: versions 1 to 5 at least, island-v5b beside v5; a later one is read as
+    // soon as its blob is in the directory). One of THIS build's version is a round trip (below), every older one a rollout.
+    const fixtures = fs.readdirSync(dir).flatMap((f) => { const m = /^island-(v(\d+)[a-z]?)\.bin$/.exec(f); return m ? [{ name: m[1]!, version: Number(m[2]) }] : []; }).sort((a, b) => a.version - b.version || (a.name < b.name ? -1 : 1));
+    const versions = [...new Set(fixtures.map((f) => f.version))];
     expect(versions.slice(0, 5)).toEqual([1, 2, 3, 4, 5]);
     expect(Math.max(...versions)).toBeLessThanOrEqual(ISLAND_CODEC_VERSION);
-    for (const version of versions) {
-      const bytes = new Uint8Array(fs.readFileSync(path.join(dir, `island-v${version}.bin`)));
-      const record = JSON.parse(fs.readFileSync(path.join(dir, `island-v${version}.json`), 'utf8')) as { codecVersion: number; defsHash: string; at: { tick: number; members: { id: string }[] } } & Record<string, unknown>;
+    console.log(`the rollout case reads ${fixtures.map((f) => f.name).join(', ')} (this build writes version ${ISLAND_CODEC_VERSION})`);
+    for (const { name, version } of fixtures) {
+      const bytes = new Uint8Array(fs.readFileSync(path.join(dir, `island-${name}.bin`)));
+      const record = JSON.parse(fs.readFileSync(path.join(dir, `island-${name}.json`), 'utf8')) as { codecVersion: number; defsHash: string; at: { tick: number; members: { id: string }[] } } & Record<string, unknown>;
       const oldBodyHash = record[`hashOfVersion${version}Body`] as string;
       // WHAT MOVED: the blob's version is this build's or an older one (older: the version moved), and its library hash
       // is not the product's of today. (A blob of this build's version written under the frozen definitions themselves -
