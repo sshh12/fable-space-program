@@ -1,4 +1,4 @@
-Status: built (session-switch, leave round: 6c43aaa7, 9785520d); the menu's browser specs: see Resolution
+Status: resolved (session-switch, leave round: 6c43aaa7, 9785520d; flown: tests/browser/menu/menu.spec.ts and tests/browser/app/leaveBoard.spec.ts 5 of 5 on pages of e198dc33); two rulings asked (see the last item of the Resolution)
 From: the lead (2026-12-08, 18:40Z), on the menu round's report (docs/handoff/shell-menu.md, section MENU-ROUND, its miss 2: "two divergences between the two universes")
 Owner path: src/session/local.ts (`detach`, `attach`, `cycleActiveVessel`, U16), src/shell/leaveOutcome.ts (the leave's sentence), tests/unit/session, tests/unit/shell
 Blocking: no (a sentence of the menu is false on a server in one case; two universes answer one question differently)

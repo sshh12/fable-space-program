@@ -6,10 +6,25 @@ deleted. Builder 1 of the package, 2026-12-02.
 
 ## LEAVE ROUND (2026-12-08, a short round of two items: requests session-switch-14 and session-switch-13) - THE NEWEST LINE IS THE TRUTH
 
+STATE, step 3 - THE ROUND'S END (context: about 215k tokens used of 1M; the tree clean in this round's paths): ITEM 1
+DONE (6c43aaa7, 9785520d) AND FLOWN. ITEM 2 STOPPED BY THE LEAD'S OWN CONDITION (not re-recorded: see item 2; a ruling
+asked).
+- THE BROWSER JOB (one, class gpu-shared, PAGES OF e198dc33, which hold 6c43aaa7 and 9785520d; no file of src/session or
+  src/shell unserved; log out/scratch/session-switch/leave-round/b1-browser.log): 5 PASSED in 3.5 min -
+  tests/browser/menu/menu.spec.ts 4 of 4 (its flight menu on the pad reads "goes back to the hangar"),
+  tests/browser/app/leaveBoard.spec.ts 1 of 1 (the app's, unedited: the Pathfinder to ka-lae/lc-4 'reserved', Leave
+  without flying, lc-4 'free'; pictures out/screens/app-integration-1/leave-board-4-flight-menu.png - "Azimuth goes back
+  to the hangar and the pad is released. Nothing is lost, and nothing is added to My Ships." - and
+  leave-board-5-board-after-leave.png - "9 of 9 pads free", LC-4 "Free NOW": both looked at).
+- FOUND BY READING, NOT RUN, NOT THIS ROUND'S TO CURE (src/session, for the next round or the lead): `standing()` - what
+  the pads store and the launch queue take to stand on a pad - is "put on a pad by the session, and held" (`hold` not
+  null); a craft that has LEFT its pad and comes to rest ANYWHERE ('asleep') counts as standing on its old pad again:
+  its pad would read 'occupied', and a launch asked for that pad after the craft's stay (`pads.maxStay` from its first
+  flight) would roll it back wherever it rests (`spawn`, "the craft whose stay on the asked pad has ended"). The leave's
+  rule does not use it (`standsOnItsPad` asks the lift-off). On its own pad (the hop of leaveOnPad.test.ts) it bounced
+  on what its clamps left and the board read 'free' then.
 STATE, step 2 (context: about 200k tokens used of 1M): ITEM 1 BUILT (6c43aaa7; the one more case the suite found,
-9785520d) AND ITS CPU GATES GREEN; ITS BROWSER JOB QUEUED (tests/browser/menu/menu.spec.ts and
-tests/browser/app/leaveBoard.spec.ts, class gpu-shared, log out/scratch/session-switch/leave-round/b1-browser.log). ITEM 2
-STOPPED BY THE LEAD'S OWN CONDITION (not re-recorded: see item 2).
+9785520d) AND ITS CPU GATES GREEN; ITS BROWSER JOB QUEUED. ITEM 2 STOPPED BY THE LEAD'S OWN CONDITION.
 - THE GOLDEN FLIGHT ON THE EXPORT OF 6c43aaa7 (`node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs
   --commit=6c43aaa7 -- npm run -s test:mission`; log out/scratch/session-switch/leave-round/m1-mission-6c43aaa7.log):
   38 of 39, the one red at tests/mission/full-mission.test.ts:526 (the tile sets' identity) after lines 524 and 525
