@@ -22,3 +22,31 @@ In `recordGpuMade` keep the destination's label with each write: `writeTexture(d
 (e.g. `label: \`${dest.texture.label ?? '(no label)'} ${w}x${h}x${n}\``), and in `causesOf` print the writes by
 label with their count and megapixels ("43 texture writes, 5.4 megapixels: mesh.tex./assets/vehicle/tile_orm.png
 32 x 2048x64, ..."). The site's writes are then named as the site's in every read-out the legs print.
+
+## 2026-12-08, core-textures: THE MESH STORE NAMES ITS OWN WRITES (commit 2746b007; request fleet-pads-1)
+
+The store now keeps, for each of the last 64 frames that wrote, what it handed to the GPU, by texture - the
+writes are no longer whole maps in a frame (a budget of bytes a frame, default 1 MiB: docs/handoff/core-textures.md):
+
+```ts
+core.meshes.textureWrites(sinceMs: number): TextureUploadFrame[]   // frames whose writes began at or after sinceMs (performance.now())
+// TextureUploadFrame = { frame, at /* ms, the frame's upload */, budget, bytes /* store + features */,
+//   textures: { label /* 'mesh.tex.<url>' */, bytes, bands, bandsLeft, mips, mipsLeft }[],
+//   features: { label, bytes }[] /* a feature's geometry taken from the same budget: MeshSystem.takeUploadBytes */ }
+```
+
+THE EXACT CALL for the app (src/app/game.ts `noteInterval`, where a late frame's `LongInterval` is pushed - the
+frame before the interval began at `now - ms`, and its writes are stamped inside it):
+
+```ts
+      uploads: core.meshes.textureWrites(now - ms),
+```
+
+(`LongInterval.uploads: TextureUploadFrame[]`, the type from '@/render/core'), and in the legs spec's `causesOf`:
+
+```ts
+  for (const f of l.uploads ?? []) if (f.bytes > 0) out.push(`the store wrote ${(f.bytes / 1048576).toFixed(2)} MiB (budget ${(f.budget / 1048576).toFixed(2)}): ${[...f.textures.map((t) => `${t.label} ${t.bands} bands${t.mips ? ' + a mip level' : ''} (${t.bandsLeft} bands, ${t.mipsLeft} levels left)`), ...f.features.map((x) => `${x.label} ${(x.bytes / 1048576).toFixed(2)} MiB`)].join('; ')}`);
+```
+
+The size-only line of `recordGpuMade` stays useful for writes the store does not make (the cabin's atlas, the
+terrain's tiles); the label of the destination (this request's own change) still names those.
