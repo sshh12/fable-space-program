@@ -9,10 +9,11 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 - BUILDER 3 (2026-12-08, from the lead's brief after builder 2's FINAL): items 1 (ocean-24, foam that is foam), 2 (the
   cliff at Madrakah from 100 m), 3 (terrain-render-13, prepare under 2.5 ms p99), 4 (terrain-render-12 B20), 5 (the
   residue pair), then the image gate (compare only). Section "Builder 3" below.
-- NOW: item 1 - the surf's foam rebuilt in src/render/ocean, COMMITTED 37980769 (ocean unit 184 of 184 with
-  boundaries), NOT YET FLOWN: job b3-j1 (the foam group's after arm, measures and the 10 s sequence) next. Item 3's
-  first cure (the cover's scatter in parts, src/render/terrain/cover.ts + its unit case) written, NOT COMMITTED (its unit
-  run next). Item 4's spec (tests/browser/terrain/b20.spec.ts) written. Context left: about 55 %.
+- NOW: item 1 - the surf's foam rebuilt (37980769, flown in j1: B3.1) and the pools' shelter (04f046a4); job b3-j2
+  flying: the foam group on 5facf8b6 (after) and on 5facf8b6 with src/render/ocean as in 254be65b (before), measures and
+  the sequence. Item 3's first cure committed (cfb93dac, the cover's scatter in parts; unit-proved, NOT FLOWN). Item 2
+  named (B3.2). Item 4: spec and variant pages ready (f6695a88: the Moon's reliefShadowFar 0; be7e94b9: reliefShadow 0;
+  both 7f2b1b0d otherwise), NOT FLOWN. Context left: about 45 %.
 - ITEM 2 NAMED (headless, no GPU): MADRAKAH'S "BLACK WALL WITH PALE VEINS" FROM 100 m IS THE INSIDE OF THE CLIFF, NOT
   ITS MATERIAL. The foam group's coast-100m camera there stood 40.0 m up where the ground is 86.3 m - 46 m inside the
   rock (the height authority on the baked tiles, `out/scratch/second-site/b3/camground.ts`; the camera 100 m from the
