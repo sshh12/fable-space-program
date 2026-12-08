@@ -26,6 +26,36 @@ with a memory: src/render/vfx/lightChoice.ts) written, NOT committed until the n
 started (it records the frame's lights). Item 2: the sheath's drawn light is measured from the HDR target first
 (pictureStability.spec.ts `drawnEmitters`). Context: about 70 % left.
 
+### Round 3, what is built and why
+
+- ITEM 1 (4b47f7f6), the lead's corrected decision: METER2 rule 8 (b)'s log weight is for GEOMETRY THE SUN LIGHTS.
+  - lighting/deferred.ts: a second target of the lighting pass, 'scene.sunLit' (r8unorm, SUN_LIT_FORMAT, cleared every
+    frame): per geometry pixel the share of its pre-exposed luminance (emissive included) that the sun's beam gives
+    it - the sun's slot of the sum read off it (the 'loop' form: `sunLight = lit` after slot 0's product; the 'sites'
+    and 'sun-loop' forms after the sun's site), after the air, the eclipse, the cloud, the cascades and the contact
+    shadow. The HDR colour: the same products in the same order (lightingForms.test.ts holds the text).
+  - post/exposureMeter.ts: the histogram pass adds each metered geometry pixel's share (in 1/255, summed in the
+    workgroup, one global add a workgroup) into one word: MeterInput.sunLitFraction.
+  - post/exposure.ts `histogramWeightOf(lit, brighter, asBefore, sunLit)`: a lit area brighter than the prior keeps
+    the weight before round 2 (linear from 0.5 % to 2 %), or, where more, the log weight of min(sunlit, lit) share from
+    0.05 % - where the sun does not light the scene (asBefore = the weight of the rules under the sun, 1 in a cabin).
+  - KNOWN LIMIT: the forward water and the clouds composited over geometry do not write the target (a sea pixel
+    carries what the lighting lit under it): leo-nadir-day reads 100 % lit, 9.4 % sunlit. Where that matters (rule 8
+    (b) acts only where the sun does not light the scene: an orbital sunrise over the sea) the meter is as before
+    round 2 (B08 was cured in round 1 by rule 6). Request ocean-25.
+- ITEM 3 (85eeb623): src/render/vfx/lightChoice.ts StableLightChoice; chunksFrame.ts MAX_LIGHTS said (16: the frame
+  uniform carries them; the lighting, the forward water and the effects' volumes loop over every one at every pixel,
+  no tiles); VfxDebug.setLightMemory for the A/B (scene e-plume-night-oldlights).
+- ITEM 2 (848cb65c): the meter measures what the effects draw (exposureMeter.ts `afterTransparent`, 'core.
+  histogramDrawn'; exposure.ts `drawnEmitter`, DRAWN_GAIN 1.25, DRAWN_RANGE_STOPS 4; EmissiveHint.region from the
+  plasma's box, vfx/volumes.ts boxRegion). A CPU model of the drawn sheath (the plasma shader's march with its noise
+  at its mean) was tried first and not kept: from every side it put the drawn sheath INSIDE the body's ellipse, which
+  the round 2 pictures contradict (the white disc at 16 m is the hint's size).
+- ITEM 4 (fbbe3415): switches meterDisc and meterHistogram (coredebug=1); core.perf.spec.ts prints the line's three
+  passes apart and CORE_PERF_AB takes a list.
+- ITEM 5 (4b47f7f6): rule 8's text says both of round 2's deviations ((b) the log weight on the bright side only; (c)
+  the meter's sun the picture's disc share where the disc is in the frame, its two sunrises its cases).
+
 ## ROUND 2 (builder of round 2, 2026-12-08; the lead's decisions on round 1's open questions)
 
 STATE (the newest line is the truth): step 7 (the round ends here) - THE POST CHAIN'S COST, A/B ON ONE PAGE (class gpu,
