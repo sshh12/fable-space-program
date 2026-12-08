@@ -32,6 +32,19 @@
  * did; when the schedule of those ticks arrives the two are compared and the first tick at which they differ is
  * replayed like any other arrival for the past (cause 'schedule').
  *
+ * THE OPERATIONS OF ONE TICK ARE ONE EVENT IN THE PICTURE (builder 11; found by tests/unit/client/lostWord.test.ts, seed
+ * 171 on a link of 3 kB/s). The server's island makes the operations of a step together (a weld is the welded piece's
+ * `remove` AND the other's `replace`; two welds into one body are four operations), and no frame of the server stands
+ * between them; the wire hands them on one message each, and a downstream budget may cut a delivery between any two
+ * (seed 171: the stamp ..899884's `remove` of the landing legs at 13.68 s, the `replace` that took them into the descent
+ * stage at 17.95 s). A replica that applied what it had drew a state the server never had - a part of the server's on
+ * no vessel - for as long as the rest was on its way. So THE OPERATIONS STAMPED k ARE APPLIED ONLY WHEN THE STREAM HAS
+ * COME PAST k (`closedThrough`): a frame of k or a later tick (made after the operations of the step that ended there),
+ * an operation or a `stepped` record of a later stamp (the stream hands them in the island's order; an OUTCOME may wait
+ * its turn and says nothing of where the stream is), the island sent. Until then the replica stands at k and steps on
+ * as if none of them had arrived (the state of a delivery cut before the tick's first operation), and when the stream
+ * comes past k it replays from k (cause 'op') with all of them (`ReplicaStats.ticksHeld`).
+ *
  * Nothing here touches time, a socket or the DOM: the session says which tick to stand at.
  */
 import { TICKS_PER_SECOND, WIRE_CONSTANTS, type IslandKeyMessage, type IslandOpChecksum, type IslandOpMessage, type IslandSlowMessage, type WireControlState } from '@/core/contracts/net';
@@ -106,6 +119,8 @@ export interface ReplicaStats {
    * arrived when the ring no longer reached them (`beyondRing`: not compared, no replay could mend them).
    */
   schedule: { followed: number; ahead: number; cannotRail: number; replays: number; beyondRing: number };
+  /** Ticks the replica stood at holding the operations stamped with them, the stream not yet past them (the header: THE OPERATIONS OF ONE TICK ARE ONE EVENT), each time it stood there. */
+  ticksHeld: number;
   /** Operations after which the replica's vessel was not the one the server's checksum states (each asks for the island). */
   checksumMismatches: number;
   /** `islandSlow` messages compared with the replica's state at their tick, values that differed beyond the wire's grid, and the times that asked for the island. */
@@ -439,7 +454,7 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0 }, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0 };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0 }, ticksHeld: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0 };
 
   /**
    * THE FORESEEN OUTCOME (`standsBefore`). `foresee`: the caller's switch (the session: on while the link is up
@@ -488,6 +503,16 @@ export class PredictingReplica {
    * after every record of an earlier stamp. The island's tick at `enter`.
    */
   private scheduleTo = -Infinity;
+  /**
+   * THE NEWEST TICK OF WHICH THE STREAM HAS HANDED EVERY OPERATION but the outcomes that wait their turn (the header: THE
+   * OPERATIONS OF ONE TICK ARE ONE EVENT): a frame of it or of a later tick, an operation or a record of a later stamp,
+   * the island sent at it (`close`). The operations stamped after it are held (`applyAt`).
+   */
+  private closedThrough = -Infinity;
+  /** The ticks at which the replica stood holding operations (`applyAt`): the first of them is replayed from when the stream comes past it (`close`). */
+  private readonly heldAt = new Set<number>();
+  /** The vessels of the threshold operations that arrived for such a tick (`Correction.wreck` of the replay `close` makes), by tick. */
+  private readonly heldWreck = new Map<number, string[]>();
   /** The ticks the replica's island STEPPED from as it was flown (in the ring's span): put to the server's schedule as that becomes known (`checkSchedule`). */
   private readonly ownSteps = new Set<number>();
   /** The oldest tick `ownSteps` still knows (it is trimmed with the ring: no replay reaches further back). */
@@ -673,11 +698,52 @@ export class PredictingReplica {
     });
   }
 
+  /**
+   * THE STREAM OF THE ISLAND HELD HANDS NOTHING MORE THAT COMES PAST A TICK: the pilot's own craft is gone, and a session
+   * that follows its island out is handed the operation that ended it and what the island reports up to the control tick
+   * that follows, without a frame (request universe-directory-29; the universe's `MessagesOptions.followOut`). What the
+   * replica holds is all there will be: it is applied (a replay from the first tick that held it), and nothing is held
+   * from now on until an island is sent again (`enter`).
+   */
+  streamEnds(): void {
+    if (!this.island) return;
+    this.close(Infinity);
+  }
+
   /** A frame of the server of `tick` has arrived (a key, a delta): every operation of the ticks up to it stood before it in the stream. */
   frame(tick: number): void {
     if (tick > this.heard) this.heard = tick;
     this.streamed(tick);
     this.learnSchedule(tick);
+    // (Made after the operations of the step that ended at its tick: those are all in.)
+    this.close(tick);
+  }
+
+  /**
+   * THE STREAM HAS COME PAST `tick`: every operation stamped with it or before it is in the log but the outcomes that wait
+   * their turn (`closedThrough`). Where the replica stood holding operations of such a tick (`applyAt`), it replays from
+   * the first of them with all of them.
+   */
+  private close(tick: number): void {
+    if (tick <= this.closedThrough) return;
+    this.closedThrough = tick;
+    if (this.heldAt.size === 0) return;
+    let first = Infinity;
+    for (const t of this.heldAt) {
+      if (t > tick) continue;
+      this.heldAt.delete(t);
+      if (t < first) first = t;
+    }
+    let broke = false;
+    for (const [t, ids] of this.heldWreck) {
+      if (t > tick) continue;
+      this.heldWreck.delete(t);
+      for (const id of ids) this.wreck.add(id);
+      broke = true;
+    }
+    if (first === Infinity) return;
+    this.mark(first, 'op');
+    if (broke) this.mark(first, 'outcome');
   }
 
   /** The server's schedule is known before `to` now (`scheduleTo`): what the replica did at the ticks it passed before it knew is put to it. */
@@ -820,8 +886,12 @@ export class PredictingReplica {
     this.reported.clear();
     this.ops = [];
     this.runs = [];
-    // (The island is the server's through its tick: its schedule from there on is what the stream says next.)
+    // (The island is the server's through its tick: its schedule from there on is what the stream says next, and so are
+    // its operations: one stamped with its tick that comes after it is applied there, as ever.)
     this.scheduleTo = message.tick;
+    this.closedThrough = message.tick;
+    this.heldAt.clear();
+    this.heldWreck.clear();
     this.ownSteps.clear();
     this.ownStepsFrom = message.tick;
     this.states = [];
@@ -886,6 +956,8 @@ export class PredictingReplica {
       // (A record of ticks the replica already held for known, as rails, arrived after a frame of a later tick: what it did there is checked again.)
       if (this.follows && m.body.first < this.scheduleTo) this.checkSchedule(m.body.first, Math.min(m.tick, this.scheduleTo));
       this.learnSchedule(m.tick);
+      // (In the island's order with the operations: those of the earlier stamps are in.)
+      this.close(m.tick - 1);
       return;
     }
     // AN OPERATION STAMPED BEFORE THE ISLAND THAT WAS SENT IS IN THAT ISLAND: the server's island at the tick of
@@ -913,12 +985,28 @@ export class PredictingReplica {
     if (mine && mine.some((x) => sameOperation(x.op, applied))) {
       this.stats.ownOpsConfirmed++;
       this.insertOp(m);
-      return;
+    } else {
+      this.insertOp(m);
+      const threshold = body.op === 'outcome' || body.op === 'destroy';
+      if (m.tick > this.closedThrough) {
+        // HELD (the header: THE OPERATIONS OF ONE TICK ARE ONE EVENT): the stream has not come past its tick. A tick the
+        // replica has passed is replayed from when it does (`close`), what the operation breaks counted to that replay's wreck.
+        if (m.tick <= island.tick) {
+          this.heldAt.add(m.tick);
+          if (threshold) {
+            const ids = this.heldWreck.get(m.tick);
+            if (ids) ids.push(m.vesselId);
+            else this.heldWreck.set(m.tick, [m.vesselId]);
+          }
+        }
+      } else {
+        if (threshold && m.tick <= island.tick) this.wreck.add(m.vesselId);
+        this.mark(m.tick, threshold ? 'outcome' : 'op');
+      }
     }
-    this.insertOp(m);
-    const threshold = body.op === 'outcome' || body.op === 'destroy';
-    if (threshold && m.tick <= island.tick) this.wreck.add(m.vesselId);
-    this.mark(m.tick, threshold ? 'outcome' : 'op');
+    // (An operation that is no outcome comes in the island's order: those of the earlier stamps are in. An outcome may
+    // have waited its turn behind later stamps, and says nothing of where the stream is.)
+    if (body.op !== 'outcome') this.close(m.tick - 1);
   }
 
   private bodyOf(m: IslandOpMessage): IslandOp | null {
@@ -1440,8 +1528,9 @@ export class PredictingReplica {
     // What was made and held from there on is made again.
     for (const t of [...this.ring.keys()]) if (t > at) this.drop(t);
     for (const t of [...this.poses.keys()]) if (t >= at) this.poses.delete(t);
-    // (The replay steps again where it steps.)
+    // (The replay steps again where it steps, and holds again what it holds: `applyAt`.)
     for (const t of [...this.ownSteps]) if (t >= at) this.ownSteps.delete(t);
+    for (const t of [...this.heldAt]) if (t >= at) this.heldAt.delete(t);
     // (What an advance from `at` or later made is made again by the replay; what the advance that ended at `at` made stays.)
     for (const [t, list] of [...this.made]) {
       const kept = list.filter((x) => x.from < at);
@@ -1474,7 +1563,16 @@ export class PredictingReplica {
       }
       through = seq;
     };
+    // THE OPERATIONS OF ONE TICK ARE ONE EVENT (the header): while the stream has not come past this tick none of them is
+    // applied - the replica stands here as if none had arrived - and the tick is replayed when it does (`close`). (No
+    // frame of such a tick has been heard: no pose or control state of it waits on their slots.)
+    const open = tick > this.closedThrough && this.ops.some((m) => m.tick === tick);
+    if (open) {
+      this.heldAt.add(tick);
+      this.stats.ticksHeld++;
+    } else this.heldAt.delete(tick);
     for (const m of this.ops) {
+      if (open) break;
       if (m.tick !== tick) continue;
       const body = this.bodyOf(m);
       if (body === null) continue;
@@ -1718,6 +1816,9 @@ export class PredictingReplica {
     if (this.runs.length > 0 && this.runs[0]!.first + this.runs[0]!.count <= horizon) this.runs = this.runs.filter((r) => r.first + r.count > horizon);
     for (const t of this.ownSteps) if (t < horizon) this.ownSteps.delete(t);
     if (horizon > this.ownStepsFrom) this.ownStepsFrom = horizon;
+    // (`heldAt` is not let go with the ring: a tick that held operations is marked when the stream comes past it, and one
+    // the ring no longer reaches then asks for the island, as an operation older than the ring always has. It is bounded
+    // by the stream: every frame and every operation comes past what it holds.)
     if (this.states.length > 0 && this.states[0]!.tick < horizon) this.states = this.states.filter((s) => s.tick >= horizon);
     if (this.told.length > 0 && this.told[0]!.tick < horizon) this.told = this.told.filter((t) => t.tick >= horizon);
     for (const t of this.samples.keys()) if (t < horizon) this.samples.delete(t);
@@ -1830,8 +1931,8 @@ export class PredictingReplica {
   }
 
   /** HOW MUCH THE REPLICA KEEPS, by what (the proof that nothing of it grows with the length of a flight: every one is bounded by `trim`, by a count, or by the island's members). */
-  held(): Record<'ring' | 'poses' | 'ops' | 'runs' | 'own' | 'states' | 'told' | 'samples' | 'made' | 'reported' | 'correctionSizes' | 'replaced', number> {
-    return { ring: this.ring.size, poses: this.poses.size, ops: this.ops.length, runs: this.runs.length, own: this.own.length, states: this.states.length, told: this.told.length, samples: this.samples.size, made: this.made.size, reported: this.reported.size, correctionSizes: this.stats.correctionSizes.length, replaced: this.replaced.size };
+  held(): Record<'ring' | 'poses' | 'ops' | 'runs' | 'own' | 'states' | 'told' | 'samples' | 'made' | 'reported' | 'correctionSizes' | 'replaced' | 'heldAt', number> {
+    return { ring: this.ring.size, poses: this.poses.size, ops: this.ops.length, runs: this.runs.length, own: this.own.length, states: this.states.length, told: this.told.length, samples: this.samples.size, made: this.made.size, reported: this.reported.size, correctionSizes: this.stats.correctionSizes.length, replaced: this.replaced.size, heldAt: this.heldAt.size + this.heldWreck.size };
   }
 
   takeDepartures(): Departure[] {

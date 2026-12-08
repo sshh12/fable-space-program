@@ -25,10 +25,26 @@ STATE (the newest line is the truth):
   with the records off the stream (variant A: seq 50 arrives with 47 to 49) - THE RECORDS' BYTES (about 30 a second, 26 B
   each, on a 3 kB/s link) MOVED WHERE THE BUDGET CUTS; d4cf4aba's stream had no records (the universe's 261948cd came
   after it). Probes `out/scratch/netcode-client/b11/probes/lostTrace.test.ts` (log `lost-trace-2.txt`: every op the
-  server made and when each reached the replica, every applyAt), `lostVariants.test.ts` (`lost-variants-1.txt`). THE CURE
-  IS THE CLIENT'S (being built): the operations of one tick are one event in the picture - the replica applies the
-  operations stamped k only when the stream has come past k (a frame of k or later, an operation or a record of a later
-  stamp, an island sent), and replays from k when it does.
+  server made and when each reached the replica, every applyAt), `lostVariants.test.ts` (`lost-variants-1.txt`).
+- ITEM 1 CURED (the commit "THE OPERATIONS OF ONE TICK ARE ONE EVENT IN THE PICTURE", after ff03b088): the replica
+  applies the operations stamped k only when the stream has come past k (`closedThrough`: a frame of k or later, an
+  operation that is no outcome or a `stepped` record of a later stamp, an island sent); until then it stands at k as if
+  none had arrived (`stats.ticksHeld`), and replays from k (cause 'op'; a held threshold operation counts to that
+  replay's `wreck`) when the stream comes past it. `PredictingReplica.streamEnds()`: the session calls it when the
+  pilot's craft is gone (a followed-out stream hands the operation that ended her craft and no frame after it): what is
+  held is applied, nothing is held until the next island. NEW CASE `tests/unit/client/weldCut.test.ts` (seed 1116, the
+  stream cut right after the server's first weld's `remove`, 15 frames): on an overlay of ff03b088 with the cure, both
+  streams green; WITHOUT IT (ff03b088 as committed) both streams RED - the welded piece (`meridian-lunar~landing-legs`)
+  gone after the first frame of the cut, 41 -> 40 parts, `partsMissing` 2 (`b11/weldcut-*.log`). lostWord green on both
+  streams; the unit suite on an overlay of b4b5bd3a with the cure 35 files, 327 passed, 2 skipped, each stream
+  (`unit-{stated,compact}-hold2.log`; the first form without `streamEnds` was red in ownGone's "destroyed ALONE, WITH
+  followOut": the `destroy` held for ever, `hold1`). typecheck:paths OK (src/client, tests/unit/client, tests/net/client,
+  labs/net). The proof at-head follows the commit.
+- UNDER THE CLIENT SINCE THE START: contact-docking's f27cac62 (ISLAND CODEC VERSION 5: stage, abort and controlPoint act
+  on the seat's craft) and 86e1c559 (her craft's commands from her seat; the helm passes by rule); the universe's
+  e41e749c filed REQUEST netcode-client-8 (protocol 10, an `input` operation; open, waits on contact-docking-8): not in
+  the lead's list for this round, not started.
+- CONTEXT: about 40 % left at this line.
 - ITEM 2 (the solo flights' one unexplained tick, rtt300-stalls; 400,366 settled ticks): BEING TRACED. THE COUNT'S MOVE,
   READ FROM BUILDER 10's REPORTS (`b10/flights-{stated,compact}-{d4cf4aba,95576446}.jsonl`): THE 12 FLIGHTS WITHOUT STALLS
   COMPARED EXACTLY AS MANY TICKS ON BOTH COMMITS (6,525 ... 8,148, each the same, both streams); ALL 836 TICKS THAT LEFT

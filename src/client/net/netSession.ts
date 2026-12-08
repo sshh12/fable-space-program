@@ -1336,6 +1336,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       this.view.keepWreck();
       this.ownGone = true;
       this.plan.stageInfoDirty = true;
+      // (Her island's stream ends with what ended the craft, without a frame: what the replica holds of it is all there is.)
+      this.replica.streamEnds();
       this.touch();
     }
     // THE ROSTER: the island's members, then the near tier's vessels that are no member. WHILE THE PILOT SITS IN THE
