@@ -20,6 +20,14 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F20 (2026-12-08): A SHARED HOST'S RESTORE IS THE ISLAND THAT WAS KILLED; A PASS NEVER THROWS; REQUEST -44. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **AT F20's STOP (context spent), FIRST: ITEM 1 IS CURED AND PROVEN (restore lane with shared hosts 1-1,000 in process
+  and over the mirror: 0 differ, on 86b3b51e). THE ISLAND GATE WITH SHARED HOSTS IS STILL RED: on d2f96f15 (after the
+  fall-behind cure) 12 OF SEEDS 1-1,000 FAIL, ALL "island iN is 2 (or 3) ticks ahead of its clock"** - seeds 148 (op 26
+  ship), 201 (35 rate), 485 (39 wait), 489 (35 wait), 513 (8 echoPark), 678 (37 rate), 730 (28 rate), 826 (14 rate), 897
+  (35 wait), 899 (21 jumpClock), 955 (22 contest), 961 (29 wait) - a SECOND PATH, NOT TRACED (five follow a `rate`: by
+  reading the re-anchor of a clock at a tick its island already passed - F19's "-43 C: the island stood past its clock's
+  tick" - is the lead to follow first; trace a seed with FUZZ_ISLAND_TRACE as f20/t126.trace was). Seeds 1,001-3,000 NOT
+  FLOWN. The tree is clean in src/universe and tests/universe.
 - **FIRST FOR THE LEAD: ITEM 1's TWO RESTORE DIFFERENCES ARE TRACED AND CURED: COMMIT f6b0e7be** (item 2 of F19 stays in:
   nothing taken back). Its lanes at length are flown ON 86b3b51e (items 1, 2, 4 and 5 in), each range through the gate
   (`gate.mjs <label> --athead 86b3b51e --env HOST_RIG_SHARED=1 --env FUZZ_ISLAND_FROM=<n> --env
