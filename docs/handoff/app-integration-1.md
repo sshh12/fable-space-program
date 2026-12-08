@@ -102,6 +102,23 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   the diff only on a pad's structures in the distance: the pads' new hardware (f60c17d6), the pads' builder's to
   report. Nothing of B26 or B22 shows (no checkpoint is a transit or blend frame).
   NEW, UNFLOWN: tests/browser/app/firstViews.perf.spec.ts (B24 on the direct path begun in the cabin).
+  THE SHELL'S BROWSER SPECS ON THE EXTRACTION (tests/browser/menu, functional, gpu-shared; pages of 4444148d,
+  which holds 1cc68a64; log b5-s1-shell-menu.log): 36 PASSED, 18 FAILED, 7 SKIPPED - NOT GREEN, and by their
+  messages none is the extraction's (both rules kept to the letter; the shell's unit suite green): the list now
+  opens on the Pathfinder (864e750b) - `hero().explode === 1` never comes (the gallery at all ten sizes, legibility
+  by day, the Hangar: a craft with no stages to draw apart), the turntable hero is 'earth' not 'turntable'
+  (menu.spec: the default craft not stood on a home pad), 'Camera' not 'Cabin' (settings: a craft without a cabin),
+  two legibility lists of low-contrast texts; flows #27 wants a pad with no model (none since f60c17d6). The shell's
+  specs that took "the first craft" need the same naming as this package's (the shell's builder or the lead).
+  STILL TO FLY (the lead's order): (1) the legs at both ends on HEAD, cold, gpu-quiet, the site's number by itself:
+  `STACK_NAME=fsp-app-integration-1 STACK_BOOT_PACK=d5568d26a82417ffeb20846be8e907ec npm run stack --
+  --page=build --shape=split -- node tools/dev/heavy.mjs --class=gpu-quiet -- bash
+  out/scratch/app-integration-1/legs-both.sh l3` (the Pathfinder to lc-4 with the aimed ask: no 33 ms in its
+  transit is the proof; the lunar stack to lc-1: B25's own case); (2) B24 traced: `FIRSTVIEWS_TRACE=1
+  FIRSTVIEWS_RUN=f1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test
+  tests/browser/app/firstViews.perf.spec.ts --project=perf`, read with trace-legs.mjs (the first Sun in frame is
+  the sky's normalisation, sky-lighting-14); (3) the cold start's three to Play on HEAD in gpu-quiet (the lead's
+  question whether core.bloomTemporal / core.histogramDisc moved the title's wait), at both ends of the fleet.
   ITEM 1 (request -38) BUILT, NOT FLOWN YET: on the menu path `features.ocean.beginNearSea()` before the starts
   (the near sea compiles beside the core's lighting from the first moment) and `renderer.warm({ first:
   titlePicturePipeline })` (startStages.ts `TITLE_PICTURE_PIPELINES`: `terrain.`, `sky.`, `atmosphere.`; the
