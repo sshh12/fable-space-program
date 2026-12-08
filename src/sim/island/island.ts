@@ -20,7 +20,7 @@ import { nextRadiusCrossing } from '../orbit/events';
 import { rcsTranslationActive } from '../control/allocation';
 import { collidersOf } from '../vessel/collide/colliders';
 import { planCollision, type CollisionPlan } from '../contact/damage';
-import { makePairPass, type PairPass } from '../contact/pass';
+import { BLOW_LEVER, makePairPass, motionBound, type PairPass } from '../contact/pass';
 import { contactTuning, debrisOutcomeTolerance, type ContactTuning, type DebrisOutcomeTolerance } from '../contact/tuning';
 import { destroyParts, EXPLOSION_ENERGY_PER_KG, EXPLOSION_MAX_DELTA_V, presentedArea } from '../dynamics/failure';
 import { substepForces, substepIntegrate, type StepOptions, type SubstepRun } from '../dynamics/integrator';
@@ -2365,6 +2365,13 @@ export class IslandImpl implements Island {
     return { position: d.position, velocity: d.velocity, angle: d.position / structureOf(rec.vessel).boundingRadius };
   }
 
+  /**
+   * A PROOF'S SWITCH, not a setting (as `setPairPreTest` of the colliders): false = a nascent pair born of an undock is
+   * skipped whole by the pair pass, as every nascent pair was until the review of 791e4a8d (finding 3). A test flies a
+   * flight both ways and holds the two against each other. Not state.
+   */
+  nascentByParts = true;
+
   private exempt(a: string, b: string): boolean {
     for (const p of this.nascentPairs) if (p.a === a && p.b === b) return true;
     for (const p of this.clearingPairs) if (p.a === a && p.b === b) return true;
@@ -2384,21 +2391,87 @@ export class IslandImpl implements Island {
     // pass took through the sub-stepped path is sent whole at the control tick instead (`step`).
     if (this.mode === 'predict' && this.hook === this.pass) return null;
     const pairs: [Rec, Rec][] = [];
+    // The pairs born overlapping, with how each was born, and the pairs that clear (one map and one set a call: the lists
+    // were scanned for every pair of members).
+    const key = (a: string, b: string): string => `${a}\n${b}`;
+    const nascent = this.nascentPairs.length > 0 ? new Map(this.nascentPairs.map((p) => [key(p.a, p.b), p.origin])) : null;
+    const clearing = this.clearingPairs.length > 0 ? new Set(this.clearingPairs.map((p) => key(p.a, p.b))) : null;
+    // A NASCENT PAIR, BY HOW IT WAS BORN (the lead's decision of 2026-12-07 on the review of 791e4a8d, finding 3: skipped
+    // whole, a craft that undocked with its engine burning flew through the vessel it left):
+    //  - BORN OF A SEPARATION of one craft's own hardware or of a break (a decoupler, a fairing's jettison, a stage's drop,
+    //    a joint that failed): SKIPPED WHOLE until the two are clear, as it always was. Separation hardware (hinges,
+    //    rails, springs, an interstage's guide) is not modelled as shapes: the pieces' shapes interpenetrate at the birth
+    //    by design (the panels' feet on the stage's face, a bell in its interstage), and the hardware's effect is the
+    //    staging's impulses. (A stack under thrust drives its face into the feet of the fairing it jettisons exactly as a
+    //    ferry under thrust is driven into the station she left: no rule of motion tells the two apart, the birth does.)
+    //  - BORN OF AN UNDOCK (a port's release, whoever owns the two sides): LOOKED AT BY THE PASS, BY PAIRS OF PARTS
+    //    (`PairPass.regime`). Docked ports mate face to face and nothing is nested, so a part of one driven into the
+    //    other is one craft driven through another.
+    // Another hook has no such rule: every nascent pair is skipped for it, as it was.
+    const depth = this.deps.rules.contact.nascentClearance;
+    const byParts = this.hook === this.pass && this.nascentByParts;
+    let idle: [Rec, Rec][] | null = null;
     for (let i = 0; i < this.active.length; i++) {
       const a = this.active[i]!;
       if (a.tier !== 'full') continue;
       for (let j = i + 1; j < this.active.length; j++) {
         const b = this.active[j]!;
-        if (b.tier !== 'full' || this.exempt(a.vessel.id, b.vessel.id)) continue;
+        if (b.tier !== 'full') continue;
+        const k = nascent !== null || clearing !== null ? key(a.vessel.id, b.vessel.id) : '';
+        if (clearing !== null && clearing.has(k)) continue;
+        const origin = nascent !== null ? nascent.get(k) : undefined;
+        if (origin === 'separation' || (origin === 'undock' && !byParts)) continue;
+        const born = origin === 'undock';
         // A pair in soft capture takes the sub-stepped path whatever its colliders say: the pass holds the constraint there.
         const soft = this.captures.length > 0 && this.hook === this.pass ? softSpecOf(this, a, b) : null;
         if (soft !== null) {
           this.pass.soft(a.vessel.id, b.vessel.id, this.tick, soft);
+          if (born) this.pass.nascent(a.vessel.id, b.vessel.id, this.tick, depth);
           pairs.push([a, b]);
+        } else if (born) {
+          if (this.pass.regime(a, b, this.tick, depth) === 'contact') pairs.push([a, b]);
+          else (idle ??= []).push([a, b]);
         } else if (this.hook.regime(a, b, this.tick) === 'contact') pairs.push([a, b]);
       }
     }
     if (pairs.length === 0) return null;
+    // A NASCENT PAIR IN WHICH NOTHING CLOSES IS STILL LOOKED AT IN EVERY SUB-STEP WHEN ONE OF THE TWO TAKES A BLOW ON THE
+    // SUB-STEPPED PATH FROM ANOTHER VESSEL: what the blow does to the piece inside the tick is seen in the sub-step it
+    // happens in, and the piece is held at the depth, not found beyond it at the next tick. A BLOW is a pair whose
+    // points can close fast enough that the piece it strikes may move the depth within the tick (`BLOW_LEVER`: at
+    // most (1 + restitution) times the closing speed, four times that at a slender piece's far end) and whose
+    // nascent partner is within that reach; a slower touch moves no point of it by the depth in a tick, and the
+    // nascent pair is the pass's at the next tick by its own state (a staging's pieces that brush each other as they
+    // part do not draw the craft onto the sub-stepped path: the stagings take the step they took). In id order.
+    // A NASCENT PAIR A BLOW REACHES IN WHICH NOTHING STANDS DEEPER THAN THE DEPTH IS NO LONGER NASCENT: it is an ordinary
+    // pair from this tick, as it would be had the two been clear once (`clearNascent`). What its exemption was for - two
+    // pieces that part where they were joined - is over, and a load the blow drives through one into the other could
+    // press a nascent pair past the band and have it dropped as born there (`bornIn`, src/sim/contact/pass.ts); an
+    // ordinary pair sinks under it and comes out again. A pair born deeper in each other (a bell in its interstage)
+    // stays nascent and is looked at in every sub-step of the tick.
+    if (idle !== null) {
+      const blow = new Map<Rec, number>();
+      for (const [a, b] of pairs) {
+        const c = motionBound(a.vessel, b.vessel);
+        if (!(c <= (blow.get(a) ?? 0))) blow.set(a, c);
+        if (!(c <= (blow.get(b) ?? 0))) blow.set(b, c);
+      }
+      const lever = BLOW_LEVER * (1 + this.deps.rules.contact.restitution) * PHYSICS_DT;
+      let grew = false;
+      for (const [a, b] of idle) {
+        const reach = lever * Math.max(blow.get(a) ?? 0, blow.get(b) ?? 0);
+        if (reach < depth) continue;
+        const apart = v3.dist(a.vessel.r, b.vessel.r) - collidersOf(a.vessel).radius - collidersOf(b.vessel).radius;
+        if (apart > reach + motionBound(a.vessel, b.vessel) * PHYSICS_DT) continue;
+        if (vesselClearance(a.vessel, b.vessel) >= -depth) {
+          this.nascentPairs = this.nascentPairs.filter((p) => !(p.a === a.vessel.id && p.b === b.vessel.id));
+          if (this.pass.regime(a, b, this.tick) !== 'contact') continue;
+        } else this.pass.nascent(a.vessel.id, b.vessel.id, this.tick, depth);
+        pairs.push([a, b]);
+        grew = true;
+      }
+      if (grew) pairs.sort((p, q) => this.active.indexOf(p[0]) - this.active.indexOf(q[0]) || this.active.indexOf(p[1]) - this.active.indexOf(q[1]));
+    }
     // Connected components over the pairs, each in id order.
     const root = new Map<Rec, Rec>();
     const find = (r: Rec): Rec => {

@@ -8,6 +8,15 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 10, RUNNING (15.6). **035df847** the version-2 fixture; **42c12e25 THE ISLAND'S BYTES AND THE STREAM
+  CHANGED: CODEC VERSION 3** (`protect` an input, the member's flag in the bytes; a nascent pair's origin); **22c51866** the
+  two shared scenes; **517bd7a2** request universe-directory-36; **FINDING [3] BY THE LEAD'S THIRD FORM, WHAT A CONTACT
+  DOES CHANGES (an undock's nascent part pairs)**: its golden flight flown on the export of the dangling commit
+  951071cf (the three files of the commit, on eda7bec3): 38 of 39, the step count and the state hash d534fd6218d2189d
+  passed, the one red the tile identity. Gate on 42c12e25: the known reds and `tests/unit/client/docking.test.ts`'s two
+  pilots, RED THE SAME ON 5ec966e7 (before 42c12e25; un-skipped by universe-directory's d944acd5): not this package's.
+  Open against this package: request contact-docking-5 (a fourth reservation state 'committed'). Items 4 [6], 5's
+  profile and 6 not done (15.6).
 - 2026-12-07, builder 10, RUNNING (section 15.5 on). **FINDING [3] STOPPED AT THE LEAD'S GATE AGAIN: THE DECIDED RULE
   (c) MOVES THE GOLDEN FLIGHT** (30 of 39, 595,767 steps, `pairSubsteps` 61). The pair: `meridian-lunar` m3 (piece #13)
   x the wedges of `meridian-lunar~fairing#panel0..3`, BORN TOUCHING at the jettison (tick 112588992152, gap -0.0 mm);
@@ -2463,7 +2472,16 @@ is run on every commit that changes the island; its logs are `out/scratch/contac
 | 1 [4] | `Island.outcomeLost` of an Armed member wrote a stale whole outcome every replica refuses; the same stale read for a followed member that is Armed | CURED; the second half PRODUCED | 8f271a23 | `tests/unit/docking/lostWord.test.ts` (3): the word 0 to 30 ticks late about a piece that coasts alone; the piece born of a break whose neighbour its host removes, Armed 63 ticks later inside its follow second (15 stale state forms before, 1 exact word now); each of its outcomes not delivered in turn, the word 0 to 30 ticks late. Red before on 2e215010 with the reviewer's message. Gate on 8f271a23: 228 files, the three known reds only |
 | 2 [1] | a part the damage rule destroys survived when the same collision broke a joint above it | CURED | 78693abb | `tests/unit/docking/collisionPlans.test.ts` (the ferry at 12, 20, 30, 40 m/s: every part a collision event names is on no member after the step and has its `partDestroyed`); `sweep.test.ts` holds the event against the island's parts after every step and has a 30 m/s row (4,804 parts named, 0 on a member) |
 | 2 [2] | a vessel in two pairs in one tick: the second pair's damage on the wrong part | CURED | 78693abb | `collisionPlans.test.ts` (the reviewer's five two-ferry cases: the port nothing touched stands; with the fragment rule out of the way the parts destroyed ARE the parts the events name) |
-| 3 [3] | an undock under main-engine thrust flies the ferry through the station (the nascent pair's exemption never ends) | BUILT TWICE, NOT COMMITTED: STOPPED, THE GOLDEN FLIGHT MOVES under (b) (builder 9) AND under the decided (c) (builder 10) | - (out/scratch/contact-docking/b9/item1-nascent-by-parts.diff on 203ce207; (c): out/scratch/contact-docking/b10/item1-v1.diff on ec24a75b) | (b): its cases 8 of 8, the package's 371; the mission 30 of 39 (15.4). (c): the mission 30 of 39, 595,767 steps (15.5): the panels are born TOUCHING m3 and the stack's engine drives its top face 38 mm into their feet in 13 ticks - by (c)'s own words a contact. The lead's to decide again |
+| 3 [3] | an undock under main-engine thrust flies the ferry through the station (the nascent pair's exemption never ends) | CURED BY THE LEAD'S THIRD FORM (builder 10): a nascent pair BORN OF AN UNDOCK by builder 9's rule by part pairs; one BORN OF A SEPARATION or a break skipped whole as at HEAD (15.6). (Under (b), builder 9, and (c), builder 10, the golden flight moved: 15.4, 15.5) | 42c12e25 (the origin, one byte of codec version 3), the rule's commit (15.6) | `tests/unit/docking/nascentParts.test.ts` (9): the undock under thrust both ways held at 59.8 / 56.2 mm (D 50; the ordinary pair 2.0 / 1.8; skipped whole 3.35 / 3.74 m through); two covers born of an undock struck at 10 m/s 91.2 mm (ordinary 112.3), at 20 and 40 the lower destroyed; the nine stagings one hash with and without the rule (40 / 40 pair sub-steps); the mission 38 of 39 at d534fd6218d2189d, 596,915 steps |
+| 3a | KNOWN GAP (not cured; review 2 judges): pieces of one craft pass through each other until they have been 5 cm clear | STATED | - | `nascentParts.test.ts`: the stage she left sent back at 1 m/s by value: the mated faces 412.7 mm into each other, the bell 812.7 mm into its interstage, no event; two covers born touching OF A SEPARATION, one struck by a 3.8 t tower at 10 m/s: the struck cover 319.0 mm into the other and THROUGH it (the ordinary pair 112.3 mm, held) |
+| 3b | KNOWN GAP (not cured; review 2 judges): a nascent pair is not inherited by a piece that later leaves its parent | STATED | - | `nascentParts.test.ts`: the third stage, dropped by her timer 69 ticks after the interstage left, born with its bell 118.2 mm inside it: an ORDINARY pair, 20 ticks on the sub-stepped path (40 pair sub-steps), no event, no damage, the speed between them unchanged by the contact (positional correction only; 62.5 mm further apart after 5 s than with the pair made nascent, 15.5). Not in the golden flight (`pairSubsteps` 0) |
+| 9n | review 1's note: `protect` is in neither the bytes nor the journal; `kept` keeps ids nobody bears | CURED (builder 10): THE ISLAND'S BYTES AND THE STREAM CHANGED, codec version 3 | 035df847 (the version-2 fixture, written before), 42c12e25 | `tests/unit/sim-island/protect.test.ts` (5), `fixtureV2.test.ts` (3), `nascentOrigin.test.ts` (1); 15.6 |
+| item 2 | two shared scenes for other packages (the wreck of tens of outcomes; the pile the weld rule takes) | BUILT (builder 10) | 22c51866 | `tests/unit/docking/wreckScenes.test.ts` (2); 15.6. For wreckStream.test.ts :375 :537 and client/pile.test.ts: the other packages' to take up |
+| 8 [8] | exactly at its tolerance a part is destroyed | CURED (builder 10): within `TOLERANCE_RELATIVE_ERROR` (1e-6) of the tolerance is AT it | the commit of 15.6 | `tests/unit/docking/toleranceEdge.test.ts`: the ferry at exactly 2.5 m/s (recorded 2.5000001596) loses nothing; at 2.5 (1 + 1e-5) her port |
+| 7 [7] | `Readouts.docking` all green behind the port; [0, 0] at exactly 180 degrees | CURED (builder 10), the view only | the commit of 15.6 | `tests/unit/docking/readoutEdges.test.ts` (4): behind the face by more than the pair's capture range every lamp out (6 m, 0.15 m); within the range (5 cm) the envelope's, as the island judges a capture there; tail first reads 180 |
+| 6 [6] | the docking pilot: a second approach, a tumbling target, a lateral offset, a 30 degree roll (request contact-docking-4, B16) | NOT BEGUN (builder 10) | - | B17 documented for tools at `ClearingPair` (src/sim/island/api.ts) |
+| 5 [5] | the cost backstop bounds pairs, not time | REQUEST universe-directory-36 (builder 10); THE PROFILE NOT TAKEN | 517bd7a2 | - |
+| item 6 | craft sovereignty | NOT COMMITTED: tried and taken back (15.6) | - | - |
 
 ### 15.2 Finding [4]: how it is cured, and when a followed member is Armed
 
@@ -2613,3 +2631,72 @@ positional correction alone pushes the bell out** (gap +13.5 mm at +21 ticks whe
 nascent at its birth is still at -49.1 mm) and the two end **62.5 mm further apart** after 5 s (1,574.0 against 1,511.5
 mm). Not a pass-through and no damage: a cost (20 ticks of the sub-stepped path) and a 6 cm shift by position. The
 golden flight has no such pair (`pairSubsteps` 0). Nothing changed.
+
+### 15.6 Builder 10: codec version 3 (`protect` an input; a nascent pair's origin) and finding [3] by the pair's birth
+
+THE LEAD'S THIRD AND LAST FORM OF [3] (2026-12-07): what tells the fairing from the ferry is HOW THE PAIR WAS BORN, not
+how it moves. (1) A nascent pair born of a SEPARATION of one craft's hardware or of a BREAK keeps HEAD's behaviour
+exactly (skipped whole until clear): the separation hardware is not modelled as shapes, the pieces' shapes interpenetrate
+at the birth by design, and the hardware's effect is the staging's impulses. (2) A nascent pair born of an UNDOCK follows
+builder 9's rule by part pairs as it stands in his saved diff. (3) The origin is carried by the pair's record, one byte,
+in the same version step as `protect`. (4) The known gaps are stated with a case each (15.1 rows 3a, 3b).
+
+**035df847: A VERSION-2 ISLAND BLOB AS A FIXTURE**, written by the codec of before the step
+(`tests/unit/sim-island/fixtures/island-v2.bin`, 16,219 bytes, tick 112588900724, its v2 body hash 3d23c9314f180374;
+the writer out/scratch/contact-docking/b10/write-v2-fixture.test.ts): a station and a ferry five ticks after HER UNDOCK
+and the mission's stack five ticks after ITS STAGE (nascent pairs of both births), the ports' cooldown, three seats each in
+its craft, two queued inputs, and how the writing code flew it on for 600 ticks.
+
+**42c12e25: THE ISLAND'S BYTES AND THE STREAM CHANGED - `ISLAND_CODEC_VERSION` 3** (a reader takes 1, 2 and 3; written in 3):
+- `{ kind: 'protect', vesselId, on }` is an INPUT (its kind appended to the codec's list): queued with its tick and applied
+  at it; refused for an id that is no member ('No vessel'). Its result is `IslandMember.protected`, written after each
+  member's items in the island body, in the state copy, in every member outcome blob, and in the STATE FORM from FORM 3
+  (forms 1 and 2 are read and state none). A replica is not given the host's inputs: a change of the flag makes the
+  member's outcome due at the next control tick (`protect.test.ts`: the replica is the server from there, to the hash).
+- A PROTECTED MEMBER IS NEVER WELDED AWAY AND TAKES NO WELD (debris is not welded INTO it either: what a session targets or a
+  slot owns keeps the parts it has). WHAT UN-PROTECTS: the input with `on` false; the member ceasing to be one (removed,
+  departed, destroyed whole, absorbed at a dock). A piece that breaks off a protected member is a new member, not
+  protected; the member that keeps its record keeps the flag. `Island.protect(id, on)` and the `kept` set (by id, kept for
+  ids nobody bore) are gone; `Island.weldable(id)` reads the rule.
+- `NascentPair.origin` ('separation' | 'undock'), one byte after each nascent pair's ids. DERIVED EXACTLY at the birth from
+  what the island already reads (`originOf`, island.ts): of an undock when an `undocked` event names the vessel among those
+  it created (the command, a stage action that undocks, a link that broke and was released); every other birth (a
+  decoupler, a jettison, a stage's drop, a joint that failed, a collision's or a blast's break, a host's split) is a
+  separation. Two pieces of one tick from one member are an undock's only when both are. NOT derivable from the state
+  alone (an undocked piece and a staged one both carry craft whose ids have the `<parent>.<root>` form): so the byte.
+  A version-1 or -2 island protects nothing and its nascent pairs are separations (what they were treated as then).
+
+**THE RULE'S COMMIT (WHAT A CONTACT DOES CHANGES: an undock's nascent part pairs)**: builder 9's diff applied (`git apply`,
+the one exception), `IslandImpl.pairGroups` reads the origin: a separation's pair is skipped whole (for every hook); an
+undock's is the pass's by parts (`PairPass.regime`), the blow rule with it. Its cases (`tests/unit/docking/nascentParts.test.ts`,
+9) are builder 9's that are undocks, the stagings, and the gaps; the numbers are in the table (15.1). The fairing's pair is
+a separation's: the golden flight stands by construction, and was flown all the same.
+
+THE RULE'S KNOWN LIMIT (builder 9's, unchanged): a piece that SLIDES inside an undock's overlap deeper than the queries'
+normals are good for goes deeper than D (the ferry's capsule along the turning station's core: 108.7 mm, 420.3 mm when the
+assembly was under thrust; it comes out again, never through).
+
+**ITEM 2, 22c51866: TWO SHARED SCENES** (`tests/unit/docking/wreckScenes.ts`, the guarantees at its top, held by
+`wreckScenes.test.ts`). `wreckOfTens`: 79 outcomes (19,450 B) of 35 members, the capsule among them, at most 2,216 B in
+any second (the rules' 6,000); `pileTheWeldRuleTakes` (pair budget 1): the panel welded into the tower at the first
+control tick, then broken off again by a 12 t piece at 12 m/s as `pile~fairing#panel0~2` (the joint the weld made is
+the panel's own, 12 g; robust from 11 to 13 m/s). THE MEMBERS ENTER BY `Island.add` (reservation 'none'); through
+`UniverseHost.enter` the pile does not weld until universe-directory-35 is answered. FOUND ON THE WAY: a weld joint is
+the absorbed piece's own joint, so a piece of 30 g (a cover) cannot be struck free without destroying the struck part (a
+tolerance of 6 m/s gives at most 24 g); and when the BASE's root part is destroyed, a welded piece lives on under the
+base's vessel id (the record keeps it), not under a new one.
+
+ITEM 4: [8] and [7] cured (table); B17 documented at `ClearingPair`; [6] (the docking pilot, B16) NOT BEGUN.
+
+ITEM 5: request universe-directory-36 (517bd7a2); the profile of the first control tick NOT TAKEN.
+
+ITEM 6, CRAFT SOVEREIGNTY, TRIED AND TAKEN BACK (not committed): the rule in `IslandImpl.command` (arm or disarm only a
+port of the craft the seat sits in; undock only a link one side of which is it; refused 'Not a port of your craft' /
+'Neither side of this link is your craft') is a few lines, AND IT REFUSES THREE FLIGHTS THAT EXIST: the docking pilot
+(its tandem scenario starts docked with the target's port UNARMED and the pilot arms it from the helm:
+dockingPilot.ts:235), the session's instrument case (dockingPilot.test.ts:70 arms the other craft's port), and the ring
+of three (assemblies.test.ts:146 undocks a link between two craft the seat is not in). The next builder: arm the target's
+port in the tandem scenario's start (its owner's act), let the pilot arm only its own, restate the two cases to the
+rule, then the cases with two and three pilots. The review's other notes of item 6 (`followOps`' bare catch,
+`replicaAgrees`, the `outcomeLost` fuzz, `retired` and `kept`: `kept` is gone with 42c12e25) and the two names of
+`CONTACT_TUNING_FIELDS`: NOT BEGUN.
