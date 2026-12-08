@@ -15,6 +15,12 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
   case of the package restated, known red only the corpus row; C the corpus in vessel codec 6 + guard pins; D island-v8.bin;
   E the acceptance cases (the reviewer's probes, the fuzz); F the requests. Next: B.
 
+- 2026-12-08, builder 21, RUNNING (section 26; context: about 700k tokens used, near my end): **ITEM 1 BUILT: 9fbf205a "THE
+  CRASH LAW CHANGES: ONE LAW BY THE WHOLE SPEED A PART MEETS" (no byte layout changed). THE GOLDEN FLIGHT ON ITS EXPORT DID NOT
+  MOVE: 38 of 39, :524 and :525 green (596,915 steps, d534fd6218d2189d), :526 the tile identity the one red
+  (`b21/mission-9fbf205a.log`).** The new table rows 14 red on the parent, green on the working tree (26.3). KNOWN RED, MINE,
+  OPEN: breakupOutcomes seeds 5, 6 (a nascent pair kept by the server, dropped by the replica) and lostWord's two (26.4). The
+  gate on its export: RUNNING. Requests fleet-data-10, lead-21 (750c807c). Items 2, 3: NOT BEGUN.
 - 2026-12-08, builder 21, RUNNING (section 26; context: about 230k tokens used): **ITEM 1 (request contact-docking-15) BEGUN:
   26.1 is what the code judged before this round, in the three places and the crew's, written before a line changed.** Nothing
   of src/ changed yet. Next: the law in contact.ts and damage.ts, the crew's blow, the table.
@@ -4263,6 +4269,52 @@ IMPULSE IS NO G: an explosion's push (`applyImpulse`, up to 60 m/s a blast, `EXP
 change the velocity without passing the filter, so a capsule braked from 60 m/s to rest by two blasts of its own stages takes no
 dose and meets the ground under its tolerance: the reviewer's crew ALIVE at 60 m/s and lost at 8 to 40 (thrown up by a
 blast, destroyed coming back). A dose cannot stand in for a blow: one tick of 60 m/s is 6 g s of dose, under the 15.
+
+### 26.2 THE LAW BUILT (9fbf205a, "THE CRASH LAW CHANGES: ONE LAW BY THE WHOLE SPEED A PART MEETS"; no byte layout changed)
+| where | the rule now |
+|---|---|
+| the ground and the sea, a probe's first contact (contact.ts `evalContact`) | `meet` = the WHOLE speed of the probe's point against the turning ground (spin taken off, as before); over `pr.crash` (on water `pr.crashWater`): a pad's leg collapses, any other part is destroyed. `LEG_LATERAL_TOLERANCE_RATIO` (0.625) REMOVED (no hidden factor; request fleet-data-10 asks the fleet whether a pad needs a field; request lead-21 the contract's three comments). The `touchdown` event states `meet`. A contact that goes on is not judged again. Overstroke collapse unchanged. |
+| vessel against vessel (pass.ts records, damage.ts decides) | `ImpactRecord.speed` is the whole relative speed of the two contact points before the solve (the fastest per pair of parts in the tick; `mass` gone); each part is judged at `meetingSpeeds`: its vessel's change of velocity in an inelastic meeting, |v_rel| x m_other / (m_own + m_other), the vessels' own masses (a vessel held on the body by its own: a lander asleep on the ground struck by a 60 kg cover at 9 m/s loses nothing, the cover is lost). The energy rule and the floor GO (the floor is in the law). Hypervelocity (over 250 m/s of NORMAL closing, unsolved) keeps its regime and adds the law's parts. Joints by g, unchanged. An impact still needs a normal closing over 0.3 m/s: a resting or sliding contact is none. |
+| the crew (failure.ts) | rule 3 NEW: a blow - the blasts of one destruction on each piece they push (`destroyParts`), another vessel's blast (`IslandImpl.blast`, made wherever the push is made: server and replica alike), a collision's `meetingSpeeds` (`CollisionPlan.crewA/B`, the regime then 'crash') - over `crewBlowLimit` (the command part's own `crashTolerance`, else the HIGHEST of its contact points', else 6: its strongest face) takes the crew (`crewLost`, 'Vehicle break-up' / 'Impact' / 'Collision'). A CREW SURVIVES NO FALL NO PART OF ITS CAPSULE WOULD: met by the capsule, it is destroyed; taken by a blow, the crew is lost to it. |
+WHAT EACH TERM OF BEFORE GUARDED, AND WHERE IT IS NOW: the craft at rest on a turning body - the spin is still taken off (flown: the
+capsule and the lander set down at 0.3 m/s at the Earth's equator, 465 m/s inertial, lose nothing, no leg collapses); the soft
+capture at the envelope's limits - capture at 0.3 m/s or less, the two ports exempt while it holds (unchanged; p-envelope below);
+nascent pairs - only a contact that closes is an impact (unchanged); a pad's lateral limit - gone into the law (fleet-data-10);
+the floor - in the law.
+
+### 26.3 THE TABLE (tests/unit/docking/hardFall.ts / .test.ts; the full lines: `b21/table-*.txt` with `HARD_FALL_TABLE`)
+New flights beside builder 18's 39 (each line states the whole speed and the normal share of every part's worst meeting):
+SIDEWAYS at the Moon's equator (the ground turning under, taken off) - the capsule and the touchdown lander at 1 and 3 m/s down and
+0, 1, 3, 6, 20, 1,600 m/s across (24); SLOPES - cones of 10, 30, 45 deg about the pole (the same ground however the body has
+turned), both craft, 2 and 5 m/s (12); WATER - the capsule 5, 10, 13 m/s down and 3 down with 20 and 100 across, the lander 3
+and 9 (7); AT REST ON A TURNING BODY (2); VESSEL AGAINST VESSEL at 1:1, 1:10 and 1:250 EXACTLY (masses tuned by the tanks:
+`tunedTo`, `massRange`; a cover against a cover, a fairing panel of 1.5 t against the 15 t lander, a cover against it), 0.9 and
+1.1 of the closing speed that puts each at its tolerance, each one moving, and a sideways meeting (1 m/s closing, 8 across).
+RED BEFORE (the working tree's cases against 56b16823's src, `b21/red-before.log`): 14 - every sideways flight over a tolerance
+(the capsule at 20 and 1,600 across: "capsule met the ground at 1600.00 m/s (normal 1.01) over its tolerance 9 and is alive"; the
+lander's pads at 4.25 to 6.71 whole with 1 to 3 down), the sea sideways (20.24 and 100.11 against 12), and the three meetings
+(a cover against 15 t at 6.63 m/s meets it at 6.60 and lived; at 1:10 the 1.5 t panel at 7.26 lived; the sideways cover at 8.03
+lived; and the old rule took the heavy's capsule adapter where it met the cover at 0.03 m/s). The slopes, the straight sea and
+1:1 were green before too (the island's cones do not slide the capsule as p-land's vessel-level slopes do). GREEN on the working
+tree after (every hardFall row, 88).
+
+### 26.4 WHAT THE LAW MOVED IN THE PACKAGE'S OWN CASES (restated in 9fbf205a; each says why in its comment)
+- damage.test.ts: restated to the law (the edge one per cent either side by the masses; the floor as a consequence; the crew's
+  blow; hypervelocity's union); toleranceEdge: the edge is where the FERRY MEETS the station at 2.5 (closing 2.5 x (m_f + m_s) /
+  m_s); openLines: the port breaks from the first speed flown over that closing (4.0, was 2.6); facade: the m2 tank's blast on
+  the 164 t stack is a blow to its crew (alive iff the kick is within the capsule's limit).
+- nascentParts: the tower's strike at 3 m/s where both covers stand (at 5 the tower, pushing on, meets the sandwiched cover again:
+  both lost); the undock under thrust no longer holds the nascent flight's parts equal to the ordinary pair's (two paths: the
+  ordinary pair, pushed out sliding, now loses what meets the station over its tolerance; the nascent flight loses nothing).
+- the wreck scenes: `PILE_STRIKE` 12 -> 8 and `BREAK_STRIKE` 7.5 (the window where the struck tower part meets the 12 t adapter
+  under its 6 m/s while the panel's 12 g joint is cut: 7.07 to 8.65 m/s of closing); seatGoesWithCraft: the division by the
+  `destroy` a collision makes of the mated ports (a cover can no longer cut 22 t; a piece heavy enough strikes the hulls first).
+- KNOWN RED, MINE, OPEN: (a) breakupOutcomes, seeds 5 and 6: at one control tick the server keeps a nascent pair (interstage-1,
+  m1) the replica has dropped - the staging's pieces now lose parts by the law where they grazed before, and the nascent list
+  diverges at that edge (`settleNascent` / the pair groups' drop beside a blow); NOT TRACED. (b) lostWord's two cases: their
+  break scene restated (an escape tower at 150 m/s: the adapter meets it at 36 m/s; the 60 kg cover of before it met at 0.75
+  m/s), the piece is born, but its follow-time lines (203 ticks against 120; "1 > 1") are not restated: the tower's blast moves
+  the neighbours the scene meant to be gone.
 
 ## 27. BUILDER 22 (2026-12-08): REQUEST contact-docking-14 - VESSEL AND CRAFT IDS UNIQUE BY CONSTRUCTION (VESSEL CODEC 6, ISLAND CODEC 8)
 
