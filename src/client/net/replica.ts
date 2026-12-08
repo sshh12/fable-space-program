@@ -259,7 +259,8 @@ export interface ReplicaOptions {
    * (src/sim/island/schedule.ts `followSchedule`) - and what it did ahead of what it was told is put to the server's
    * schedule when that arrives (`checkSchedule`: a replay from the first tick at which the two differ). False: its own
    * rule everywhere (a step while its island must integrate, else rails), for a feeder whose stream does not carry the
-   * schedule. Default false: the session turns it on where its stream carries the records.
+   * schedule. Default false; `NetSession` turns it on (every stream of protocol 9 carries the records: the host's since
+   * universe-directory's 261948cd); the replica-level suites that feed a replica no records leave it off.
    */
   followSchedule?: boolean;
 }
@@ -1801,6 +1802,11 @@ export class PredictingReplica {
   ownQueuedAt(tick: number): boolean {
     for (const e of this.own) if (!e.pending && e.late === null && e.queuedAt < tick && e.stamp >= tick) return true;
     return false;
+  }
+
+  /** True when the ring's state of `tick` is the island the server sent (`enter`): its bytes as they were encoded, after whatever reached the server's island while it stood at that tick. */
+  enteredAt(tick: number): boolean {
+    return tick === this.enteredTick;
   }
 
   /** True when the log holds an operation of the server stamped with `tick` (the ring's state of that tick is of before it: `bytesAt`). */

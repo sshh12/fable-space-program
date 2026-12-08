@@ -330,7 +330,7 @@ describe('a hard dock and an undock over the wire, flown with no target SAS mode
     const docked = f.world.server.events.find((e) => e.event.type === 'docked')?.event as Extract<SimEvent, { type: 'docked' }> | undefined;
     const line =
       `phases ${flight.phases.join(' > ')}; the undocks ${JSON.stringify(flight.undocks)}; at the capture ${JSON.stringify(flight.atCapture)}; the server's dock ${docked ? `of "${docked.absorbedVesselId}" into "${docked.vesselId}"` : 'NONE'}; the pilot's vessel ${flown.join(' > ')} (the server's seat at the end ${f.world.server.u.pilots.get('ann')?.vesselId}); frames without a vessel of hers ${unseated}; events ${events.map((e) => e.type).join(', ')}; ` +
-      `the island asked for ${stats.resyncsAsked} time(s) ${JSON.stringify(stats.resyncReasons.map((x) => x.slice(0, 140)))}, checksum mismatches ${stats.checksumMismatches}, islands entered ${stats.enters}; corrections ${stats.corrections.count} (the largest ${stats.corrections.maxSize.toFixed(4)} m), RESYNCED ${stats.corrections.resynced}; reversals ${stats.reversals} ${JSON.stringify(stats.reversalKeys)}; re-timed ${stats.retimed}; hashes ${f.bot.hashes.different} of ${f.bot.hashes.compared} differ unexplained (${f.bot.hashes.atOperation} at an operation, ${f.bot.hashes.inContact} with a member followed through a contact, ${f.bot.hashes.queued} queued; first ${JSON.stringify(f.bot.hashes.first)})`;
+      `the island asked for ${stats.resyncsAsked} time(s) ${JSON.stringify(stats.resyncReasons.map((x) => x.slice(0, 140)))}, checksum mismatches ${stats.checksumMismatches}, islands entered ${stats.enters}; corrections ${stats.corrections.count} (the largest ${stats.corrections.maxSize.toFixed(4)} m), RESYNCED ${stats.corrections.resynced}; reversals ${stats.reversals} ${JSON.stringify(stats.reversalKeys)}; re-timed ${stats.retimed}; hashes ${f.bot.hashes.different} of ${f.bot.hashes.compared} differ unexplained (${f.bot.hashes.atOperation} at an operation, ${f.bot.hashes.inContact} with a member followed through a contact, ${f.bot.hashes.atEnter} at an island's entry, ${f.bot.hashes.queued} queued; first ${JSON.stringify(f.bot.hashes.first)})`;
     console.log(`[docking] the hard dock over the wire: ${line}`);
     // THE FLIGHT IS FLOWN: undocked, back, captured, hard-docked, undocked.
     expect(flight.phases, line).toEqual(['away', 'back', 'captured', 'docked', 'stayed', 'left']);
@@ -425,10 +425,11 @@ describe('two pilots through a hard dock and an undock over the wire, each a Net
     world.finish();
     seatsAt['end'] = { ann: seatOf('ann'), bob: seatOf('bob') };
     const dock = world.server.events.find((e) => e.event.type === 'docked')?.event as Extract<SimEvent, { type: 'docked' }> | undefined;
+    const dockedAt = world.server.events.find((e) => e.event.type === 'docked')?.tick ?? Infinity;
     const kinds = (bot: Bot): SimEvent[] => bot.events.map((e) => e.event).filter((e) => DOCKING.has(e.type));
     const statsOf = (bot: Bot): string => {
       const st = bot.stats;
-      return `the island asked for ${st.resyncsAsked} time(s) ${JSON.stringify(st.resyncReasons.map((x) => x.slice(0, 140)))}, checksum mismatches ${st.checksumMismatches}, islands entered ${st.enters}; corrections ${st.corrections.count} (the largest ${st.corrections.maxSize.toFixed(4)} m), RESYNCED ${st.corrections.resynced}; reversals ${st.reversals} ${JSON.stringify(st.reversalKeys)}; hashes ${bot.hashes.different} of ${bot.hashes.compared} differ unexplained (${bot.hashes.atOperation} at an operation, ${bot.hashes.inContact} with a member followed through a contact, ${bot.hashes.queued} queued; first ${JSON.stringify(bot.hashes.first)})`;
+      return `the island asked for ${st.resyncsAsked} time(s) ${JSON.stringify(st.resyncReasons.map((x) => x.slice(0, 140)))}, checksum mismatches ${st.checksumMismatches}, islands entered ${st.enters}; corrections ${st.corrections.count} (the largest ${st.corrections.maxSize.toFixed(4)} m), RESYNCED ${st.corrections.resynced}; reversals ${st.reversals} ${JSON.stringify(st.reversalKeys)}; hashes ${bot.hashes.different} of ${bot.hashes.compared} differ unexplained (${bot.hashes.atOperation} at an operation, ${bot.hashes.inContact} with a member followed through a contact, ${bot.hashes.atEnter} at an island's entry, ${bot.hashes.queued} queued; first ${JSON.stringify(bot.hashes.first)})`;
     };
     // THE ISLANDS EACH SESSION WAS SENT, BY THE SERVER'S REASON (`HostMessages.entersOf`).
     const sent = { ann: Object.fromEntries(world.server.feed.entersOf('ann')), bob: Object.fromEntries(world.server.feed.entersOf('bob')) };
@@ -460,34 +461,38 @@ describe('two pilots through a hard dock and an undock over the wire, each a Net
       const st = bot.stats;
       expect(w.unseated, line).toBe(0);
       expect(bot.session.seated, line).toBe(true);
-      // NO ISLAND IS ASKED FOR AT THE DOCK OR THE UNDOCKS, nothing is reversed, nothing reads RESYNCED, the replica is the server's.
-      // ON THE COMPACT STREAM ANN ASKS FOR HERS ONCE, during the approach, and that is the open matter of request
-      // contact-docking-6 (the decision named below): a state-form outcome of her ferry applies to a copy whose step count
-      // and RCS state are not the server's (the server integrated ticks her replica advanced on rails), and its checksum
-      // after it is not the server's. Exact, so that it turns red with the decision's commits.
-      const askedForTheOpenMatter = COMPACT && bot === ann ? 1 : 0;
-      expect(st.resyncsAsked, line).toBe(askedForTheOpenMatter);
-      expect(st.checksumMismatches, line).toBe(askedForTheOpenMatter);
-      for (const reason of st.resyncReasons) expect(reason, line).toMatch(/checksum: after "outcome" on "/);
+      // NO ISLAND IS ASKED FOR AT THE DOCK OR THE UNDOCKS, nothing is reversed, nothing reads RESYNCED, the replica is the
+      // server's - ON BOTH STREAMS. (Until the replay followed the server's schedule, on the compact stream Ann asked for
+      // hers once during the approach: a state-form outcome of her ferry applied to a copy whose step count and RCS state
+      // were not the server's. Request contact-docking-6; the stream's 261948cd, this package's replay.)
+      expect(st.resyncsAsked, line).toBe(0);
+      expect(st.checksumMismatches, line).toBe(0);
       // Every island the server sent was entered, and no other (the count by reason is below).
       expect(st.enters, line).toBe(Object.values(sent[bot === ann ? 'ann' : 'bob']).reduce((a, n) => a + n, 0));
       expect(st.reversals, line).toBe(0);
       expect(st.corrections.resynced, line).toBe(0);
       expect(st.corrections.maxSize, line).toBeLessThan(0.5);
       expect(bot.hashes.compared, line).toBeGreaterThan(50);
-      // EVERY SETTLED CONTROL TICK IS THE SERVER'S TO THE BIT UP TO THE SESSION'S FIRST ISLAND IN FLIGHT (the one a call
-      // the wire cannot carry costs it: Ann's from Bob's attach, Bob's from Ann's first undock). AFTER IT, NOT: THE SERVER'S
-      // ISLAND INTEGRATES AT TICKS WHERE THE REPLICA ADVANCES ON RAILS (traced by builder 9: first a refused input of a pilot
-      // aboard - cured here, the session sends none - and then integrations no record tells the replica of: step counts,
-      // RCS pulses and part temperatures part ways). REQUEST contact-docking-6 AND THE LEAD'S DECISION
-      // (docs/requests/contact-docking-6.decision.md): the schedule of steps goes into the operations' log (the island),
-      // the stream carries it (the universe), the replica follows it (this package, after those two commits). Until then
-      // these ticks are counted and asserted to EXIST, so that the case turns red the day they are gone: then `different`
-      // is held at 0 again, with the commits named.
-      const inFlight = (bot === ann ? cost.ann[0] : cost.bob[1])!;
-      const firstDifferent = bot.hashes.first.length > 0 ? Number(bot.hashes.first[0]!.slice(bot.hashes.first[0]!.indexOf('@') + 1)) : null;
-      expect(firstDifferent === null || firstDifferent >= inFlight.tick, `the first unexplained tick ${firstDifferent}, the first island in flight at ${inFlight.tick}; ${line}`).toBe(true);
-      expect(bot.hashes.different, `while request contact-docking-6 is open; ${line}`).toBeGreaterThan(0);
+      // EVERY SETTLED CONTROL TICK IS THE SERVER'S TO THE BIT (or, where the server followed a member through a contact,
+      // held to the tolerances), BEFORE AND AFTER THE SESSION'S ISLANDS IN FLIGHT. Until the replay followed the server's
+      // schedule it was not after the first of them (2,355 of 3,174 settled control ticks for Ann, 2,355 of 3,198 for Bob,
+      // builder 9): the server's island integrated at ticks the replica advanced on rails. REQUEST contact-docking-6 AND
+      // THE LEAD'S DECISION: the island names its steps (contact-docking's 99ad1b1f), the stream carries them as `stepped`
+      // records (protocol 9, 520d1558; the host's stream 261948cd), the replica's settled ticks follow them (69bde095, and
+      // `NetSession` turns it on).
+      // ONE KIND IS LEFT, ON THE STATED-POSE STREAM AND IN ANN'S REPLICA ALONE (builder 10, traced member by member): the
+      // ASSEMBLY THE HARD DOCK MADE, from four ticks after its merge, 1.65 um and some nm/s off the server's with the
+      // same step count, mode and thermal state - the two craft were followed through their contact up to the merge,
+      // where this stream holds a replica's copy of them to the tolerances (their poses are stated and corrected only
+      // beyond 0.2 mm), and the merge made the assembly of those copies. On the compact stream the contact's state forms
+      // make the copies the server's, and the assembly is (0). Not the schedule, not the record's `thresholdWatch` (the
+      // same on both sides): 10 settled control ticks on the tree of d4cf4aba, 8 on that of c9bc4e5a (the rest of the
+      // assembly's ticks there are under queued inputs of Bob's helm). Asserted to EXIST, after the dock and nowhere else,
+      // so that the case turns red the day the stated-pose stream holds a merge after a contact to the bit.
+      if (!COMPACT && bot === ann) {
+        expect(bot.hashes.different, line).toBeGreaterThan(0);
+        for (const at of bot.hashes.first) expect(Number(at.slice(at.indexOf('@') + 1)), line).toBeGreaterThan(dockedAt);
+      } else expect(bot.hashes.different, line).toBe(0);
     }
     // NO ISLAND IS SENT FOR THE DOCK OR FOR A PARTING (reasons 'moved', 'epoch', 'asked': none). THE ISLANDS THE WIRE'S
     // MISSING CARRIERS COST, BY THEIR REASON (src/universe/messages.ts `UNCARRIED`; REQUEST universe-directory-6, open):
@@ -500,8 +505,9 @@ describe('two pilots through a hard dock and an undock over the wire, each a Net
     // 150 ms while he sat aboard, until builder 9's cure; each made the server's island step where Ann's replica railed).
     expect(notAtHelm['bob reference'] ?? 0, line).toBe(0);
     expect(notAtHelm['ann reference'] ?? 0, line).toBe(0);
-    for (const p of ['ann', 'bob'] as const) for (const reason of Object.keys(sent[p])) expect(reason === 'entered' || (UNCARRIED as readonly string[]).includes(reason) || (COMPACT && reason === 'asked'), `${p}: ${reason}; ${line}`).toBe(true);
-    expect(sent, line).toEqual({ ann: { entered: 1, 'input seat': 1, ...(COMPACT ? { asked: 1 } : {}), 'command lights': 1 }, bob: { entered: 1, 'command lights': 1 } });
+    // (No island asked for, on either stream: on the compact one Ann's was 'asked' once until the replay followed the schedule.)
+    for (const p of ['ann', 'bob'] as const) for (const reason of Object.keys(sent[p])) expect(reason === 'entered' || (UNCARRIED as readonly string[]).includes(reason), `${p}: ${reason}; ${line}`).toBe(true);
+    expect(sent, line).toEqual({ ann: { entered: 1, 'input seat': 1, 'command lights': 1 }, bob: { entered: 1, 'command lights': 1 } });
     ann.session.dispose();
     bob.session.dispose();
   }, 300_000);
