@@ -7,6 +7,12 @@ src/render/core/index.ts, tests/unit/render-core/textureLoads.test.ts, tests/bro
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-08, step 4: THE BYTES AT REST ARE THE OLD WAY'S, IN A BROWSER. GPU job 3 (gpu-shared; pages of 109c7f98,
+  which hold 49f5a2bd; log out/scratch/core-textures/logs/j3-textureProof.log): tests/browser/cold-start/
+  textureProof.spec.ts 2 PASSED - 73 library textures, 810 mip levels compared against the whole image copied
+  once and `MipGenerator.generate`: not shown 0, another shape 0, DIFFERING 0 (the chain made a level a frame by
+  `generateLevel` is `generate`'s to the byte). The image gate (job 4) is running.
+
 - 2026-12-08, step 3 (this commit): THE BUDGET IS 2 MiB A FRAME, DERIVED. GPU job 2 (class gpu; pages of 28909a10,
   which hold 2746b007 and the spec's 96d53ec1; log out/scratch/core-textures/logs/j2-bands.log; record
   out/core-textures/textureBands.json; traces out/scratch/core-textures/traces/bands-<bytes>.json): two of the
