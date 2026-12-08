@@ -62,7 +62,7 @@ export function quatAlong(dir: Vec3Tuple, hint: Vec3Tuple): QuatTuple {
  * With `tape`, the panel's far edges (s = 1 and t = 1) carry a tape strip that laps onto its neighbours,
  * and the buttons are modelled (LOD 0). Open sheet (one component per call).
  */
-function foil(b: MeshBuilder, nu: number, nv: number, base: (s: number, t: number) => { p: Vec3Tuple; n: Vec3Tuple }, sizeU: number, sizeV: number, seed: number, puff = 0.03, tape: MatId | null = null): void {
+export function foil(b: MeshBuilder, nu: number, nv: number, base: (s: number, t: number) => { p: Vec3Tuple; n: Vec3Tuple }, sizeU: number, sizeV: number, seed: number, puff = 0.03, tape: MatId | null = null): void {
   if (b.skips) return;
   const prev = b.material;
   b.begin(false, 'foil');

@@ -24,6 +24,7 @@
  *   eye=<x,y,z>&at=<x,y,z>        camera and look-at point in the active vessel's frame with the nose (+Y) up
  *                                 (up=z for the dorsal side up); on the pad -Z is east and +X south
  *   ballast=<iterations>          GPU ballast pass for perf measurements
+ *   vparam=<part>:<k>=<v>,...;... a part's visual parameters changed in this page only (the files are untouched)
  *   hud=0                         hide the text overlay
  *
  * window.__veh is the lab handle: sim (VehicleLabSim), vehicle (VesselVisualFeature), site (SiteFeature),
@@ -209,6 +210,19 @@ async function boot(): Promise<void> {
     name: 'vehicle',
     scene,
     sim: (defs) => {
+      // vparam=<partId>:<key>=<value>,<key>=<value>;...: a part's visual parameters changed IN THIS PAGE ONLY
+      // (to look at a generator's option on a part before its file says so); the library on disk is untouched.
+      for (const entry of (params.get('vparam') ?? '').split(';').filter((e) => e.includes(':'))) {
+        const [partId, list] = entry.split(':') as [string, string];
+        const part = defs.parts[partId];
+        if (!part?.visual) throw new Error(`vparam: part "${partId}" has no visual definition`);
+        const changed: Record<string, number | string | boolean> = { ...part.visual.params };
+        for (const kv of list.split(',')) {
+          const [k, v] = kv.split('=') as [string, string];
+          changed[k] = v === 'true' ? true : v === 'false' ? false : Number.isFinite(Number(v)) ? Number(v) : v;
+        }
+        defs.parts[partId] = { ...part, visual: { ...part.visual, params: changed } };
+      }
       const vehicleId = params.get('vehicle') ?? firstPresentableVehicleId(defs)!;
       const siteId = Object.keys(defs.sites)[0]!;
       let place: LabPlace;
