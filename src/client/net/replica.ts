@@ -2047,6 +2047,12 @@ export class PredictingReplica {
     let landings = 0;
     while (island.tick < target) {
       const now = island.tick;
+      // AN ISLAND THAT HOLDS NO MEMBER STANDS (builder 14; slots.test's hard landing, request netcode-client-11): nothing in
+      // it moves, and there is no ground to ask for. Its last member's departure let the island's body go; advanced on, its
+      // ground gate asked for it again (an authority that serves the home body lazily: the gate asks for it whoever is
+      // aboard). It is empty only when the pilot's craft is gone - the server ends her island's stream with what ended it and
+      // closes an island that holds nobody - and it stands at that tick until an island is sent again (`enter`).
+      if (island.members.length === 0) return;
       if (island.terrainHeld()) return;
       // NO ADVANCE SPINS (`LANDINGS_PER_RUN`): where the cut would land the island more often than that in one call, it
       // stands where it is and goes on at the next (counted, `landings.guarded`). With the island's rate (its carried `rate`
@@ -2300,6 +2306,22 @@ export class PredictingReplica {
     const out = [...this.replans];
     this.replans.clear();
     return out;
+  }
+
+  /**
+   * The live island may not move for want of its ground (`Island.terrainHeld`). AN ISLAND THAT HOLDS NO MEMBER is not held and
+   * IS NOT ASKED: the island's ground gate, which every such question runs, asks for its body whoever is aboard, and the last
+   * member's departure let that body go (builder 14; `run`: such an island stands).
+   */
+  terrainHeld(): boolean {
+    const island = this.island;
+    return island !== null && island.members.length > 0 && island.terrainHeld();
+  }
+
+  /** What the live island awaits of its ground (`Island.terrainPending`); nothing of an island that holds no member (`terrainHeld`). */
+  terrainPending(): Promise<void> | null {
+    const island = this.island;
+    return island !== null && island.members.length > 0 ? island.terrainPending() : null;
   }
 
   /** True at a control tick of the island's own grid. */

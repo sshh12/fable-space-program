@@ -741,7 +741,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   }
 
   terrainPending(): Promise<void> | null {
-    return this.replica.island ? this.replica.island.terrainPending() : null;
+    return this.replica.terrainPending();
   }
 
   terrainRefusal(): TerrainRefusal | null {
@@ -1071,7 +1071,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.heldFlag = false;
     while (this.replica.tick < Math.max(goal, this.replica.floorTick) && budget > 0) {
       const island = this.replica.island;
-      if (island.terrainHeld()) {
+      if (this.replica.terrainHeld()) {
         this.heldFlag = true;
         break;
       }
@@ -1097,7 +1097,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       this.took(this.replica.advance(next, this.scheduler.now()));
       const stepped = this.replica.tick - before;
       if (stepped === 0) {
-        this.heldFlag = this.replica.island.terrainHeld();
+        this.heldFlag = this.replica.terrainHeld();
         break;
       }
       budget -= stepped;

@@ -32,6 +32,25 @@ STATE (the newest line is the truth):
   the tick the server took it (`queueOwn`: into the queue for its stamp, which the island applies in the canonical order with
   whatever else is due there - the carried inputs of that stamp included; `applyOwnNow`: at the tick an acknowledgement says it
   was applied late, after that tick's carried inputs). Context: about 60 % left.
+- COMMITTED **b02b56f3** (item 1). THE UNIT SUITE AT-HEAD ON b02b56f3 (`b14/final.sh b02b56f3 unit`, `b14/unit-{stated,compact}-
+  b02b56f3.log`): 38 files, 360 passed, 1 FAILED, 2 skipped, EACH STREAM - docking.test GREEN on both (the two pilots), carrier
+  28 green; red only slots.test's hard landing (item 2).
+- **ITEM 2 TRACED AND CURED (the replica's).** Probe `b14/probes/slotsProbe.test.ts` (`b14/slots-probe-1.txt`): NOT A REPLAY
+  ACROSS THE DESTROY. At ..45174 the replica applied the server's depart of the craft (its last member): the island let go of
+  `vessel:`, `impact:` AND ITS OWN `body:i1` (`Island.detach` drops the ground with the last member) - and in the same frame was
+  advanced on and asked by the session (`terrainHeld`), and the island's ground gate asked for `body:i1` AGAIN (island.ts's home
+  branch asks for the body whoever is aboard when the authority serves it lazily; the server never has such an island: its host
+  closes an island that holds nobody). The replay (cause 'op', ..176) was in place, after the destroy. CURE (src/client/net):
+  `PredictingReplica.run` - an island that holds no member STANDS (its tick at its last member's end until an island is sent
+  again; the picture's clock with it); `PredictingReplica.terrainHeld()` / `terrainPending()` ask nothing of such an island, and
+  `NetSession` asks through them. slots.test's line restated for the island's own slot: held while the island holds a member,
+  let go once when it holds none, never asked for again. ADDED: "A SPENT STAGE THAT FALLS AND BREAKS WHILE THE CRAFT FLIES ON"
+  (the scene 300 m up, legs in at turn 30, staged at 45, full throttle; the spent stage meets the ground at ..38236, its legs
+  break off as a member of their own and are destroyed at ..38238; the craft flies on, the stage lies there) - its ground let go
+  once. PROOF on the overlay of b02b56f3: the restated slots.test RED with b02b56f3's replica (`b14/slots-before.log`: body:i1
+  loads 2, releases 1, afterRelease 1), 4 of 4 GREEN with the cure (`b14/slots-after.log`). (A home body the authority keeps
+  loaded is not asked again: `bodyLoaded`; the product's client serves the home body's heights lazily, so a pilot whose craft was
+  destroyed asked for them again: no more.)
 
 ## BUILDER 13 (2026-12-08): PROTOCOL 10 (THE `input` OPERATION), weldRing ON A SHARED SCENE, slots' HARD LANDING - superseded by builder 14's section above where they differ
 

@@ -165,9 +165,10 @@ describe("the replica's scratch islands and the live island's ground, over an au
       expect(n.afterRelease, `${name}: ${line}`).toBe(0);
       expect(n.releases, `${name}: ${line}`).toBeLessThanOrEqual(1);
       const vesselId = vesselOf(name);
-      // A member's ground is held; the ground of a vessel that is no member any more is let go.
+      // A member's ground is held; the ground of a vessel that is no member any more is let go. The island's own (its body)
+      // while it holds a member; an island that holds none has let it go, once (builder 14: and stands, asking nothing).
       if (vesselId !== null) expect(n.releases, `${name}: ${line}`).toBe(island.member(vesselId) !== null ? 0 : 1);
-      else expect(n.releases, `${name}: ${line}`).toBe(0);
+      else expect(n.releases, `${name}: ${line}`).toBe(island.members.length > 0 ? 0 : 1);
     }
     expect(f.bot.session.held, line).toBe(false);
     f.bot.session.dispose();
@@ -217,7 +218,55 @@ describe("the replica's scratch islands and the live island's ground, over an au
   // comes down again and is destroyed 76.6 s after the start. So the flight is eighty seconds, and what is let go is the
   // ground of THE PILOT'S OWN CRAFT, gone: THE CLIENT RELEASES IT, ONCE (the replica's island ends the member with the
   // server's operation, followed out). What this case no longer holds - a piece with a slot of its own that is gone while the
-  // craft flies on - no case of the client's holds now (hand-off, builder 13).
+  // craft flies on - no case of the client's holds now (hand-off, builder 13). BUILDER 14: what was red there was not the
+  // destroy's replay - the replica's island that held no member any more (the craft gone) was advanced on, and its ground gate
+  // asked for the body its last member's departure had let go (`PredictingReplica.run`: such an island stands now). The case
+  // below holds what this one no longer does.
+  // WHAT THE HARD LANDING NO LONGER HOLDS (builder 14, the lead's order on request netcode-client-11): A PIECE WITH A SLOT OF ITS
+  // OWN THAT IS GONE WHILE THE CRAFT FLIES ON. The scene's lander 300 m up; its legs taken in at turn 30 and staged at turn 45 as
+  // in the restore's case above (the same parting: the descent stage, `~stage-separator`, is the spent stage), and from there at
+  // full throttle. The spent stage falls the 300 m and meets the ground 18.5 s after the start (..38236, its engine made and gone
+  // in that tick); ITS LANDING LEGS, taken in, BREAK OFF AS A PIECE OF THEIR OWN (`~landing-legs`, a member with its own disc) AND
+  // ARE DESTROYED TWO TICKS LATER (..38238), while the craft flies on and the rest of the stage lies on the ground.
+  it('A SPENT STAGE THAT FALLS AND BREAKS WHILE THE CRAFT FLIES ON (the lander 300 m up, legs in at turn 30, staged at turn 45, then full throttle): the ground of the piece that breaks off it and is destroyed is let go once and never asked for again; the craft\'s, the stage\'s and the island\'s are held', async () => {
+    let turns = 0;
+    let stagedAt = 0;
+    let craft: string | null = null;
+    let spent: string | null = null;
+    const f = await fly(300, 30, (_world, bot) => {
+      bot.pilot = (s, commands) => {
+        turns++;
+        if (turns === 30) commands.toggleLegs();
+        if (turns === 45) {
+          stagedAt = turns;
+          commands.stage();
+        }
+        if (spent === null && s.vessels.length > 1) {
+          craft = s.activeVesselId;
+          spent = s.vessels.find((v) => v.id !== s.activeVesselId)?.id ?? null;
+        }
+        return levers(stagedAt > 0 ? 1 : 0);
+      };
+    });
+    const island = f.bot.session.replica.island!;
+    // (What the server ended: the piece that broke off the spent stage, alone.)
+    const ended = f.world.server.ended;
+    const gone = ended.length === 1 ? ended[0]!.vesselId : null;
+    const line = `${lineOf(f)}; staged at turn ${stagedAt}; the craft ${craft}, the spent stage ${spent}; the server's ends ${JSON.stringify(ended)}; removed ${JSON.stringify(f.world.server.events.filter((e) => e.event.type === 'vesselRemoved').map((e) => [e.tick, (e.event as { vesselId: string }).vesselId]))}`;
+    console.log(`[slots] a spent stage: ${line}`);
+    expect(spent, line).not.toBeNull();
+    // (A piece of the spent stage is gone - destroyed on the server, a member before it - and the craft flies on, the stage
+    // with it in the island: or the line proves nothing.)
+    expect(gone, line).not.toBeNull();
+    expect(gone!.startsWith(`${craft}~`) && gone !== spent && gone !== craft, line).toBe(true);
+    expect(island.member(gone!), line).toBeNull();
+    expect(island.member(craft!), line).not.toBeNull();
+    expect(island.member(spent!), line).not.toBeNull();
+    const slots = bySlot(f.terrain.log);
+    expect(slots.get([...slots.keys()].find((k) => vesselOf(k) === gone) ?? ''), line).toEqual({ loads: 1, releases: 1, afterRelease: 0 });
+    holdsItsMembers(f, line);
+  }, 120_000);
+
   it('a hard landing (thirty metres: the craft breaks at the touchdown and is destroyed when it comes down, 76.6 s): the ground of the craft that is gone is let go once, a member\'s never, and none is asked for again', async () => {
     const f = await fly(30, 80);
     const line = lineOf(f);
