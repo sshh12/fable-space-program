@@ -150,10 +150,8 @@ const SUN_ELEVATION =
 
 interface CoreHandle {
   renderer: { setJitter(on: boolean): void; setExposureOverride(ev: number | null): void; exposureInfo(): { ev100: number } };
-  setStages(s: { bloom?: boolean; temporal?: boolean }): unknown;
-  features(): { id: string; parts?: Record<string, boolean> }[];
+  setStages(s: { bloom?: boolean; temporal?: boolean; bloomHistory?: boolean }): unknown;
 }
-const skyParts = (part: string, on: boolean): string => `(() => { const sky = globalThis.__core.features().find((f) => f.id === 'sky'); if (!sky || !sky.parts) throw new Error('no sky feature'); sky.parts['${part}'] = ${on}; })()`;
 
 /**
  * The stage switches of item 1 (the experiments), applied after the setup and before the capture
@@ -161,16 +159,19 @@ const skyParts = (part: string, on: boolean): string => `(() => { const sky = gl
  * (`__core`, coredebug=1) offers:
  *   bloom      the bloom's share in the display at 0 (`__core.setStages({ bloom: false })`)
  *   temporal   no history in the resolve: each frame resolves from itself (`setStages({ temporal: false })`)
+ *   bloomhist  the bloom of each frame alone, without its history (`setStages({ bloomHistory: false })`: the
+ *              bloom as it was before the round's cure)
  *   jitter     the sub-pixel jitter frozen (`renderer.setJitter(false)`); the resolve as it is
  *   exposure   the exposure held where it stands (`renderer.setExposureOverride`)
  *   flare      no lens flare (`__test.setCinema({ flare: false })`)
- *   probe      the sky's environment probe held (its cycle of 12 stops; the sky feature's `parts.probe`)
- *   impostors  no far-body images (the sky feature's `parts.impostors`)
  *   specular   the standard BRDF without its specular terms (`corespec=0` in the page's address)
+ * (The sky's probe and far-body images have no switch a page reaches: the app registers each feature wrapped for
+ * its timings, `src/app/featureTiming.ts`, and the wrapper has the contract's members only.)
  */
 const SWITCHES: Record<string, (page: Page, off: boolean) => Promise<void>> = {
   bloom: (page, off) => page.evaluate((o) => void (globalThis as unknown as { __core: CoreHandle }).__core.setStages({ bloom: !o }), off),
   temporal: (page, off) => page.evaluate((o) => void (globalThis as unknown as { __core: CoreHandle }).__core.setStages({ temporal: !o }), off),
+  bloomhist: (page, off) => page.evaluate((o) => void (globalThis as unknown as { __core: CoreHandle }).__core.setStages({ bloomHistory: !o }), off),
   jitter: (page, off) => page.evaluate((o) => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setJitter(!o), off),
   exposure: (page, off) =>
     page.evaluate((o) => {
@@ -178,8 +179,6 @@ const SWITCHES: Record<string, (page: Page, off: boolean) => Promise<void>> = {
       r.setExposureOverride(o ? r.exposureInfo().ev100 : null);
     }, off),
   flare: (page, off) => page.evaluate((o) => void window.__test!.setCinema!({ flare: o ? false : null }), off),
-  probe: (page, off) => page.evaluate(skyParts('probe', !off)),
-  impostors: (page, off) => page.evaluate(skyParts('impostors', !off)),
   specular: async () => {},
 };
 /**

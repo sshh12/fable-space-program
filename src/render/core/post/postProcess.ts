@@ -22,6 +22,21 @@
  * touched by it. Averaging the 3 x 3 taps in that space instead let a single dark tap of 0.7 % weight pull
  * a 60,000 tap down to about 140, and a Karis average on the first bloom level clamped whatever was left
  * of an isolated source to about 1.
+ *
+ * THE BLOOM HAS A HISTORY (round picture-stability, request core-12; B10, B12). The resolved image of a
+ * source brighter than the display range and narrower than a pixel (a thin lunar crescent at the dark floor's
+ * exposure, the sun's glint on a strut's joint) does not hold its energy from frame to frame: which pixels its
+ * jittered samples reach, and so how much of it the resolve keeps against its variance clip, changes with the
+ * jitter's phase, and a glint at the mirror angle is in one frame only. The display shows the source clipped
+ * white either way; the bloom spreads the difference over a hundred pixels and more - a glow ball for one
+ * frame (the crescent Moon from orbit, 1,235 px at T 32 on two of the eight phases; the lander's joint under a
+ * turning camera, 4,381 px). With the bloom off nothing of it is left; with the jitter frozen the Moon has
+ * none. So the bloom that is mixed into the display is the chain's result blended with its own result of the
+ * frame before (BLOOM_HISTORY_WEIGHT), REPROJECTED by the scene's motion (the velocity target; the sky by the
+ * camera's rotation, as the resolve does) and brought to this frame's exposure: a steady source keeps its whole
+ * glow, a glow that changes takes a few frames to follow (a sixth of a second to 90 %), and an energy that
+ * comes and goes with the phase is averaged instead of flashed. A cut (the resolve's own reset) starts it
+ * again from the frame's bloom.
  */
 import type { FrameContext, RenderContext } from '@/core/contracts/render';
 import type { CoreApi } from '../coreApi';
@@ -42,6 +57,8 @@ export interface PostInputs {
   exposureRatio: number;
   /** 'post.reactive' (r8unorm): the history weight of a pixel is multiplied by 1 - value. */
   reactive: GPUTextureView;
+  /** The bloom's history (BLOOM_HISTORY_WEIGHT; absent: on); false: this frame's bloom alone (a measurement page's switch). */
+  bloomHistory?: boolean;
 }
 export interface PostOutputs {
   color: GPUTextureView;
@@ -96,6 +113,8 @@ export function bloomWeights(height: number): { weights: number[]; blend: number
   return { weights, blend };
 }
 export const TAA_HISTORY_WEIGHT = 0.9;
+/** Weight of the bloom's history (its result of the frame before, reprojected) in the bloom the display mixes in. */
+export const BLOOM_HISTORY_WEIGHT = 0.75;
 export const RCAS_SHARPNESS = 0.87; // exp2(-0.2): the FSR "0.2 stops" setting
 
 const TAA_FS = /* wgsl */ `
@@ -271,6 +290,32 @@ const BLOOM_UP_FS = /* wgsl */ `
 }
 `;
 
+const BLOOM_TEMPORAL_FS = /* wgsl */ `
+@group(1) @binding(0) var bloomTex: texture_2d<f32>;     // the chain's result of this frame
+@group(1) @binding(1) var prevTex: texture_2d<f32>;      // the bloom of the frame before (this pass's own output)
+@group(1) @binding(2) var velocityTex: texture_2d<f32>;
+@group(1) @binding(3) var depthTex: texture_depth_2d;
+@group(1) @binding(4) var<uniform> bt: vec4f;            // x = 1 when there is no history, y = its weight, z = exposure now / exposure of the history
+@fragment fn fs(in: FullscreenOut) -> @location(0) vec4f {
+  let cur = textureSampleLevel(bloomTex, linearClamp, in.uv, 0.0).rgb;
+  if (bt.x > 0.5) { return vec4f(cur, 1.0); }
+  // Where this texel's scene was in the frame before: the motion of the surface under it, or for the sky the
+  // camera's rotation (as the resolve reprojects).
+  let rs = vec2i(frame.renderSize.xy);
+  let q = clamp(vec2i(in.uv * frame.renderSize.xy), vec2i(0), rs - 1);
+  var velocity = textureLoad(velocityTex, q, 0).xy;
+  if (textureLoad(depthTex, q, 0) == 0.0) {
+    let ndc = vec2f(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);
+    let prev = frame.prevViewProj * vec4f(ndcRay(ndc), 0.0);
+    velocity = select(vec2f(0.0), (ndc - prev.xy / prev.w) * vec2f(0.5, -0.5), prev.w > 1e-6);
+  }
+  let prevUv = in.uv - velocity;
+  if (any(prevUv <= vec2f(0.0)) || any(prevUv >= vec2f(1.0))) { return vec4f(cur, 1.0); }
+  let hist = writeHdr(textureSampleLevel(prevTex, linearClamp, prevUv, 0.0).rgb * bt.z);
+  return vec4f(mix(cur, hist, bt.y), 1.0);
+}
+`;
+
 export class PostProcess {
   /** The projection is jittered: temporal anti-aliasing is active. */
   readonly temporal = true;
@@ -282,6 +327,14 @@ export class PostProcess {
   private readonly taaPipeline: Tracked<GPURenderPipeline>;
   private readonly downPipeline: Tracked<GPURenderPipeline>;
   private readonly upPipeline: Tracked<GPURenderPipeline>;
+  private readonly bloomTemporalLayout: GPUBindGroupLayout;
+  private readonly bloomTemporalPipeline: Tracked<GPURenderPipeline>;
+  private readonly bloomTemporalUniform: GPUBuffer;
+  /** The bloom the display mixes in, this frame's and the frame before's (they swap with the resolve's history). */
+  private bloomHistory: GPUTexture[] = [];
+  private bloomHistoryViews: GPUTextureView[] = [];
+  private bloomTemporalGroups: (GPUBindGroup | null)[] = [null, null];
+  private bloomHistoryValid = false;
   private readonly taaUniform: GPUBuffer;
   private history: GPUTexture[] = [];
   private historyViews: GPUTextureView[] = [];
@@ -316,12 +369,15 @@ export class PostProcess {
     this.taaPipeline = core.fullscreenPipeline({ label: 'core.taa', fragment: TAA_FS, layouts: [this.taaLayout], targets: [{ format: 'rgba16float' }] });
     this.downPipeline = core.fullscreenPipeline({ label: 'core.bloomDown', fragment: BLOOM_DOWN_FS, layouts: [this.downLayout], targets: [{ format: this.bloomFormat }] });
     this.upPipeline = core.fullscreenPipeline({ label: 'core.bloomUp', fragment: BLOOM_UP_FS, layouts: [this.upLayout], targets: [{ format: this.bloomFormat }] });
+    this.bloomTemporalLayout = device.createBindGroupLayout({ label: 'core.bloomTemporal', entries: [tex(0), tex(1), tex(2), tex(3, 'depth'), ubo(4)] });
+    this.bloomTemporalPipeline = core.fullscreenPipeline({ label: 'core.bloomTemporal', fragment: BLOOM_TEMPORAL_FS, layouts: [this.bloomTemporalLayout], targets: [{ format: this.bloomFormat }] });
+    this.bloomTemporalUniform = device.createBuffer({ label: 'core.bloomTemporal', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.taaUniform = device.createBuffer({ label: 'core.taa', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   }
 
   /** The stage's tracked pipelines, for `shaders.warm`. */
   pipelines(): Tracked<unknown>[] {
-    return [this.taaPipeline, this.downPipeline, this.upPipeline];
+    return [this.taaPipeline, this.downPipeline, this.upPipeline, this.bloomTemporalPipeline];
   }
 
   /** (Re)allocate the display-resolution history and the bloom chain. */
@@ -329,7 +385,7 @@ export class PostProcess {
     if (w === this.width && h === this.height) return;
     this.width = w;
     this.height = h;
-    for (const t of [...this.history, ...this.down, ...this.up, ...this.upUniforms]) t.destroy();
+    for (const t of [...this.history, ...this.down, ...this.up, ...this.upUniforms, ...this.bloomHistory]) t.destroy();
     const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC;
     const make = (label: string, format: GPUTextureFormat, tw: number, th: number): GPUTexture =>
       createTextureChecked(this.device, { label, format, size: [Math.max(1, tw), Math.max(1, th)], usage }, this.core.reportError);
@@ -353,6 +409,10 @@ export class PostProcess {
     }
     this.downViews = this.down.map((t) => t.createView());
     this.upViews = this.up.map((t) => t.createView());
+    this.bloomHistory = [0, 1].map((i) => make(`core.bloomHistory${i}`, this.bloomFormat, Math.ceil(w / 2), Math.ceil(h / 2)));
+    this.bloomHistoryViews = this.bloomHistory.map((t) => t.createView());
+    this.bloomTemporalGroups = [null, null];
+    this.bloomHistoryValid = false;
     this.scrimLevels = { views: scrimLevelIndices(this.levels).map((l) => this.downViews[l]!), width: w, height: h };
     this.downGroups = [];
     this.upGroups = [];
@@ -374,6 +434,7 @@ export class PostProcess {
     if (!t || t.hdr !== inputs.hdr || t.velocity !== inputs.velocity || t.depth !== inputs.depth || t.reactive !== inputs.reactive) {
       this.taaInputs = inputs;
       this.taaGroups = [null, null];
+      this.bloomTemporalGroups = [null, null];
     }
     // Group i reads history i (the previous frame) while rendering into the other one.
     this.taaGroups[prev] ??= device.createBindGroup({
@@ -432,6 +493,29 @@ export class PostProcess {
       pass.draw(3);
       pass.end();
     }
-    return { color: resolved, bloom: this.upViews[0]!, scrimLevels: this.scrimLevels, bloomMix: BLOOM_MIX, sharpness: RCAS_SHARPNESS };
+    // The bloom with its history (BLOOM_HISTORY_WEIGHT): this frame's into history `cur`, reading `prev`.
+    this.bloomTemporalGroups[prev] ??= device.createBindGroup({
+      label: 'core.bloomTemporal',
+      layout: this.bloomTemporalLayout,
+      entries: [
+        { binding: 0, resource: this.upViews[0]! },
+        { binding: 1, resource: this.bloomHistoryViews[prev]! },
+        { binding: 2, resource: inputs.velocity },
+        { binding: 3, resource: inputs.depth },
+        { binding: 4, resource: { buffer: this.bloomTemporalUniform } },
+      ],
+    });
+    const fresh = inputs.reset || inputs.bloomHistory === false || !this.bloomHistoryValid;
+    device.queue.writeBuffer(this.bloomTemporalUniform, 0, new Float32Array([fresh ? 1 : 0, BLOOM_HISTORY_WEIGHT * inputs.historyScale, inputs.exposureRatio, 0]));
+    {
+      const pass = encoder.beginRenderPass({ label: 'bloomTemporal', colorAttachments: [{ view: this.bloomHistoryViews[cur]!, loadOp: 'clear', storeOp: 'store' }], timestampWrites: perf.gpuPass('core.bloom') });
+      pass.setBindGroup(0, frameGroup);
+      pass.setPipeline(this.bloomTemporalPipeline.get());
+      pass.setBindGroup(1, this.bloomTemporalGroups[prev]!);
+      pass.draw(3);
+      pass.end();
+    }
+    this.bloomHistoryValid = true;
+    return { color: resolved, bloom: this.bloomHistoryViews[cur]!, scrimLevels: this.scrimLevels, bloomMix: BLOOM_MIX, sharpness: RCAS_SHARPNESS };
   }
 }

@@ -172,11 +172,13 @@ function brdfWithoutSpecular(wgsl: string, reportError: (m: string) => void): st
 /**
  * Stages of the frame a measurement page may switch off (`CoreDebugHandle.setStages`; the picture-stability
  * experiments): the bloom's share in the display (`bloom`), the temporal resolve's history (`temporal`: every frame
- * resolves from itself alone, with the jitter as it is). All on in the game; nothing but the handle sets them.
+ * resolves from itself alone, with the jitter as it is), the bloom's own history (`bloomHistory`: the bloom of each
+ * frame alone, as it was until the round picture-stability). All on in the game; nothing but the handle sets them.
  */
 export interface CoreStages {
   bloom: boolean;
   temporal: boolean;
+  bloomHistory: boolean;
 }
 
 export interface HdrPixels {
@@ -849,7 +851,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   let disposed = false;
   let historyReset = true;
   // Stages a measurement page has switched off (CoreDebugHandle.setStages); all on in the game.
-  const stages: CoreStages = { bloom: true, temporal: true };
+  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true };
   let jitterEnabled = true;
   /** The gain on what an interior view shows beyond its cabin (1 = none), following its target as the exposure does. */
   let farGain = 1;
@@ -1433,6 +1435,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       historyScale: viewTurn > (2 * Math.PI) / 180 || warp >= 50 ? 0.5 : 1,
       exposureRatio: historyExposure > 0 ? exposure / historyExposure : 1,
       reactive: resources.get('post.reactive'),
+      bloomHistory: stages.bloomHistory,
     });
     historyExposure = exposure;
     historyReset = false;
@@ -1784,6 +1787,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       setStages: (s) => {
         if (s.bloom !== undefined) stages.bloom = s.bloom;
         if (s.temporal !== undefined) stages.temporal = s.temporal;
+        if (s.bloomHistory !== undefined) stages.bloomHistory = s.bloomHistory;
         return { ...stages };
       },
     };
