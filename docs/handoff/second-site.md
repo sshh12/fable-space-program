@@ -6,6 +6,22 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 
 ## STATE (read first)
 
+- FINAL CODE: 9fddc0b6. ON ITS PAGES `shoreline`, `pad-noon`, `pad-sunset` ARE 0 px (gate, BASELINE_ONLY,
+  `logs/j10.log`); the ocean's exact spec 4 of 4, every asserted pair 0 px (pages of c4a1810e, which holds
+  9793f9d9; `logs/j9.log`). KA LAE ALONE, the same five cameras: on 9793f9d9 against its BEFORE pages (291e48ef,
+  the same core) four cameras 0 px and row-2km 11 px by 1 level near the eye -> cured in 9fddc0b6 (the rule's taps
+  6 m of ground apart); on 9fddc0b6 against 291e48ef (NOT the same core: 28 files of src/render and public/assets
+  of others between them) row-600m, climb, shore 0 px, row-2km 4 px by 1 level (water near the eye, NOT
+  ATTRIBUTED: a BEFORE on 9fddc0b6's core was not flown), pad-100m 135 px on the tower and the stack (the site's
+  and vehicle's commits between). Pictures: `out/screens/second-site/sheets-9793f9d9/` (madrakah-noon,
+  madrakah-sunset, madrakah-filed, kalae-noon: before 291e48ef | after 9793f9d9), Madrakah on the final code
+  `out/screens/second-site/after-9fddc0b6/`, Ka Lae alone `afterKalaeAlone-9fddc0b6/` and
+  `afterKalaeAlone-9793f9d9/`.
+- NOT RUN: the ocean's ahead-proof and its ceilings (class gpu), the terrain's browser suites (smoke, integrity,
+  pops, views), a full image gate on 9fddc0b6, request terrain-render-13 (not started: context). RULE SLIPS: two
+  `sed -i` edits (below); job 10 was queued while job 9 still ran (two GPU jobs of mine in the line at once).
+- Context left: under 10 %.
+
 - KA LAE'S `shoreline` MOVED BY 1600c2ff (867 px by up to 5 levels, single pixels of the shelf band at the shore,
   crop `out/screens/second-site/baselines/crop-shoreline.png`), and BY ITS LOGIC, NOT ITS CODE: on pages of
   94f2621e (the table and the near field's fix) 0 px; on 1600c2ff with only its threshold put out of reach
@@ -13,7 +29,9 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   log `logs/j7-attrib.log`). The rule "a bright bed does not tint" reached single bright pixels of Ka Lae's dark
   shelf bed (the pebbles of its basalt sand under the water). NOT THE OLD PICTURE'S FAULT: cured so that it does
   not reach a sea it was not meant for - the darkest of the pixel and four others six pixels away decides (a
-  pale-sand shelf is pale in all five, a speck is not). The gate on that commit: see the next lines.
+  pale-sand shelf is pale in all five, a speck is not): 9793f9d9. ON PAGES OF 9793f9d9 `shoreline` IS 0 px
+  (`logs/j8-final.log`). No other checkpoint moved by this round (the gate of 098a2500 below; 9793f9d9 changes
+  only the near field's rule, and only where a pixel's bed is brighter than 0.1).
 - THE IMAGE GATE on pages of 098a2500 (compare only, `logs/j6-gate.log`): 16 of 33 differ = `shoreline` (above)
   + the lead's known differences that are not this round's: 12 by 1 to 8 levels in at most 93 px (pad-noon 93,
   pad-sunset 73, ascent-10km 15, ascent-40km 17, ascent-cloud-deck 6, leo-day 5, leo-terminator 13,
