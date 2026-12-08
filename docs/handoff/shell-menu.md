@@ -2,10 +2,14 @@
 
 ## MENU-ROUND (2026-12-08, builder of the round `menu-round`; packages shell-menu and session-switch) - THE NEWEST LINE IS THE TRUTH
 
-STATE, step 2 (context: about a quarter used): ITEM 1 DONE AND PROVEN (019d6192; the golden flight on its export 38 of
-39, d534fd6218d2189d at 596,915 steps; request session-switch-12 resolved). ITEM 2's SENTENCE COMMITTED (008691f2); its
-board picture (tests/browser/app/leaveBoard.spec.ts) NOT FLOWN YET - request shell-menu-13 stays open until it is.
-Items 3 to 6 not begun. No menu or title checkpoint moved by this round (no image gate run yet).
+STATE, step 3 (context: about 210k tokens used): ITEM 1 DONE AND PROVEN (019d6192; the golden flight on its export 38
+of 39, d534fd6218d2189d at 596,915 steps; request session-switch-12 resolved). ITEM 2's SENTENCE COMMITTED (008691f2);
+its board picture (tests/browser/app/leaveBoard.spec.ts) QUEUED, NOT FLOWN (job g1, log
+out/scratch/menu-round/logs/g1-leave-board.log; the GPU line held by another builder's mission run) - request
+shell-menu-13 stays open until it is. ITEM 3 BUILT (8c6c4aa0), ITEM 4's LAB CURE BUILT (8c6c4aa0), ITEM 5's B SPEC
+WRITTEN (f9fd98da): NONE FLOWN YET. THE LAB NOW SHOWS THE CHOSEN CRAFT (the Pathfinder, the list's first): EVERY MENU
+CHECKPOINT OF THE IMAGE GATE THAT PASSES "Choose a craft" OR A PAD WITH THE LAB'S CRAFT MAY MOVE BY IT - not run yet.
+The request to the app for item 3 is not written yet (it waits for the lab's frames around the arrival).
 
 ### Item 1 - a craft that never flew and is left is rolled back, its pad free at once (request session-switch-12)
 
@@ -65,6 +69,54 @@ Items 3 to 6 not begun. No menu or title checkpoint moved by this round (no imag
   every other situation unchanged. tests/unit/shell/localLink.test.ts (the sentence on the 'local' and the 'default'
   rules); tests/unit/shell 108 passed, 1 skipped. A COMMENT OF THE APP'S still quotes the old sentence
   (tests/browser/app/menu.spec.ts:166, a comment only: the app builder's file).
+
+### Item 3 - the craft screen never offers what is not there (8c6c4aa0)
+
+- API (src/shell/types.ts, exported from '@/shell'): `ShellDeps.heroShown?(): HeroShown` - read by the shell at its
+  text clock; `HeroShown { subject: HeroSubject; vehicleId; siteId; padId; arriving: HeroArrival | null }` (what the
+  stage shows NOW: for 'turntable' the craft drawn on the pad, null while the pad stands empty);
+  `HeroArrival { unit: 'bytes' | 'pieces'; done; total: number | null }` (how far what the host fetches for the hero
+  asked has come; `total` null = it knows only that it is on its way). ABSENT: the host draws every hero at once (the
+  app until its request is built: the product is unchanged until then).
+- THE RULE (src/shell/heroArrival.ts, `heroDrawn`, `arrivalShare`, `ArrivalLine`): a turntable / site / pad hero is
+  drawn when the host draws THAT craft / site / pad; the planet and the flight always are. While the hero asked is
+  not drawn, the stage's strip holds one quiet cell, "ARRIVING <name> <n> %" (the share floored, never 100 %, never
+  less than it said for the same hero; no per cent while the host cannot say), in the STAGES card's place on the
+  craft screens and in a strip of its own at the stage's foot on a site or pad screen; a polite status
+  (`[data-testid="hero-arrival-status"]`, role status) is given "<name> is on its way." once an arrival.
+- THE KEYS (screens.ts `vehicleScreen`, the Hangar and "Choose a craft"): TAKE APART, TURN, ZOOM in the prompt bar and
+  the strip's STAGES card are offered only while the craft is drawn; X and J/L/I/K do nothing before; the burn cells
+  stay as plain cells (the definition's figures); the screen is built again when the craft arrives (its `key()`).
+  Choosing and "Choose a pad" never wait.
+- THE LAB'S CONTROL: `&herodelay=<s>` (labs/shell/main.ts): a craft arrives that many seconds after the turntable first
+  asks for it; until then the home pad stands empty and the lab's `heroShown` says its parts are arriving as pieces;
+  `__shell.hero()` has `shown`, `held`, `heldFor`.
+- PROOF: tests/unit/shell/heroArrival.test.ts 7 of 7; tests/browser/menu/heroArrival.spec.ts (before / the last frame
+  before / the first after / after / apart; keys absent then present; the status said once; the share never back;
+  the next craft arriving while "Choose a pad" goes on) - NOT FLOWN YET.
+
+### Item 4 - the shell's suite: the lab shows what the product shows (8c6c4aa0)
+
+- THE LAB'S TURNTABLE draws any presentable craft the screen names (it drew only `presentableVehicles(defs)[0]` and
+  framed every other craft as the planet): every craft is assembled when first shown, stands on the home pad's mount,
+  is taken apart by its own stage walk; the pad's vessel (the fake session's one, which the transit flies to) is drawn
+  as the craft shown last, and the transit ends at its height. So the specs that waited for `explode === 1` or the
+  hero 'turntable' (gallery x10, legibility day, menu.spec's Hangar and deploy flow, settings' Graphics) meet the
+  Pathfinder on its pad as the product does - NOT FLOWN YET.
+- SETTINGS' "A flight starts" IS A PREFERENCE OVER EVERY CRAFT (settingsScreen.ts): Outside | Cabin, the caption "Where
+  you sit at launch; a craft without a cabin starts outside". IT NAMED THE CRAFT LAST CHOSEN AND CALLED ITS INSIDE VIEW
+  "Camera" - since 929f03d8 a craft without a cabin starts outside, and no host draws a "camera" view: the product's
+  fault, cured in the product, not by naming a craft in the spec (the lead's line said the spec; the spec now passes
+  unchanged). The craft detail's "Inside view" says None for such a craft (it said Camera).
+- THE TWO LEGIBILITY LISTS: read in out/scratch/app-integration-1/logs/b5-s1-shell-menu.log - "+12" and "+7" are the
+  LINES OF THE DIFF in the failure, not texts: the lists are ONE text, "Launch Complex 6 (light)" (12 px, p2 1.70:1,
+  worst pixel 1.00:1) on the pad screen, in two states (deploy-pad-full, spawn-refused) and at night (deploy-pad).
+  To be read on the next run's picture.
+
+### Item 5 - B and C flown, the whole suite
+
+- B (929f03d8): tests/browser/menu/startView.spec.ts (f9fd98da; the lab's `lastTransit()` has the intent's `startView`
+  and the craft) - NOT FLOWN YET. THE APP'S HAND-OVER INTO THE CABIN is the app's spec (src/app/handOverView.ts).
 
 ROUND 6 IS SECTION 0c (READ FIRST) AND SECTION 12 (review 2, finding by finding). Sections 0b to 11 are the
 earlier rounds' own words; where round 6 changed what they describe, 0c and 12 say so.
