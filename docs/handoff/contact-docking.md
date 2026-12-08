@@ -8,6 +8,10 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 16, RUNNING (section 21): **ITEM 2 COMMITTED: d4ae7194 WAY 2 (vessel codec 5, island codec 6) and
+  ce6607a9 the corpus of version 5 (44 pins -> 60).** THE GOLDEN FLIGHT ON d4ae7194's EXPORT DID NOT MOVE: 38 of 39, 596,915
+  steps, d534fd6218d2189d (:526 the one red; `b16/mission-d4ae7194.log`). The gate on ce6607a9's export: RUNNING. Item 3 (the
+  version-6 fixture from d4ae7194's export): next.
 - 2026-12-08, builder 16, RUNNING (section 21): **ITEM 1 DONE: 6bd3fa89 ISLAND CODEC VERSION 6, `settle` AND `clearing`
   ARE ISLAND INPUTS** (`Island.settle` / `setClearing` stay as thin senders); golden flight on its export 38 of 39, 596,915
   steps, d534fd6218d2189d (:526 tile identity the one red; `b16/mission-6bd3fa89.log`); the eight-directory gate on its export
@@ -3648,3 +3652,55 @@ destructed in the continuation), "wreck-3~fairing#panel0", "gone~apex-cover" (a 
 launched craft's), a merge tick, and eleven kinds queued (command, levers, helm, timer, reference, rate, protect beyond the
 cap, remove, add, destruct, mergeAt). fixtureV5.test.ts holds it in three rows as the others (a member by its state hash).
 On 13500671's export fixtureV1..V5: 20 passed (`b16/fixtures-13500671.log`).
+
+### 21.1 Item 1: `settle` AND `clearing` ARE ISLAND INPUTS (6bd3fa89; "THE ISLAND'S BYTES AND THE STREAM CHANGE: ISLAND CODEC VERSION 6")
+
+| what | where |
+|---|---|
+| `{ kind: 'settle'; vesselId }`, `{ kind: 'clearing'; a; b; on; sinceTick }` in `IslandInput`; their index appended to the kinds (version 6) | api.ts, codec.ts `INPUT_KINDS` |
+| `encodeIslandInput` / `decodeIslandInput` write and read them (version 6; version 5 refuses them; an island with one queued is not written in 5) | codec.ts |
+| `INPUT_REPLICATION`: both `replica: 'apply'`, `steps: 'always'`; refused 'No vessel' for an id that is no member (a clearing taken away that is not there: accepted, nothing changes) | api.ts, island.ts `applyNow` |
+| `Island.settle` and `Island.setClearing` STAY, AS THIN SENDERS: the input of `ISLAND_CALL_ACCOUNT` applied at once where the island stands, as the call was (no shadow voided, as before) | island.ts |
+
+Why thin senders and not gone: src/universe calls both (the journaled proxy, the 'clearing' effect, the replay of stored rows);
+request universe-directory-41 says what the host changes (send them as inputs, journaled as 'input' rows, carried by the
+`input` operation) and keeps the replay of old rows on the thin senders. ONE LINE OF src/universe DOES NOT TYPE-CHECK SINCE
+6bd3fa89 (messages.ts:1793: `Uncarried` lacks 'input settle' / 'input clearing'; vitest unaffected): the request's first change.
+Cases (tests/unit/sim-island/inputCarrier.test.ts, 24): both kinds in the round trip and the queue bytes; refused by version 5;
+for each, server and replica given its bytes at its tick, when queued or at once are ONE replicated hash at the first landing
+after it, the next control tick and a second later (a replica not given it is not); the thin senders are the inputs byte for
+byte; a journal of both (at once, queued, made and taken away) replayed on its checkpoint is the live island byte for byte.
+
+### 21.2 Item 2: `retired` BOUNDED BY WAY 2 (d4ae7194 "... VESSEL CODEC VERSION 5"; ce6607a9 the corpus)
+
+THE RULE (src/sim/vessel/ended.ts): a division derives a piece's id `<L>~<r>` only from a craft of lineage L (L the launched
+craft at the top of the lineage), and a craft of lineage L comes into being only by a division of one; a part named r may
+come into such a craft later (a weld keeps an absorbed part's name where the base's craft has none). So THE VESSELS THAT CAN
+DERIVE AN ENDED ID ARE THOSE THAT HOLD A CRAFT OF ITS LINEAGE, and every one of them keeps its record: `Vessel.endedIds`, one
+record a root `{ lineage, root, through }` (`through`: the highest generation ended; `<L>~<r>` is 1). A launched craft's own id
+and an assembly's are never derived again and are kept by nobody.
+- WHERE IT HAPPENS: a weld gives the base the absorbed piece's id where it holds its lineage (weld.ts) and the island gives it
+  to every member of the lineage at the weld's `replace` (on every holder: ops.ts `welded` after the vessel is replaced); a
+  division gives each piece the records of its lineages (split.ts, the fairing's panels); a dock and the clamps' weld join
+  both; a vessel that enters shares the records of its lineages with the members of the same, both ways (`shareEnded`).
+- THE BYTES: vessel codec version 5, a block ENDED written ONLY WHEN THERE ARE ANY - a vessel that keeps none has version 4's
+  body to the byte and its state hash (the golden flight did not move). Island codec version 6: no retired list; members'
+  vessels of version 5. Written in an older island version: vessels of version 4 and the retired list from the members.
+- THE ISLAND: no set of its own. `retiredIds()` derived (the members' records expanded, sorted; one empty object while none);
+  `issuedId` reads the members' records (`through`: never a generation that ended); `retire(ids)` stays (journal rows of
+  before) and returns the ids no member can derive; `retiredDroppedOnRead` names what a version-1-to-5 body's list lost.
+- READING 1 TO 5: each id of the retired list to every member that holds a craft of its lineage; dropped (and named) when no
+  member does or it is a launched craft's or an assembly's. NONE LOST THAT COULD RETURN: the v5b fixture's two dropped ids
+  are a launched craft's ("gone-2") and one of a lineage no member holds ("gone~apex-cover"); the other fixtures retired none.
+- BOUNDED BY THE MEMBERS ALIVE: retiredGrowth (32 welds and breaks of one cover) - one record whose count grows; the island's
+  blob within 16 B of its first size (it grew 19.7 B a weld before); the pieces gone, the island's bytes are those of an
+  empty island at that tick, to the byte.
+- THE LAW STANDS: islandBytes' cover welded and broken off (`~2`, `~3`, server and replica, the state copy's rings) as before;
+  A WELDED PIECE MOVED TO ANOTHER ISLAND BY VALUE (its bytes alone) AND BROKEN OFF THERE IS `~2`; the island it left keeps none.
+- WHAT IS NOT COVERED (as before, by the island): an id ended in one island is not known to a vessel of its lineage in another
+  island that never met one that keeps it - the directory's tombstone (lineage.ts `isRetired`) stands behind it, as before.
+- THE CORPUS (ce6607a9): the 16 blobs of version 5 (the six codec scenes, the nine fleet scenes, the new 'coasting-ended')
+  written from the export of d4ae7194 by record.ts's rule (`b16/record-corpus.test.ts`); no old blob re-recorded; corpus.json
+  16 entries added, none changed. tools/dev/guard-pins: 44 pins before, 60 after (the 16 added, none replaced).
+- Request universe-directory-41, second part: what src/universe no longer needs (`retiredWith`, the `retired` of an add row,
+  carrying `retiredIds()` into another island); harmless while it stays.
