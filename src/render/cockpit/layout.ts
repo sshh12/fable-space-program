@@ -10,6 +10,7 @@
 import type { CapsuleMouldLineDef, DefLibrary } from '@/core/contracts/defs';
 import type { MfdPage } from '@/core/contracts/ui';
 import { DefError, getSection, listSections } from '@/core/defs/loader';
+import type { ShakeDisplay } from './shake';
 
 export type MaterialDetail = 'none' | 'paint' | 'brushed' | 'quilt' | 'weave' | 'upholstery' | 'webbing' | 'velcro' | 'ribbed' | 'knurl' | 'rubber' | 'cast';
 
@@ -277,7 +278,15 @@ export interface ExperienceDef {
    * Structure-borne vibration: displacement amplitude per (m/s^2) of thrust acceleration and per kPa of q;
    * the q term is multiplied by 1 + peak exp(-((M - mach) / width)^2) (transonic buffet).
    */
-  vibration: { perAccel: number; perKpa: number; maxAmplitude: number; frequencies: number[]; buffet: { peak: number; mach: number; width: number } };
+  vibration: {
+    perAccel: number;
+    perKpa: number;
+    maxAmplitude: number;
+    frequencies: number[];
+    buffet: { peak: number; mach: number; width: number };
+    /** How the shake is shown at the frame rate the frames are drawn at (shake.ts; request cockpit-23). */
+    display: ShakeDisplay;
+  };
 }
 
 /** Thresholds of the caution and warning lamps (fractions of the snapshot's own limits, g). */
@@ -439,6 +448,8 @@ export function validateLayout(l: CockpitLayoutDef, mould: CapsuleMouldLineDef, 
   const sh = l.lighting.sheathHint;
   if (!Array.isArray(sh) || sh.length < 1 || sh.some((p, i) => !(p[0] > 0 && p[1] > 0) || (i > 0 && !(p[0] > sh[i - 1]![0] && p[1] >= sh[i - 1]![1])))) fail('lighting.sheathHint: pairs [intensity, cd/m^2], both positive and rising');
   if (l.experience.vibration.frequencies.length === 0) fail('experience.vibration.frequencies: at least one frequency');
+  const sd = l.experience.vibration.display;
+  if (!sd || !(sd.passShare > 0 && sd.passShare < sd.stopShare && sd.stopShare <= 1) || !(sd.maxTurnPixels > 0) || !(sd.referenceDistance > 0)) fail('experience.vibration.display: 0 < passShare < stopShare <= 1, maxTurnPixels > 0, referenceDistance > 0');
   if (mould.windows.length + 1 > MAX_WINDOWS) fail(`at most ${MAX_WINDOWS - 1} windows besides the hatch window (occlusion slots)`);
   if (l.console.displays.length > MAX_DISPLAYS) fail(`at most ${MAX_DISPLAYS} displays (occlusion slots)`);
   const t = l.transport;

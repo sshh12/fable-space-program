@@ -70,6 +70,7 @@ import {
 } from './shaders';
 import { boundingRadius, CabinSunMap, sunMapLayout, sunTileUniform, type SunMapLayout } from './sunmap';
 import { atlasBands, PAINTED_TEXEL_BYTES, UploadAccount, writeSliced, type UploadStep } from './upload';
+import { shakeAxis, shakePlan } from './shake';
 
 export interface CockpitFeatureOptions {
   /** The shared navball renderer; its view is published as 'ui.navball' when nobody else has. */
@@ -115,7 +116,14 @@ export interface CockpitFrameStats {
   /** Windows another part of the vessel covers this frame (they let nothing in). */
   covered: string[];
   tunnel: number;
+  /** The shake's amplitude as the layout asks for it at this vessel's thrust and dynamic pressure, m (0: none). */
   vibration: number;
+  /**
+   * How the shake is shown this frame (shake.ts, request cockpit-23): the frame rate it is shown for, each
+   * component's weight (0: above the band), the pixel bound's scale and the frame-to-frame turn in pixels at the
+   * layout's reference distance; null when the cabin does not shake.
+   */
+  shake: { fps: number; weights: number[]; scale: number; turnPixels: number } | null;
   displayBrightness: number;
   prepareMs: number;
   /**
@@ -351,10 +359,12 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
   let snapSmoothed = false;
   let tunnel = 0;
   let prevVib: Vec3 = v3.zero();
+  /** The frame interval the shake is shown for, smoothed (s). */
+  let shakeDt = 1 / 60;
   let lastLod: LodName | null = null;
   let lastStates: ControlState[] = [];
   let debugView = 0;
-  const st: CockpitFrameStats = { cabin: 'none', pipelines: false, detailMaps: 'none', active: false, layout: null, vesselId: null, vesselActive: false, lod: null, inside: false, triangles: 0, shadowTriangles: 0, drawnTriangles: 0, polys: 0, patches: 0, sunLit: false, covered: [], tunnel: 0, vibration: 0, displayBrightness: 0, prepareMs: 0, upload: [] };
+  const st: CockpitFrameStats = { cabin: 'none', pipelines: false, detailMaps: 'none', active: false, layout: null, vesselId: null, vesselActive: false, lod: null, inside: false, triangles: 0, shadowTriangles: 0, drawnTriangles: 0, polys: 0, patches: 0, sunLit: false, covered: [], tunnel: 0, vibration: 0, shake: null, displayBrightness: 0, prepareMs: 0, upload: [] };
   /** The layout whose upload `st.upload` records. */
   let uploadOf: string | null = null;
 
@@ -765,14 +775,22 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
         const bf = exp.vibration.buffet;
         const buffet = 1 + bf.peak * Math.exp(-(((vessel.aero.mach - bf.mach) / bf.width) ** 2));
         const amp = Math.min(exp.vibration.maxAmplitude, exp.vibration.perAccel * accel + exp.vibration.perKpa * (vessel.aero.q / 1000) * buffet);
+        // The frame rate the frames are drawn at, smoothed over some ten frames: the shake is shown band-limited
+        // under its Nyquist rate and with its frame-to-frame turn bounded in the frame's pixels (shake.ts, request
+        // cockpit-23). Its velocity is the resolve's through the previous offset (`prevOrigin` below).
+        shakeDt += (Math.min(1 / 15, Math.max(1 / 240, frame.realDt)) - shakeDt) * 0.1;
         if (amp > 1e-6) {
           const fs = exp.vibration.frequencies;
-          const w = 1 / Math.sqrt(fs.length);
-          const comp = (seed: number): number => fs.reduce((s, f, k) => s + Math.sin(2 * Math.PI * f * clock + seed * (k + 1) * 2.399) * w, 0);
-          vib = { x: amp * comp(1), y: amp * comp(2) * 0.6, z: amp * comp(3) };
-        }
+          const pixelsPerMetre = frame.renderSize[1] / (2 * Math.tan(frame.camera.fovY / 2)) / exp.vibration.display.referenceDistance;
+          const plan = shakePlan(fs, amp, 1 / shakeDt, pixelsPerMetre, exp.vibration.display);
+          vib = { x: shakeAxis(fs, plan, amp, clock, 1), y: shakeAxis(fs, plan, amp, clock, 2) * 0.6, z: shakeAxis(fs, plan, amp, clock, 3) };
+          st.shake = { fps: 1 / shakeDt, weights: plan.weights, scale: plan.scale, turnPixels: plan.turnPixels };
+        } else st.shake = null;
         st.vibration = amp;
-      } else st.vibration = 0;
+      } else {
+        st.vibration = 0;
+        st.shake = null;
+      }
       const origin = v3.add(origin0, quat.rotate(q, vib));
       const prevOrigin = v3.add(prevOrigin0, quat.rotate(prevQ, prevVib));
       prevVib = vib;
@@ -1132,6 +1150,7 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       farFrames = 0;
       snapSmoothed = true;
       prevVib = v3.zero();
+      shakeDt = 1 / 60;
       displays?.resetTemporal();
       // (The shadow maps of the lamps and of the sun are rendered again in the next frame, from the scene as it
       // is: a map kept from the frames before is a history, even where its key says it still fits.)
