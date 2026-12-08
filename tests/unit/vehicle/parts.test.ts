@@ -15,7 +15,7 @@ import { capsuleOpenings, projectToShell, shieldGlowLuminance } from '@/render/v
 import { HATCH_WINDOW } from '@/render/vehicle/parts/payload';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { partHasVisual, presentableVehicleIds, presentableVehicles } from '@/core/access/presentable';
-import type { CapsuleMouldLineDef, DefLibrary, PartDef, VehicleDef } from '@/core/contracts/defs';
+import type { CapsuleMouldLineDef, DefLibrary, DockingPortModuleDef, PartDef, VehicleDef } from '@/core/contracts/defs';
 import type { PartSnapshot } from '@/core/contracts/sim';
 import type { BuiltMesh } from '@/render/vehicle/geom/builder';
 import { fsDefSource } from '@/core/defs/fsSource';
@@ -56,6 +56,20 @@ const shownPartIds = (): string[] => Object.keys(defs.parts).filter((id) => part
 const shownParts = (): PartDef[] => Object.values(defs.parts).filter((p) => partHasVisual(defs, p.id));
 const shownVehicleIds = (): string[] => presentableVehicleIds(defs);
 const shownVehicles = (): VehicleDef[] => presentableVehicles(defs);
+
+/**
+ * How far a part's model stands above its defined top (`PartDef.bounds.yMax`) BY DESIGN, m: 0 for every part but a
+ * docking port (generator 'dock.port'), whose GUIDE PETALS reach past its mating plane into the mated port's open
+ * bore. The plane is the part's top and the dockingPort module's node: what the contact and the docking geometry
+ * are made of, a field of the simulation that a model does not move (docs/PACKAGE_RULES.md 7a). So the bounds keep
+ * the plane, and the model check allows exactly the petals' height its visual file declares (`petalHeight`).
+ */
+function reachAboveTop(def: PartDef): number {
+  if (def.visual?.generator !== 'dock.port') return 0;
+  const h = def.visual.params['petalHeight'];
+  if (typeof h !== 'number') throw new Error(`visuals/parts/${def.id}: a docking port states its petals' height (petalHeight)`);
+  return h;
+}
 
 describe('part visuals', () => {
   it('every part of a presentable vehicle has a visual file and a registered generator; the lunar stack is presentable', () => {
@@ -130,7 +144,7 @@ describe('part visuals', () => {
     }
   });
 
-  it('posed parts agree with PartDef.bounds within 5 %', () => {
+  it('posed parts agree with PartDef.bounds within 5 % (a docking port: with its guide petals above its top)', () => {
     const rows: string[] = [];
     for (const vehicleId of shownVehicleIds()) {
       const seen = new Set<string>();
@@ -142,13 +156,36 @@ describe('part visuals', () => {
         const c = boundingCylinder([g]);
         const size = Math.max(def.bounds.radius, def.bounds.yMax - def.bounds.yMin);
         const tol = 0.05 * size;
-        rows.push(`${p.def.padEnd(28)} r ${c.radius.toFixed(3)} / ${def.bounds.radius}   y ${c.yMin.toFixed(3)} .. ${c.yMax.toFixed(3)} / ${def.bounds.yMin} .. ${def.bounds.yMax}`);
+        const reach = reachAboveTop(def);
+        rows.push(`${p.def.padEnd(28)} r ${c.radius.toFixed(3)} / ${def.bounds.radius}   y ${c.yMin.toFixed(3)} .. ${c.yMax.toFixed(3)} / ${def.bounds.yMin} .. ${def.bounds.yMax}${reach > 0 ? ` (+ ${reach} of petals)` : ''}`);
         expect(Math.abs(c.radius - def.bounds.radius), `${p.def}: radius ${c.radius} vs ${def.bounds.radius}`).toBeLessThanOrEqual(0.05 * def.bounds.radius);
         expect(Math.abs(c.yMin - def.bounds.yMin), `${p.def}: yMin ${c.yMin} vs ${def.bounds.yMin}`).toBeLessThanOrEqual(tol);
-        expect(Math.abs(c.yMax - def.bounds.yMax), `${p.def}: yMax ${c.yMax} vs ${def.bounds.yMax}`).toBeLessThanOrEqual(tol);
+        expect(Math.abs(c.yMax - (def.bounds.yMax + reach)), `${p.def}: yMax ${c.yMax} vs ${def.bounds.yMax}${reach > 0 ? ` + ${reach} of petals` : ''}`).toBeLessThanOrEqual(tol);
       }
     }
     console.log(rows.join('\n'));
+  });
+
+  it("a docking port's model stands above its mating plane by its guide petals' declared height, no more and no less, within its radius", () => {
+    // No presentable vehicle carries a port yet (the fleet's models are to come): each port with a model is posed
+    // here in the module states of the first vehicle of the library that carries it, so the petals' rule of the
+    // test above is held from the day the model was authored (assets of the trailer effort, 2026-12-07).
+    const ports = shownParts().filter((d) => d.visual!.generator === 'dock.port');
+    expect(ports.map((d) => d.id).length).toBeGreaterThan(0);
+    for (const def of ports) {
+      const vehicle = Object.values(defs.vehicles).find((v) => v.parts.some((p) => p.def === def.id));
+      expect(vehicle, `${def.id}: carried by a vehicle of the library`).toBeDefined();
+      const p = referenceParts(vehicle!.id).find((x) => x.def === def.id)!;
+      const c = boundingCylinder([posedPart(visualOf(def.id), { def, modules: p.modules }, 0)]);
+      const port = def.modules.find((m): m is DockingPortModuleDef => m.type === 'dockingPort')!;
+      // The mating plane (the dockingPort module's node) is the part's top.
+      expect(def.attachNodes.find((n) => n.id === port.node)!.pos[1]).toBe(def.bounds.yMax);
+      const reach = reachAboveTop(def);
+      expect(reach).toBeGreaterThan(0);
+      const tol = 0.05 * Math.max(def.bounds.radius, def.bounds.yMax - def.bounds.yMin);
+      expect(Math.abs(c.yMax - (def.bounds.yMax + reach)), `${def.id}: top ${c.yMax} vs ${def.bounds.yMax} + ${reach} of petals`).toBeLessThanOrEqual(tol);
+      expect(Math.abs(c.radius - def.bounds.radius), `${def.id}: radius ${c.radius} vs ${def.bounds.radius}`).toBeLessThanOrEqual(0.05 * def.bounds.radius);
+    }
   });
 
   it('mated attach interfaces meet within 5 mm with no interpenetration above 5 mm', () => {

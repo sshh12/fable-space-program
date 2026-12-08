@@ -1,5 +1,6 @@
 /** Registers every part generator. Import this module once before calling `generatePart`. */
 import { capsuleApexCover, capsuleMouldline } from './capsule';
+import { dockPort, moduleHab, moduleService, rcsQuad } from './dock';
 import { engineLiquid } from './engine';
 import { landerAscent, landerDescent, landerLegs } from './lander';
 import { fairingPetals, lesTower } from './payload';
@@ -21,6 +22,10 @@ registerGenerator('lander.ascent', landerAscent);
 registerGenerator('lander.legs', landerLegs);
 registerGenerator('fairing.petals', fairingPetals);
 registerGenerator('les.tower', lesTower);
+registerGenerator('dock.port', dockPort);
+registerGenerator('rcs.quad', rcsQuad);
+registerGenerator('module.service', moduleService);
+registerGenerator('module.hab', moduleHab);
 
 export { generatePart, generatorIds, hasGenerator, registerGenerator } from './registry';
 export type { GenContext, PartAnim, PartGenerator, PartLight, PartModel, PartVisual, PoseInput, PoseOpts, PoseSink } from './types';

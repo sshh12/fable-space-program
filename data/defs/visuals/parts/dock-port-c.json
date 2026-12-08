@@ -1,0 +1,20 @@
+{
+  "generator": "dock.port",
+  "params": {
+    "skin": "paint-white-b",
+    "petal": "paint-white-b",
+    "bore": 0.4,
+    "housingRadius": 0.7,
+    "skirt": 0.08,
+    "collarHeight": 0.13,
+    "troughDepth": 0.04,
+    "outerLand": 0.06,
+    "innerLand": 0.07,
+    "petalHeight": 0.26,
+    "petalWidth": 0.3,
+    "petalLeanDeg": 16,
+    "petalThickness": 0.022,
+    "hooks": 12,
+    "lamps": 2
+  }
+}

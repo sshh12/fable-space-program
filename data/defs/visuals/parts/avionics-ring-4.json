@@ -1,0 +1,14 @@
+{
+  "generator": "module.service",
+  "params": {
+    "skin": "mli-silver",
+    "aft": "mli-silver",
+    "radiator": "paint-white",
+    "radiators": 8,
+    "radiatorWidth": 0.9,
+    "radiatorY0": 0.12,
+    "radiatorY1": 0.48,
+    "radiatorPhaseDeg": 22.5,
+    "frameWidth": 0.06
+  }
+}

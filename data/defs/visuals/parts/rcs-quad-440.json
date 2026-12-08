@@ -1,0 +1,9 @@
+{
+  "generator": "rcs.quad",
+  "params": {
+    "skin": "paint-white-b",
+    "exitRadius": 0.042,
+    "nozzleLength": 0.14,
+    "housingHalf": 0.1
+  }
+}

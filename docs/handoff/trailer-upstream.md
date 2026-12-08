@@ -1,6 +1,7 @@
 # trailer-upstream: the trailer effort's bundle merged into main (running state)
 
-STATE (always true): started 2026-12-07; step 1 (bugfixes) committed (B01, B02, B36, B28); step 2 (assets) next.
+STATE (always true): started 2026-12-07; step 1 (bugfixes) committed (B01, B02, B36, B28); step 2 (assets) committed,
+its browser look, image gate and golden flight under way; step 3 (tooling) applied in the tree, not committed.
 Bundle: C:\dev\fable-trailer\out\trailer\upstream\ as of 2026-12-06 15:13 (report.json: no worktree file is newer;
 not regenerated). Decisions: docs/qa/v2/trailer-platform-feedback.routing.md.
 
@@ -47,6 +48,34 @@ not regenerated). Decisions: docs/qa/v2/trailer-platform-feedback.routing.md.
   test API's `__test.pilot.start()` still throws to its caller (a test asked; it hears why). Test:
   tests/unit/app/pilot.test.ts (a target-less pad scenario: start throws, startOrReport three frames = one report,
   disengaged; then lunar-direct engages). The bundle's own suggestion of a target-less ascent pilot is not built.
+- B02 FOLLOW-UP (9c75d828): the new field made tests/unit/client/conformance.test.ts red in 9 cases (NetSession
+  against LocalSession, field by field) from f2c3ee13 until the table got its row (a NetSession has no objectives on
+  the wire and leaves the optional field out). Found by the assets' candidate run, not by my first at-head run
+  (which ran tests/unit/session and tests/unit/fakes only).
+- ASSETS (step 2): assets.diff applied whole by `git apply` (blobs as the bundle's). THE DEFINITIONS' HASH MOVES
+  99f378ec130e81af -> 68b519d6c1dd68f9 (hashLibrary at HEAD and at HEAD + the seven visual files). PINS: none in the
+  tree - every expectation computes `hashLibrary(defs)` live (tests/net/server/five.test.ts:52 against the stack's
+  server, which serves the same commit); the 16-hex hashes of tests/unit/sim-vessel/corpus/corpus.json and
+  tests/unit/sim-island/fixtures/island-v1.json are what EARLIER builds wrote and stay. Found by running, on an
+  export of HEAD + the ten files (scratchpad candidate.mjs, out/scratch/trailer-upstream/): tools/dev tests/unit/net
+  tests/unit/server tests/unit/client tests/unit/sim-island tests/unit/sim-vessel tests/universe tests/unit/vehicle =
+  200 files, 1898 passed, 7 skipped, 14 red: the 9 of B02 above (fixed) and the 5 known (wreckStream :375 :506
+  :537, transport's stand-alone proxy, headSnapshot). No vehicle becomes presentable as a whole (each still has
+  launcher or fairing parts without a visual): the Kestrel LF and the Atoll draw once those are gone.
+- THE PETALS AND THE BOUNDS TEST (tests/unit/vehicle/parts.test.ts): CHOSEN - the bounds keep the mating plane and
+  the test allows exactly the petals' declared height above it. Why: the part's top IS its mating plane, the
+  dockingPort module's node, which contact and docking are made of (a sim field: never moved for a model), and the
+  petals reach past it into the mated port's bore by design; raising yMax would move the sim. `reachAboveTop(def)`:
+  0 for every part, the visual's `petalHeight` for a 'dock.port' (read from the file, no name in the test). The
+  presentable-vehicles test uses it; a NEW case poses each port with a model in the first vehicle that carries it
+  (no presentable vehicle carries one yet) and holds top = plane + petals (c 0.760 = 0.5 + 0.26, h 1.18 = 0.8 +
+  0.38) and the radius within 5 %.
+- FOUND AND NOT CHANGED (for fleet-models-pads, before these vehicles become presentable): posing EVERY part with a
+  model against its bounds, the new models differ beyond 5 % elsewhere - atoll-core radius 3.249 m vs 2.2 (the
+  antenna dish on its 0.9 m boom); dock-port-c / -h yMin -0.08 / -0.45 m vs 0 (the skirt below the base, into the
+  part under it); rcs-quad-220 / -440 radius 0.226 vs 0.28 and yMin -0.015 vs 0 (the plate a hair under the base).
+  Every older part with a model is within 5 %. The presentable-vehicles test will name these the day their
+  vehicles are presentable.
 - Pre-existing red seen at the first at-head run (f2c3ee13, tests/unit/session + tests/unit/fakes: 363 of 364):
   tests/unit/fakes/deprecated.test.ts 'no file looks a vehicle definition up by a value' - `src/app/menu.ts:894:
   const vehicle = mission ? defs.vehicles[mission.vehicle] : undefined;`. Not of this merge (the feedback's 3.1
