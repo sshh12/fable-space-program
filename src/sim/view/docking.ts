@@ -41,6 +41,7 @@ function portOf(part: PartRuntime | undefined): { def: DockingPortModuleDef; sta
 }
 
 const ALL_WITHIN = { lateral: true, angle: true, roll: true, closing: true, lateralSpeed: true, rate: true } as const;
+const NONE_WITHIN = { lateral: false, angle: false, roll: false, closing: false, lateralSpeed: false, rate: false } as const;
 
 /** The read-out of a pair that is docked: the faces are on each other, and nothing is left to measure. */
 function docked(ownPort: string, targetPort: string, compatible: boolean, targetArmed: boolean): DockingReadout {
@@ -80,12 +81,20 @@ export function dockingReadout(a: ViewVessel, t: ViewVessel | null, craft: Targe
   const uT = quat.rotate(tv.q, ft.u);
   const wT = v3.cross(nT, uT);
   // The misalignment as a rotation vector: about which axis the own port's axis is turned away from the mated direction, by how much.
+  // (Turned by half a turn exactly, TAIL FIRST, every axis across the port's turns it there and the cross product has no
+  // direction: the turn is read about the target port's roll reference, so the needle shows 180 degrees and not "aligned".
+  // Aligned exactly, the vector is zero.)
   const back = v3.neg(quat.rotate(v.q, fo.n));
   const turn = v3.cross(nT, back);
   const sine = v3.len(turn);
-  const tilt: Vec3 = sine > 1e-12 ? v3.scale(turn, m.angle / sine) : v3.zero();
+  const tilt: Vec3 = sine > 1e-12 ? v3.scale(turn, m.angle / sine) : m.angle > Math.PI / 2 ? v3.scale(uT, m.angle) : v3.zero();
   const soft = own.state.state === 'soft' && target.state.state === 'soft';
   const faces = Math.hypot(m.axial, m.lateral);
+  // BEHIND THE TARGET'S FACE by more than the pair's capture range the island judges no capture (`atTheFaces` of
+  // src/sim/island/docking.ts): every lamp reads out there - the envelope is a volume in front of the face, and a pilot
+  // inside the station is not told she is inside it. Within the range on either side of the face the lamps are the
+  // envelope's, as the island judges it.
+  const judged = m.axial >= -envelope.range;
   return {
     ownPort: ownKey,
     targetPort: craft.portId,
@@ -98,7 +107,7 @@ export function dockingReadout(a: ViewVessel, t: ViewVessel | null, craft: Targe
     closing: m.closing,
     lateralSpeed: m.lateralSpeed,
     rateDegPerS: m.rate / DEG,
-    within: withinEnvelope(m, envelope),
+    within: judged ? withinEnvelope(m, envelope) : { ...NONE_WITHIN },
     phase: soft ? 'soft' : faces <= DOCKING_INSTRUMENT_RANGE ? 'approach' : 'far',
   };
 }
