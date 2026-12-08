@@ -301,12 +301,13 @@ test.describe('clouds', () => {
     await settle(page, 8);
     const status = await page.evaluate(() => window.__atmo!.feature.status());
     console.log(`status with the baked coverage map: ${JSON.stringify(status)}`);
-    expect(status).toEqual({ tablesReady: true, noiseReady: true, coverage: { loaded: 1, total: 1 } });
+    // (`refining`: the maps drawn from their reduced cover while the full one is on its way; 0 once idle.)
+    expect(status).toEqual({ tablesReady: true, noiseReady: true, coverage: { loaded: 1, total: 1, refining: 0 } });
     await openLab(page, `clouds=0&relief=0&sky=0&ev=${EV}`);
     await settle(page, 8);
     const without = await page.evaluate(() => window.__atmo!.feature.status());
     console.log(`status without clouds: ${JSON.stringify(without)}`);
-    expect(without).toEqual({ tablesReady: true, noiseReady: true, coverage: { loaded: 0, total: 0 } });
+    expect(without).toEqual({ tablesReady: true, noiseReady: true, coverage: { loaded: 0, total: 0, refining: 0 } });
     await expectNoErrors(page, pageLog);
   });
 });
