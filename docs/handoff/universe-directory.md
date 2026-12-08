@@ -28,8 +28,9 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   1,483 KILLS AND RESTORES, 9,935 OPERATIONS COMPARED, 0 SEQUENCES DIFFER (F19: 1 on ac8bd457, 246 on 4be55f3e); its
   host-restore line (the away body) green. 251-500 (sr2): 1,502 kills, 9,971 operations, 0 differ; 501-750 (sr3): 1,489,
   9,945, 0; 751-1,000 (sr4): 1,474, 9,777, 0. **THE RESTORE LANE WITH SHARED HOSTS IN PROCESS, SEEDS 1-1,000: 5,948 KILLS
-  AND RESTORES, 39,628 OPERATIONS COMPARED, 0 SEQUENCES DIFFER.** Over the mirror (smr1..4) UNDER WAY; the island gate
-  shared after it. Context: about 30 % left at this line.
+  AND RESTORES, 39,628 OPERATIONS COMPARED, 0 SEQUENCES DIFFER.** **OVER THE MIRROR (`HOST_RIG_PORT=mirror`), SEEDS 1-1,000
+  (smr1..4, 765 / 815 / 685 / ~700 s): THE SAME 5,948 KILLS AND 39,628 OPERATIONS, 0 SEQUENCES DIFFER.** The island gate
+  with shared hosts 1-3,000 (sg1..3, 1,000 each) UNDER WAY. Context: about 25 % left at this line.
 - f6b0e7be's GATES: tests/universe AT-HEAD (f20/g1-universe.log, 137 s) 903 passed, 3 skipped, 0 red. THE EIGHT
   DIRECTORIES AT-HEAD (f20/g1-lead.log, 407 s): 2,216 passed, 7 skipped, 8 red - the known four (wreckStream's two,
   transport's proxy, headSnapshot) AND tests/unit/sim-island/fixtureV7.test.ts and fixtureV6b.test.ts, 2 each ("flown on
