@@ -666,9 +666,10 @@ function statedLimits(layout: Codec<LimitsOnTheWire>): Codec<R['limits']> {
  * contact. Nothing is written for them; a receiver reads the default document's values, and no client reads the
  * fields. They join the wire at the next protocol step, with the other rule fields that are stated in the rules
  * and not carried. A key of `UniverseRules['contact']` that is in neither list fails to compile here.
- * (The last two: request server-persistence-15, the tolerance of a piece of debris in a lasting contact.)
+ * (The two before the last: request server-persistence-15, the tolerance of a piece of debris in a lasting contact.
+ * The last: request universe-directory-36, the host's bound of an island's work.)
  */
-const UNSENT_CONTACT_KEYS = ['speculativeMargin', 'sweepSlack', 'contactReach', 'impactTolerance', 'penetrationSlop', 'correctionFraction', 'correctionMaxSpeed', 'impactTime', 'hypervelocityReferenceSpeed', 'explosionReachMinDeltaV', 'restRollingTime', 'outcomePositionTolerance', 'outcomeVelocityTolerance', 'outcomeAngleTolerance', 'outcomeFollowTime', 'fragmentMergeMass', 'fragmentMergeDistance', 'contactPairBudget', 'debrisOutcomePositionTolerance', 'debrisOutcomeVelocityTolerance'] as const satisfies readonly (keyof R['contact'])[];
+const UNSENT_CONTACT_KEYS = ['speculativeMargin', 'sweepSlack', 'contactReach', 'impactTolerance', 'penetrationSlop', 'correctionFraction', 'correctionMaxSpeed', 'impactTime', 'hypervelocityReferenceSpeed', 'explosionReachMinDeltaV', 'restRollingTime', 'outcomePositionTolerance', 'outcomeVelocityTolerance', 'outcomeAngleTolerance', 'outcomeFollowTime', 'fragmentMergeMass', 'fragmentMergeDistance', 'contactPairBudget', 'debrisOutcomePositionTolerance', 'debrisOutcomeVelocityTolerance', 'islandWorkPerTick'] as const satisfies readonly (keyof R['contact'])[];
 type UnsentContactKey = (typeof UNSENT_CONTACT_KEYS)[number];
 type ContactOnTheWire = Omit<R['contact'], UnsentContactKey>;
 /** The default document's values of the contact numbers that are not carried: what every receiver's `rules.contact` holds of them. */

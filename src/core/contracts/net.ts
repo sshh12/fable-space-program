@@ -329,6 +329,18 @@ export interface UniverseRules {
     /** THE COST BACKSTOP OF CONTACT: the pairs of members the pair pass may solve in one step. When the step that ends at a control tick solved more, pieces of debris that touch are welded, the pair that is slowest at its contact first, until the step's pairs are no more than this (`Island.protect` has the rule). A budget of the step's cost: nothing is refused for it. Default 8. */
     contactPairBudget: number;
     /**
+     * THE HOST'S BOUND OF AN ISLAND'S WORK (request universe-directory-36, the lead's decision of 2026-12-08): on a
+     * host of a SHARED universe (the server's; never a single player's own machine, `LocalSession`) an island may do
+     * at most this much WORK for every tick of real time it is asked to go in one call of the host's executor; more,
+     * and it is behind (U18). Its work is counted by the island itself, never by a clock: its vessel steps (free,
+     * probe and pair-sub-stepped) plus, for every pair of members in the contact regime of a step, the pair solver's
+     * `subSteps` x `solverIterations` (`UniverseHost`'s `workOf`). A step is never cut. Default 69: a quarter of a
+     * 120 Hz tick on the server's machine class (ARCHITECTURE 1: a Railway vCPU taken as the development core
+     * derated 2.5x) at 12.0 us a unit, the dearest unit measured (tools/sim/pileCost.ts's scenes; the universe's
+     * hand-off, section F17). THE AUTHORITATIVE HOST'S, STATED HERE AND NOT CARRIED BY THE `rules` MESSAGE.
+     */
+    islandWorkPerTick: number;
+    /**
      * A PIECE OF DEBRIS in a contact that lasts (`Island.contactTolerance`; request server-persistence-15, the
      * lead's decision of 2026-12-03): how far it may stand from what a replica predicts of it from its last
      * outcome before it is told, m (its origin; and its rim, by the two attitudes times its bounding radius).
@@ -740,6 +752,8 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     fragmentMergeMass: 5000,
     fragmentMergeDistance: 5,
     contactPairBudget: 8,
+    // (Request universe-directory-36: the host's bound of an island's work, stated and not carried.)
+    islandWorkPerTick: 69,
     // (Request server-persistence-15: the tolerance of a piece of debris in a lasting contact, stated and not carried.)
     debrisOutcomePositionTolerance: 0.25,
     debrisOutcomeVelocityTolerance: 1,

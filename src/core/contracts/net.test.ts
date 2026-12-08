@@ -64,7 +64,9 @@ describe('UniverseRules: the default document', () => {
     expect([r.contact.fragmentMergeMass, r.contact.fragmentMergeDistance, r.contact.contactPairBudget]).toEqual([5000, 5, 8]);
     // The tolerance of a piece of debris in a lasting contact (request server-persistence-15): m, m/s.
     expect([r.contact.debrisOutcomePositionTolerance, r.contact.debrisOutcomeVelocityTolerance]).toEqual([0.25, 1]);
-    expect(Object.keys(r.contact)).toHaveLength(34);
+    // The host's bound of an island's work (request universe-directory-36): work a tick of real time.
+    expect(r.contact.islandWorkPerTick).toBe(69);
+    expect(Object.keys(r.contact)).toHaveLength(35);
     // The sender's two (the structural loan's cap, the backlog rule's time): seconds.
     expect([r.limits.downstreamStructureBorrow, r.limits.downstreamOutcomeWait]).toEqual([6, 0.25]);
     expect([r.docking.hardDockOffset, r.docking.hardDockAngleDeg, r.docking.hardDockSpeed, r.docking.hardDockDwell]).toEqual([0.003, 0.1, 0.003, 0.5]);

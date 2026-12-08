@@ -75,8 +75,8 @@ describe('protocol 7', () => {
    * that states other values for them is the same bytes on the wire, and a receiver's document holds the DEFAULT's
    * values of them. They join the wire at the next protocol step.
    */
-  it('THE RULE FIELDS THAT ARE STATED AND NOT CARRIED: the sender\'s two limits and the island\'s twenty numbers of contact are not in the `rules` message (1,470 bytes for the default document, as before them); a server\'s document that states others arrives with the default\'s values of them and its own of every carried field', () => {
-    const NOT_CARRIED = ['speculativeMargin', 'sweepSlack', 'contactReach', 'impactTolerance', 'penetrationSlop', 'correctionFraction', 'correctionMaxSpeed', 'impactTime', 'hypervelocityReferenceSpeed', 'explosionReachMinDeltaV', 'restRollingTime', 'outcomePositionTolerance', 'outcomeVelocityTolerance', 'outcomeAngleTolerance', 'outcomeFollowTime', 'fragmentMergeMass', 'fragmentMergeDistance', 'contactPairBudget', 'debrisOutcomePositionTolerance', 'debrisOutcomeVelocityTolerance'] as const;
+  it('THE RULE FIELDS THAT ARE STATED AND NOT CARRIED: the sender\'s two limits and the twenty-one numbers of contact of the island and its host are not in the `rules` message (1,470 bytes for the default document, as before them); a server\'s document that states others arrives with the default\'s values of them and its own of every carried field', () => {
+    const NOT_CARRIED = ['speculativeMargin', 'sweepSlack', 'contactReach', 'impactTolerance', 'penetrationSlop', 'correctionFraction', 'correctionMaxSpeed', 'impactTime', 'hypervelocityReferenceSpeed', 'explosionReachMinDeltaV', 'restRollingTime', 'outcomePositionTolerance', 'outcomeVelocityTolerance', 'outcomeAngleTolerance', 'outcomeFollowTime', 'fragmentMergeMass', 'fragmentMergeDistance', 'contactPairBudget', 'debrisOutcomePositionTolerance', 'debrisOutcomeVelocityTolerance', 'islandWorkPerTick'] as const;
     const d = DEFAULT_UNIVERSE_RULES;
     const plain = encodeMessage({ type: 'rules', rules: d });
     expect(plain.length).toBe(1470);
@@ -92,7 +92,7 @@ describe('protocol 7', () => {
     expect([got.contact.friction, got.limits.downstreamBytesPerSecond]).toEqual([0.75, 9000]);
     expect([got.limits.downstreamStructureBorrow, got.limits.downstreamOutcomeWait]).toEqual([d.limits.downstreamStructureBorrow, d.limits.downstreamOutcomeWait]);
     for (const k of NOT_CARRIED) expect(got.contact[k], k).toBe(d.contact[k]);
-    // What is not carried is every field of the block that the wire's layout does not name: 14 are carried, 20 are not.
+    // What is not carried is every field of the block that the wire's layout does not name: 14 are carried, 21 are not.
     expect(Object.keys(d.contact)).toHaveLength(14 + NOT_CARRIED.length);
     // AND THE SENDER READS ITS OWN: a session made with the rehearsal's document has its budget's cap and time from it.
     expect(budgetOptionsOf(stated.limits)).toMatchObject({ structureBorrowSeconds: 12, outcomeWaitSeconds: 2 });
