@@ -26,6 +26,13 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   b6-s1-legs-dev-short-lunar.log; the dev server's numbers are no line's): it works to the end - the craft named
   (meridian-lunar to lc-1), the transit 406 frames with 0 of 33 ms, the first cabin view TAKEN (33.3 ms behind a
   27.4 ms frame: `cockpit.compute` 14.1 ms), back to chase 33.4 ms (ocean.prepare 7.5 + terrain 7.2), the map 0.
+  REQUEST app-integration-39 BUILT (8cc723c4: `window.__features` with `coredebug=1` only), not flown here.
+  ITEM 7 READ: the shell's specs that wait for `explode === 1` and get the hero 'earth' run on THE SHELL'S LAB
+  (labs/shell/main.ts), whose turntable shows only `presentableVehicles(defs)[0]` and frames every other craft as
+  'earth' (main.ts:167, :607) while its list opens on the Pathfinder: the lab's, not the product's. The product's
+  turntable shows the Pathfinder on a pad with "TAKE APART X" (picture legs-b6s-lunar-dev-1-craft.png);
+  tests/browser/app/leaveBoard.spec.ts presses X on it (unflown yet).
+  QUEUED (09:35Z, behind server-persistence's stack): the legs l3 at both ends (b6-l3-legs-both-quiet.log).
 
 - 2026-12-07, BUILDER 5, RUNNING (the lead's four items of 2026-12-07; builder 4's line below stands for what is
   not said here). THE COMMANDS (the stack OUTSIDE, the GPU gate INSIDE; FROM THE LEAD'S 73cc5fc6 THE STACK'S
