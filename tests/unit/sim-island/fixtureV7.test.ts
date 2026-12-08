@@ -55,7 +55,11 @@ beforeAll(async () => {
   record = JSON.parse(fs.readFileSync(path.join(dir, 'island-v7.json'), 'utf8')) as FixtureRecord;
 });
 
-/** The island as the record states it (the hash: of its version-7 body). */
+/**
+ * The island as the record states it (the hash: of its version-7 body UNDER THE RECORD'S DEFINITIONS LABEL - a member's
+ * vessel blob inside the body carries the library's hash in its header, and the library's hash moves with any file of it,
+ * a part's visual file too: f823d98b moved it and this row with it, nothing of the simulation having moved).
+ */
 const describeIsland = (i: Island): Described => ({
   tick: i.tick,
   rate: i.rate,
@@ -64,7 +68,7 @@ const describeIsland = (i: Island): Described => ({
   railsWarp: (i as IslandImpl).railsWarp,
   members: i.members.map((m) => ({ id: m.vessel.id, mode: m.mode, pilot: m.pilot, attended: m.attended, protected: m.protected, parts: m.vessel.parts.length, stateHash: stateHash(m.vessel) })),
   queue: (i as IslandImpl).queue.map((q) => `${q.kind}@${q.tick}`).sort(),
-  hash: islandHash(encodeIsland(i as IslandImpl, true, 7)),
+  hash: islandHash(relabelDefs(encodeIsland(i as IslandImpl, true, 7), hashLibrary(s.defs), record.defsHash)),
 });
 
 /** A host's pass by the canonical cut to `end`: a step where the island must integrate, else a rails advance; the ticks it landed at (bounded: 100 landings). */

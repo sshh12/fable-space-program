@@ -66,8 +66,12 @@ const describeIsland = (i: Island, hash: string): Described => ({
   queue: (i as IslandImpl).queue.map((q) => `${q.kind}@${q.tick}`).sort(),
   hash,
 });
-/** Its version-6 body's hash (what the record's `hash` is: the writing commit wrote version 6). */
-const hash6 = (i: Island): string => islandHash(encodeIsland(i as IslandImpl, true, 6));
+/**
+ * Its version-6 body's hash (what the record's `hash` is: the writing commit wrote version 6), UNDER THE RECORD'S DEFINITIONS
+ * LABEL: a member's vessel blob inside the body carries the library's hash in its header, and the library's hash moves with
+ * any file of it, a part's visual file too (f823d98b moved it and this row with it, nothing of the simulation having moved).
+ */
+const hash6 = (i: Island): string => islandHash(relabelDefs(encodeIsland(i as IslandImpl, true, 6), hashLibrary(s.defs), record.defsHash));
 
 /** A host's pass by the canonical cut to `end`: a step where the island must integrate, else a rails advance; the ticks it landed at (bounded: 1,000 landings). */
 function pass(island: Island, end: number): number[] {
