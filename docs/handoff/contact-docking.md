@@ -8,6 +8,13 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 12, RUNNING (section 17; about three quarters of my context left): **ITEM 1 COMMITTED - FINDING [6] /
+  B16, THE DOCKING PILOT FLIES WHAT THE ENVELOPE ALLOWS (WHAT THE PILOT COMMANDS CHANGES: src/pilot/dockingPilot.ts)**;
+  tests/unit/docking/dockingPilotCases.test.ts (8, 5 red before on 9f5a5ddc); tests/unit/docking + tests/unit/session
+  on the working tree: 76 files, 415 passed. The golden flight's pilot is another (`createMissionPilot`, missionPilot.ts:
+  nothing of the mission imports dockingPilot.ts): to be flown once on the export to prove it. Next: item 2 (the profile),
+  item 3 (the four reds' leaf: being traced).
+
 - 2026-12-08, builder 11, LAST (section 16; the table 15.1 true to its last row): **c5b034cf CRAFT SOVEREIGNTY** (what a
   command may do changes), **bc35132b** request server-persistence-15's leftovers, **796d1fde** `followOps`' catch and
   `replicaAgrees`' island items. GOLDEN FLIGHTS ON THE EXPORTS of 99ad1b1f, c5b034cf and 796d1fde: 38 of 39 each, the step
@@ -2519,7 +2526,7 @@ is run on every commit that changes the island; its logs are `out/scratch/contac
 | item 2 | two shared scenes for other packages (the wreck of tens of outcomes; the pile the weld rule takes) | BUILT (builder 10) | 22c51866 | `tests/unit/docking/wreckScenes.test.ts` (2); 15.6. For wreckStream.test.ts :375 :537 and client/pile.test.ts: the other packages' to take up |
 | 8 [8] | exactly at its tolerance a part is destroyed | CURED (builder 10): within `TOLERANCE_RELATIVE_ERROR` (1e-6) of the tolerance is AT it | 6c64829e (golden flight on its export: the dangling 09e45946) | `tests/unit/docking/toleranceEdge.test.ts`: the ferry at exactly 2.5 m/s (recorded 2.5000001596) loses nothing; at 2.5 (1 + 1e-5) her port |
 | 7 [7] | `Readouts.docking` all green behind the port; [0, 0] at exactly 180 degrees | CURED (builder 10), the view only | e1821cf7 | `tests/unit/docking/readoutEdges.test.ts` (4): behind the face by more than the pair's capture range every lamp out (6 m, 0.15 m); within the range (5 cm) the envelope's, as the island judges a capture there; tail first reads 180 |
-| 6 [6] | the docking pilot: a second approach, a tumbling target, a lateral offset, a 30 degree roll (request contact-docking-4, B16); the docked pair's attitude after a soft capture | NOT BEGUN (builders 10 and 11): the controller (a lateral loop in the port's axes, an integral term, the gate's hysteresis, a back-off and retry, a reported failure after a stated time) and its six headless cases are not built; who holds a docked pair's attitude is not decided (16.4) | - | B17 documented for tools at `ClearingPair` (src/sim/island/api.ts, 319012cd) |
+| 6 [6] | the docking pilot: a second approach, a tumbling target, a lateral offset, a 30 degree roll (request contact-docking-4, B16); the docked pair's attitude after a soft capture | CURED (builder 12, 17.1): the measure in the target port's turning frame, the error resolved in the levers' frame, an integral with its anti-windup, the gate's hysteresis, a retreat and a new approach after a miss or 60 s at the gate, a failure in words after a stated time, approaches or propellant; it follows a target turning up to the envelope's rate and says so beyond it; the SAS on through the capture and 'stability' at the hard dock. Builder 11's reading of the attitude CORRECTED: the assembly's SAS is the BASE's state (`dockMerge`) | the STATE line's item-1 commit | `tests/unit/docking/dockingPilotCases.test.ts` (8): offsets 0.3 / 1 m, rolls 30 / 90 deg, both at three targets, tumbling 0.3 / 0.6 docked and 0.75 refused in words, a sideways miss and a wait at the gate each followed by a second approach that docks, the review's bump told in words, the side-port assembly held; 5 of 8 red before on 9f5a5ddc (the offset and roll rows green before in these scenes: 17.1). The on-axis flight's numbers before / after in 17.1. B17 documented for tools at `ClearingPair` (src/sim/island/api.ts, 319012cd) |
 | 5 [5] | the cost backstop bounds pairs, not time | THE BOUND IN TIME IS THE HOST'S: universe-directory built it on the island's counts (43edfe46: `workOf` = `freeSteps` + `probeSubsteps` + `pairSubsteps`, read as differences; `contactPairs` is counted too). THE PROFILE AND THE CUTS NOT DONE (builder 11, 16.4) | 517bd7a2 (the request) | - |
 | item 6 | craft sovereignty | CURED (builder 11): a pilot arms only her craft's ports and undocks only a link of her craft; a craft nobody is aboard keeps its ports as left; the three flights restated by the rule | c5b034cf (golden flight on its export: 38 of 39, the tile identity) | `tests/unit/docking/sovereignty.test.ts` (2: two piloted craft on an empty station; three piloted craft); dockingPilot.test.ts and assemblies.test.ts restated; red before on 99ad1b1f |
 | cd-5 | request contact-docking-5: a committed copy told from one never reserved | CURED (builder 11): THE ISLAND'S BYTES AND THE STREAM CHANGE, codec version 4 ('committed'); a version-3 'none' reads 'none' | 99655dbe (the v3 fixture), 5c6094c0 (golden flight on its export: 38 of 39); the universe's word: its commit on universe-directory-37 | `committedCopies.test.ts` (5), `fixtureV3.test.ts` (4) |
@@ -2814,3 +2821,94 @@ Logs and probes: `out/scratch/contact-docking/b11/` (git-ignored). Red-before ru
 2. FINDING [5]'s profile (`tools/sim/pileCost.ts`) and the cuts of what is made again every step: not taken.
 3. `outcomeLost`'s fuzz that drops operations; `retired` bounded (a design: ids with a generation); the whole member
    blob in `replicaAgrees` (four reds to trace first).
+
+## 17. BUILDER 12 (2026-12-08): THE THREE THINGS LEFT BEFORE REVIEW 2
+
+Logs and probes: `out/scratch/contact-docking/b12/` (git-ignored; `vitest.config.ts` there runs a probe or a case file
+over the working tree's src, or over an export's through at-head: the red-before runs).
+
+### 17.1 Finding [6] / request contact-docking-4 (B16): THE DOCKING PILOT FLIES WHAT THE ENVELOPE ALLOWS
+
+THE CONTROLLER (src/pilot/dockingPilot.ts; its header states every rule and number):
+- WHAT IT MEASURES: the own port's face against the target port's face AS THE ISLAND DOES (`measurePorts`), from the
+  snapshot alone - the two vessels' states and parts' poses and the two port parts' definitions (each port's OWN node,
+  the module's `node`; the old pilot took the part's first dock node) - IN THE TARGET PORT'S FRAME AS IT TURNS WITH ITS
+  VESSEL: the velocity is the own face's against the point of the target's frame it stands at (the target's rate times
+  the lever arm taken off). The wanted velocity is made in that frame and the error turned into the craft's own axes
+  (the levers' frame) by its attitude at that look: a roll of the craft, or a target that turns, changes which lever
+  flies the offset, never its sign. (The old pilot measured the offset from its OWN port's axis and the velocity from
+  the target card: with the craft near the face and off the axis the two disagree - the miss case below diverged to
+  4.2 m with it, B16's "0.26 m grows to 4.6 m".)
+- THE LATERAL LOOP: 0.15 /s of the offset plus 0.0056 /s^2 (critically damped with it) of its integral, no faster than
+  0.25 m/s far, 0.04 near; ANTI-WINDUP: the integral runs only under 0.3 m of offset and while the wanted speed is not
+  at its limit, makes at most 0.01 m/s, bleeds away (5 s) outside its zone, and is reset at every phase.
+- THE GATE (inside 2.5 m) HAS HYSTERESIS: it opens at an offset of a quarter of the pair envelope's lateral limit (0.05 m
+  for type C) with the instrument's flags green, and shuts over half of it (0.10 m) or at a red flag. A gate shut for
+  `gateWait` (60 s) ends the approach: BACK TO THE STAND-OFF (8 m on the target port's axis, in its turning frame),
+  align, approach again; so does a capture missed or lost. `attempts` (3) approaches in all.
+- IT NEVER WAITS FOR EVER: depart and retreat 180 s, align 240 s, approach 300 s, the 3 approaches, 15 % of the RCS
+  propellant (`propellantBudget`): past any of them a FAILURE IN WORDS with where it stands ("not stopped at the
+  stand-off of 8 m in 180 s: 8.83 m in front of the port, 0.02 m off its axis, 0.005 m/s against it, the target turning
+  at 1.01 deg/s").
+- A TURNING TARGET: followed in its frame (the roll lever adds the target's own turn about the axis). IT FOLLOWS A TARGET
+  THAT TURNS NO FASTER THAN THE PAIR ENVELOPE'S RATE (`maxRateDegPerS`, 0.6 deg/s for type C): faster, it says so and
+  does not approach - nor undock, when the pair it starts in turns so. Measured with the fleet's ferry
+  (out/scratch/contact-docking/b12/pilotProbe.new2.txt, .new3.txt, the limit lifted for the probe): docked at 0.6 deg/s;
+  at 0.75, 0.9, 1.0, 1.2 and 1.5 deg/s the SAS's lag behind the turning axis keeps the misalignment over the 1 degree
+  the alignment asks for, and the old timeout ended it after 240 s.
+- CRAFT SOVEREIGNTY KEPT: it arms only its own port; a start docked to a port its owner did not arm fails in words before
+  the undock (dockingPilot.test.ts and sovereignty.test.ts unchanged and green).
+- THE SAS STAYS ON THROUGH THE CAPTURE ('portAlign', while the target is a port of another vessel) and at the hard dock it
+  is set to 'stability': THE ASSEMBLY IS HELD (below).
+
+THE CASES (`tests/unit/docking/dockingPilotCases.test.ts`, 8, each ending docked inside the envelope - the instrument's
+last look before the capture inside every limit of the pair envelope, one capture, one hard dock, no collision - or with
+the failure in words; each flight bounded at 800 s and asserted to have ended by the pilot's word; RCS propellant
+printed, none over 6 % of the ferry's). AFTER (log `b12/cases-2.log`) / BEFORE, the same file over HEAD 9f5a5ddc's src
+(`b12/cases-red-before.log`: 5 of 8 red):
+
+| case | after | before (the old pilot) |
+|---|---|---|
+| 0.3 m off the axis at the stand-off | docked, lateral 0.049 m at the capture, 1.99 % | docked (0.021 m) - green before IN THIS SCENE |
+| 1 m off | docked, 0.025 m, 2.39 % | docked - green before |
+| roll 30 / 90 deg (30 to fly each way) | docked, 0.023 m, 1.61 % each | docked - green before |
+| 1 m and 90 deg: station / buoy / Atoll's side port | docked, 0.025 / 0.026 / 0.013 m; 2.36 / 2.55 / 2.58 % | docked - green before |
+| tumbling 0.3 deg/s (0.293) | docked, rate between the ports 0.010 deg/s, 1.90 % | "phase "depart" timed out after 180 s" |
+| tumbling 0.6 deg/s (0.592; the envelope's rate) | docked, misalignment 0.85 deg, rate 0.002 deg/s, hard dock 13.1 s after the capture, 2.47 % | (with the 0.3 case: red) |
+| tumbling 0.75 deg/s (0.743) | "the pair turns at 0.743 deg/s, and its target would turn so once undocked: faster than the 0.600 deg/s of the ports' capture envelope that this pilot follows; not undocked" | (not reached) |
+| a deliberate miss: the sideways lever inside 0.4 m | captureLost (lateral), retreat, second approach docked, 3.21 % | "approach timed out after 300 s", the offset grew to 4.21 m (b12/pilotProbe.before2.txt) |
+| a wait at the gate held by a hand | "held at the gate for 60 s (0.138 m off the axis ...)", retreat, second approach docked, 4.81 % | "approach timed out after 300 s", 8.77 % |
+| the review's bump (forward lever to the face, 0.64 m/s) | captureLost (closing); "the target turns at 1.759 deg/s, faster than the 0.600 deg/s ...: no approach" | "retreat timed out after 180 s", 8.13 % |
+| the side port, the station's SAS off, `stay` null, the assembly watched 60 s | docked; the assembly's SAS 'stability', under 0.06 deg/s from the 10th second | "depart timed out after 180 s" |
+
+THE LATERAL AND ROLL CASES WERE GREEN BEFORE IN THESE SCENES: the old pilot holds a port on the ferry's axis against a
+target port on the station's axis, 30 to 90 degrees of roll and offsets made at the stand-off. B16's stall (0.09 m held
+at the gate under a 30 degree roll) and its divergence were the trailer's scene (`out/trailer`, another tree: a stand-in
+port on the Kestrel's apex cover, 20 m out); their mechanism here is the miss case's (the offset measured from the own
+axis); the scene itself is not in this tree. Said plainly: for those rows the cure is shown by the new loop's numbers,
+not by a red before.
+
+THE ON-AXIS FLIGHT (dockingPilot.test.ts, unchanged), BEFORE (HEAD, `b12/pilotProbe.before.txt`) / AFTER: at the station
+capture 0.104 / 0.104 m/s, lateral 0.015 / 0.020 m, hard dock 8.1 / 8.1 s after the capture, RCS 1.59 / 1.61 %; at the
+buoy 0.104 / 0.104 m/s, 0.018 / 0.024 m, 8.1 / 10.5 s (THE SAS ON THROUGH THE CAPTURE: 2.4 s longer to the hard dock at
+the light target), 1.79 / 1.81 %.
+
+THE DOCKED PAIR'S ATTITUDE - BUILDER 11'S READING (16.4) CORRECTED: the assembly's SAS at the hard dock is THE BASE
+VESSEL'S SAS state, not the helm's (`dockMerge`, src/sim/vessel/dock.ts: "the helm, the SAS and the name of the base
+stay"; the base is the heavier). The old pilot turned its SAS off at the soft capture and on again only at the undock:
+- the ferry the base (the buoy, 750 kg): the assembly's SAS off, NOTHING HOLDS IT - 0.029 deg/s for the whole minute
+  after the hard dock (b12/attitude-before.txt); with the new pilot 'stability', 0.010 to 0.042 deg/s (the SAS's own
+  dead band; attitude-after.txt);
+- the station the base: the station's own SAS state decides. In the tandem scenario it is the pair's (on: the pilot
+  enabled it before the undock, and a piece keeps its parent's SAS state, split.ts), so the old flights were held by
+  luck; the trailer's station was placed with its SAS off: 0.23 deg/s and nothing held it. The new pilot sets the
+  assembly's SAS on, whoever is the base (the case above: the side port, the station's SAS off).
+WHAT HOLDS A STATION NOBODY IS ABOARD: ITS OWN SAS, AS ITS OWNER LEFT IT, AND ONLY THROUGH ACTUATORS OF ITS OWN. By
+reading: the island steps every member's SAS with neutral levers when nobody is at its helm (`sasUpdate`,
+src/sim/control/sas.ts:106: enabled, a command part with a SAS, not held, its crew alive or none carried); a piece keeps
+its parent's SAS state (split.ts). The Atoll core alone has no wheel and no thruster, and the side-port station's four
+quads are not enabled in the scenario (its one stage enables the ferry's): in these scenes NOTHING holds the station
+alone - the tumbling cases' station keeps its 0.3 deg/s after the undock, the bump's 1.76 deg/s. Docked, the assembly
+is held by the ferry's thrusters under the SAS the pilot sets.
+
+COMMIT: see the STATE line.
