@@ -113,7 +113,14 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   commit-weld's first case was red on HEAD after 5c6094c0 ("wreck-00~apex-cover none ...: expected 0 to be greater
   than 0", `r37-before.log`), green with the word (`r37-after.log`: commit-weld, adversarial-claims, carry-replan,
   37 passed). AN ISLAND'S BYTES CHANGE AGAIN FOR A MEMBER THAT WAS COMMITTED ('none' -> 'committed'). Not done: the
-  word again after a restore from a version-3 checkpoint (the request's status line says where it would go).
+  word again after a restore from a version-3 checkpoint (the request's status line says where it would go). THE GATE
+  ON c4361d56 (at-head, `g6-c4361d56.log`): 1,874 passed; red the known five and `tests/unit/sim-island/fixtureV3.
+  test.ts` (contact-docking's own fixture header, cured by its e8e1b41b, a later commit). THE GOLDEN FLIGHT ON THE
+  EXPORT OF c4361d56 (at-head, the lead's form since b5a23fe1; `m6-c4361d56.log`): 38 of 39, d534fd6218d2189d,
+  596,915 steps, nominal.json written during the run; the one red the tile-identity line.
+- THE LANES ON 4b1bd168 (F14's item 1: the island gate over the mirror, the restore lane in process and over the
+  mirror; through at-head, `l4b-*`, `l4br-*`, `l4brm-*` in out/scratch/universe-directory/f16): flying in that order
+  when this was written; their counts are to be held to the regression table of F14's section.
 - GROUP B (i), THE FIRST-TOUCH COMMIT: BUILT, FOUND NOT TO HOLD, AND TAKEN BACK OUT OF THE TREE (diff kept:
   `out/scratch/universe-directory/f16/groupB-i-firstTouch.diff`; run `b1-after.log`). THE WIRING: `UniverseHost.
   firstTouch(h, report)` at the head of `absorb`: a copy the advance touched (a `collision` event names it, an
