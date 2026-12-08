@@ -11,7 +11,24 @@ STATE (the newest line is the truth):
   3d0088c7 (a rule field, the host's work bound - off unless `shared` - and a restore's 'committed') and contact-docking's
   b4b5bd3a (A SEAT GOES WITH ITS CRAFT AT EVERY DIVISION: the island's bytes of a flight that divides a vessel with a seat
   in it change), so every line is flown again on a commit after them. Probes and logs: `out/scratch/netcode-client/b11/`.
-- ITEM 1 (lostWord seed 171 on the compact stream, a part fewer): BEING TRACED.
+- ITEM 1 (lostWord seed 171 on the compact stream, a part fewer): **TRACED - THE REPLICA'S FAULT (the server's log told
+  everything), NOT THE SCHEDULE'S.** Reproduced on HEAD b4b5bd3a at-head (`lostword-compact-b4b5bd3a.log`, the same
+  numbers as builder 10's). At ..899884 the server's island WELDS TWICE INTO `meridian-lunar~descent-stage` in one step:
+  seq 47 `remove fairing#panel1`, 48 `replace descent-stage` (2 parts), 49 `remove landing-legs`, 50 `replace
+  descent-stage` (3 parts), then the outcomes (51 clamp-1 whole, the descent stage whole). THE 3 kB/s BUDGET CUT THE
+  DELIVERY BETWEEN 49 AND 50: seq 46 to 49 reached the replica at 13,683 ms, seq 50 and everything after it (the stamp-885
+  record, the frame of 885, the destroys of 886) at 17,950 ms, 4.27 s later, with an `islandEnter` of ..900389 in the
+  same delivery. The replica stood at ..882, advanced LIVE to 884 and applied 47 to 49 there: a weld's `remove` without
+  its `replace` - the landing legs gone and the descent stage of 2 parts - and drew that from 884 on, a state the
+  server never had (no frame of ..884 or later had been heard: the stream had not come past 884). The schedule is not in
+  it: the same run with the replica on its own rule and the records on the stream is red the same (variant B), and green
+  with the records off the stream (variant A: seq 50 arrives with 47 to 49) - THE RECORDS' BYTES (about 30 a second, 26 B
+  each, on a 3 kB/s link) MOVED WHERE THE BUDGET CUTS; d4cf4aba's stream had no records (the universe's 261948cd came
+  after it). Probes `out/scratch/netcode-client/b11/probes/lostTrace.test.ts` (log `lost-trace-2.txt`: every op the
+  server made and when each reached the replica, every applyAt), `lostVariants.test.ts` (`lost-variants-1.txt`). THE CURE
+  IS THE CLIENT'S (being built): the operations of one tick are one event in the picture - the replica applies the
+  operations stamped k only when the stream has come past k (a frame of k or later, an operation or a record of a later
+  stamp, an island sent), and replays from k when it does.
 - ITEM 2 (the solo flights' one unexplained tick, rtt300-stalls; 400,366 settled ticks): NOT STARTED.
 - THE CANONICAL CUT (contact-docking builder 13; the lead names its commit): NOT YET NAMED.
 
