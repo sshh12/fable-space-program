@@ -1458,7 +1458,7 @@ class Trail<T> {
  * costs the sessions aboard (but the author of a command) the island again. Request universe-directory-6 asks
  * the wire for the carrier that ends the list.
  */
-export const UNCARRIED = ['add', 'settle', 'clearing', 'input seat', 'input helm', 'input add', 'input remove', 'input reservation', 'input destruct', 'input timer', 'input rate', 'input mergeAt', 'command abort', 'command lights', 'input unplaced'] as const;
+export const UNCARRIED = ['add', 'settle', 'clearing', 'input seat', 'input helm', 'input add', 'input remove', 'input reservation', 'input destruct', 'input timer', 'input rate', 'input mergeAt', 'input protect', 'command abort', 'command lights', 'input unplaced'] as const;
 export type Uncarried = (typeof UNCARRIED)[number];
 
 /** Why a session was sent an island: it entered one, it is in another, the island's epoch changed, it asked, or a call the wire cannot carry. */
@@ -1550,13 +1550,24 @@ interface StreamFeed {
   leaveTick: number | null;
 }
 
+/** A message of part 3 as it was worded, and the batch that holds the decision it states (`Universe.writeSeq` then); null: there was nothing to tell (no clock). */
+interface Standing {
+  batch: number;
+  message: ServerMessage | null;
+}
+
 /** What is kept for a session of what the DIRECTORY decided and of its documents. */
 interface DecidedFeed {
   /** What the directory decided for the session and it has not been told, each with its place in the host's sequence and the batch that holds the decision. */
   queue: Said[];
-  ownClock: boolean;
-  liveClock: boolean;
-  prompts: boolean;
+  /**
+   * PART 3 (request universe-directory-33): of the own clock's message, the live clock's and the prompts, each
+   * worded where the decision that changed it was told, with the batch that holds that decision, since the last
+   * one that was told; oldest first, one a batch (`DirectoryDocuments.stand`).
+   */
+  ownClock: Standing[];
+  liveClock: Standing[];
+  prompts: Standing[];
   relevantSeq: number;
   relevantSent: Map<string, number> | null;
   /** The count of the takes that were told no pass (`StreamPlace.pass`: a session nobody takes an island's stream for). */
@@ -2401,8 +2412,26 @@ export class DirectoryDocuments {
 
   private feed(accountId: string): DecidedFeed {
     let f = this.feeds.get(accountId);
-    if (!f) this.feeds.set(accountId, (f = { queue: [], ownClock: true, liveClock: true, prompts: false, relevantSeq: 0, relevantSent: null, pass: 0 }));
+    if (!f) {
+      // (A session is told both its clocks at its first take that may tell them: worded here, held for the batch that holds what they state.)
+      const u = this.universe;
+      f = { queue: [], ownClock: [{ batch: u.writeSeq, message: clockMessageOf(u, accountId, 'own') }], liveClock: [{ batch: u.writeSeq, message: clockMessageOf(u, accountId, 'live') }], prompts: [], relevantSeq: 0, relevantSent: null, pass: 0 };
+      this.feeds.set(accountId, f);
+    }
     return f;
+  }
+
+  /**
+   * A MESSAGE OF PART 3 WAITS FOR THE BATCH THAT HELD ITS DECISION, NOT FOR THE NEWEST (request
+   * universe-directory-33; part 1's rule, `decided`). An effect that changes a session's clock or its prompts words
+   * the message there, of the directory's records as they stand at that point of the host's sequence (everything
+   * in them is in the batch `Universe.writeSeq` names then, or in one before it), and keeps it with that batch; a
+   * later one of the same batch replaces it. `take` tells, of each kind, the newest whose batch is durable.
+   */
+  private stand(list: Standing[], message: ServerMessage | null): void {
+    const batch = this.universe.writeSeq;
+    if (list.length > 0 && list[list.length - 1]!.batch === batch) list[list.length - 1] = { batch, message };
+    else list.push({ batch, message });
   }
 
   /**
@@ -2430,15 +2459,15 @@ export class DirectoryDocuments {
     switch (e.kind) {
       case 'clock': {
         const clock = u.clocks.get(e.clockId);
-        if (e.clockId === u.live.id) for (const f of this.feeds.values()) f.liveClock = true;
-        if (clock) for (const accountId of clock.members.keys()) this.feed(accountId).ownClock = true;
+        if (e.clockId === u.live.id) for (const [accountId, f] of this.feeds) this.stand(f.liveClock, clockMessageOf(u, accountId, 'live'));
+        if (clock) for (const accountId of clock.members.keys()) this.stand(this.feed(accountId).ownClock, clockMessageOf(u, accountId, 'own'));
         return;
       }
       case 'seat':
-        if (u.pilots.has(e.accountId)) this.feed(e.accountId).ownClock = true;
+        if (u.pilots.has(e.accountId)) this.stand(this.feed(e.accountId).ownClock, clockMessageOf(u, e.accountId, 'own'));
         return;
       case 'prompt':
-        this.feed(e.accountId).prompts = true;
+        this.stand(this.feed(e.accountId).prompts, promptsOf(u, e.accountId));
         return;
       case 'notice':
         if (e.notice === 'inconsistency') return;
@@ -2491,23 +2520,18 @@ export class DirectoryDocuments {
     while (told < f.queue.length && f.queue[told]!.batch <= durable && f.queue[told]!.at <= upTo) told++;
     for (const s of f.queue.splice(0, told)) entries.push({ place: { pass, part: 1, at: s.at }, message: s.message });
     const heldFrom = f.queue.length > 0 ? f.queue[0]!.at : null;
-    // (The clocks and the prompts are told as they stand: not while what they stand at is not durable.)
-    if (provisionalNow(u)) return { pass, heldFrom, entries };
+    // (The mutation: the clocks and the prompts wait for the directory as it stands, every batch of it durable.)
+    if (ruleOff('documents.part3') && provisionalNow(u)) return { pass, heldFrom, entries };
+    // PART 3: of each kind the newest message whose batch is durable (`stand`); what was worded before it is
+    // replaced by it, what was worded after it waits for its own batch.
     let n = 0;
-    const last = (message: ServerMessage): void => void entries.push({ place: { pass, part: 3, at: n++ }, message });
-    if (f.ownClock) {
-      const m = clockMessageOf(u, accountId, 'own');
-      if (m) last(m);
-      f.ownClock = false;
-    }
-    if (f.liveClock) {
-      const m = clockMessageOf(u, accountId, 'live');
-      if (m) last(m);
-      f.liveClock = false;
-    }
-    if (f.prompts) {
-      last(promptsOf(u, accountId));
-      f.prompts = false;
+    for (const list of [f.ownClock, f.liveClock, f.prompts]) {
+      let k = -1;
+      while (k + 1 < list.length && list[k + 1]!.batch <= durable) k++;
+      if (k < 0) continue;
+      const m = list[k]!.message;
+      list.splice(0, k + 1);
+      if (m) entries.push({ place: { pass, part: 3, at: n++ }, message: m });
     }
     return { pass, heldFrom, entries };
   }

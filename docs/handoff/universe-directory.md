@@ -49,8 +49,26 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   station Bob's, both attach, Ann undocks): ON 24388539's src Bob sits in `a~t-dock-tandem~112588900000/t-dock-tandem`
   (Ann's ferry); with the cure in his station `t-dock-tandem-2`, and after the undock each in her own craft at its
   helm, the directory's pilots in those vessels; the twin red with the switch off (`i2-before.log`, `i2-after.log`).
-  THE GATE ON THE COMMIT AND THE GOLDEN FLIGHT: flying (this line says so until their result is here).
-- ITEMS 3 (-33), 4 (F14's order): not begun.
+  THE GATE ON d944acd5 (at-head, `g2-d944acd5.log`): 1,835 passed, 7 skipped; red: the five known AND
+  `tests/unit/client/docking.test.ts:406`, the client's two-pilot case, WHICH RUNS BY ITSELF FROM THIS COMMIT (it
+  skipped before): every seat line of it passes (start, apart, docked, end) and the vessels each session followed;
+  red on `enters` (Ann 3, Bob 2, against 1). TRACED (`HostMessages.entersOf` by reason in a probe copy of the case run
+  in an export, `i2-probe.log`; the commit before it with the skip taken out, `i2-probe-parent.log`): NO ENTER AT THE
+  DOCK OR AT AN UNDOCK (no 'moved', no 'epoch'): Ann {entered, 'input seat' at Bob's attach, 'command lights' at Bob's
+  undock}, Bob {entered, 'command lights' at Ann's first undock}; before the cure the same five in all (Ann 2, Bob 3:
+  Ann flew both undocks). The wire has no carrier for a `seat` input nor for an undock command (`UNCARRIED`, request
+  -6): the expectation is the client's to restate; told to the lead. THE GOLDEN FLIGHT after items 1 and 2, ON THE
+  WORKING TREE (contact-docking's uncommitted src/sim/island in it; `m2-worktree.log`): 38 of 39, d534fd6218d2189d,
+  596,915 steps, the one red the tile-identity line.
+- ITEM 3, REQUEST -33 (NO PROMPT WHILE AN ISLAND FLIES): BUILT (commit "... A PROMPT WAITS FOR THE BATCH THAT HELD ITS
+  DECISION ..."): part 3 of `DirectoryDocuments.take` has part 1's shape (the request's status line says exactly
+  what a prompt and a clock wait for). Switch `documents.part3`; case `tests/universe/prompt-batch.test.ts` (red on
+  bf187433's src at its line 71, the prompt never told: `i3-before.log`; green with the cure, twin red:
+  `i3-after.log`). THE SAME COMMIT adds `'input protect'` to `UNCARRIED` (messages.ts): contact-docking's builder 10
+  is making `protect` an island input (uncommitted in src/sim/island/api.ts), and with it src/universe did not
+  typecheck on the working tree (`messages.ts`: "input protect" not assignable to `Uncarried`); at HEAD the line is
+  a wider union and changes nothing. Its gate at-head: flying.
+- ITEM 4 (F14's order): not begun.
 - ONE PROCESS MISS (item 2): the signature line of `seatInput` in `src/universe/sessions.ts` was changed once with
   `sed -i` (the type of its first parameter widened), not with the Edit tool; the line was read back and is what the
   commit holds.
