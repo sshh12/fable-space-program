@@ -16,8 +16,20 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   user) and one 183 to 200 ms ~2.95 s after the first frame (the shell's warm-up raster by its moment, not traced).
   (2) B24 = the same sky normalisation at the first exterior view (sky-lighting-14 amended). (3) B33 located in the
   LocalSession (session-switch-12, shell-menu-13); the app's part built; its case and the board's picture red.
-  (4) B29's host side built (shell-menu-11 amended). (5) The mission through the menu to MAX_Q: milestones green;
-  THE WHOLE MISSION flying (log b6-m8-mission-menu-whole.log). (6) Item 7: no product fault.
+  (4) B29's host side built (shell-menu-11 amended). (5) THE WHOLE MISSION THROUGH THE MENU, ITS CRAFT NAMED, ON
+  HEAD (run m8, dev server, class gpu, PAGES OF beea31b0; 47.8 min; log b6-m8-mission-menu-whole.log; record
+  out/mission/browser-mission-menu.json, m5's kept as -m5.json): ALL 17 MILESTONES, EVERY GATE MET (lunar touchdown
+  1.84 m from the target, 1.00 m/s down, 4 of 4 legs; entry 11.009 km/s, 5.95 g, ablator 58.4 %; splashdown on water
+  1,171 km inside the 2,000 km zone, upright; 7.87 days), no error on the page; RED ON FRAME LINES ONLY, under load
+  (another package's stack and cpu jobs ran beside it, class gpu: provisional): the main thread's p99 over 6 ms in 38
+  phases (m5: 8) - EVERY STAGE ROSE TOGETHER, the simulation and the HUD with the renderer (parkingCoast: render 2.3
+  -> 5.0, sim 0.5 -> 1.1, hud 0.2 -> 0.5; p50 2.25 -> 3.47 ms), so the rise is the machine's, not a feature's; the
+  GPU's p99 unchanged (within 0.6 ms in every phase). By label the reds stay the renderer's: `terrain` the largest
+  share in most phases, then `core` (requests terrain-render-13, core-13 with their owners; nothing moved out of
+  line); new by label: `site` 1.0 to 1.6 ms on the pad, `cockpit` 1.8 ms in the parking orbit's cabin view. Intervals
+  of 33 ms or more: 3 (tli:align 76.8 ms "before the rendering" 67.7 ms, as m5's one there; deorbit:coast;
+  lunarLiftoff) where m5 had 2; the frame-interval line red in tli:align, tli:coast, lunarLiftoff. To MAX_Q first
+  (run m7): green on its milestones. (6) Item 7: no product fault.
   B33 LOCATED, NOT CURED BY THE APP ALONE: THE LocalSession's `detach()` LEAVES A NEVER-FLOWN CRAFT ON ITS PAD (the
   directory keeps it 'passive', the pads store 'reserved' with its id - the board's "Taken · by a briefing" - 61
   frames after the leave and until the next launch is seated): the trailer's own repro (Esc > Leave from the pad)
