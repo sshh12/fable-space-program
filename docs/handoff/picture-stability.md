@@ -2,7 +2,15 @@
 
 ## ROUND 2 (builder of round 2, 2026-12-08; the lead's decisions on round 1's open questions)
 
-STATE (the newest line is the truth): step 5 - A DAY CHECKPOINT MOVED BY ITEM 1: sweep-rails-warp, EV 15.04 -> 15.15 by
+STATE (the newest line is the truth): step 6 - THE IMAGE GATE (job j4, compare only, BASELINE_EXACT_TRIES=1,
+BASELINE_ACTUAL_DIR=out/screens/picture-stability-2/baselines; pages of 3f7147b2, which hold every commit of the
+round; log out/scratch/picture-stability-2/logs/j4-gate.log): 2 OF 33 MOVED, both night views and both mine:
+leo-night (921,386 px, up to 235 levels, mean 11.57; EV -5.06 -> 0.75: the city lights no longer blown, the stars
+and the Milky Way gone under them) and leo-nadir-night (401,176 px, up to 118, mean 0.92; EV -0.73 -> 1.14). Crops
+(reference | actual | diff x8) out/screens/picture-stability-2/gate-crops/leo-night-x992-y480.png and
+leo-nadir-night-x832-y416.png. Every other checkpoint compares clean on that load (the decal atlas's fifteen and
+shoreline among them). core.lighting's source: no commit since b60e655c. Next: the post chain's A/B (job j5).
+Step 5 - A DAY CHECKPOINT MOVED BY ITEM 1: sweep-rails-warp, EV 15.04 -> 15.15 by
 680e51c6 (rule 8 (b) held by day too: the sunlit craft, 0.175 % of the frame at EV 15.44 against the prior 15.04,
 counted with weight 0.27 where it counted for nothing, and the target went to the incident bound, sunny 16 + 0.1).
 CORRECTED in the commit after 6016124e: rule 8 (b) holds where the sun does not light the scene (by the weight of
