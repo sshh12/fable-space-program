@@ -85,9 +85,13 @@ interface Flown {
   enters: Record<string, number>;
   resyncs: number;
   carried: Record<string, number>;
+  /** The replica's count of the clock's words against the carried rate inputs, and the reasons it asked for the island. */
+  rateWords: Record<string, number>;
+  reasons: string[];
 }
 
-async function fly(c: Case, queued: boolean): Promise<Flown> {
+/** `word`: a word of the pilot's clock told to the replica as the session tells it (`clockRate`), at the input's tick. */
+async function fly(c: Case, queued: boolean, word: { rate: number } | null = null): Promise<Flown> {
   const { world, own } = await weldWorld(defs);
   const server = world.server;
   // The server's island of ann's capsule as the host left it at every landing (`replicatedHash`: what a replica and its server compare).
@@ -117,8 +121,9 @@ async function fly(c: Case, queued: boolean): Promise<Flown> {
   for (const { i, account } of made) expect(carriedByInput({ ...i, tick: 0, accountId: account, seq: 0 } as IslandInput), c.name).toBe(true);
   const T = queued ? now() + 9 : now();
   for (const { i, account } of made) give(i, account, T);
+  if (word) replica.clockRate(T, word.rate);
   // THE THREE TICKS: the server's first landing after T, the next control tick, a second after it.
-  const out: Flown = { T, at: [], heard: 0, applied: 0, refused: 0, enters: {}, resyncs: 0, carried: {} };
+  const out: Flown = { T, at: [], heard: 0, applied: 0, refused: 0, enters: {}, resyncs: 0, carried: {}, rateWords: {}, reasons: [] };
   const control = (Math.floor(T / CONTROL_TICKS) + 1) * CONTROL_TICKS;
   let targets: number[] | null = null;
   bot.onFrame = () => {
@@ -147,6 +152,8 @@ async function fly(c: Case, queued: boolean): Promise<Flown> {
   out.refused = replica.stats.inputs.refused;
   out.enters = Object.fromEntries(server.feed.stream.entersOf('ann'));
   out.resyncs = bot.stats.resyncsAsked;
+  out.rateWords = { ...replica.stats.rateWords };
+  out.reasons = [...bot.stats.resyncReasons];
   out.carried = { ...server.carrierStream!.counts.byKind };
   bot.session.stop();
   return out;
@@ -173,7 +180,43 @@ describe('the island inputs protocol 10 carries, end to end: a server under the 
         expect(f.resyncs, line).toBe(0);
         expect(f.heard, line).toBeGreaterThanOrEqual(2);
         expect(f.refused, line).toBe(0);
+        // (No word of the clock was given here but the session's own, which the host's plans carry as inputs: none disagrees.)
+        expect(f.rateWords['unmatched'], line).toBe(0);
+        expect(f.rateWords['contradicted'], line).toBe(0);
       }, 120_000);
     }
   }
+});
+
+// THE CLOCK'S WORD AND THE CARRIED `rate` INPUT NAME ONE TICK AND ONE RATE, OR THE ISLAND IS ASKED FOR (the lead's ruling of
+// 2026-12-08 on builder 13's `clockRate`: one fact, one authority; an announcement is no second path only if the two can never
+// disagree - `PredictingReplica.checkRateWords`). The word is told to the replica as the session tells it, at the input's tick
+// (queued 9 ticks ahead): the same rate - agreed, nothing asked; another rate, or no rate input at all - counted, and a resync
+// asked with its reason, never followed silently.
+describe("the clock's word of a rate against the carried rate input of its tick", () => {
+  const rate = CASES.find((c) => c.name === 'rate')!;
+  const none = CASES.find((c) => c.name === 'mergeAt')!;
+  it('the same tick and rate: agreed; nothing is asked', async () => {
+    const f = await fly(rate, true, { rate: 2 });
+    const line = `[carrier] word 2, input 2: ${JSON.stringify(f.rateWords)}; resyncs ${f.resyncs} ${JSON.stringify(f.reasons)}`;
+    expect(f.rateWords, line).toMatchObject({ told: 1, agreed: 1, unmatched: 0, contradicted: 0 });
+    expect(f.resyncs, line).toBe(0);
+    expect(f.at[f.at.length - 1]!.replica, line).toBe(f.at[f.at.length - 1]!.server);
+  }, 120_000);
+  it('a carried rate that contradicts the word: counted, and the island asked for with the reason', async () => {
+    const f = await fly(rate, true, { rate: 3 });
+    const line = `[carrier] word 3, input 2: ${JSON.stringify(f.rateWords)}; resyncs ${f.resyncs} ${JSON.stringify(f.reasons)}`;
+    expect(f.rateWords, line).toMatchObject({ told: 1, agreed: 0, unmatched: 0, contradicted: 1 });
+    expect(f.resyncs, line).toBe(1);
+    expect(f.reasons.some((r) => r.includes("contradicts the clock's word (rate 3)")), line).toBe(true);
+    expect(f.at[f.at.length - 1]!.replica, line).toBe(f.at[f.at.length - 1]!.server);
+  }, 120_000);
+  it('a word with no carried rate input of its tick: counted, and the island asked for with the reason', async () => {
+    const f = await fly(none, true, { rate: 2 });
+    const line = `[carrier] word 2, no rate input: ${JSON.stringify(f.rateWords)}; resyncs ${f.resyncs} ${JSON.stringify(f.reasons)}`;
+    expect(f.rateWords, line).toMatchObject({ told: 1, agreed: 0, unmatched: 1, contradicted: 0 });
+    expect(f.resyncs, line).toBe(1);
+    expect(f.reasons.some((r) => r.includes("has no carried rate input")), line).toBe(true);
+    expect(f.at[f.at.length - 1]!.replica, line).toBe(f.at[f.at.length - 1]!.server);
+  }, 120_000);
 });

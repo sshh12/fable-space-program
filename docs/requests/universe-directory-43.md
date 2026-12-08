@@ -84,3 +84,38 @@ B. ITEM 2: "IN THE ISLAND'S ORDER" IS THE CANONICAL ORDER (tick, account id, seq
    harness of f4a0b3a5 queued, all three compared ticks differ, `b14/carrier-order-before.log`; green after).
 THE CASE THAT PROVES IT for the universe: as above, and a `sas` of one pilot with her `undock` at one stamp (the two pilots'
 scene), and two inputs of two accounts queued for one tick in the reverse of the canonical order.
+
+## AMENDED 2026-12-08 by netcode-client builder 14 (2): THE CLOCK'S WORD AND THE `rate` INPUT, BY THE LEAD'S RULING
+
+THE RULING: one fact, one authority; an announcement of it is no second path only if the two can never disagree. The island's
+rate is its `rate` input (carried); the pilot's clock message (`tick0`, `rate`) announces it. THE CLIENT NOW HOLDS THEM TOGETHER
+(src/client/net/replica.ts `checkRateWords`, `ReplicaStats.rateWords`; cases tests/unit/client/carrier.test.ts "the clock's word of
+a rate against the carried rate input of its tick" - agreed / contradicted / no input): once the stream has come one control tick
+past a word's `tick0` (at or below the physics warp), the last rate input carried for that tick must be the word's rate; none or
+another is counted and THE ISLAND IS ASKED FOR with the reason.
+
+C. FOUND BY IT (tests/unit/client/warp.test.ts, "the replica follows its clock through a slow-down and back"; probe
+   `out/scratch/netcode-client/b14/probes/wordsProbe.test.ts`, `b14/words-probe.txt`): THE BACK-TO-1x OF AN ISLAND'S OWN CLOCK NAMES A
+   TICK THE ISLAND HAS PASSED. The own clock `c3` re-anchored at tick0 ..984, rate 1 (the session's word); the host gave island i2
+   the rate input stamped ..984 when the island stood at ..986: it was applied LATE, at ..986, and the stream carried it there (as
+   applied). The word and the island disagree by 2 ticks (the island ran at 0.5 over ..984 to ..986 where the clock says 1). The
+   client asks for the island there (one resync; the case states it). ASKED: the plan of a clock whose island stands past the
+   plan's tick re-anchors at the tick the island applies the rate at (`planClock`'s `now` and `stamp(island, max(island.tick,
+   now))` must be one tick: src/universe/clockPlan.ts:573 against clock.ts `reanchor`), so that every word names the tick and the
+   rate of the input it announces.
+D. CARRIED WHEN THE ISLAND TAKES IT (this replaces item 2's "as the island applies it" FOR A QUEUED INPUT): an input the island
+   takes INTO ITS QUEUE, stamped ahead, is carried WHEN IT IS QUEUED, with its stamp (its operation in the log at the queueing),
+   so that it reaches every replica before its tick whenever its lead is longer than the trip; the replica gives it to its own
+   island's queue, which applies it at its tick in the canonical order as the server's does (item B). An input applied in the
+   call stays as item 2 says. THE LEAD A RATE CHANGE HAS TODAY (src/universe, read): NONE. `planClock` re-anchors the clock at the
+   plan's tick (`reanchor(clock, u.up, now, rate, ...)`: tick0 = now) and gives every island of the clock its rate input stamped
+   at that same tick, or at the island's own if it stands later (clockPlan.ts:571-573) - the change takes effect at the tick it is
+   decided at. So it does NOT cover the one-way trip at 300 ms (150 ms, 18 ticks at 120 a second): every replica, which predicts a
+   margin AHEAD of the server, hears both the word and the input after their tick and replays from it (cause 'rate' / 'op'). With
+   no lead, carrying the queued input at once still makes the input and the word leave in the same pass, and the word stops being
+   ahead of it - which is all the replica needed the word for (builder 13: without it the ring held 426 states, bound 184, because
+   the word came a one-way trip and more before the carried input). For a replica to need no prediction at all the change must be
+   stamped ahead by more than the trip: a lead of the clock's own (not asked here: the clock's).
+WHEN THE HOST CARRIES A QUEUED INPUT WHEN IT IS QUEUED AND EVERY WORD NAMES ITS INPUT'S TICK (C and D), `clockRate` GOES: the
+replica takes the island's rate from the carried input alone, and the clock's word only above the physics warp, where no island
+input is carried.

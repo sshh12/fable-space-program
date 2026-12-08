@@ -157,6 +157,13 @@ describe('rails and warp over the wire at 150 ms', () => {
     expect(world.server.host.islandOfMember(f.vesselId)).not.toBeNull();
     expect(bot.stats.enters).toBe(2);
     expect(bot.stats.resyncsAsked).toBe(0);
+    // EVERY WORD OF THE CLOCK OF A RATE THE ISLAND RUNS AT NAMED THE TICK AND RATE OF THE CARRIED INPUT (builder 14; the lead's
+    // ruling: one fact, one authority - `PredictingReplica.checkRateWords`); those above the physics warp have no island input.
+    const words = bot.session.replica.stats.rateWords;
+    expect(words.unmatched, JSON.stringify(words)).toBe(0);
+    expect(words.contradicted, JSON.stringify(words)).toBe(0);
+    // (Each word told is agreed once the stream has come past it: the last may not be yet.)
+    expect(words.agreed, JSON.stringify(words)).toBeGreaterThanOrEqual(words.told - 1);
     expect(bot.stats.reversals).toBe(0);
     expect(bot.reappeared).toBe(0);
   });
@@ -291,7 +298,16 @@ describe('A DILATED ISLAND (U18): an island that cannot hold real time runs on a
     expect(bot.hashes.compared, summary).toBeGreaterThan(150);
     expect(bot.hashes.different, `${summary}; first ${bot.hashes.first.join(', ')}`).toBe(0);
     expect(stats.reversals, summary).toBe(0);
-    expect(stats.resyncsAsked, summary).toBe(0);
+    // ONE ISLAND ASKED FOR, AND ITS REASON (builder 14, the lead's ruling on the clock's word: a word the carried input does
+    // not hold is counted and asked about, never followed silently - `PredictingReplica.checkRateWords`). THE UNIVERSE'S BACK
+    // TO 1x NAMES A TICK ITS ISLAND HAS PASSED: the island's own clock re-anchored at ..984 (rate 1, the word), its island stood
+    // at ..986 when the host gave it the rate input stamped ..984, which it applied late, at ..986, and the stream carried it
+    // there (probe `out/scratch/netcode-client/b14/probes/wordsProbe.test.ts`, `b14/words-probe.txt`). Request
+    // universe-directory-43, builder 14's section C. Until it is cured: this one, and nothing else.
+    const words = bot.session.replica.stats.rateWords;
+    expect(words.unmatched + words.contradicted, `${summary}; ${JSON.stringify(words)}`).toBe(1);
+    expect(stats.resyncsAsked, summary).toBe(1);
+    expect(stats.resyncReasons[0], summary).toContain('has no carried rate input');
     expect(bot.reappeared, summary).toBe(0);
     expect(Math.max(bot.drawn.ownCoasting, bot.drawn.ownThrusting), summary).toBeLessThan(0.01);
   });

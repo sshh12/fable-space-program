@@ -203,6 +203,16 @@ export interface ReplicaStats {
   slotsLeftOut: number;
   slotsReaped: number;
   /**
+   * THE CLOCK'S WORD AGAINST THE CARRIED `rate` INPUT (the lead's ruling of 2026-12-08: one fact, one authority; an announcement
+   * of it is no second path only if the two can never disagree; `checkRateWords`). `told`: the words of a rate the island runs
+   * at (at or below the physics warp), each a new `tick0` of the pilot's clock after the island was sent; `agreed`: the stream
+   * came `RATE_WORD_TICKS` past the word's tick and the last rate input it carried for that tick is the word's rate;
+   * `unmatched`: it carried none for that tick; `contradicted`: another rate - each of these two counted and the island ASKED
+   * FOR (`needsResync`, with the reason), never followed silently. `above`: words above the physics warp, where no island
+   * input is carried and the word is the only one.
+   */
+  rateWords: { told: number; agreed: number; unmatched: number; contradicted: number; above: number };
+  /**
    * THE FORESEEN OUTCOME OF THE PILOT'S OWN CRAFT (`PredictingReplica.standsBefore`): steps of the authoritative
    * twin (`looks`), the times the replica stood before a tick for one (`stands`), and how each stand ended: the
    * server's frame of the tick was heard (`heard`: its operations are in the log, or it made none), the caller
@@ -509,6 +519,14 @@ export const REFUSALS_KEPT = 8;
  */
 export const LANDINGS_PER_RUN = 1024;
 
+/**
+ * How far the stream comes past the tick of a word of the clock (`clockRate`) before the carried `rate` input of that tick is
+ * owed (`checkRateWords`): one control tick. The host gives every island of the clock its rate AT THE WORD'S TICK with every plan
+ * (src/universe/clockPlan.ts `planClock`: the input stamped at the clock's tick, the island's if it stood later), and the stream
+ * hands the operations of a tick before anything of a later one: once a frame of a later tick is heard the input is in.
+ */
+export const RATE_WORD_TICKS = CONTROL_TICK_STEPS;
+
 /** The stride of a ring that holds one state in a control tick's steps (`ReplicaOptions.ringStride`: an option, not the default). */
 export const RING_STRIDE = CONTROL_TICK_STEPS;
 
@@ -541,7 +559,7 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0, landings: { rails: 0, offCut: 0, left: 0, replays: 0, ringRails: 0, guarded: 0 } }, ticksHeld: 0, inputs: { heard: 0, applied: 0, refused: 0, refusals: [] }, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0 };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0, landings: { rails: 0, offCut: 0, left: 0, replays: 0, ringRails: 0, guarded: 0 } }, ticksHeld: 0, inputs: { heard: 0, applied: 0, refused: 0, refusals: [] }, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, rateWords: { told: 0, agreed: 0, unmatched: 0, contradicted: 0, above: 0 }, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0 };
 
   /**
    * THE FORESEEN OUTCOME (`standsBefore`). `foresee`: the caller's switch (the session: on while the link is up
@@ -616,6 +634,9 @@ export class PredictingReplica {
   private rates: RateRecord[] = [];
   /** The clock's rates the session heard (`clockRate`, a prediction of the carried `rate` input): given to the island at their ticks where no carried one is (`applyAt`). */
   private clockRates: RateRecord[] = [];
+  /** The clock's words not yet held against the carried rate input of their tick (`checkRateWords`), and the last word told (`clockRate`). */
+  private rateWords: RateRecord[] = [];
+  private lastWord = '';
   /** The island input each carried `input` operation of the log holds, decoded once (`carried`). */
   private readonly inputOf = new WeakMap<IslandOpMessage, IslandInput>();
   /** THE FRAME STANDS OFF THE CUT at this tick (the header, rule 1): its state is in no ring and nothing is carried from it. Null: it stands on a landing. */
@@ -719,6 +740,18 @@ export class PredictingReplica {
     // (At or before the tick the island was sent its bytes hold the rate the server had given it.)
     if (!island || !(rate >= 0) || !Number.isFinite(tick) || tick <= this.enteredTick) return;
     const t = Math.ceil(tick);
+    // (THE WORD IS HELD AGAINST THE CARRIED INPUT OF ITS TICK, `checkRateWords`: each new word once - the session tells the clock
+    // again at every message - and none above the physics warp, where the island takes no input and the word is the only one.)
+    const key = `${t}:${rate}`;
+    if (key !== this.lastWord) {
+      this.lastWord = key;
+      if (rate > this.deps.rules.time.physicsWarpMax) this.stats.rateWords.above++;
+      else {
+        this.stats.rateWords.told++;
+        this.rateWords = this.rateWords.filter((w) => w.tick !== t);
+        this.rateWords.push({ tick: t, rate });
+      }
+    }
     if (this.rateAt(t) === rate) return;
     this.clockRates = this.clockRates.filter((r) => r.tick < t);
     this.clockRates.push({ tick: t, rate });
@@ -881,6 +914,38 @@ export class PredictingReplica {
     this.learnSchedule(tick);
     // (Made after the operations of the step that ended at its tick: those are all in.)
     this.close(tick);
+    this.checkRateWords();
+  }
+
+  /**
+   * ONE FACT, ONE AUTHORITY (the lead's ruling of 2026-12-08): the island's rate is its carried `rate` input; the clock's word of
+   * it (`clockRate`) is followed as a prediction only because the two never disagree - AND THAT IS HELD HERE. Once the stream has
+   * come `RATE_WORD_TICKS` past a word's tick, the last rate input carried for that tick must be the word's rate. None, or
+   * another, is counted (`ReplicaStats.rateWords`) and THE ISLAND IS ASKED FOR with the reason: a disagreement is never followed
+   * silently (the word's prediction stays in the ring until the island the resync brings replaces it).
+   */
+  private checkRateWords(): void {
+    if (this.rateWords.length === 0) return;
+    const left: RateRecord[] = [];
+    for (const w of this.rateWords) {
+      if (w.tick + RATE_WORD_TICKS > this.closedThrough) {
+        left.push(w);
+        continue;
+      }
+      let carried: number | null = null;
+      for (const m of this.ops) {
+        const input = m.tick === w.tick ? this.inputOf.get(m) : undefined;
+        if (input && input.kind === 'rate') carried = input.rate;
+      }
+      if (carried === w.rate) {
+        this.stats.rateWords.agreed++;
+        continue;
+      }
+      if (carried === null) this.stats.rateWords.unmatched++;
+      else this.stats.rateWords.contradicted++;
+      this.needsResync ??= carried === null ? `the clock's word (rate ${w.rate} from tick ${w.tick}) has no carried rate input: the stream came ${RATE_WORD_TICKS} ticks past it` : `the carried rate input of tick ${w.tick} (rate ${carried}) contradicts the clock's word (rate ${w.rate})`;
+    }
+    this.rateWords = left;
   }
 
   /**
@@ -1078,6 +1143,7 @@ export class PredictingReplica {
     // (The island's rate at its tick is in its bytes; a later one is its carried `rate` input, foretold by the clock's word, `clockRate`.)
     this.rates = [{ tick: message.tick, rate: island.rate }];
     this.clockRates = [];
+    this.rateWords = [];
     this.offCut = null;
     this.states = [];
     this.told = [];

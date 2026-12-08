@@ -51,6 +51,27 @@ STATE (the newest line is the truth):
   loads 2, releases 1, afterRelease 1), 4 of 4 GREEN with the cure (`b14/slots-after.log`). (A home body the authority keeps
   loaded is not asked again: `bodyLoaded`; the product's client serves the home body's heights lazily, so a pilot whose craft was
   destroyed asked for them again: no more.)
+- COMMITTED **2e381f23** (item 2). THE UNIT SUITE AT-HEAD ON 2e381f23 (`b14/unit-{stated,compact}-2e381f23.log`): 38 FILES, 362
+  PASSED, 2 SKIPPED, 0 FAILED, EACH STREAM. The flights, seeds and landings on it: running (`b14/final.sh 2e381f23`).
+- THE LEAD'S ITEM 2b (mid-round: the server's builder 17's hard landings from 20 / 22 / 26 m, unexplained ticks) and item 5 (the
+  shard passes `shared: true` since a3a91553): after item 4.
+- ITEM 4 (THE CLOCK'S RATE), the commit after 2e381f23: (a) HELD - `PredictingReplica.checkRateWords` (`ReplicaStats.rateWords`,
+  `RATE_WORD_TICKS` = one control tick): every new word of the clock at or below the physics warp, once the stream is a control
+  tick past its tick0, must have a carried rate input of that tick and rate; none or another is counted and the island asked for
+  with the reason. Cases: carrier.test's three (agreed; contradicted - resync; no input - resync), warp.test's first case (no word
+  disagrees). FOUND BY IT: warp.test's slow-down - the island's own clock back to 1x re-anchored at ..984 while its island stood at
+  ..986 (the rate input applied late, carried at ..986): ONE RESYNC, the case restated to it; request universe-directory-43 section
+  C asks the universe to re-anchor at the tick the island applies the rate. (b) universe-directory-43 section D: a queued input
+  carried WHEN QUEUED; THE LEAD A RATE CHANGE HAS TODAY IS NONE (tick0 = the plan's tick = the input's stamp, clockPlan.ts:571-573),
+  so it does not cover a 150 ms one-way trip (18 ticks); its last line: when the host does C and D, `clockRate` goes. (c) ABOVE THE
+  PHYSICS WARP no island input is carried: the word is the only one - the replica records it (`clockRate`: the rate in force, the
+  cut's grid, the island given it at its tick) and counts it `rateWords.above`, never asks; held by cutRing.test (the ring at
+  1,000x and 10,000,000x within its bound 184) and replica.test's "STAND AT AN EARLIER TICK" (10,000,000x, `landings.guarded` 0).
+  warp.test, cruise.test, cutRing.test, carrier.test green on the overlay (`b14/words-*.log`, carrier 31 of 31).
+- FOR THE UNIVERSE'S BUILDER (seen, not mine): the working tree's src/universe/messages.ts (uncommitted) gives `IslandStream` a
+  member `carry`: the harness's `CarrierStream` (its private `carry`) and its constructor call (server.ts:483) do not typecheck
+  against it (TS2416, TS4114, TS2769). When the universe's stream carries the inputs itself, the harness flies it and
+  `CarrierStream` goes (request universe-directory-43's case says so).
 
 ## BUILDER 13 (2026-12-08): PROTOCOL 10 (THE `input` OPERATION), weldRing ON A SHARED SCENE, slots' HARD LANDING - superseded by builder 14's section above where they differ
 
