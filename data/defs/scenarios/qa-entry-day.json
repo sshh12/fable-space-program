@@ -1,0 +1,38 @@
+{
+  "id": "qa-entry-day",
+  "name": "QA: capsule five minutes before the entry interface, by day (qa-entry fifty days earlier)",
+  "vehicle": "meridian-lunar",
+  "site": "ka-lae",
+  "pad": "lc-1",
+  "startUt": 934599966.9,
+  "start": {
+    "kind": "state",
+    "bodyId": "earth",
+    "r": [
+      1772582.9614584558,
+      3289837.4922756813,
+      6169186.594724728
+    ],
+    "v": [
+      -4730.837818238073,
+      6834.562637274916,
+      -6314.74886071565
+    ],
+    "attitude": "retrograde"
+  },
+  "stagesAlreadyFired": 8,
+  "resources": {
+    "capsule": {
+      "RCSProp": 150,
+      "Ablator": 150
+    }
+  },
+  "target": "moon",
+  "suggestedLanding": {
+    "bodyId": "moon",
+    "latDeg": 0.661471,
+    "lonDeg": 23.435999,
+    "name": "Mare Tranquillitatis"
+  },
+  "milestones": []
+}
