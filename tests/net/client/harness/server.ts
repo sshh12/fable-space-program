@@ -473,6 +473,13 @@ export class InProcessServer implements ServerHost {
     }
   }
 
+  /** The tick the island of the account's pilot's vessel stands at; -Infinity while the pilot has no vessel in an island (`WorldServer`). */
+  pilotIslandTick(accountId: string): number {
+    const pilot = this.u.pilots.get(accountId);
+    const hosted = pilot?.vesselId ? this.host.islandOfMember(pilot.vesselId) : null;
+    return hosted ? hosted.island.tick : -Infinity;
+  }
+
   /** A client's socket arrives (the server end of a transport) at the gateway `gateway`. */
   accept(transport: Transport, gateway = 'a'): void {
     const at = this.gateway(gateway);

@@ -29,7 +29,52 @@ import { scenarioOf } from '@/sim/island/start';
 import { v3 } from '@/core/math/vec3';
 import { loadLibrary } from '../../../../tools/sim/realWorld';
 import { flatTerrain } from '../../../unit/session/fixtures';
-import { InProcessServer } from './server';
+import { InProcessServer, type ServerPose } from './server';
+
+/**
+ * WHAT THE WORLD AND ITS BOTS READ OF THEIR SERVER (builder 16; the lead's item 3: the product's two halves flown together -
+ * a world's server is the harness's own, `InProcessServer`, or the rig's, the product's shard behind the product's gateway):
+ * the socket's server end, the executor's slice, the server's own record of its islands that every comparison of a bot is
+ * made against, and the settings a session must share with it. Every field is read, never written, by `Bot` and `World`.
+ */
+export interface WorldServer {
+  /** What a session states in its hello, and what the server's islands land by (`NetSessionOptions.canonicalCut`). */
+  readonly build: string;
+  readonly defsHash: string;
+  readonly cut: boolean;
+  /** The contact stream's settings (`contactSettings`): `afterMerge` is a kind of the stated-pose stream only. */
+  readonly contact: { readonly compact: boolean; readonly withhold: boolean };
+  /** A client's socket arrives (the server's end of a transport) at the gateway `gateway`. */
+  accept(transport: Transport, gateway?: string): void;
+  /** The shard's executor for one slice of up-time (awaited: it may wait for terrain; called by `World.run` at 30 Hz). */
+  pump(): Promise<void>;
+  /** The server's hash of every island at every tick of its frames' grid, by `<islandId>@<tick>`. */
+  readonly hashes: ReadonlyMap<string, string>;
+  /** Every member's state at every tick an island stood at, by `<vesselId>@<tick>`. */
+  readonly poses: ReadonlyMap<string, ServerPose>;
+  /** The parts every island held in all at every tick it stood at, by `<islandId>@<tick>`. */
+  readonly islandParts: ReadonlyMap<string, number>;
+  /** The ticks at which a member counted its time at rest, and those at which the island followed a member through a contact, by `<islandId>@<tick>`. */
+  readonly resting: ReadonlySet<string>;
+  readonly contactTicks: ReadonlySet<string>;
+  /** What the islands did to their pieces (a member that gained parts, a vessel that ceased to be a member), and the hard docks. */
+  readonly welded: readonly { vesselId: string; tick: number; parts: number }[];
+  readonly ended: readonly { vesselId: string; tick: number }[];
+  readonly merges: readonly { islandId: string; vesselId: string; tick: number; afterContact: boolean }[];
+  /** True while an input waits in the island's queue at that tick (its bytes hold it there; a replica's ring may not). */
+  inputQueuedAt(islandId: string, tick: number): boolean;
+  /** The tick the island of the account's pilot's vessel stands at; -Infinity while the pilot has no vessel in an island. */
+  pilotIslandTick(accountId: string): number;
+}
+
+/** What a world gives the server it is built on: the library, the rules, the one virtual clock, and the lobby's epoch. */
+export interface WorldServerContext {
+  defs: DefLibrary;
+  rules: UniverseRules;
+  scheduler: ManualScheduler;
+  epochTick: number;
+  followOut: boolean | undefined;
+}
 
 /**
  * `NET_RING_STRIDE=<n>` in the environment of a run: every bot's session keeps one state of its ring in `n`
@@ -193,7 +238,7 @@ export class Bot {
   nextFrameAt: number;
 
   constructor(
-    private readonly world: World,
+    private readonly world: World<WorldServer>,
     readonly accountId: string,
     readonly profile: InjectorProfile,
     phaseMs: number,
@@ -463,9 +508,9 @@ export class Bot {
    * POSITION AND VELOCITY ARE WITHIN THE TOLERANCES OF THE SERVER'S (`TOLERANCE`) AND EVERY OTHER MEMBER'S ARE THE
    * SERVER'S EXACTLY. The largest offsets are kept (`afterMergeLargest`). Anything else stays unexplained.
    */
-  private afterMerge(server: InProcessServer, replica: NetSession['replica'], t: number): boolean {
+  private afterMerge(server: WorldServer, replica: NetSession['replica'], t: number): boolean {
     if (server.contact.compact) return false;
-    let merge: InProcessServer['merges'][number] | null = null;
+    let merge: WorldServer['merges'][number] | null = null;
     for (const m of server.merges) if (m.islandId === replica.islandId && m.tick < t && m.afterContact && (merge === null || m.tick > merge.tick)) merge = m;
     if (merge === null || replica.enteredSince(merge.tick)) return false;
     // (A scratch island with a terrain policy of its own: nothing of the live island's ground is held or let go by it.)
@@ -497,9 +542,7 @@ export class Bot {
   }
 
   private serverIslandTick(): number {
-    const pilot = this.world.server.u.pilots.get(this.accountId);
-    const hosted = pilot?.vesselId ? this.world.server.host.islandOfMember(pilot.vesselId) : null;
-    return hosted ? hosted.island.tick : -Infinity;
+    return this.world.server.pilotIslandTick(this.accountId);
   }
 
   /** The newest socket of the bot (the tests cut it or stall it). */
@@ -517,9 +560,9 @@ export interface WorldOptions {
   followOut?: boolean;
 }
 
-export class World {
+export class World<S extends WorldServer = InProcessServer> {
   readonly scheduler = new ManualScheduler(0);
-  readonly server: InProcessServer;
+  readonly server: S;
   readonly bots: Bot[] = [];
   /** Options a test gives the session of a bot it adds (its calibration score, its planning providers, the drain), by account. */
   botOptions: (accountId: string) => Partial<Pick<NetSessionOptions, 'cpuScore' | 'planning' | 'drainUnderWatch' | 'holdForeseen' | 'renderRoot' | 'ringStride' | 'copier'>> = () => optionsOfRun();
@@ -531,14 +574,21 @@ export class World {
     readonly rules: UniverseRules,
     scenarioId: string,
     followOut: boolean | undefined,
+    make: (context: WorldServerContext) => S,
   ) {
     const { scenario } = scenarioOf(defs, scenarioId);
-    this.server = new InProcessServer({ defs, terrain: flatTerrain(defs), scheduler: this.scheduler, epochTick: tickOfInstant(scenario.startUt, `scenarios/${scenarioId}.json: startUt`), rules, ...(followOut !== undefined ? { followOut } : {}) });
+    this.server = make({ defs, rules, scheduler: this.scheduler, epochTick: tickOfInstant(scenario.startUt, `scenarios/${scenarioId}.json: startUt`), followOut });
   }
 
+  /** A world on the harness's own server (`InProcessServer`): every suite of the client's. */
   static async create(opts: WorldOptions): Promise<World> {
+    return World.on(opts, ({ defs, rules, scheduler, epochTick, followOut }) => new InProcessServer({ defs, terrain: flatTerrain(defs), scheduler, epochTick, rules, ...(followOut !== undefined ? { followOut } : {}) }));
+  }
+
+  /** A world on a server the caller makes on the world's clock (the rig: the product's shard behind the product's gateway). */
+  static async on<T extends WorldServer>(opts: WorldOptions, make: (context: WorldServerContext) => T): Promise<World<T>> {
     const defs = opts.defs ?? (await library());
-    return new World(defs, opts.rules ?? DEFAULT_UNIVERSE_RULES, opts.scenario, opts.followOut);
+    return new World<T>(defs, opts.rules ?? DEFAULT_UNIVERSE_RULES, opts.scenario, opts.followOut, make);
   }
 
   /** A terrain authority of a client's own (the same flat ground the server stands on). */
