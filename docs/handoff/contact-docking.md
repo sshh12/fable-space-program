@@ -8,6 +8,15 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 18, STOPPED (section 23.5; context: about 380k tokens used, near my end): **REQUEST contact-docking-12 NOT
+  BUILT; NO FAULT OF THE SIMULATION SEEN; NOTHING OF IT COMMITTED; the shared scenes files untouched (my draft:
+  `out/scratch/contact-docking/b18/draft-wreckScenes*.ts`).** Three findings that shape the scene (23.5): (1) destroying the
+  root of a two-part welded body leaves the other part under the BODY'S id - no new member; the break must be a joint CUT (a
+  `split`) or a destroy that leaves two pieces; (2) a cover's weld joint (30 g) cannot be cut by the crash rule without
+  destroying the cover struck (the impulse it needs, 1,766 N s on 120 kg, takes 12.3 m/s or more, whose energy share is over
+  the cover's 1/2 m tol^2); (3) THE WELD RULE WELDS THE LIGHTEST PIECE FIRST, not the slowest pair: a trigger pair lighter than
+  the piece to be welded takes the weld. The hard landing's verdict and cure (below) stand.
+
 - 2026-12-08, builder 18, LAST (section 23; context: about 290k tokens used): **VERDICT: A FAULT, CURED (9efd7186).** c4a1810e
   judged what is left of a collapsed leg by the structural 6 m/s: a touchdown whose pads met the ground between their own 4 m/s
   and 6 m/s (the Moon from about 5 to 11 m) collapsed the legs at full length and the gear, whole, held the craft - 9 parts,
@@ -3962,3 +3971,22 @@ end, so no slot), and the craft - one member - is thrown up and destroyed when i
 In EVERY flight of the table every piece is gone in the tick it was made. The request gives the case the craft itself as the
 member that is gone (origin 30 m flown 80 s, or 1,000 m flown 72 s), and leaves to the client whether its own craft's ground is
 let go when it is gone.
+
+### 23.5 Request contact-docking-12 (a welded body that breaks again): NOT BUILT - what the two tries showed
+
+Two scenes were flown on a bare island (`b18/breakscene-*.log`; the draft `b18/draft-wreckScenes.ts` / `.test.ts`: the scene
+`pileAHostWeldsAndBreaks`, its start check and the guarantees' check `breaksAsStated`, and both flight forms recording every
+`destroy` / `split` with the pieces it made; the shared files were put back as they are committed).
+- TRY 1, `pileAHostWelds`' covers, two pairs 3.5 s apart, an apex cover striking the welded body's root at twice its tolerance
+  up the pair's axis (off-plane path z0 cos nt + (v/n) sin nt): THE WELD AS STATED (`weld-b0` into `weld-a0` at step 5879,
+  419 ticks after the first touch) AND THE STRIKE ON TIME (5952, a destroy of `weld-a0`) - but the body kept its id with the
+  welded part alone (`apex-cover+2`): NO NEW MEMBER. And a cover's 30 g weld joint cannot be cut without destroying the cover.
+- TRY 2, `pileTheWeldRuleTakes`' pile turned to meet across the plane (panel 1.5 t, 12 g joint, onto the tower; the 12 t
+  adapter striking the tower at 12 m/s) with a pair of covers as the budget's trigger: the U5 start gap of the pile is 16.8 m
+  (its row radii), first touch at 112 s; the covers were welded, not the pile, and only at the strike tick - THE RULE WELDS THE
+  LIGHTEST PIECE FIRST (api.ts, `contactPairBudget`), so a trigger lighter than the panel takes the weld; and the pile was not
+  in contact when the covers met (not traced further).
+WHAT THE NEXT TRY SHOULD BE: the pile with a trigger pair HEAVIER than the panel (two towers, or two adapters), so the panel is
+the lightest piece in contact when the budget is exceeded; check the pile is in contact at the trigger's meeting (print the
+island's contact pairs); the strike on the tower over the panel's 12 g by the crash rule's g (impulse / body mass /
+`contact.impactTime`), which pileTheWeldRuleTakes shows cuts it at 12 m/s (`pile~fairing#panel0~2`).

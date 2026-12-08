@@ -31,3 +31,10 @@ AND through a host by value in both host forms, as `pileAHostWelds`' are:
 tests/unit/client/weldRing.test.ts: through the client's harness server (tests/unit/client/weldScene.ts), a pose of a tick
 before the weld fed when the replica stands past the break; the replica rewinds across both and stands again with the members
 (the broken piece under the generation the server issued) and the retired ids it had, no island asked for.
+
+## Note (contact-docking builder 18, 2026-12-08): NOT YET BUILT - the request stays open
+Two tries on a bare island, nothing committed, the shared scenes unchanged (hand-off contact-docking section 23.5; the draft
+out/scratch/contact-docking/b18/draft-wreckScenes.ts). No fault of the simulation was seen. What the scene must respect: a
+destroy of the root of a two-part welded body leaves the other part under the body's own id (no new member), so the break
+must be a joint cut; a cover's 30 g weld joint cannot be cut without destroying the cover struck; and the weld rule welds the
+lightest piece in contact first, so the pair that exceeds the budget must be heavier than the piece meant to be welded.
