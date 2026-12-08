@@ -109,8 +109,11 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   ONLY the known five (wreckStream :383 :514 :545, the stand-alone proxy, headSnapshot). THE GOLDEN FLIGHT ON ITS
   EXPORT (`m2-3d0088c7.log`; it holds items 1 and 3): 38 of 39, the step count and the state hash pass (596,915,
   d534fd6218d2189d: the asserts at lines 524 and 525 before the red one), the one red the tile-identity line (526).
-- ITEM 5, THE DESIGN OF CARRIERS (request universe-directory-6; A CHANGE OF THE WIRE'S CONTRACT, THE LEAD'S TO DECIDE;
-  NOTHING BUILT). WHICH: every entry of `UNCARRIED` (messages.ts) that is an ISLAND INPUT - `input seat`, `input
+- ITEM 5: THE LEAD DECIDED (2026-12-08): APPROVED AS DESIGNED, PROTOCOL 10. Request universe-directory-6 is marked
+  DECIDED; the order is written as requests contact-docking-8 (the island's exported input encoding, the kinds a
+  replica applies, `settle` / `clearing`) and netcode-client-8 (the contract and the codec in one commit with the
+  lead's word, the replica's apply); THIS PACKAGE'S SIDE (the stream sends `input` operations in place of the island
+  said again) WAITS FOR THE CONTRACT. THE DESIGN (A CHANGE OF THE WIRE'S CONTRACT; NOTHING BUILT). WHICH: every entry of `UNCARRIED` (messages.ts) that is an ISLAND INPUT - `input seat`, `input
   helm`, `input add`, `input remove`, `input reservation`, `input destruct`, `input timer`, `input rate`, `input
   mergeAt`, `input protect`, `input unplaced`, and the commands the control frame does not carry, `command abort`,
   `command lights` (an input of kind `command`). ONE BODY FOR ALL OF THEM: `IslandOpBody { op: 'input'; input:

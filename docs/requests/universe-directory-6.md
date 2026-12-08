@@ -1,5 +1,18 @@
 # Request universe-directory-6: a carrier for a journaled island input, and an `add` that says how the vessel enters
 
+Status: DECIDED (the lead, 2026-12-08, on universe-directory F17's design, hand-off section F17 item 5): APPROVED AS
+DESIGNED - one body `IslandOpBody { op: 'input'; input: Uint8Array }`, the input in THE ISLAND'S OWN INPUT ENCODING,
+stamped at the input's tick, in stamp order with the operations and the `stepped` runs, applied by a replica with
+`applyInput` as the authoritative island did; THE WIRE GOES TO PROTOCOL 10 for it. THE REASON is not the two-pilot
+dock's 11 kB but that every `protect` and every reservation of a copy costs EVERY session of an island the whole
+island again - on a large island hundreds of kilobytes against a budget of a few a second. THE ORDER: (1)
+contact-docking exports `encodeIslandInput` / `decodeIslandInput` and states which kinds a replica applies, and
+chooses for `settle` and `clearing` (request contact-docking-8); (2) netcode-client makes the contract and the codec
+in one commit with the lead's word, and the replica's apply (request netcode-client-8); (3) universe-directory's
+stream sends them in place of the island said again (not before the contract exists). The cases: the two pilots'
+enters fall from 3 to 1 (Ann) and 2 to 1 (Bob); an admission into an island of 100 members costs its sessions an
+`input`, not the island.
+
 From: universe-directory (builder 3C, 2026-12-01). To: wire-protocol (the contract, `IslandOpBody`) and
 island-core (the two blobs). Lead decision D-A: "an `islandEnter` is not a way to say that something changed".
 
