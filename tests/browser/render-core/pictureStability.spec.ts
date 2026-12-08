@@ -20,8 +20,9 @@
  *   STABILITY_SCENES  comma list of scene ids or prefixes to run (default: all), e.g. "a,d" or "entry"
  *   STABILITY_FRAMES  K for every scene (default: the scene's own)
  *   STABILITY_TAG     output directory under out/screens/picture-stability/ (default 'head')
- *   STABILITY_SWITCH  the stage switched off for the experiments (item 1), applied before the capture through
- *                     the page's `__core` handle and the sky's parts: see SWITCHES below (default: none)
+ *   STABILITY_SWITCH  the stages switched off for the experiments (item 1): configurations separated by ';', each
+ *                     a comma list of switches or 'none', captured one after the other on the same page, e.g.
+ *                     "none;bloom;jitter;temporal,jitter;probe;impostors" (see SWITCHES below; default: none)
  * Run (class gpu-shared: it asserts no time and writes only its own directory):
  *   node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/render-core/pictureStability.spec.ts --project=functional
  */
@@ -42,8 +43,8 @@ const WANTED = (process.env['STABILITY_SCENES'] ?? '').split(',').map((s) => s.t
 const SWITCH = process.env['STABILITY_SWITCH'] ?? '';
 const wanted = (...ids: string[]): boolean => WANTED.length === 0 || ids.some((id) => WANTED.some((w) => id.startsWith(w)));
 
-/** The trailer's rendering settings (trailer-platform-feedback.md 1.1) and the measurement handle. */
-const BASE = 'scale=1&governor=off&calibrate=0&hud=0&mute=1&pilotlabel=0&capturepill=0&coredebug=1';
+/** The trailer's rendering settings (trailer-platform-feedback.md 1.1) and the measurement handle (and the BRDF without its specular terms for that switch). */
+const BASE = `scale=1&governor=off&calibrate=0&hud=0&mute=1&pilotlabel=0&capturepill=0&coredebug=1${/(^|[,;])specular([,;]|$)/.test(SWITCH) ? '&corespec=0' : ''}`;
 const url = (q: string): string => `/?${q}&${BASE}`;
 
 /** The pad of LC-1 (data/defs/sites/ka-lae.location.json). */
@@ -98,6 +99,19 @@ async function holdChase(page: Page, key: Record<string, unknown>): Promise<void
   }, key);
 }
 
+/** A chase path turning about the vessel at `degPerS` from where the camera stands, `dist` m away and `el` deg up, for a minute. */
+async function orbitChase(page: Page, dist: number, el: number, degPerS: number): Promise<void> {
+  await trailerCam(page);
+  await page.evaluate(
+    ({ dist, el, degPerS }) => {
+      const T = (window as unknown as { __trailer: { cam: { load(s: unknown): unknown; play(): void } } }).__trailer;
+      T.cam.load({ ease: 'linear', keys: [{ t: 0, rel: true, az: 0, el, dist }, { t: 60, rel: true, az: 60 * degPerS, el, dist }] });
+      T.cam.play();
+    },
+    { dist, el, degPerS },
+  );
+}
+
 /** Rails warp at the WARP_LEVELS index `level` until the page expression `until` holds, then 1x. */
 async function warpUntil(page: Page, level: number, until: string, timeoutMs = 120_000): Promise<void> {
   await page.evaluate(
@@ -128,16 +142,53 @@ async function warpUntil(page: Page, level: number, until: string, timeoutMs = 1
 }
 
 const SUN_FROM_LIMB = '(window.__trailer.geo() || {}).sunFromLimbDeg';
+/** The sun's elevation over the horizon at the active vessel, degrees (the vessel's body-centred position against the direction to the star). */
+const SUN_ELEVATION =
+  '(() => { const s = window.__test.state(); const v = s.vessels.find((x) => x.id === s.activeVesselId); const star = s.bodies.find((b) => b.id === s.starId); ' +
+  'const n = (a) => { const l = Math.hypot(a.x, a.y, a.z); return { x: a.x / l, y: a.y / l, z: a.z / l }; }; const u = n(v.r); ' +
+  'const d = n({ x: star.rRoot.x - v.rRoot.x, y: star.rRoot.y - v.rRoot.y, z: star.rRoot.z - v.rRoot.z }); return Math.asin(u.x * d.x + u.y * d.y + u.z * d.z) * 180 / Math.PI; })()';
+
+interface CoreHandle {
+  renderer: { setJitter(on: boolean): void; setExposureOverride(ev: number | null): void; exposureInfo(): { ev100: number } };
+  setStages(s: { bloom?: boolean; temporal?: boolean }): unknown;
+  features(): { id: string; parts?: Record<string, boolean> }[];
+}
+const skyParts = (part: string, on: boolean): string => `(() => { const sky = globalThis.__core.features().find((f) => f.id === 'sky'); if (!sky || !sky.parts) throw new Error('no sky feature'); sky.parts['${part}'] = ${on}; })()`;
 
 /**
- * The stage switches of item 1 (the experiments), applied after the setup and before the capture. Each is a
- * switch the page already has or the core's measurement handle (`__core`, coredebug=1) offers.
+ * The stage switches of item 1 (the experiments), applied after the setup and before the capture
+ * (STABILITY_SWITCH). Each is a switch the page already has or the core's measurement handle
+ * (`__core`, coredebug=1) offers:
+ *   bloom      the bloom's share in the display at 0 (`__core.setStages({ bloom: false })`)
+ *   temporal   no history in the resolve: each frame resolves from itself (`setStages({ temporal: false })`)
+ *   jitter     the sub-pixel jitter frozen (`renderer.setJitter(false)`); the resolve as it is
+ *   exposure   the exposure held where it stands (`renderer.setExposureOverride`)
+ *   flare      no lens flare (`__test.setCinema({ flare: false })`)
+ *   probe      the sky's environment probe held (its cycle of 12 stops; the sky feature's `parts.probe`)
+ *   impostors  no far-body images (the sky feature's `parts.impostors`)
+ *   specular   the standard BRDF without its specular terms (`corespec=0` in the page's address)
  */
-const SWITCHES: Record<string, (page: Page) => Promise<void>> = {
-  '': async () => {},
-  flare: (page) => page.evaluate(() => void window.__test!.setCinema!({ flare: false })),
-  jitter: (page) => page.evaluate(() => (globalThis as unknown as { __core: { renderer: { setJitter(on: boolean): void } } }).__core.renderer.setJitter(false)),
+const SWITCHES: Record<string, (page: Page, off: boolean) => Promise<void>> = {
+  bloom: (page, off) => page.evaluate((o) => void (globalThis as unknown as { __core: CoreHandle }).__core.setStages({ bloom: !o }), off),
+  temporal: (page, off) => page.evaluate((o) => void (globalThis as unknown as { __core: CoreHandle }).__core.setStages({ temporal: !o }), off),
+  jitter: (page, off) => page.evaluate((o) => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setJitter(!o), off),
+  exposure: (page, off) =>
+    page.evaluate((o) => {
+      const r = (globalThis as unknown as { __core: CoreHandle }).__core.renderer;
+      r.setExposureOverride(o ? r.exposureInfo().ev100 : null);
+    }, off),
+  flare: (page, off) => page.evaluate((o) => void window.__test!.setCinema!({ flare: o ? false : null }), off),
+  probe: (page, off) => page.evaluate(skyParts('probe', !off)),
+  impostors: (page, off) => page.evaluate(skyParts('impostors', !off)),
+  specular: async () => {},
 };
+/**
+ * The configurations to capture, one after the other on the same page: STABILITY_SWITCH is a list separated by
+ * ';' of configurations, each a comma list of switches ('none' = the frame as it is). `specular` is the page's
+ * own (its address), so it holds for every configuration of the run.
+ */
+const CONFIGS = (process.env['STABILITY_SWITCH'] ?? '').split(';').map((c) => c.split(',').map((s) => s.trim()).filter((s) => s.length > 0 && s !== 'none'));
+for (const c of CONFIGS) for (const s of c) if (!SWITCHES[s]) throw new Error(`STABILITY_SWITCH: no switch "${s}" (${Object.keys(SWITCHES).join(', ')})`);
 
 /** What the page says about the scene, for the record. */
 async function sceneState(page: Page): Promise<Record<string, unknown>> {
@@ -161,23 +212,36 @@ interface Shot {
   opts?: Partial<BlinkCaptureOptions>;
 }
 
-/** Capture, write, print and check one shot of a scene that is set up and running. */
+/**
+ * Capture, write, print and check one shot of a scene that is set up and running: once per configuration of
+ * STABILITY_SWITCH (each switched on before its capture and off after it; the outputs of a configuration other
+ * than the frame as it is are named `<shot>~<switches>`). A scene that passes (a sunrise, a lift-off) is
+ * captured in the first configuration only: name one per run.
+ */
 async function shoot(page: Page, log: PageLog, shot: Shot, extra: Record<string, unknown> = {}): Promise<BlinkSummary> {
-  await SWITCHES[SWITCH]!(page);
-  if (SWITCH) await frames(page, 30);
-  const state = await sceneState(page);
-  const opts: Partial<BlinkCaptureOptions> = { ...shot.opts, ...(FRAMES !== null ? { frames: FRAMES } : {}) };
-  const result = await captureBlinks(page, opts);
-  const { summary, summaries, heat, files } = writeCapture(OUT, shot.id, result, { title: shot.title, url: shot.url, switch: SWITCH || null, state, ...extra });
-  for (const s of summaries) console.log(describeSummary(shot.id, s));
-  console.log(`[stability] ${shot.id}: pixels that blinked (heat map): ${JSON.stringify(heat)}; capture cost ${JSON.stringify(result.capture.cost)}`);
-  console.log(`[stability] ${shot.id}: state ${JSON.stringify(state)}`);
-  console.log(`[stability] ${shot.id}: files ${files.map((f) => path.relative(repoRoot, f)).join(', ')}`);
-  expect(result.capture.frames.length, 'every judged frame was read back').toBe(opts.until ? result.capture.frames.length : (opts.frames ?? 360));
-  expect(result.capture.counterGaps, 'consecutive frames of the game').toBe(0);
-  expect(result.capture.duplicates, 'no frame repeated').toBe(0);
-  await expectNoErrors(page, log);
-  return summary;
+  let first: BlinkSummary | null = null;
+  for (const config of CONFIGS) {
+    for (const s of config) await SWITCHES[s]!(page, true);
+    if (config.length > 0) await frames(page, 30);
+    const id = config.length > 0 ? `${shot.id}~${config.join('+')}` : shot.id;
+    const state = await sceneState(page);
+    const opts: Partial<BlinkCaptureOptions> = { ...shot.opts, ...(FRAMES !== null ? { frames: FRAMES } : {}) };
+    const result = await captureBlinks(page, opts);
+    const { summary, summaries, heat, files } = writeCapture(OUT, id, result, { title: shot.title, url: shot.url, switches: config, state, ...extra });
+    for (const s of summaries) console.log(describeSummary(id, s));
+    console.log(`[stability] ${id}: pixels that blinked (heat map): ${JSON.stringify(heat)}; capture cost ${JSON.stringify(result.capture.cost)}`);
+    console.log(`[stability] ${id}: state ${JSON.stringify(state)}`);
+    console.log(`[stability] ${id}: files ${files.map((f) => path.relative(repoRoot, f)).join(', ')}`);
+    expect(result.capture.frames.length, 'every judged frame was read back').toBe(opts.until ? result.capture.frames.length : (opts.frames ?? 360));
+    expect(result.capture.counterGaps, 'consecutive frames of the game').toBe(0);
+    // (With the jitter frozen a still scene may draw the same frame twice: that is the switch, not a lost frame.)
+    if (!config.includes('jitter')) expect(result.capture.duplicates, 'no frame repeated').toBe(0);
+    await expectNoErrors(page, log);
+    for (const s of config) await SWITCHES[s]!(page, false);
+    first ??= summary;
+    if (opts.until) break;
+  }
+  return first!;
 }
 
 test.beforeAll(() => {
@@ -205,13 +269,21 @@ test('a-moon-crescent: the thin crescent Moon from LEO in the Earth\'s shadow (B
 
 test('b-pad-floodlit: the floodlit stack on the pad at dawn (B13, B12)', async ({ page, pageLog }) => {
   test.skip(!wanted('b-pad-floodlit'), 'not in STABILITY_SCENES');
-  const shot: Shot = { id: 'b-pad-floodlit', title: 'the stack on the pad at dawn, floodlights on, the chase camera\'s own framing', url: url('scenario=bench-pad-dawn&view=chase'), opts: { frames: 360 } };
+  const shot: Shot = { id: 'b-pad-floodlit', title: 'the stack on the pad before dawn (the sun 6 deg under the horizon, the next morning), floodlights on, the chase camera\'s own framing', url: url('scenario=bench-pad-dawn&view=chase'), opts: { frames: 360 } };
   await openPage(page, shot.url, { timeoutMs: 300_000 });
   await assertDiscreteGpu(page);
   await revealed(page);
+  // The scenario starts with the sun up: on to the night, then to the blue hour before the next sunrise.
+  await warpUntil(page, 9, `${SUN_ELEVATION} < -20`);
+  await warpUntil(page, 9, `${SUN_ELEVATION} > -9`);
+  await warpUntil(page, 8, `${SUN_ELEVATION} > -6`);
   await frames(page, 240);
   await settled(page);
-  await shoot(page, pageLog, shot);
+  const elevation = await page.evaluate((e) => new Function(`return ${e};`)() as number, SUN_ELEVATION);
+  await shoot(page, pageLog, shot, { sunElevationDeg: elevation });
+  await orbitChase(page, await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.chaseFraming().distance), 8, 3);
+  await frames(page, 60);
+  await shoot(page, pageLog, { ...shot, id: 'b-pad-floodlit-orbit', title: 'the same, the camera turning about the stack at 3 deg/s, 8 deg up' }, { sunElevationDeg: elevation });
 });
 
 // ------------------------------------------------------------------------------------------ (g) + (c) the entry
@@ -253,11 +325,27 @@ test('entry: g-entry-chase (B09) and c-cockpit-cw (B12) at the peak heating, the
     }
     await shoot(page, pageLog, { id: 'g-entry-chase', title: 'the entry at peak heating, the chase camera at 40 m, the simulation held at the peak', url: q, opts: { frames: 360 } }, { approachSamples: approach.length });
   }
-  if (wanted('c-cockpit-cw', 'entry')) {
+  if (wanted('c-cockpit-entry', 'entry')) {
+    // (The cabin shakes here: the vibration of the cockpit's definition, 7 to 18 Hz at the peak's dynamic
+    // pressure, moves every edge from frame to frame. Its numbers are the shake's; the lamps' are c-cockpit-cw.)
     await page.evaluate(() => window.__test!.setView('cockpit'));
     await frames(page, 240);
-    await shoot(page, pageLog, { id: 'c-cockpit-cw', title: 'the cockpit at peak heating (comm blackout and the other lamps lit), the simulation held at the peak', url: q, opts: { frames: 360 } });
+    await shoot(page, pageLog, { id: 'c-cockpit-entry', title: 'the cockpit at peak heating (comm blackout and the other lamps lit; the cabin shaking), the simulation held at the peak', url: q, opts: { frames: 360 } });
   }
+});
+
+// ------------------------------------------------------------------------------------------ (c) the cockpit's lamps
+
+test('c-cockpit-cw: the cockpit in low orbit, caution and warning lamps lit, no shake (B12)', async ({ page, pageLog }) => {
+  test.skip(!wanted('c-cockpit-cw'), 'not in STABILITY_SCENES');
+  const shot: Shot = { id: 'c-cockpit-cw', title: 'the cockpit in the parking orbit, SAS on (its lamps lit with RCS ARMED), the seat\'s view', url: url('scenario=qa-leo&view=cockpit'), opts: { frames: 360 } };
+  await openPage(page, shot.url, { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await revealed(page);
+  await page.keyboard.press('KeyT');
+  await frames(page, 240);
+  await settled(page);
+  await shoot(page, pageLog, shot);
 });
 
 // ------------------------------------------------------------------------------------------ (d) the lunar surface
@@ -274,6 +362,10 @@ test('d-lunar-surface: the lander on the Moon, footpads and antenna in the sun (
   await holdChase(page, { rel: true, az: 0, el: 4, dist: 13 });
   await frames(page, 180);
   await shoot(page, pageLog, { ...shot, id: 'd-lunar-surface-close', title: 'the lander at the Tranquillity target, the eye 13 m from it, 4 deg up' });
+  // The same, the camera turning about the lander at 3 deg/s (the trailer's views moved; the history then holds less).
+  await orbitChase(page, 13, 4, 3);
+  await frames(page, 60);
+  await shoot(page, pageLog, { ...shot, id: 'd-lunar-surface-orbit', title: 'the lander at the Tranquillity target, the eye 13 m from it, 4 deg up, turning about it at 3 deg/s' });
 });
 
 // ------------------------------------------------------------------------------------------ (e) the far plume
@@ -282,13 +374,15 @@ test('e-plume-far: a lift-off from a ground camera 8.5 km away, its first 20 s (
   test.skip(!wanted('e-plume-far'), 'not in STABILITY_SCENES');
   const shot: Shot = {
     id: 'e-plume-far',
-    title: 'the lunar stack\'s lift-off from LC-1 seen from 6 km north and 6 km east of the pad, 20 m up, fov 8, from the ignition',
-    url: url('scenario=lunar-direct&pilot=1&pilotwarp=0&view=chase&fov=8'),
+    title: 'the lunar stack\'s lift-off from LC-1 seen from 5 km north and 5 km east of the pad (7 km), 20 m up, fov 16, from the ignition',
+    url: url('scenario=lunar-direct&pilot=1&pilotwarp=0&view=chase&fov=16'),
     opts: { frames: 1200, extra: 'window.__app.brief().altitudeAsl', extraEvery: 30 },
   };
+  // (At fov 8 and 2560 x 1440 the terrain's pools overflow: "no free texture layer for an always-resident tile of
+  // earth" after 20 s, a page error of the terrain's. Fov 16 is the telephoto that stays within them.)
   await openPage(page, shot.url, { timeoutMs: 300_000 });
   await assertDiscreteGpu(page);
-  await page.evaluate((pad) => window.__test!.setCinema!({ anchor: { bodyId: 'earth', latDeg: pad.latDeg + 0.0539, lonDeg: pad.lonDeg + 0.057, height: 20 }, fov: 8 }), PAD);
+  await page.evaluate((pad) => window.__test!.setCinema!({ anchor: { bodyId: 'earth', latDeg: pad.latDeg + 0.045, lonDeg: pad.lonDeg + 0.0475, height: 20 }, fov: 16 }), PAD);
   await revealed(page);
   await page.waitForFunction(() => (window as unknown as { __app: AppHooks }).__app.brief().thrust > 0, undefined, { timeout: 300_000, polling: 'raf' });
   await shoot(page, pageLog, shot);

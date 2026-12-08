@@ -148,6 +148,37 @@ function shadowsWithSwitches(wgsl: string, reportError: (m: string) => void): st
   return out;
 }
 
+/**
+ * The standard BRDF without its specular terms (the sun's and the lights' lobe and the probe's reflection), for the
+ * picture-stability experiments (which stage makes a single-frame glint). Only a page that asks for it
+ * (`coredebug=1&corespec=0`) compiles this text.
+ */
+function brdfWithoutSpecular(wgsl: string, reportError: (m: string) => void): string {
+  const edits: [string, string][] = [
+    ['let spec = dv * F_Schlick(f0, LoH) * energyCompensation(f0, s.roughness, NoV);', 'let spec = vec3f(0.0) * dv;'],
+    ['let spec = a.envSpecular * (f0 * dfg.x + vec3f(dfg.y)) * energyCompensation(f0, s.roughness, NoV) * a.specularOcclusion;', 'let spec = vec3f(0.0) * dfg.x;'],
+  ];
+  let out = wgsl;
+  for (const [from, to] of edits) {
+    if (out.split(from).length !== 2) {
+      reportError(`render core: the BRDF's debug switch has nothing to replace ("${from.slice(0, 40)}...")`);
+      return wgsl;
+    }
+    out = out.replace(from, to);
+  }
+  return out;
+}
+
+/**
+ * Stages of the frame a measurement page may switch off (`CoreDebugHandle.setStages`; the picture-stability
+ * experiments): the bloom's share in the display (`bloom`), the temporal resolve's history (`temporal`: every frame
+ * resolves from itself alone, with the jitter as it is). All on in the game; nothing but the handle sets them.
+ */
+export interface CoreStages {
+  bloom: boolean;
+  temporal: boolean;
+}
+
 export interface HdrPixels {
   width: number;
   height: number;
@@ -166,6 +197,10 @@ export interface CoreDebugHandle {
   /** The meter's bound by the incident light on or off from the next frame on (the A/B on one page; RendererOptions.incidentBound). */
   setIncidentBound(on: boolean): void;
   readonly incidentBound: boolean;
+  /** Stages of the frame switched off from the next frame on (what is not given stays); returns those in force. */
+  setStages(stages: Partial<CoreStages>): CoreStages;
+  /** The features registered with the renderer (their own handles: the sky's `parts`, for the experiments). */
+  features(): readonly RenderFeature[];
 }
 
 export interface ExposureInfo {
@@ -467,7 +502,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   shaders.register('fullscreen', FULLSCREEN_WGSL);
   shaders.register('noise', NOISE_WGSL);
   shaders.register('gbuffer', GBUFFER_WGSL);
-  shaders.register('brdf', BRDF_WGSL);
+  shaders.register('brdf', pageQuery.get('coredebug') === '1' && pageQuery.get('corespec') === '0' ? brdfWithoutSpecular(BRDF_WGSL, reportError) : BRDF_WGSL);
   shaders.register('brdf_terrain', BRDF_TERRAIN_WGSL);
   shaders.register('brdf_regolith', BRDF_REGOLITH_WGSL);
   shaders.register('brdf_water', BRDF_WATER_WGSL);
@@ -815,6 +850,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   let evHint: { targetEv100: number; rateEvPerS: number } | null = null;
   let disposed = false;
   let historyReset = true;
+  // Stages a measurement page has switched off (CoreDebugHandle.setStages); all on in the game.
+  const stages: CoreStages = { bloom: true, temporal: true };
   let jitterEnabled = true;
   /** The gain on what an interior view shows beyond its cabin (1 = none), following its target as the exposure does. */
   let farGain = 1;
@@ -1389,7 +1426,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       hdr: T.views.hdr,
       velocity: T.views.velocity,
       depth: T.views.depthCopy,
-      reset: historyReset,
+      reset: historyReset || !stages.temporal,
       // rendering-design 2.4: fast view rotation or high warp halves the history weight.
       historyScale: viewTurn > (2 * Math.PI) / 180 || warp >= 50 ? 0.5 : 1,
       exposureRatio: historyExposure > 0 ? exposure / historyExposure : 1,
@@ -1405,7 +1442,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       (load, ts) => ({ label: 'tonemap+overlay', colorAttachments: [color(canvasView, load, { r: 0, g: 0, b: 0, a: 1 })], timestampWrites: perf.gpuPass(ts.replace('core.overlay', 'core.tonemap')) }),
       (f, pass) => f.drawOverlay!(frame, pass),
       attribution,
-      (pass) => tonemap.draw(pass, resolved.color, resolved.bloom, { bloomMix: resolved.bloomMix, sharpness: resolved.sharpness, dither: 1 }, { rects: resources.get('ui.scrimRects'), levels: resolved.scrimLevels }),
+      (pass) => tonemap.draw(pass, resolved.color, resolved.bloom, { bloomMix: stages.bloom ? resolved.bloomMix : 0, sharpness: resolved.sharpness, dither: 1 }, { rects: resources.get('ui.scrimRects'), levels: resolved.scrimLevels }),
     );
     // The fade of a quality rebuild, over everything (setQuality).
     const fadeNow = fadeAlpha(now);
@@ -1742,6 +1779,12 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       get incidentBound() {
         return incidentBound;
       },
+      setStages: (s) => {
+        if (s.bloom !== undefined) stages.bloom = s.bloom;
+        if (s.temporal !== undefined) stages.temporal = s.temporal;
+        return { ...stages };
+      },
+      features: () => features,
     };
     (globalThis as unknown as { __core?: CoreDebugHandle }).__core = handle;
   }
