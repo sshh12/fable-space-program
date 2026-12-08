@@ -424,9 +424,17 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
     const def = bodyDef(defs, v.bodyId);
     let ground = def.radius;
     if (opts.terrain && def.terrain) {
-      const rel = v3.sub(eyeRoot, body.rRoot);
-      const dirFixed = v3.normalize(quat.rotateInv(body.qFixedToRoot, rel));
-      ground = def.radius + opts.terrain.heightAt(def.id, dirFixed, 0.5);
+      // An unloaded body (outside the launch systems the provider holds lazily until the island asks for it) has
+      // no heights, only its elevation range (the provider throws on a query): the eye is then kept above the
+      // TOP of the range, as camera/listener.ts decides (conservative; the island loads a body before a craft
+      // comes near its ground).
+      if (opts.terrain.bodyLoaded(def.id)) {
+        const rel = v3.sub(eyeRoot, body.rRoot);
+        const dirFixed = v3.normalize(quat.rotateInv(body.qFixedToRoot, rel));
+        ground = def.radius + opts.terrain.heightAt(def.id, dirFixed, 0.5);
+      } else {
+        ground = def.radius + opts.terrain.elevationRange(def.id).max;
+      }
     }
     if (def.ocean) ground = Math.max(ground, def.radius + def.ocean.seaLevel);
     return { centre: body.rRoot, radius: ground };

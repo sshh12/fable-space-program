@@ -30,6 +30,7 @@ import {
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { CameraInput, CameraState } from '@/core/contracts/render';
 import type { SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
+import { TerrainNotLoadedError, type TerrainProvider } from '@/core/contracts/terrain';
 import { fsDefSource } from '@/core/defs/fsSource';
 import { loadDefs } from '@/core/defs/loader';
 import { padOf } from '@/core/defs/sites';
@@ -551,5 +552,52 @@ describe('sphere-of-influence change', () => {
     expect(f.below).toBe(true);
     expect(f.nearLimb).toBeLessThan(0.75 * (FOV / 2));
     expect(c.focusBodyId).toBe('moon');
+  });
+});
+
+describe('the ground under the eye (B01 of docs/qa/v2/trailer-platform-feedback.md)', () => {
+  /** A provider that holds the body or not; unheld, its height queries throw as the contract says (TerrainProvider). */
+  const provider = (loaded: boolean, top: number, ground: number, asked: string[]): TerrainProvider =>
+    ({
+      bodyLoaded: () => loaded,
+      elevationRange: () => ({ min: -500, max: top }),
+      heightAt: (id: string) => {
+        if (!loaded) throw new TerrainNotLoadedError(id, 'heightAt');
+        asked.push(id);
+        return ground;
+      },
+    }) as unknown as TerrainProvider;
+
+  it('over a body the provider does not hold: no height is asked for, and the eye is kept above the TOP of its elevation range', () => {
+    // (Seen by the trailer effort, 2026-12-06: a chase view of a craft at a body held lazily threw from heightAt in the frame loop, and the page never booted.)
+    const s = snapshot('pad');
+    const v = vesselOf(s);
+    const def = defs.bodies[v.bodyId]!;
+    expect(def.terrain).toBeDefined();
+    const centre = s.bodies.find((b) => b.id === v.bodyId)!.rRoot;
+    const eyeRadius = (c: CameraState): number => v3.dist(c.positionRoot, centre);
+    const free = createChaseRig({ defs });
+    free.activate(null, s);
+    const framed = free.update(s, IDLE, DT);
+    const vesselHeight = v3.len(v.r) - def.radius;
+    const asked: string[] = [];
+
+    // The top of the range 300 m above the vessel: the eye stands its clearance (2.5 m) above the top.
+    const top = vesselHeight + 300;
+    const under = createChaseRig({ defs, terrain: provider(false, top, 0, asked) });
+    under.activate(null, s);
+    const lifted = under.update(s, IDLE, DT);
+    expect(eyeRadius(lifted)).toBeCloseTo(def.radius + top + 2.5, 6);
+    // The top of the range under the eye: the eye is where the framing alone puts it.
+    const over = createChaseRig({ defs, terrain: provider(false, eyeRadius(framed) - def.radius - 100, 0, asked) });
+    over.activate(null, s);
+    expect(v3.dist(over.update(s, IDLE, DT).positionRoot, framed.positionRoot)).toBeLessThan(1e-6);
+    expect(asked).toEqual([]);
+
+    // Held: the ground is the provider's height under the eye (here 300 m above the vessel too), and it was asked for.
+    const held = createChaseRig({ defs, terrain: provider(true, 9000, top, asked) });
+    held.activate(null, s);
+    expect(eyeRadius(held.update(s, IDLE, DT))).toBeCloseTo(def.radius + top + 2.5, 6);
+    expect(asked).toContain(def.id);
   });
 });
