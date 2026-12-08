@@ -78,7 +78,8 @@ declare global {
         stores: { launchQueue: { get(): unknown }; ships: { get(): { name: string }[] }; rules: { get(): { pads: { reservationHold: number; maxStay: number } } } };
       };
       practice: { requests: unknown[] };
-      hero(): { subject: string; siteId: string | null; padId: string | null; exploded: boolean; free: { x0: number; y0: number; x1: number; y1: number }; gliding: boolean; arriving: boolean; explode: number; pieces: number; stackTop: { x: number; y: number } | null; stackBase: { x: number; y: number } | null };
+      /** `shown`: the craft on the home pad (the one the turntable showed last); `held`: it has not arrived yet (&herodelay). */
+      hero(): { subject: string; siteId: string | null; padId: string | null; vehicleId: string | null; exploded: boolean; free: { x0: number; y0: number; x1: number; y1: number }; gliding: boolean; arriving: boolean; explode: number; pieces: number; shown: string | null; held: boolean; heldFor: number; stackTop: { x: number; y: number } | null; stackBase: { x: number; y: number } | null };
       view(h: { subject: string; siteId?: string; padId?: string }): void;
       endFlight(cause: string, reason?: string | null): void;
       sites: { id: string; name: string; pads: { id: string; name: string; class: string }[] }[];

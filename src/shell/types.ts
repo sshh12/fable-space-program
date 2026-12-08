@@ -194,6 +194,33 @@ export type HeroSubject =
   /** The flight's own view (the flight menu, the transit). */
   | 'flight';
 
+/** How far what the host fetches for a hero has come: `done` of `total` bytes or pieces; `total` null = the host knows only that it is on its way. */
+export interface HeroArrival {
+  unit: 'bytes' | 'pieces';
+  done: number;
+  total: number | null;
+}
+
+/**
+ * WHAT THE STAGE SHOWS NOW, AS THE HOST DRAWS IT (menu-round, the lead's finding of 2026-12-08: on a cold page the
+ * turntable's craft, its pad and the ground under it arrive seconds after "Choose a craft", and the screen offered
+ * TAKE APART, TURN, ZOOM and the stages' card for a craft that was not drawn). The shell offers the keys and cards
+ * of a hero only while the hero it asked for (the last 'frame' intent) is what is drawn, and while it is not, the
+ * stage says what is arriving and how far.
+ */
+export interface HeroShown {
+  /** The subject drawn now: the one asked once it is drawn (for 'turntable', the craft `vehicleId` stands on its pad), else what is drawn instead. */
+  subject: HeroSubject;
+  /** 'turntable': the craft drawn on it (null: none, the pad stands empty while the craft arrives). Null for every other subject. */
+  vehicleId: string | null;
+  /** 'site' and 'pad': the site drawn. */
+  siteId: string | null;
+  /** 'pad': the pad drawn. */
+  padId: string | null;
+  /** What is on its way for the hero asked while it is not drawn, and how far as the host knows it; null when nothing is, or when the host cannot say. */
+  arriving: HeroArrival | null;
+}
+
 /** Why the host ended a flight the player did not leave (lead decision 7 of the fix round). */
 export interface FlightEnd {
   /**
@@ -308,6 +335,11 @@ export interface ShellDeps {
    * map"). Absent = none: the menu offers no control whose intent nothing would answer (review 2, N14).
    */
   spectate?: { ship?: boolean };
+  /**
+   * What the stage shows now (`HeroShown`), read by the shell at every frame. Absent: the host draws every hero the
+   * moment it is asked, and the shell offers its keys at once (what every host did until menu-round).
+   */
+  heroShown?(): HeroShown;
   /** The fullscreen and keyboard capture state the input system reports. */
   captured(): boolean;
   intent(i: ShellIntent): void;

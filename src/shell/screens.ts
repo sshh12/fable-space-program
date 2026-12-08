@@ -163,6 +163,8 @@ export interface ScreenCtx {
   setReduced(reduced: boolean): void;
   /** The view a flight starts in (the briefing's choice and the Display settings'): kept between visits. */
   setStartView(view: 'chase' | 'cockpit'): void;
+  /** True when the hero `asked` is what the host draws now (heroArrival.ts `heroDrawn`; true when the host does not say): its keys and cards are offered only then. */
+  heroDrawn(asked: Hero): boolean;
   scale: number;
   reduced: boolean;
 }
@@ -314,6 +316,18 @@ interface VehicleMenuText {
 const menuTextIn = (defs: DefLibrary, vehicleId: string): VehicleMenuText | null => (defs.sections[`visuals/vehicles/${vehicleId}`] as VehicleMenuText | undefined) ?? null;
 const menuTextOf = (ctx: ScreenCtx, vehicleId: string): VehicleMenuText | null => menuTextIn(ctx.deps.defs, vehicleId);
 export const vehicleTitle = (ctx: ScreenCtx, v: VehicleDef): string => menuTextOf(ctx, v.id)?.title ?? v.name;
+
+/** What the stage's arrival line calls a hero (heroArrival.ts): the craft's title, the site's name, the site and the pad. */
+export function heroName(ctx: ScreenCtx, h: Hero): string {
+  const defs = ctx.deps.defs;
+  const vehicle = h.vehicleId ? defs.vehicles[h.vehicleId] : undefined;
+  const site = h.siteId ? defs.sites[h.siteId] : undefined;
+  const pad = site?.pads.find((p) => p.id === h.padId);
+  if (h.subject === 'turntable') return vehicle ? vehicleTitle(ctx, vehicle) : 'The craft';
+  if (h.subject === 'site') return site ? site.name : 'The site';
+  if (h.subject === 'pad') return site && pad ? `${site.name} · ${pad.name}` : 'The pad';
+  return '';
+}
 
 /**
  * The view a launched craft's flight begins in (request shell-menu-11; the transit intent's `startView`): the
@@ -543,7 +557,8 @@ function vehicleDetail(ctx: ScreenCtx, v: VehicleDef): HTMLElement {
     readout('TWR at the pad', caps.stages[0] ? fmt.number(caps.stages[0].twrSeaLevel, 2) : '—').root,
     readout('Lift-off mass', withUnit(fmt.mass(caps.massWet))).root,
     readout('Crew', caps.crewCapacity > 0 ? fmt.number(caps.crewCapacity) : 'None').root,
-    readout('Inside view', caps.firstPerson === 'cockpit' ? 'Cabin' : 'Camera').root,
+    // (By the rule a launch's start view follows, `startViewFor`: a craft without a cabin is flown from outside; no host draws a "camera" view.)
+    readout('Inside view', v.cockpit ? 'Cabin' : 'None').root,
     readout('Pad size', cap(cls)).root,
   );
   box.append(grid);
@@ -561,20 +576,27 @@ function vehicleDetail(ctx: ScreenCtx, v: VehicleDef): HTMLElement {
   return box;
 }
 
-/** The stage strip: the craft's propulsive stages, first to fire on the left, and the switch that draws them apart. */
-function stageStrip(ctx: ScreenCtx, v: VehicleDef, toggle: () => void): { root: HTMLElement; toggleText: HTMLElement } {
+/**
+ * The stage strip: the craft's propulsive stages, first to fire on the left, and the switch that draws them apart.
+ * `drawn` false (the craft is not drawn yet: heroArrival.ts): no STAGES card and no switch - each burn's figures are
+ * read from the definition and stand as plain cells, which draw nothing apart; the shell's arrival line takes the
+ * STAGES card's place.
+ */
+function stageStrip(ctx: ScreenCtx, v: VehicleDef, toggle: () => void, drawn: boolean): { root: HTMLElement; toggleText: HTMLElement } {
   const fmt = ctx.deps.format;
   const { caps } = classOfVehicle(ctx, v);
   const strip = el('div', 'sh-strip');
   strip.dataset['occupy'] = 'bottom';
   strip.dataset['testid'] = 'stage-strip';
   const toggleText = el('span', 'sh-row-main', '');
-  const apart = focusable(el('button', 'sh-stagecell'), 'stages-apart', toggle);
-  apart.append(el('span', 'sh-label', 'Stages'), toggleText, keyCap(ctx.deps.keys.label('KeyX')));
-  strip.append(apart);
+  if (drawn) {
+    const apart = focusable(el('button', 'sh-stagecell'), 'stages-apart', toggle);
+    apart.append(el('span', 'sh-label', 'Stages'), toggleText, keyCap(ctx.deps.keys.label('KeyX')));
+    strip.append(apart);
+  }
   const burning = caps.stages.filter((s) => s.deltaVVac > 0);
   burning.forEach((s, i) => {
-    const cell = focusable(el('button', 'sh-stagecell'), `stage-${s.stageIndex}`, toggle);
+    const cell = drawn ? focusable(el('button', 'sh-stagecell'), `stage-${s.stageIndex}`, toggle) : el('div', 'sh-stagecell');
     cell.append(el('span', 'sh-label', `Burn ${i + 1}`), el('span', 'sh-row-main sh-clip', s.label), el('span', 'sh-num', withUnit(fmt.deltaV(s.deltaVVac))), el('span', 'sh-label', `TWR ${fmt.number(s.twrVac, 2)} in vacuum · ${withUnit(fmt.duration(s.burnTime))}`));
     strip.append(cell);
   });
@@ -631,24 +653,32 @@ export function vehicleScreen(ctx: ScreenCtx, inDeploy: boolean): ScreenView {
     paintToggle();
   };
   const v0 = chosen();
-  const strip = v0 ? stageStrip(ctx, v0, toggle) : null;
+  const hero = (): Hero => ({ subject: 'turntable', vehicleId: ctx.sel.vehicleId, exploded: ctx.sel.exploded });
+  // THE KEYS AND CARDS OF A CRAFT THAT IS NOT DRAWN ARE NOT OFFERED (heroArrival.ts): take apart, turn, zoom and the
+  // STAGES card come with the craft; choosing it and going on to the pad never wait for it.
+  const drawn = (): boolean => ctx.heroDrawn(hero());
+  const strip = v0 ? stageStrip(ctx, v0, toggle, drawn()) : null;
   const paintToggle = (): void => {
     if (strip) setText(strip.toggleText, ctx.sel.exploded ? 'Put together' : 'Take apart');
   };
   paintToggle();
   const go = v0 ? primary('vehicle-go', inDeploy ? 'Choose a pad' : liveOpen ? 'Launch this craft' : 'Practise with this craft', vehicleTitle(ctx, v0), () => goOn(chosen() ?? v0), deps.keys.label('Enter'), canGo ? null : (liveClosedReason(ctx) ?? '')) : null;
-  const turn = (t: number, z: number): (() => boolean) => () => (chosen() ? (deps.intent({ kind: 'turntable', turn: t, zoom: z }), true) : false);
+  const turn = (t: number, z: number): (() => boolean) => () => (chosen() && drawn() ? (deps.intent({ kind: 'turntable', turn: t, zoom: z }), true) : false);
   return {
     main,
     foot: go?.root ?? null,
     stage: strip?.root ?? null,
     chrome: 'frame',
     bar: inDeploy ? 'steps' : 'tabs',
-    prompts: () => [...(chosen() ? [{ action: 'menu:activate', text: inDeploy ? 'Choose' : 'Launch' }, { action: 'menu:stages', text: ctx.sel.exploded ? 'Put together' : 'Take apart' }, { action: 'menu:rotateLeft', text: 'Turn' }, { action: 'menu:zoomIn', text: 'Zoom' }] : []), { action: 'menu:back', text: 'Back' }],
-    actions: { 'menu:rotateLeft': turn(-1, 0), 'menu:rotateRight': turn(1, 0), 'menu:zoomIn': turn(0, 1), 'menu:zoomOut': turn(0, -1), 'menu:stages': () => (chosen() ? (toggle(), true) : false) },
+    prompts: () => [
+      ...(chosen() ? [{ action: 'menu:activate', text: inDeploy ? 'Choose' : 'Launch' }, ...(drawn() ? [{ action: 'menu:stages', text: ctx.sel.exploded ? 'Put together' : 'Take apart' }, { action: 'menu:rotateLeft', text: 'Turn' }, { action: 'menu:zoomIn', text: 'Zoom' }] : [])] : []),
+      { action: 'menu:back', text: 'Back' },
+    ],
+    actions: { 'menu:rotateLeft': turn(-1, 0), 'menu:rotateRight': turn(1, 0), 'menu:zoomIn': turn(0, 1), 'menu:zoomOut': turn(0, -1), 'menu:stages': () => (chosen() && drawn() ? (toggle(), true) : false) },
     focus: ctx.sel.vehicleId ? `vehicle-${ctx.sel.vehicleId}` : undefined,
-    hero: () => ({ subject: 'turntable', vehicleId: ctx.sel.vehicleId, exploded: ctx.sel.exploded }),
-    key: () => `${vehicles.map((v) => v.id).join(',')}|${ctx.sel.vehicleId ?? ''}|${inDeploy || liveClosedReason(ctx) === null}`,
+    hero,
+    // (The craft drawn or not is part of the structure: the strip is built again when it arrives.)
+    key: () => `${vehicles.map((v) => v.id).join(',')}|${ctx.sel.vehicleId ?? ''}|${inDeploy || liveClosedReason(ctx) === null}|${drawn()}`,
     onFocus: (id) => {
       if (!id.startsWith('vehicle-') || id === 'vehicle-go') return;
       const vid = id.slice('vehicle-'.length);

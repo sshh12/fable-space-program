@@ -291,6 +291,9 @@ const SHELL_CSS = `
 .sh-stagecell .sh-row-main { font-size: max(15px, calc(1.7 * var(--u))); }
 .sh-stagecell .sh-label { letter-spacing: 0.1em; }
 .sh-stagecell .sh-key { align-self: flex-start; margin-top: 0.3em; }
+.sh-stagecell.sh-arrival { pointer-events: none; justify-content: center; }
+.sh-stagecell.sh-arrival .sh-row-main, .sh-stagecell.sh-arrival .sh-num { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sh-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .sh-marker span { transition: transform var(--t-fast) var(--ease); }
 .sh-reading { position: absolute; left: calc(3 * var(--u)); right: var(--pad-x); top: calc(2.4 * var(--u)); bottom: calc(2.4 * var(--u)); max-width: calc(96 * var(--u)); background: var(--plate); border: 1px solid var(--line); border-radius: 2px; display: flex; flex-direction: column; pointer-events: auto; padding-top: calc(2 * var(--u)); }
 /* A chip or a banner stands at the top right of the stage: the reading panel makes room for it, never under it. */

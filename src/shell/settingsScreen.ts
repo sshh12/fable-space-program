@@ -349,8 +349,6 @@ function displayScreen(ctx: ScreenCtx, x: SettingsExtras): ScreenView {
     const i = UI_SCALES.findIndex((s) => Math.abs(s - ctx.scale) < 0.01);
     return i < 0 ? UI_SCALES.indexOf(1) : i;
   };
-  const vehicle = deps.defs.vehicles[sel.vehicleId ?? ''];
-  const inside = vehicle && !vehicle.cockpit ? 'Camera' : 'Cabin';
   const rows: { id: string; parts: ValueParts; read(): ValueState; step(dir: -1 | 1): void }[] = [];
   const add = (id: string, label: string, read: () => Omit<ValueState, 'own'>, step: (dir: -1 | 1) => void, enter: () => void): void => {
     const act = (f: () => void) => (): void => {
@@ -387,10 +385,13 @@ function displayScreen(ctx: ScreenCtx, x: SettingsExtras): ScreenView {
     },
     () => deps.intent({ kind: 'capture', on: !deps.captured() }),
   );
+  // A PREFERENCE OVER EVERY CRAFT (request shell-menu-11, as amended): Outside or the Cabin. A craft without a cabin
+  // always starts outside (`startViewFor`; the briefing offers it no choice), and the caption says so: until
+  // menu-round this line named the craft last chosen and called its inside view "Camera", a view no host draws.
   add(
     'startview',
     'A flight starts',
-    () => ({ value: sel.startView === 'chase' ? 'Outside' : inside, caption: 'Where you sit when a launch begins; the briefing can still change it', canLower: sel.startView !== 'chase', canRaise: sel.startView === 'chase' }),
+    () => ({ value: sel.startView === 'chase' ? 'Outside' : 'Cabin', caption: 'Where you sit at launch; a craft without a cabin starts outside', canLower: sel.startView !== 'chase', canRaise: sel.startView === 'chase' }),
     (dir) => ctx.setStartView(dir > 0 ? 'cockpit' : 'chase'),
     () => ctx.setStartView(sel.startView === 'chase' ? 'cockpit' : 'chase'),
   );

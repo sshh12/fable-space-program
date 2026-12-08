@@ -42,6 +42,7 @@ import { activate, byFocusId, clipText, el, focusable, installShellStyles, keyCa
 import { identityLocked, identityScreen, needsIdentity, newIdentityFlow, replacedCodeFlow, type IdentityFlow } from './identity';
 import { LINK_DOT_CLASS, linkReachable, linkTone, linkWords } from './link';
 import { canCalibrateNow, createShellMachine, DEPLOY_STEPS, HUB_TABS, stateName, type DeployStep, type ShellEvent, type ShellMachine, type ShellState } from './machine';
+import { ArrivalLine, heroDrawn } from './heroArrival';
 import { delayWords } from './notices';
 import { formatSpan, isNever } from './rulesView';
 import * as S from './screens';
@@ -165,6 +166,22 @@ export function createShell(deps: ShellDeps): Shell {
   const stageBody = el('div', '');
   const side = el('div', 'sh-side');
   stage.append(stageBody, side);
+  // THE STAGE SAYS WHAT IS ARRIVING (heroArrival.ts): one quiet cell in the stage's own strip - the screen's strip
+  // where it has one (it takes the STAGES card's place), else a strip of its own at the stage's foot. Its words are
+  // hidden from assistive technology; the polite status below says once what is on its way.
+  const arrival = new ArrivalLine();
+  const arrivalWhat = el('span', 'sh-row-main sh-clip', '');
+  const arrivalShare = el('span', 'sh-num', '');
+  const arrivalCell = el('div', 'sh-stagecell sh-arrival', el('span', 'sh-label', 'Arriving'), arrivalWhat, arrivalShare);
+  arrivalCell.dataset['testid'] = 'hero-arrival';
+  arrivalCell.setAttribute('aria-hidden', 'true');
+  const arrivalStrip = el('div', 'sh-strip');
+  const arrivalSaid = el('div', 'sh-sr');
+  arrivalSaid.setAttribute('role', 'status');
+  arrivalSaid.setAttribute('aria-live', 'polite');
+  arrivalSaid.dataset['testid'] = 'hero-arrival-status';
+  stage.append(arrivalSaid);
+  let arrivalKey: string | null = null;
   const topbar = el('div', 'sh-topbar');
   topbar.dataset['scrim'] = '';
   const barLeft = el('div', 'sh-tabs');
@@ -827,6 +844,7 @@ export function createShell(deps: ShellDeps): Shell {
       sel.startView = v;
       savePrefs();
     },
+    heroDrawn: (asked) => heroDrawn(asked, deps.heroShown?.() ?? null),
     scale: uiScale,
     reduced,
   });
@@ -1358,6 +1376,38 @@ export function createShell(deps: ShellDeps): Shell {
     liveBanner();
     claimKey();
     renderPrompts(view, st);
+    liveArrival(view);
+  };
+
+  /** The stage's arrival line (heroArrival.ts): what the screen's hero is while the host does not draw it yet, and how far it has come. */
+  const liveArrival = (v: S.ScreenView): void => {
+    const asked = v.hero();
+    const line = v.chrome === 'frame' ? arrival.next(asked, deps.heroShown?.() ?? null, S.heroName(ctx(), asked)) : null;
+    if (line === null) {
+      arrivalCell.remove();
+      arrivalStrip.remove();
+      if (arrivalKey !== null) {
+        arrivalKey = null;
+        setText(arrivalSaid, '');
+      }
+      return;
+    }
+    // Said once an arrival; the share is for the eye.
+    if (line.key !== arrivalKey) {
+      arrivalKey = line.key;
+      setText(arrivalSaid, line.announce);
+    }
+    setText(arrivalWhat, line.what);
+    setText(arrivalShare, line.percent === null ? '' : `${line.percent} %`);
+    arrivalShare.hidden = line.percent === null;
+    const strip = stageBody.querySelector<HTMLElement>('.sh-strip');
+    if (strip) {
+      if (arrivalCell.parentElement !== strip) strip.prepend(arrivalCell);
+      arrivalStrip.remove();
+    } else {
+      if (arrivalCell.parentElement !== arrivalStrip) arrivalStrip.append(arrivalCell);
+      if (arrivalStrip.parentElement !== stage) stage.append(arrivalStrip);
+    }
   };
 
   const handsOn = (): boolean => pointerDown || (document.activeElement instanceof HTMLInputElement && root.contains(document.activeElement));

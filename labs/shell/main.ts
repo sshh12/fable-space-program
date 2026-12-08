@@ -168,74 +168,138 @@ async function boot(): Promise<void> {
     const now = solarViewAt(earth0, loc.latDeg, loc.lonDeg).localSolarHours;
     ut += ((((Number(padHour) - now) % 24) + 24) % 24) * 3600;
   }
-  // The vessel on the pad, and the Hangar's turntable: the first PRESENTABLE vehicle of the library (every part has
-  // a visual; today the lunar stack), assembled with the frozen facade. A vehicle that cannot be shown is never built here.
-  const displayVehicle = presentableVehicles(defs)[0] ?? null;
-  const displayId = displayVehicle?.id ?? null;
-  const displayParts = displayId ? vesselPartSnapshots(assembleVessel(defs, displayId)) : [];
-  // The stack stands on the pad's mount: its lowest point (part bounds along +Y) at the mount height above the pad.
-  let stackLow = 0;
-  let stackHigh = 0;
-  for (const p of displayParts) {
-    const bounds = defs.parts[p.def]?.bounds;
-    if (!bounds) continue;
-    stackLow = Math.min(stackLow, p.localPos.y + bounds.yMin);
-    stackHigh = Math.max(stackHigh, p.localPos.y + bounds.yMax);
+  // THE TURNTABLE SHOWS THE CHOSEN CRAFT, AS THE PRODUCT'S DOES (menu-round, item 4: until then this lab drew only the
+  // first presentable vehicle and framed every other craft as the planet, while its list opens on the Azimuth
+  // Pathfinder; the menu's specs that wait for a craft taken apart, or for the hero 'turntable', ran against a lab that
+  // could not show the craft they had chosen). Every PRESENTABLE vehicle (every part has a visual) is assembled with
+  // the frozen facade when the turntable first asks for it; a vehicle that cannot be shown is never built here. The
+  // craft on the home pad - the fake session's one vessel, which the transit flies to - is the one the turntable
+  // showed last; the session's figures stay those of the first one (the lab's flight is the first craft's).
+  type Parts = ReturnType<typeof vesselPartSnapshots>;
+  interface DisplayModel {
+    id: string;
+    name: string;
+    /** The parts the pad's vessel is drawn with, moved apart in the stage view (`applyExplode`). */
+    parts: Parts;
+    /** Each part's height in the stack, put together (the vessel's frame: +Y up the stack). */
+    baseY: number[];
+    /** The piece each part leaves with, ranked from the bottom of the stack (0 stays). */
+    pieceOf: Map<string, number>;
+    pieces: number;
+    /** The stack's height, m, put together. */
+    height: number;
   }
-  const stackHeight = Math.max(1, stackHigh - stackLow);
-
-  // The exploded stage view (frontend-ux 3.3): `splitForStage` walked over the whole stage list says which parts
-  // leave together; the pieces are then drawn apart along the stack's axis, lowest first. The geometry is the
-  // real one: the parts of the display vessel, moved.
-  const pieceOf = new Map<string, number>();
-  let pieces = 1;
-  if (displayId && displayVehicle) {
-    let v = assembleVessel(defs, displayId);
+  const presentable = presentableVehicles(defs);
+  const presentableIds = new Set(presentable.map((v) => v.id));
+  const displayVehicle = presentable[0] ?? null;
+  const displayId = displayVehicle?.id ?? null;
+  /** The parts of a vehicle and the height of its lowest and highest point (part bounds along +Y). */
+  const partsOf = (id: string): { parts: Parts; low: number; high: number } => {
+    const parts = vesselPartSnapshots(assembleVessel(defs, id));
+    let low = 0;
+    let high = 0;
+    for (const p of parts) {
+      const bounds = defs.parts[p.def]?.bounds;
+      if (!bounds) continue;
+      low = Math.min(low, p.localPos.y + bounds.yMin);
+      high = Math.max(high, p.localPos.y + bounds.yMax);
+    }
+    return { parts, low, high };
+  };
+  // The stack stands on the pad's mount: the first craft's lowest point at the mount height above the pad (the fake
+  // session places its vessel so). Every other craft is lifted or lowered to stand on the same mount.
+  const first = displayId ? partsOf(displayId) : null;
+  const stackLow = first?.low ?? 0;
+  /**
+   * A craft as the turntable draws it, with its exploded stage view (frontend-ux 3.3): `splitForStage` walked over
+   * the whole stage list says which parts leave together; the pieces are then drawn apart along the stack's axis,
+   * lowest first. The geometry is the real one: the parts of the vessel, moved.
+   */
+  const buildModel = (id: string): DisplayModel => {
+    const vehicle = defs.vehicles[id]!;
+    const own = id === displayId && first ? first : partsOf(id);
+    const lift = stackLow - own.low;
+    const parts = own.parts;
+    if (lift !== 0) for (const p of parts) p.localPos = { ...p.localPos, y: p.localPos.y + lift };
+    const pieceOf = new Map<string, number>();
+    let v = assembleVessel(defs, id);
     let next = 0;
-    const baseId = (id: string): string => id.split('#')[0]!;
+    const baseId = (pid: string): string => pid.split('#')[0]!;
     try {
-      for (let i = 0; i < displayVehicle.stages.length; i++) {
+      for (let i = 0; i < vehicle.stages.length; i++) {
         const r = splitForStage(defs, v, i);
-        const leaving = r.spawned.flatMap((s) => vesselPartSnapshots(s).map((p) => baseId(p.instanceId))).filter((id) => !pieceOf.has(id));
+        const leaving = r.spawned.flatMap((s) => vesselPartSnapshots(s).map((p) => baseId(p.instanceId))).filter((pid) => !pieceOf.has(pid));
         if (leaving.length > 0) {
-          for (const id of leaving) pieceOf.set(id, next);
+          for (const pid of leaving) pieceOf.set(pid, next);
           next++;
         }
         v = r.vessel;
       }
     } catch (err) {
       // A stage that cannot be fired on the ground ends the walk: the pieces found so far are the view.
-      console.info(`[shell lab] stage walk ended early: ${err instanceof Error ? err.message : String(err)}`);
+      console.info(`[shell lab] stage walk of ${id} ended early: ${err instanceof Error ? err.message : String(err)}`);
     }
-    for (const p of displayParts) if (!pieceOf.has(p.instanceId)) pieceOf.set(p.instanceId, next);
+    for (const p of parts) if (!pieceOf.has(p.instanceId)) pieceOf.set(p.instanceId, next);
     // Rank the pieces by where they sit in the stack (not by when they leave): the lowest stays, each one above is lifted more.
-    const height = new Map<number, { sum: number; n: number }>();
-    for (const p of displayParts) {
+    const heights = new Map<number, { sum: number; n: number }>();
+    for (const p of parts) {
       const k = pieceOf.get(p.instanceId)!;
-      const h = height.get(k) ?? { sum: 0, n: 0 };
+      const h = heights.get(k) ?? { sum: 0, n: 0 };
       h.sum += p.localPos.y;
       h.n++;
-      height.set(k, h);
+      heights.set(k, h);
     }
-    const order = [...height.entries()].sort((a, b) => a[1].sum / a[1].n - b[1].sum / b[1].n).map(([k]) => k);
-    for (const p of displayParts) pieceOf.set(p.instanceId, order.indexOf(pieceOf.get(p.instanceId)!));
-    pieces = Math.max(1, order.length);
-  }
-  const baseY = displayParts.map((p) => p.localPos.y);
-  const PIECE_GAP = stackHeight * 0.1;
-  const explodedHeight = (k: number): number => stackHeight + (pieces - 1) * PIECE_GAP * k;
+    const order = [...heights.entries()].sort((a, b) => a[1].sum / a[1].n - b[1].sum / b[1].n).map(([k]) => k);
+    for (const p of parts) pieceOf.set(p.instanceId, order.indexOf(pieceOf.get(p.instanceId)!));
+    return { id, name: vehicle.name, parts, baseY: parts.map((p) => p.localPos.y), pieceOf, pieces: Math.max(1, order.length), height: Math.max(1, own.high - own.low) };
+  };
+  const models = new Map<string, DisplayModel>();
+  const modelOf = (id: string): DisplayModel => {
+    let m = models.get(id);
+    if (!m) models.set(id, (m = buildModel(id)));
+    return m;
+  };
+  /** The craft on the home pad: the one the turntable showed last (the first presentable one until then). */
+  let shownModel: DisplayModel | null = displayId ? modelOf(displayId) : null;
+  const explodedHeight = (k: number): number => (shownModel ? shownModel.height + (shownModel.pieces - 1) * shownModel.height * 0.1 * k : 1);
   let explode = 0;
   const applyExplode = (k: number): void => {
-    displayParts.forEach((p, i) => {
-      p.localPos = { ...p.localPos, y: baseY[i]! + (pieceOf.get(p.instanceId) ?? 0) * PIECE_GAP * k };
+    const m = shownModel;
+    if (!m) return;
+    m.parts.forEach((p, i) => {
+      p.localPos = { ...p.localPos, y: m.baseY[i]! + (m.pieceOf.get(p.instanceId) ?? 0) * m.height * 0.1 * k };
     });
   };
 
+  /**
+   * &herodelay=<s>: A CRAFT ARRIVES THAT MANY SECONDS AFTER THE TURNTABLE FIRST ASKS FOR IT (menu-round, item 3: the
+   * cold page over a real line, where the craft, its pad and the ground come seconds after "Choose a craft"). Until
+   * then the home pad stands empty and the host says so (`heroShown`: the turntable without the craft, its parts
+   * arriving as pieces, linearly over the wait - the lab's stand-in for a pack's bytes). A craft that has arrived
+   * once stays (as a pack in the page's cache does). 0, the default: every craft at once.
+   */
+  const heroDelayS = Math.max(0, Number(query.get('herodelay') ?? '0'));
+  /** When each craft is (or was) in, performance.now() ms. */
+  const arrivesAt = new Map<string, number>();
+  const craftHeld = (): boolean => shownModel !== null && (arrivesAt.get(shownModel.id) ?? 0) > performance.now();
+
   // The craft's own name on every card that names it (the fake's default name is a builder's word, not a craft's).
-  const display = displayId && displayVehicle ? { vehicleId: displayId, parts: displayParts, vesselName: displayVehicle.name } : {};
+  const display = displayId && displayVehicle && shownModel ? { vehicleId: displayId, parts: shownModel.parts, vesselName: displayVehicle.name } : {};
   // &scene=lowOrbit: the craft in a low orbit instead of on its pad (the Resume card's picture: a ship in orbit;
   // the menu's flow to a pad means nothing on such a page).
   const sim = createFakeSession(defs, { scene: query.get('scene') === 'lowOrbit' ? 'lowOrbit' : 'pad', siteId: site.id, ut, ground: { height: padElevation, originHeight: -stackLow, clearance: homePad.mountHeight }, ...display });
+  // The pad's vessel is drawn as the craft the turntable showed last, and not at all while that craft has not arrived
+  // (&herodelay). `baseSnapshot` is the session's own: where the pad's vessel stands, whatever is drawn there.
+  const padVesselId = sim.snapshot().activeVesselId;
+  const ownSnapshot = sim.snapshot.bind(sim);
+  let baseSnapshot = ownSnapshot();
+  sim.snapshot = () => {
+    const s = (baseSnapshot = ownSnapshot());
+    const m = shownModel;
+    if (m === null || (m.id === displayId && !craftHeld())) return s;
+    const held = craftHeld();
+    return { ...s, vessels: s.vessels.flatMap((v) => (v.id !== padVesselId ? [v] : held ? [] : [{ ...v, vehicleId: m.id, name: m.name, parts: m.parts }])) };
+  };
   const app = await createLabApp({ canvas, name: 'shell', defs, sim, features: [], autoReady: false });
   const errors = (m: string): void => app.testApi.reportError(m);
   const fonts = loadShellFonts('/assets/ui/fonts/', errors).then(() => {
@@ -320,6 +384,8 @@ async function boot(): Promise<void> {
     const r = defs.bodies[s.bodyId]!.radius;
     const mount = padOf(s, padId).mountHeight;
     const h0 = Math.max(1, v3.len(startFixed) - (r + padHeight));
+    // (The craft on the pad: the one the turntable showed last.)
+    const stackHeight = shownModel?.height ?? 1;
     const endZ = mount + stackHeight * 0.42;
     const night = isNight(s, padId);
     return {
@@ -355,9 +421,10 @@ async function boot(): Promise<void> {
    * and zooms with I / K), at the distance from which the WHOLE stack fills four fifths of the free area's height.
    */
   function turntablePose(earth: BodySnapshot, h: Hero): EyePose | null {
-    const snap = app.snapshot();
+    // (Where the pad's vessel stands, drawn or not: a craft that has not arrived leaves the pad empty, not the camera lost.)
+    const snap = baseSnapshot;
     const vessel = snap.vessels.find((v) => v.id === snap.activeVesselId);
-    if (!vessel || !displayId) return null;
+    if (!vessel || !shownModel) return null;
     const up = v3.normalize(v3.sub(vessel.rRoot, earth.rRoot));
     const north = v3.normalize(v3.reject(quat.rotate(earth.qFixedToRoot, v3.new(0, 0, 1)), up));
     const east = v3.cross(north, up);
@@ -587,6 +654,17 @@ async function boot(): Promise<void> {
     reducedMotion: query.has('reduced') ? reduced : undefined,
     uiScale: query.has('scale') ? Number(query.get('scale')) : undefined,
     cards,
+    // What the stage shows (menu-round, item 3): the turntable with the craft on the home pad once it has arrived,
+    // the pad empty and its parts arriving as pieces until then (&herodelay); a site and a pad at once (this lab
+    // cannot hold back their ground).
+    heroShown: () => {
+      if (hero.subject !== 'turntable') return { subject: hero.subject, vehicleId: null, siteId: hero.siteId, padId: hero.padId, arriving: null };
+      const m = shownModel;
+      if (m === null || !craftHeld()) return { subject: 'turntable', vehicleId: m?.id ?? null, siteId: null, padId: null, arriving: null };
+      const left = ((arrivesAt.get(m.id) ?? 0) - performance.now()) / 1000;
+      const total = m.parts.length;
+      return { subject: 'turntable', vehicleId: null, siteId: null, padId: null, arriving: { unit: 'pieces', done: Math.floor(total * Math.min(1, Math.max(0, 1 - left / Math.max(heroDelayS, 1e-3)))), total } };
+    },
     project: (siteId, padId) => {
       const s = sites.find((x) => x.id === siteId);
       if (!s || !lastPose) return null;
@@ -610,8 +688,17 @@ async function boot(): Promise<void> {
       switch (i.kind) {
         case 'frame': {
           if (transit || flightCamera) return;
-          // The turntable shows the display vessel only: the shell offers presentable vehicles, and this lab's is the first of them.
-          const subject: HeroSubject = i.subject === 'flight' || (i.subject === 'turntable' && i.vehicleId !== displayId) ? 'earth' : i.subject;
+          // The turntable shows the craft the screen names (any presentable vehicle: the shell offers no other), on the
+          // home pad; it comes &herodelay seconds after it was first asked for.
+          const wanted = i.subject === 'turntable' && i.vehicleId !== null && presentableIds.has(i.vehicleId) ? i.vehicleId : null;
+          if (wanted !== null) {
+            if (!arrivesAt.has(wanted)) arrivesAt.set(wanted, performance.now() + heroDelayS * 1000);
+            if (shownModel?.id !== wanted) {
+              shownModel = modelOf(wanted);
+              applyExplode(smooth(explode));
+            }
+          }
+          const subject: HeroSubject = i.subject === 'flight' || (i.subject === 'turntable' && wanted === null) ? 'earth' : i.subject;
           const next: Hero = { subject, siteId: i.siteId, padId: i.padId, vehicleId: i.vehicleId, exploded: i.exploded && subject === 'turntable', quiet: i.quiet, free: i.free };
           // A new subject is glided to; the same subject in another free area or state only moves its target. The
           // planet is one subject with a framing per screen (the title, the hub, behind a reading panel): it is glided between them too.
@@ -885,7 +972,9 @@ async function boot(): Promise<void> {
       const vessel = snap.vessels.find((v) => v.id === snap.activeVesselId);
       const up = vessel ? v3.normalize(v3.sub(vessel.rRoot, earthOf().rRoot)) : null;
       const end = (h: number): { x: number; y: number } | null => (vessel && up ? toScreen(v3.add(vessel.rRoot, v3.scale(up, h))) : null);
-      return { ...hero, lens, gliding: glide !== null, arriving: arriving && !transit && !flightCamera, explode, pieces, stackTop: end(stackLow + explodedHeight(explode)), stackBase: end(stackLow) };
+      // `shown`: the craft on the home pad; `held`: it has not arrived yet (&herodelay), the pad stands empty, for `heldFor` seconds more.
+      const heldFor = shownModel ? Math.max(0, ((arrivesAt.get(shownModel.id) ?? 0) - performance.now()) / 1000) : 0;
+      return { ...hero, lens, gliding: glide !== null, arriving: arriving && !transit && !flightCamera, explode, pieces: shownModel?.pieces ?? 1, shown: shownModel?.id ?? null, held: craftHeld(), heldFor, stackTop: end(stackLow + explodedHeight(explode)), stackBase: end(stackLow) };
     },
     /** Frame a hero over the whole picture (the card renders): the menu is hidden and not updated meanwhile. */
     view: (h: { subject: HeroSubject; siteId?: string; padId?: string }) => {
