@@ -12,7 +12,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import type { ClientMessage, ServerMessage, UniverseRules } from '@/core/contracts/net';
-import { AccountLimits, BudgetAccount, decodeFrame, encodeFrame, HandleTableIn, MAX_CLIENT_FRAME_MESSAGES, nodeWsTransport, RealScheduler, ServerDriver, type IdentityProof, type ServerHost, type Transport, type WsSocketLike } from '@/net';
+import { AccountLimits, BudgetAccount, decodeFrame, encodeFrame, HandleTableIn, MAX_CLIENT_FRAME_MESSAGES, nodeWsTransport, RealScheduler, ServerDriver, type IdentityProof, type Scheduler, type ServerHost, type Transport, type WsSocketLike } from '@/net';
 import type { FromShard, ToShard } from '../link/messages';
 import type { AdmissionQueue } from './admission';
 import type { Accounts } from './identity';
@@ -43,6 +43,14 @@ export interface GatewayOptions {
   socketsBeforeWelcome?: { total: number; perAddress: number };
   /** The thread's time in the gateway, by direction (`../meter.ts`): `gate.up` a client's frame through its session, `gate.forward` the frames for the shard, `gate.down.decode` and `gate.down.push` a shard's frame read and pushed through a session's budget to its socket. */
   timed?: (section: 'gate.up' | 'gate.forward' | 'gate.down.decode' | 'gate.down.push', ms: number) => void;
+  /**
+   * THE CLOCKS (request server-persistence-21: a rig flies the client's sessions through this gateway on a clock the
+   * test moves). `scheduler`: the timers of every session's driver (heartbeats, the budget's flush, the input window);
+   * default the machine's (`RealScheduler`). `wallMs`: every read of the wall clock (the driver's, the welcome's
+   * `serverMs`, the budget's account, the admission queue); default `Date.now`. A deployment states neither.
+   */
+  scheduler?: Scheduler;
+  wallMs?: () => number;
 }
 
 /** What the sessions did with their pilots' input samples: accepted for the shard, or dropped and why. */
@@ -103,7 +111,8 @@ export interface GatewayStats {
 }
 
 export class Gateway implements ServerHost {
-  private readonly scheduler = new RealScheduler();
+  private readonly scheduler: Scheduler;
+  private readonly wallMs: () => number;
   private readonly conns = new Map<ServerDriver, Conn>();
   private readonly bySession = new Map<number, Conn>();
   private readonly byAccount = new Map<string, Conn>();
@@ -126,7 +135,10 @@ export class Gateway implements ServerHost {
   /** The bytes by class of the sessions that are closed (`bytesByClass`). */
   private readonly closedClassBytes: [number, number, number, number] = [0, 0, 0, 0];
 
-  constructor(private readonly opts: GatewayOptions) {}
+  constructor(private readonly opts: GatewayOptions) {
+    this.scheduler = opts.scheduler ?? new RealScheduler();
+    this.wallMs = opts.wallMs ?? (() => Date.now());
+  }
 
   private addInputs(into: GatewayInputs, driver: ServerDriver): void {
     const s = driver.session;
@@ -231,7 +243,7 @@ export class Gateway implements ServerHost {
       transport,
       scheduler: this.scheduler,
       upMs: opts.upMs,
-      wallMs: () => Date.now(),
+      wallMs: this.wallMs,
       host: this,
       config: { build: opts.build, defsHash: opts.defsHash, serverId: opts.serverId, rules: opts.rules, nonce: () => new Uint8Array(randomBytes(16)), standby, withholdPoses: opts.withholdPoses === true },
     });
@@ -250,7 +262,7 @@ export class Gateway implements ServerHost {
 
   /** The account's part of the downstream budget; the buckets of accounts with no socket and no use for a burst window are forgotten here. */
   private bucketOf(accountId: string): BudgetAccount {
-    const now = Date.now();
+    const now = this.wallMs();
     const keepMs = this.opts.rules.limits.downstreamBurstWindow * 1000;
     for (const [id, b] of this.buckets) if (id !== accountId && !this.byAccount.has(id) && b.last !== null && now - b.last > keepMs) this.buckets.delete(id);
     let b = this.buckets.get(accountId);
@@ -354,7 +366,7 @@ export class Gateway implements ServerHost {
           // a place that frees is the head's. (A gateway that was given no queue refuses at the cap and says no more.)
           const queue = this.opts.admission;
           if (queue) {
-            const answer = queue.ask(account.accountId, this.byAccount.size, cap, Date.now());
+            const answer = queue.ask(account.accountId, this.byAccount.size, cap, this.wallMs());
             if (!answer.admit) {
               this.stats.refusedFull++;
               driver.authResult({ ok: false, reason: 'full', text: `The lobby is full (${cap} pilots): you are number ${answer.position} in the queue.`, retryAfterMs: answer.retryAfterMs, queue: { position: answer.position, etaSeconds: answer.etaSeconds } });
@@ -423,7 +435,7 @@ export class Gateway implements ServerHost {
     if (conn.accountId !== null && this.byAccount.get(conn.accountId) === conn) {
       this.byAccount.delete(conn.accountId);
       // (A place is free: the queue's estimate is made of when places free.)
-      this.opts.admission?.freed(Date.now());
+      this.opts.admission?.freed(this.wallMs());
     }
     this.dirty.delete(conn);
     this.stats.sockets = this.conns.size;
@@ -507,7 +519,7 @@ export class Gateway implements ServerHost {
           else d.authResult({ ok: false, reason: 'auth', text: m.text });
           return;
         }
-        const base = { ok: true as const, accountId: conn.accountId!, callsign: conn.callsign, session: conn.token, liveClock: m.liveClock, serverMs: Date.now(), upMs: m.upMs, limits: this.limitsOf(conn.accountId!), budget: this.bucketOf(conn.accountId!) };
+        const base = { ok: true as const, accountId: conn.accountId!, callsign: conn.callsign, session: conn.token, liveClock: m.liveClock, serverMs: this.wallMs(), upMs: m.upMs, limits: this.limitsOf(conn.accountId!), budget: this.bucketOf(conn.accountId!) };
         if (kind === 'resume') d.resumeResult({ ...base, seat: m.seat });
         else d.authResult(base);
         this.stats.online = this.byAccount.size;
