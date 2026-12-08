@@ -11,7 +11,7 @@
  * the engine's module state as the session states it (throttleActual, thrust, ignitionAge, shutdownAge), the
  * warp, the vessel feature's nozzle temperature and the effects' plume instances. NOZZLE_FLIGHT_WITHOUT=vfx flies
  * it without the effects package (`-novfx` in the names): what of the picture is the effects'.
- * NOZZLE_FLIGHT_ARMS=x1,physics,rails (default all three).
+ * NOZZLE_FLIGHT_ARMS=x1,physics,rails,still (default the first three; `still`: the burn flown with SAS off, rails asked at once).
  *
  * LAB - every engine on its own, no session and no effects: the vehicle lab in space, each engine of the list
  * below at the bottom of its stage, burnt at full throttle for 30 s, cut, the clock held; then the lab's clock is
@@ -284,6 +284,21 @@ async function flight(page: Page, without: string): Promise<void> {
   });
   await waitIdle(page, 30, 240_000);
   const arms = (process.env.NOZZLE_FLIGHT_ARMS ?? 'x1,physics,rails').split(',');
+  if (arms.includes('still')) {
+    // THE CRAFT HOLDING STILL AT ITS CUT (a burn flown on a steady attitude, as a maneuver node's): SAS off, the burn
+    // through the centre of mass turns nothing, and the session grants rails the moment the engine has shut down.
+    await page.evaluate(() => (window as Loose).__test.commands.setSasEnabled(false));
+    const cut = await burnAndCut(page, 10);
+    await setWarp(page, 5, true);
+    await flightShot(page, `flight${tag}-still-rails-0s`, cut);
+    await runTo(page, cut + 60, 60_000);
+    await flightShot(page, `flight${tag}-still-rails-60s`, cut);
+    await setWarp(page, 8, true);
+    await runTo(page, cut + 3600, 60_000);
+    await flightShot(page, `flight${tag}-still-rails-1h`, cut);
+    await setWarp(page, 0, false);
+    await page.evaluate(() => (window as Loose).__test.commands.setSasEnabled(true));
+  }
   if (arms.includes('rails')) {
     const cut = await burnAndCut(page, 10);
     // At once onto rails, as the pilot warps the moment a burn is over.
