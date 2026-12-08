@@ -122,9 +122,10 @@ export function band(b: MeshBuilder, r: number, y: number, width: number, proud:
 }
 
 /** Longitudinal weld seams / splice straps on a cylinder between two heights. */
-export function seams(b: MeshBuilder, r: number, y0: number, y1: number, count: number, width: number, proud: number, phase = 0): void {
+export function seams(b: MeshBuilder, r: number, y0: number, y1: number, count: number, width: number, proud: number, phase = 0, skip?: (phi: number) => boolean): void {
   for (let i = 0; i < count; i++) {
     const phi = phase + (i / count) * TAU;
+    if (skip?.(phi)) continue;
     b.at(radialFrame(r - 0.002, phi, (y0 + y1) / 2), () => box(b, y1 - y0, proud + 0.002, width, [0, (proud + 0.002) / 2, 0], 'seam'));
   }
 }

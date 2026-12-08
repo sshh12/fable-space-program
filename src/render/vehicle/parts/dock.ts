@@ -444,6 +444,39 @@ export const moduleService: PartGenerator = ({ def, params }) => {
   return { models: { body }, pose: staticPose };
 };
 
+/**
+ * A docking alcove of a station module (`module.hab` param `alcoves`: "phiDeg,y,plane,halfS,halfT,band;..."): round
+ * a port stood on the barrel's side with its flat base `plane` m from the axis, at azimuth phiDeg and height y, a
+ * flat LAND in the port's base plane, halfS m to either side across the barrel and halfT m along it, and round it a
+ * radiused BAND `band` m wide in which the surface goes from the land to the hull: down into the land where the
+ * barrel stands over it (the alcove's walls), up to it where the barrel falls away under the land's sides (its
+ * shoulders: a port 2 x halfS wide on a barrel of radius R stands off the skin beyond sqrt(R^2 - plane^2) to either
+ * side). The barrel is open over the alcove's outer rectangle (halfS + band across, halfT + band along).
+ */
+export interface HabAlcove {
+  phi: number;
+  y: number;
+  plane: number;
+  halfS: number;
+  halfT: number;
+  band: number;
+}
+
+/** The alcoves of a station module's visual parameters (none: empty). */
+export function habAlcoves(params: VisualParams, where: string): HabAlcove[] {
+  const P = new Params(params, where);
+  return parseList(P.str('alcoves', '')).map((e) => {
+    const [phiD, y, plane, halfS, halfT, band] = e.n as [number, number, number, number, number, number];
+    if (e.n.length !== 6 || !(plane > 0 && halfS > 0 && halfT > 0 && band > 0)) throw new Error(`${where}: an alcove is "phiDeg,y,plane,halfS,halfT,band" with positive sizes`);
+    return { phi: phiD * DEG, y, plane, halfS, halfT, band };
+  });
+}
+
+/** How far from the barrel's axis an alcove's land reaches (its side edges, in the port's base plane), m. */
+export function habAlcoveReach(a: HabAlcove): number {
+  return Math.hypot(a.plane, a.halfS);
+}
+
 export const moduleHab: PartGenerator = ({ def, params }) => {
   const where = `visuals/parts/${def.id}`;
   const P = new Params(params, where);
@@ -455,6 +488,18 @@ export const moduleHab: PartGenerator = ({ def, params }) => {
   const rFwd = Math.min(R, nodeR(def, 'top', R * 0.7) + 0.05);
   const aftCone = P.num('aftCone', 0.3);
   const fwdCone = P.num('fwdCone', 0.6);
+  const alcoves = habAlcoves(params, where);
+  for (const a of alcoves) {
+    const S0 = a.halfS + a.band;
+    const T0 = a.halfT + a.band;
+    if (!(S0 < R * 0.95 && a.y - T0 > aftCone && a.y + T0 < H - fwdCone)) throw new Error(`${where}: an alcove must lie on the barrel (across ${S0} of ${R}, along ${a.y - T0} .. ${a.y + T0} inside ${aftCone} .. ${H - fwdCone})`);
+  }
+  const sortedAlcoves = [...alcoves].sort((p, q) => p.y - q.y);
+  for (let i = 1; i < sortedAlcoves.length; i++) {
+    const p = sortedAlcoves[i - 1]!;
+    const q = sortedAlcoves[i]!;
+    if (p.y + p.halfT + p.band > q.y - q.halfT - q.band) throw new Error(`${where}: two alcoves overlap along the barrel`);
+  }
   const skin = mat(P.str('skin', 'blanket'), where);
   const ends = mat(P.str('ends', skin), where);
   const frames = parseList(P.str('frames', '')).flatMap((e) => e.n);
@@ -489,26 +534,133 @@ export const moduleHab: PartGenerator = ({ def, params }) => {
         return { phi, y: y1 + my * sH, boom, dr, er, t, m: [er[0] * mr, my, er[2] * mr] as Vec3Tuple, n: [er[0] * nr, ny, er[2] * nr] as Vec3Tuple, hinge };
       })()
     : null;
+  // An alcove's barrel is open between the two ring frames round it (their bands cover the cut and the seam of
+  // the blankets' texture there); no ring may cross the alcove's walls.
+  const rings = [aftCone, H - fwdCone, ...frames].sort((x, y) => x - y);
+  const cuts = sortedAlcoves.map((a) => {
+    const y0 = Math.max(...rings.filter((r) => r <= a.y - a.halfT - a.band));
+    const y1 = Math.min(...rings.filter((r) => r >= a.y + a.halfT + a.band));
+    if (rings.some((r) => r > y0 && r < y1)) throw new Error(`${where}: a ring frame crosses the alcove at ${a.y}`);
+    return { a, y0, y1, half: Math.asin((a.halfS + a.band) / R) };
+  });
+  /** The surface of an alcove along its port's axis, m from the barrel's axis, at s across and t along it. */
+  const alcoveH = (a: HabAlcove, s: number, t: number): number => {
+    const hull = Math.sqrt(Math.max(0, R * R - s * s));
+    const qs = Math.min(1, Math.max(0, (Math.abs(s) - a.halfS) / a.band));
+    const qt = Math.min(1, Math.max(0, (Math.abs(t) - a.halfT) / a.band));
+    const q = Math.min(1, Math.sqrt(Math.sqrt(qs ** 4 + qt ** 4)));
+    return a.plane + (hull - a.plane) * (0.5 - 0.5 * Math.cos(Math.PI * q));
+  };
+  /** Samples over [-land - band, land + band]: the land at most `step` apart, the band in `nBand` steps. */
+  const axisSamples = (land: number, bandW: number, step: number, nBand: number): number[] => {
+    const nLand = Math.max(2, Math.ceil((2 * land) / step));
+    const out: number[] = [];
+    for (let i = 0; i <= nLand; i++) out.push(-land + (2 * land * i) / nLand);
+    for (let k = 1; k <= nBand; k++) out.push(land + (bandW * k) / nBand, -land - (bandW * k) / nBand);
+    return out.sort((x, y) => x - y);
+  };
+  /** The barrel with its alcoves: lathes round them, each alcove a grid over its opening. */
+  const shellWithAlcoves = (b: MeshBuilder, segs: number): void => {
+    const nBand = b.pick(8, 4, 2);
+    const columns = cuts.map((c) => axisSamples(c.a.halfS, c.a.band, (TAU * R) / segs, nBand));
+    // Azimuths: the uniform ones outside every opening, each opening's columns inside it.
+    const norm = (phi: number): number => ((phi % TAU) + TAU) % TAU;
+    const off = (phi: number, c: (typeof cuts)[number]): number => Math.abs(norm(phi - c.a.phi + Math.PI) - Math.PI);
+    const all = [...Array(segs).keys()].map((i) => (i / segs) * TAU).filter((phi) => cuts.every((c) => off(phi, c) > c.half + 1e-9));
+    cuts.forEach((c, i) => all.push(...columns[i]!.map((s) => norm(c.a.phi + Math.asin(s / R)))));
+    all.sort((x, y) => x - y);
+    const full = [...all, all[0]! + TAU];
+    /** The azimuths round an opening, ascending from its one edge column to the other (the columns' own values). */
+    const outside = (c: (typeof cuts)[number]): number[] => {
+      const start = norm(c.a.phi + c.half);
+      const rel = (phi: number): number => {
+        const r = norm(phi - start);
+        return r > TAU - 1e-9 ? 0 : r;
+      };
+      return all
+        .filter((phi) => rel(phi) <= TAU - 2 * c.half + 1e-9)
+        .sort((x, y) => rel(x) - rel(y))
+        .map((phi) => (phi + 1e-9 < start ? phi + TAU : phi));
+    };
+    // Rows of each opening: the two cut rings and the samples of the land and its band between them.
+    const rowsOf = cuts.map((c) => [c.y0, ...axisSamples(c.a.halfT, c.a.band, (TAU * R) / segs, nBand).map((t) => c.a.y + t).filter((y) => y > c.y0 + 1e-6 && y < c.y1 - 1e-6), c.y1]);
+    // ONE closed shell: the aft end up to the first cut, the barrel round each opening (its rows the opening's, so
+    // that its edges meet the alcove's), the barrel between the cuts, the forward end from the last cut, and the
+    // alcoves.
+    b.begin(true, 'hab-shell');
+    const aft = Profile.at(0, 0).mat('alu-machined');
+    aft.corner(rAft, 0);
+    aft.corner(rAft, 0.08).mat(ends);
+    aft.corner(R, aftCone).mat(skin);
+    if (cuts[0]!.y0 > aftCone) aft.to(R, cuts[0]!.y0);
+    lathe(b, aft, { phis: full, join: true, tag: 'hab-shell' });
+    cuts.forEach((c, i) => {
+      const round = Profile.at(R, c.y0).mat(skin);
+      for (const y of rowsOf[i]!.slice(1)) round.to(R, y);
+      lathe(b, round, { phis: outside(c), join: true, tag: 'hab-shell' });
+      const next = i + 1 < cuts.length ? cuts[i + 1]!.y0 : H - fwdCone;
+      if (next > c.y1) lathe(b, Profile.at(R, c.y1).mat(skin).to(R, next), { phis: full, join: true, tag: 'hab-shell' });
+    });
+    const fwd = Profile.at(R, H - fwdCone).mat(ends);
+    fwd.corner(rFwd, H - 0.06).mat('alu-machined');
+    fwd.corner(rFwd, H);
+    fwd.corner(0, H);
+    lathe(b, fwd, { phis: full, join: true, tag: 'hab-shell' });
+    // Each alcove: a height field along its port's axis over its opening, the hull at its edges.
+    cuts.forEach((c, i) => {
+      const { a } = c;
+      const n: Vec3Tuple = [Math.sin(a.phi), 0, Math.cos(a.phi)];
+      const e: Vec3Tuple = [Math.cos(a.phi), 0, -Math.sin(a.phi)];
+      const rows = rowsOf[i]!;
+      b.mat(skin).masks(0.08, 1, 0.15, 0);
+      const ids = rows.map((y) =>
+        columns[i]!.map((s) => {
+          const t = y - a.y;
+          const h = alcoveH(a, s, t);
+          const p: Vec3Tuple = [n[0] * h + e[0] * s, y, n[2] * h + e[2] * s];
+          const d = 1e-4;
+          const hs = (alcoveH(a, s + d, t) - alcoveH(a, s - d, t)) / (2 * d);
+          const ht = (alcoveH(a, s, t + d) - alcoveH(a, s, t - d)) / (2 * d);
+          // Normal of the field: n - e dh/ds - Y dh/dt; tangent along s.
+          const nn = norm3([n[0] - e[0] * hs, -ht, n[2] - e[2] * hs]);
+          const tt = norm3([e[0] + n[0] * hs, 0, e[2] + n[2] * hs]);
+          // The land under the port is in its shadow: occlusion deepens toward the middle of the opening.
+          const ao = 1 - 0.3 * (1 - Math.min(1, Math.max(Math.abs(s) / (a.halfS + a.band), Math.abs(t) / (a.halfT + a.band))));
+          const idx = b.v(p[0], p[1], p[2], nn[0], nn[1], nn[2], tt[0], tt[1], tt[2], R * (Math.asin(s / R) - c.half), a.y + t);
+          b.setMask(idx, 0.08, ao, 0.15, 0);
+          return idx;
+        }),
+      );
+      for (let j = 0; j + 1 < rows.length; j++) for (let k = 0; k + 1 < columns[i]!.length; k++) b.quad(ids[j]![k]!, ids[j]![k + 1]!, ids[j + 1]![k + 1]!, ids[j + 1]![k]!);
+    });
+  };
   const body = buildModel(`${def.id}.body`, (b) => {
     const segs = b.pick(144, 64, 24);
     b.mat(skin).masks(0.08, 1, 0.15, 0);
-    const p = Profile.at(0, 0).mat('alu-machined');
-    p.corner(rAft, 0);
-    p.corner(rAft, 0.08).mat(ends);
-    p.corner(R, aftCone).mat(skin);
-    p.corner(R, H - fwdCone).mat(ends);
-    p.corner(rFwd, H - 0.06).mat('alu-machined');
-    p.corner(rFwd, H);
-    p.corner(0, H);
-    lathe(b, p, { segs, tag: 'hab-shell' });
+    if (cuts.length > 0) shellWithAlcoves(b, segs);
+    else {
+      const p = Profile.at(0, 0).mat('alu-machined');
+      p.corner(rAft, 0);
+      p.corner(rAft, 0.08).mat(ends);
+      p.corner(R, aftCone).mat(skin);
+      p.corner(R, H - fwdCone).mat(ends);
+      p.corner(rFwd, H - 0.06).mat('alu-machined');
+      p.corner(rFwd, H);
+      p.corner(0, H);
+      lathe(b, p, { segs, tag: 'hab-shell' });
+    }
     if (b.lod === 2) return;
     b.mat('alu-machined').masks(0.2, 1, 0.2, 0);
     for (const y of [aftCone, H - fwdCone, ...frames]) band(b, R, y, 0.07, 0.012, segs, 'frame');
     if (b.lod === 0) {
-      // Blanket seams: longitudinal tape every panel width between the frames.
+      // Blanket seams: longitudinal tape every panel width between the frames (none over an alcove's opening).
       b.mat('tape-silver').masks(0, 1, 0.1, 0);
       const ys = [aftCone, ...frames, H - fwdCone].sort((x, y) => x - y);
-      for (let i = 0; i + 1 < ys.length; i++) seams(b, R, ys[i]! + 0.05, ys[i + 1]! - 0.05, Math.round((TAU * R) / 1.1), 0.035, 0.002, 0.13 * i);
+      for (let i = 0; i + 1 < ys.length; i++) {
+        const open = cuts.filter((c) => c.y0 < ys[i + 1]! && c.y1 > ys[i]!);
+        const skip = open.length === 0 ? undefined : (phi: number): boolean => open.some((c) => Math.abs((((phi - c.a.phi + Math.PI) % TAU) + TAU) % TAU - Math.PI) < c.half + 0.03);
+        seams(b, R, ys[i]! + 0.05, ys[i + 1]! - 0.05, Math.round((TAU * R) / 1.1), 0.035, 0.002, 0.13 * i, skip);
+      }
     }
     // Raised panels: "mat@phiDeg,yCentre,width,height[,ribPitch]".
     for (const e of panels) {

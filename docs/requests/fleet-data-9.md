@@ -89,5 +89,8 @@ The pin in tests/unit/vehicle/parts.test.ts stays.
    files and their two guard pins moved, every other blob and pin byte-identical (docs/handoff/fleet-pads.md,
    builder 3, item 2). The pin in tests/unit/vehicle/parts.test.ts is dropped: every tower stands where its cover
    fits.
-2. Atoll (b): the lead's decision - the port's definition and place stay; the Atoll core's model gets a docking
-   alcove round it (builder 3, item 3).
+2. Atoll (b): CURED by the lead's decision - the port's definition and place stay; the Atoll core's model has a
+   faired docking alcove round it (`module.hab` param `alcoves`; builder 3, item 3): a flat land in the port's
+   base plane under its whole flange, radiused walls down to it where the barrel stands over it and shoulders up
+   to it where the barrel falls away; nothing of the hull inside the port. The pin in
+   tests/unit/vehicle/seats.test.ts is dropped. Both placements are drawn right: for the lead to close.

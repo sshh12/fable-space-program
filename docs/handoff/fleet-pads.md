@@ -10,12 +10,46 @@ and shoreline too (0 px this run). ITEM 2 COMMITTED (c9b6ff59: the Kestrel LF's 
 corpus blobs re-recorded by the lead's word): on its export the golden flight is 38 of 39, state hash
 d534fd6218d2189d at 596,915 steps (the red: the tile-identity line); its pictures not yet flown.
 tests/unit/fleet/reach.test.ts is red in 3 cases on 529cadab already (before any commit of mine): not this
-package's. Item 3 (the Atoll's alcove) in work, items 4 and 5 not begun.
+package's. ITEM 3 COMMITTED (the Atoll core's docking alcove; its pictures not yet flown); A MISS OF ITEM 3: "WITH A
+KESTREL DOCKED" CANNOT BE SHOWN - the aft port is type H, a Kestrel carries a type C port (only the Albatross and
+the Pelican Heavy depot carry an H), and the vehicle lab has no docked scene. And THE LAND CANNOT LIE WHOLLY INSIDE
+THE MOULD LINE: the port's 2.9 m flange in its base plane 2.0 m from the axis stands outside the 2.2 m hull beyond
+0.917 m to either side; the alcove's shoulders carry it there (the core's model reaches 2.50 m from its axis).
+Items 4 and 5 not begun.
 
 | Item | State | Commit |
 |---|---|---|
 | 1 The atlas moved the lunar stack's pixels | pages: the old page restored to the references' image, the new families on a page of their own | 1532c140 |
 | 2 fleet-data-9 (a), the Kestrel LF's tower | `kestrel-les-lf` (builder 2's files), the corpus's two solstice-kestrel blobs re-recorded and re-pinned; golden flight 38 of 39, d534fd6218d2189d | c9b6ff59 |
+| 3 fleet-data-9 (b), the Atoll's aft port | `module.hab` param `alcoves`: a faired docking alcove round the port; the pin in seats.test.ts dropped | (this commit) |
+
+### Item 3: request fleet-data-9 (b), the Atoll's docking alcove
+
+The port's definition and place unchanged (dock-port-h, base plane 2.0 m from the axis at 45 degrees, 2.0 m up the
+2.2 m core). The core's model (src/render/vehicle/parts/dock.ts, `module.hab`, param `alcoves`
+"phiDeg,y,plane,halfS,halfT,band"; atoll-core.json "45,2,2,1.5,1.5,0.15"): a FLAT LAND in the port's base plane,
+1.5 m to either side across and along (the flange is 1.45), and round it a radiused band 0.15 m wide (a half-cosine
+in a 4-norm of the two directions, so the corners are round) in which the surface goes from the land to the hull -
+DOWN into the land where the barrel stands over it (the walls: 0.2 m on the barrel's line through the port, nothing
+at 0.917 m to either side) and UP to it where the barrel falls away under the land's sides (the shoulders: 0.39 m at
+1.5 m to the side, 0.55 m at the band's edge). Blanket over all of it (the core's skin), the land's occlusion
+deepening toward the middle. The barrel is open over the alcove between the two ring frames round it (their bands
+cover the cut and the seam of the blankets' texture); the shell is ONE closed component, watertight (the barrel round
+the opening takes the alcove's rows, its rings take the alcove's columns). The frame at 3.6 m moved to 3.7 m (a
+visual parameter; it crossed the alcove's top wall); no blanket seam over the opening.
+THE GEOMETRY, MEASURED (tests/unit/vehicle/seats.test.ts; out/scratch/fleet-pads/b3/alcove.ts): no point of the
+core's body (every triangle of LOD 0 sampled on a grid of 8) inside the port's solid (radius 1.45 from its base
+plane to its face); TWIN, the same barrel without its alcove: the hull stands through the port's housing, 0.2 m
+over its base. The land is wider than the flange all round (1.5 against 1.45): no gap at the sides. THE CLEARANCE
+CONE about the port's axis from its face's centre: 84.4 degrees half-angle free of every other part of the Atoll
+(the nearest: the payload adapter, 5.1 m away); the core itself lies wholly below the face's plane. The core's
+model reaches 2.50 m from its axis (bounds 2.2): parts.test.ts's 5 % line allows a station module out to its alcoves'
+lands (`radiusByDesign`), as it allows a port its petals.
+THE SIMULATION: no field of a definition changes (a visual file and the generator); the definitions' hash moves by
+the visual file. The core's collision piece is its definition's - no `collision` shapes, so the solid cylinder of
+its bounds (radius 2.2, src/sim/vessel/collide/shapes.ts) - not its model: a ferry's approach along the port's axis
+ends at the face, 2.8 m from the core's axis, and never meets that cylinder; the alcove's shoulders (to 2.5 m) are
+model only, outside the core's piece and outside the port's (its bounds cylinder, radius 1.45 from its base up).
 
 ### Item 2: request fleet-data-9 (a), the Kestrel LF's own tower
 

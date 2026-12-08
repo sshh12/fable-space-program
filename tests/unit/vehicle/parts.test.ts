@@ -12,6 +12,7 @@
  *  - triangle budgets of the full stack.
  */
 import { capsuleOpenings, projectToShell, shieldGlowLuminance } from '@/render/vehicle/parts/capsule';
+import { habAlcoveReach, habAlcoves } from '@/render/vehicle/parts/dock';
 import { HATCH_WINDOW } from '@/render/vehicle/parts/payload';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { partHasVisual, presentableVehicleIds, presentableVehicles } from '@/core/access/presentable';
@@ -69,6 +70,17 @@ function reachAboveTop(def: PartDef): number {
   const h = def.visual.params['petalHeight'];
   if (typeof h !== 'number') throw new Error(`visuals/parts/${def.id}: a docking port states its petals' height (petalHeight)`);
   return h;
+}
+
+/**
+ * The radius a part's model reaches BY DESIGN, m: the part's radius for every part but a station module with a
+ * docking alcove (generator 'module.hab', `alcoves`), whose land carries the flange of a port stood on its side:
+ * the port's base plane and size are definitions (the Atoll's aft H port, 2.9 m across with its base 2.0 m from the
+ * axis of a 2.2 m barrel: its flange's sides stand 2.47 m from the axis), so the land's side edges stand there too.
+ */
+function radiusByDesign(def: PartDef): number {
+  if (def.visual?.generator !== 'module.hab') return def.bounds.radius;
+  return Math.max(def.bounds.radius, ...habAlcoves(def.visual.params, `visuals/parts/${def.id}`).map(habAlcoveReach));
 }
 
 describe('part visuals', () => {
@@ -144,7 +156,7 @@ describe('part visuals', () => {
     }
   });
 
-  it('posed parts agree with PartDef.bounds within 5 % (a docking port: with its guide petals above its top)', () => {
+  it('posed parts agree with PartDef.bounds within 5 % (a docking port: with its guide petals above its top; a station module: out to its alcoves\' lands)', () => {
     const rows: string[] = [];
     for (const vehicleId of shownVehicleIds()) {
       const seen = new Set<string>();
@@ -157,8 +169,9 @@ describe('part visuals', () => {
         const size = Math.max(def.bounds.radius, def.bounds.yMax - def.bounds.yMin);
         const tol = 0.05 * size;
         const reach = reachAboveTop(def);
-        rows.push(`${p.def.padEnd(28)} r ${c.radius.toFixed(3)} / ${def.bounds.radius}   y ${c.yMin.toFixed(3)} .. ${c.yMax.toFixed(3)} / ${def.bounds.yMin} .. ${def.bounds.yMax}${reach > 0 ? ` (+ ${reach} of petals)` : ''}`);
-        expect(Math.abs(c.radius - def.bounds.radius), `${p.def}: radius ${c.radius} vs ${def.bounds.radius}`).toBeLessThanOrEqual(0.05 * def.bounds.radius);
+        const radius = radiusByDesign(def);
+        rows.push(`${p.def.padEnd(28)} r ${c.radius.toFixed(3)} / ${def.bounds.radius}${radius > def.bounds.radius ? ` (alcove lands to ${radius.toFixed(3)})` : ''}   y ${c.yMin.toFixed(3)} .. ${c.yMax.toFixed(3)} / ${def.bounds.yMin} .. ${def.bounds.yMax}${reach > 0 ? ` (+ ${reach} of petals)` : ''}`);
+        expect(Math.abs(c.radius - radius), `${p.def}: radius ${c.radius} vs ${radius}`).toBeLessThanOrEqual(0.05 * def.bounds.radius);
         expect(Math.abs(c.yMin - def.bounds.yMin), `${p.def}: yMin ${c.yMin} vs ${def.bounds.yMin}`).toBeLessThanOrEqual(tol);
         expect(Math.abs(c.yMax - (def.bounds.yMax + reach)), `${p.def}: yMax ${c.yMax} vs ${def.bounds.yMax}${reach > 0 ? ` + ${reach} of petals` : ''}`).toBeLessThanOrEqual(tol);
       }
