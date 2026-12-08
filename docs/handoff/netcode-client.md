@@ -77,6 +77,12 @@ STATE (the newest line is the truth):
   island's own, predict or authoritative) and stepped to ..471, are not the server's ..471 (`b14/pile-probe-3.txt`; the probe
   is `b14/probes/dockProbe.test.ts` with `PROBE_IMPORT`, `PROBE_BOT`, run by `b14/vitest.config.ts`). REQUEST contact-docking-13
   FILED.
+- COMMITTED **35194a59** (item 2b, documents). ITEM 5 NOT RUN: the shard passes `shared: true` since a3a91553, but this
+  package's harness flies NetSessions against the in-process universe host, not against `ShardCore`; a two-NetSession flight
+  through the product's shard is a rig of its own (tests/unit/server's) - not built this round (context). THE SUCCESSOR'S.
+  PENDING AT THIS LINE: `b14/final.sh 2e381f23` (flights compact, seeds, landings) and then THE UNIT SUITE AT-HEAD ON 39c19556
+  (the rate-word check: its single files - warp, cruise, cutRing, carrier - were run on the overlay only). NOT RUN THIS ROUND:
+  the tick-by-tick check (builder 11's probe and tickdiff.mjs), the browser batch. Context: about 12 % left.
 - FOR THE UNIVERSE'S BUILDER (seen, not mine): the working tree's src/universe/messages.ts (uncommitted) gives `IslandStream` a
   member `carry`: the harness's `CarrierStream` (its private `carry`) and its constructor call (server.ts:483) do not typecheck
   against it (TS2416, TS4114, TS2769). When the universe's stream carries the inputs itself, the harness flies it and
