@@ -21,7 +21,14 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
 - **A SHARED HOST LANDS ITS ISLANDS ON THE CANONICAL CUT: COMMIT fde74d64** (request -40 on contact's 27d08111; the
-  client's next builder flies its lines against it). Its gate at-head and the golden flight on its export: RUNNING.
+  client's next builder flies its lines against it). ITS GATE AT-HEAD (f18/g3-lead.log): 1,968 passed, 7 skipped, 10
+  red - the known (wreckStream :383 :495 :514 :545, the stand-alone proxy, headSnapshot), slots.test.ts's hard landing
+  (as on g1/g2) and THREE NEW OF THE CLIENT'S, ALL FOUR RED ON THE BARE EXPORT OF ITS PARENT a917f830 TOO
+  (f18/g3b-parent-a917f830.log): tests/unit/client/crash.test.ts "seed 6 on the STATED-POSE stream ..." (:140 "expected
+  0 to be greater than 0", `resyncsAsked`), weldCut.test.ts and weldRing.test.ts "seed 1116 ..." (weldCut :97 "the
+  welded piece a member ...: expected false to be true"). Not this package's; no host of those suites is shared (the cut
+  is off there). fixtureV1-V5 and fleetFlights are green again (their owners' commits). THE GOLDEN FLIGHT ON ITS
+  EXPORT (f18/m1-mission.log): 38 of 39, state hash d534fd6218d2189d at 596,915 steps, the one red the tile lines.
 - **REQUEST -40 (ITEM 2): contact's corrected rule is in (27d08111, 11:53Z). A SHARED HOST LANDS ITS ISLANDS ON THE
   CANONICAL CUT - COMMITTED (the commit "universe-directory: (F18) A SHARED HOST LANDS ITS ISLANDS ON THE CANONICAL CUT
   ..."; its hash in the next line of this STATE once made)**: `UniverseHost.cut` (shared and switch
