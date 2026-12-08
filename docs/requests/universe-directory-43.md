@@ -54,3 +54,33 @@ kind of 1, at once and queued, a replica fed the stream alone (tests/universe/re
 control tick compared and `entersOf` holds no reason but 'entered'; a session that entered between the queueing and the tick
 is not sent the input; an author is not sent her own command; an admission into an island of 100 members costs each of its
 sessions one `input` operation (a reservation, about 60 B) and no `islandEnter`.
+
+## AMENDED 2026-12-08 by netcode-client builder 14: THE HELM'S FOUR COMMANDS ARE CARRIED TOO, AND "THE ISLAND'S ORDER" IS THE CANONICAL ORDER
+
+The text above was wrong in item 1 and incomplete in item 2, and the client's harness stream with it (its first multi-pilot
+flight, tests/unit/client/docking.test.ts's two pilots, red since 84876910: BOB 2,351 OF 3,199 CONTROL TICKS UNEXPLAINED from
+..396, no resync, nothing asked). These two changes replace what they name; the rest stands.
+
+A. ITEM 1: `sas`, `sasMode`, `rcs` and `fineControl` ARE CARRIED as the `input` operation like every other command (not to their
+   author). Only the levers and the reference (`controls`, `reference`) stay with the control frames, and `stage` / `legs` with
+   their events. THE TRACE (probe `out/scratch/netcode-client/b14/probes/dockProbe.test.ts`, `b14/dock-probe-1.txt`): at ..384 Ann
+   gave for ..392 `rcs` #2, `sas` #3, `controlPoint` #4, `armPort` #5, `undock` #6 (one stamp). The server's island applied them at
+   ..392 in that order: the pair's SAS on, THEN the undock - both pieces hold SAS on (a division gives the vessel's SAS, RCS and
+   fine control to both). The stream carried #4 to #6; the four's state came as Ann's control frame of ..392, which names her helm
+   by its slot (the pair) and which a replica can only set AFTER the operations of its tick (a frame is the state a tick leaves):
+   there the pair was gone, so Bob's replica parted it with SAS off and switched the ferry's on from the next frame. From ..396 on:
+   the station's `sas.enabled` false (the server's true), the ferry's SAS target, RCS pulses and pitch not the server's. (Before
+   the carrier the undock cost Bob the island again, which hid it.) The levers and the reference are not so: they are latched in
+   the helm's SEAT, which goes with its craft at a division. The control frames still state the four (they foretell a queued
+   one): a replica derives from a frame only what its island differs in (src/client/net/wire.ts `inputsOfControlState`), so where
+   its log holds the command the frame derives nothing; before the command arrives the frame is a prediction, replayed away.
+   GREEN WITH THE CHANGE (`b14/dock-probe-3-*.txt`), BOTH STREAMS: Ann 0 of 3,205, Bob 0 of 3,199, enters `{ entered: 1 }` each.
+B. ITEM 2: "IN THE ISLAND'S ORDER" IS THE CANONICAL ORDER (tick, account id, sequence: `Island.applyInput`, `inputOrder` of
+   src/sim/island/island.ts), NOT THE ORDER THE HOST WAS GIVEN THEM. The inputs queued for a tick that an advance applies at its
+   head are carried in that order; A CALL MADE WHERE INPUTS ARE QUEUED FOR THE ISLAND'S TICK applies them TOGETHER WITH THE GIVEN
+   ONE in that order (the given one by its own tick), and they are carried together so, each stamped at the island's tick (the
+   given one restamped). CASE: tests/unit/client/carrier.test.ts "two rates of one stamp, given against the canonical order"
+   (bob's rate 3 given before amy's rate 2 for one tick: the island runs at 3; carried as given, the replica ran at 2 - RED on the
+   harness of f4a0b3a5 queued, all three compared ticks differ, `b14/carrier-order-before.log`; green after).
+THE CASE THAT PROVES IT for the universe: as above, and a `sas` of one pilot with her `undock` at one stamp (the two pilots'
+scene), and two inputs of two accounts queued for one tick in the reverse of the canonical order.

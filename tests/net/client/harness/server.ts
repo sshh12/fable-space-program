@@ -160,17 +160,26 @@ export function carrierSetting(): boolean {
 }
 
 /**
- * THE KINDS THE `input` OPERATION CARRIES (request universe-directory-43, 1): every kind `INPUT_REPLICATION` marks 'apply' that no
- * other message carries - not the levers and the reference (the control frames), not the helm's four commands (the control
- * frames) nor `stage` and `legs` (the events `stageFired`, `legsToggled`); never an authoritative-only kind (a destruct: its
- * `destroy` operation).
+ * THE KINDS THE `input` OPERATION CARRIES (request universe-directory-43, 1, and its section of builder 14): every kind
+ * `INPUT_REPLICATION` marks 'apply' but the levers and the reference (the control frames: they live in the helm's seat, which
+ * goes with its craft) and `stage` and `legs` (the events `stageFired`, `legsToggled`); never an authoritative-only kind (a
+ * destruct: its `destroy` operation). THE HELM'S FOUR COMMANDS (`sas`, `sasMode`, `rcs`, `fineControl`) ARE CARRIED TOO
+ * (builder 14, the two pilots' trace): the control frames state the helm's SAS, RCS and fine control as the state a tick
+ * leaves, which a replica can only set after the operations of that tick; the island applies the command in its order among
+ * the inputs of the stamp, and these are the VESSEL's (a division gives them to both pieces). Ann's `sas` and her `undock` at
+ * one stamp: the server's island switched the pair's SAS on and then parted it (both pieces hold it), Bob's replica parted it
+ * and then had no pair to switch on - 2,351 of 3,199 ticks unexplained. The frames still foretell them; where the log holds
+ * the command the frame's state is the island's already and nothing is derived from it.
  */
 export function carriedByInput(input: IslandInput): boolean {
   if (INPUT_REPLICATION[input.kind].replica !== 'apply' || input.kind === 'controls' || input.kind === 'reference') return false;
   if (input.kind !== 'command') return true;
   const k = input.command.kind;
-  return k !== 'sas' && k !== 'sasMode' && k !== 'rcs' && k !== 'fineControl' && k !== 'stage' && k !== 'legs';
+  return k !== 'stage' && k !== 'legs';
 }
+
+/** The island's canonical order of inputs (ARCHITECTURE 6.1; `inputOrder` of src/sim/island/island.ts): tick, account id, sequence. */
+export const islandInputOrder = (a: IslandInput, b: IslandInput): number => a.tick - b.tick || (a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0) || a.seq - b.seq;
 
 /** What of the universe's stream the carrier reaches (its log's operations and uncarried calls: the universe keeps them private). */
 interface StreamLog {
@@ -237,18 +246,26 @@ export class CarrierStream extends IslandStream {
       this.queued.delete(islandId);
       return;
     }
-    const queue = (h.island as unknown as { queue: readonly IslandInput[] }).queue;
-    const inQueue = (i: IslandInput): boolean => queue.some((q) => q.kind === i.kind && q.tick === i.tick && q.accountId === i.accountId && q.seq === i.seq);
+    const inQueue = this.inQueue(h.island);
     const left: QueuedCarried[] = [];
+    const applied: QueuedCarried[] = [];
     for (const q of list) {
       if (inQueue(q.input)) {
         q.seen = true;
         left.push(q);
       } else if (!q.seen) this.counts.refusedInCall++;
       else if (h.island.tick < q.input.tick) this.counts.dropped++;
-      else this.carry(islandId, q.input, q.queuedAt);
+      else applied.push(q);
     }
     this.queued.set(islandId, left);
+    // IN THE ISLAND'S ORDER: it applied them in the canonical order, not in the order they were given (builder 14).
+    applied.sort((a, b) => islandInputOrder(a.input, b.input));
+    for (const q of applied) this.carry(islandId, q.input, q.queuedAt);
+  }
+
+  private inQueue(island: Island): (i: IslandInput) => boolean {
+    const queue = (island as unknown as { queue: readonly IslandInput[] }).queue;
+    return (i) => queue.some((q) => q.kind === i.kind && q.tick === i.tick && q.accountId === i.accountId && q.seq === i.seq);
   }
 
   override journal(islandId: string, row: JournalRow): void {
@@ -267,7 +284,18 @@ export class CarrierStream extends IslandStream {
     if (!h) return;
     if (input.tick <= h.island.tick) {
       this.counts.atOnce++;
-      this.carry(islandId, { ...input, tick: h.island.tick }, null);
+      // A CALL WHERE INPUTS ARE QUEUED FOR THE ISLAND'S TICK APPLIES THEM TOGETHER WITH THE GIVEN ONE, in the canonical order
+      // (`Island.applyInput`; the given one by its own tick): carried so, each at the island's tick (builder 14).
+      const inQueue = this.inQueue(h.island);
+      const list = this.queued.get(islandId) ?? [];
+      const due = list.filter((q) => q.input.tick <= h.island.tick && inQueue(q.input));
+      if (due.length === 0) this.carry(islandId, { ...input, tick: h.island.tick }, null);
+      else {
+        this.queued.set(islandId, list.filter((q) => !due.includes(q)));
+        const all: { input: IslandInput; queuedAt: number | null }[] = [...due, { input, queuedAt: null }];
+        all.sort((a, b) => islandInputOrder(a.input, b.input));
+        for (const q of all) this.carry(islandId, q.queuedAt === null ? { ...q.input, tick: h.island.tick } : q.input, q.queuedAt);
+      }
     } else {
       this.counts.queued++;
       const list = this.queued.get(islandId) ?? [];

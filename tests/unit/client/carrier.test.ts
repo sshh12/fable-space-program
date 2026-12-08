@@ -40,7 +40,8 @@ type Unstamped = IslandInput extends infer I ? (I extends IslandInput ? Omit<I, 
 /** The cases: each an input of one kind, by its author, made of the scene's ids (`own` ann's capsule, `c` the covers). */
 interface Case {
   name: string;
-  make: (own: string, c: string[], partKey: string) => { i: Unstamped; account: string };
+  /** One input, or several given in this order at one stamp. */
+  make: (own: string, c: string[], partKey: string) => { i: Unstamped; account: string } | { i: Unstamped; account: string }[];
 }
 const CASES: readonly Case[] = [
   { name: 'command lights', make: (own) => ({ i: { kind: 'command', vesselId: own, command: { kind: 'lights' } }, account: 'bob' }) },
@@ -56,6 +57,17 @@ const CASES: readonly Case[] = [
   { name: 'protect', make: (_own, c) => ({ i: { kind: 'protect', vesselId: c[2]!, on: true }, account: '' }) },
   { name: 'settle', make: (_own, c) => ({ i: { kind: 'settle', vesselId: c[3]! }, account: '' }) },
   { name: 'clearing', make: (own, c) => ({ i: { kind: 'clearing', a: own, b: c[4]!, on: true, sinceTick: 0 }, account: '' }) },
+  // TWO INPUTS OF ONE STAMP GIVEN AGAINST THE ISLAND'S ORDER (builder 14): the island applies the inputs queued for a tick in the
+  // canonical order (tick, account, sequence), not as they were given - bob's rate 3 first, then amy's rate 2: queued, the island
+  // takes amy's and then bob's and runs at 3. A stream that carried them as given (the harness's until builder 14) left the
+  // replica at 2. At once each is applied in its call, as given: 2 on both sides.
+  {
+    name: 'two rates of one stamp, given against the canonical order',
+    make: () => [
+      { i: { kind: 'rate', rate: 3 }, account: 'bob' },
+      { i: { kind: 'rate', rate: 2 }, account: 'amy' },
+    ],
+  },
 ];
 
 /** The seconds flown before the input (the session seated and settled) and after it (a second past the next control tick, and the half second the comparison stays behind). */
@@ -101,10 +113,10 @@ async function fly(c: Case, queued: boolean): Promise<Flown> {
   const covers = server.host.islands.get(islandId)!.island.members.map((m) => m.vessel.id).filter((id) => id !== own.id).sort();
   const v = server.host.islands.get(islandId)!.island.member(own.id)!.vessel;
   const part = v.parts.find((p) => p.command !== null)!;
-  const { i, account } = c.make(own.id, covers, `${v.crafts[part.craft]!.craftId}/${part.instanceId}`);
-  expect(carriedByInput({ ...i, tick: 0, accountId: account, seq: 0 } as IslandInput), c.name).toBe(true);
+  const made = [c.make(own.id, covers, `${v.crafts[part.craft]!.craftId}/${part.instanceId}`)].flat();
+  for (const { i, account } of made) expect(carriedByInput({ ...i, tick: 0, accountId: account, seq: 0 } as IslandInput), c.name).toBe(true);
   const T = queued ? now() + 9 : now();
-  give(i, account, T);
+  for (const { i, account } of made) give(i, account, T);
   // THE THREE TICKS: the server's first landing after T, the next control tick, a second after it.
   const out: Flown = { T, at: [], heard: 0, applied: 0, refused: 0, enters: {}, resyncs: 0, carried: {} };
   const control = (Math.floor(T / CONTROL_TICKS) + 1) * CONTROL_TICKS;

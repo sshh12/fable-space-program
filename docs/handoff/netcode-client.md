@@ -3,7 +3,37 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
-## BUILDER 13 (2026-12-08): PROTOCOL 10 (THE `input` OPERATION), weldRing ON A SHARED SCENE, slots' HARD LANDING - RUNNING STATE, read this first; it overrides every section below where they differ
+## BUILDER 14 (2026-12-08): THE TWO PILOTS TRACED, slots' body SLOT, THE LINES ON PROTOCOL 10, THE CLOCK's RATE - RUNNING STATE, read this first; it overrides every section below where they differ
+
+STATE (the newest line is the truth):
+- AT THE START (HEAD f4a0b3a5): `git status --short` of the package's paths, src/net and src/core/contracts: EMPTY (the tree's
+  changes are server/, src/render and tests/unit/server, other builders'). The lead's items: (1) the two pilots red since the
+  carrier; (2) slots' hard landing (the island's body slot asked for again); (3) the lines on protocol 10; (4) the clock's rate
+  beside the carried `rate`; (5) the two pilots against the product's shard once it passes `shared: true`. Probes and logs:
+  `out/scratch/netcode-client/b14/` (the overlay tree: `OVERLAY_NAME=b14-overlay node out/scratch/netcode-client/b11/overlay.mjs
+  <sha> <files>`, in `b11/b14-overlay/tree`).
+- **ITEM 1 TRACED: THE FAULT IS THE STREAM'S RULE (the harness's `CarrierStream` and request universe-directory-43's text alike),
+  NOT THE REPLICA'S, NOT THE ISLAND'S TABLE.** Probe `b14/probes/dockProbe.test.ts` (docking.test imported whole; the server's
+  island bytes and inputs, the carrier's carries, Bob's replica's inputs with its replays; at the first unexplained tick both
+  islands decoded and diffed field by field): `b14/dock-probe-1.txt`. Bytes SAME through ..384, differ from ..388 (the server's
+  queue holds Ann's five - the queued span). At ..384 Ann gave for ..392 `rcs` #2, `sas` #3, `controlPoint` #4, `armPort` #5,
+  `undock` #6; the server's island applied them at ..392 in that order (the pair's SAS on, then the undock: both pieces SAS on).
+  The stream carried #4 to #6 only; SAS and RCS came as Ann's control frame of ..392, naming the pair by slot, set by the replica
+  after the tick's operations - the pair gone, nothing set; the ferry's SAS from the frame of ..393. FIRST DIFFERING (..396): the
+  station `t-dock-tandem-2` `vessel.sas.enabled` server true / replica false; the ferry's `sas.hasTarget`, RCS pulses
+  (`parts.6-9.rt.0.firing`), `appliedControls.pitch`, thrust, attitude. CURED IN THE HARNESS: `carriedByInput` carries the helm's
+  four commands too (the vessel's state: a division gives it to both pieces; the levers and the reference are the seat's, which
+  goes with its craft), and the carrier carries due inputs in the island's CANONICAL order (tick, account, sequence) - in an
+  advance's head and in a call that applies queued inputs with the given one (case: carrier.test.ts "two rates of one stamp,
+  given against the canonical order", queued RED on f4a0b3a5's harness, `b14/carrier-order-before.log`). THE TWO PILOTS GREEN ON
+  THE OVERLAY, BOTH STREAMS (`b14/dock-probe-3-{stated,compact}.txt`): Ann 0 of 3,205, Bob 0 of 3,199, enters `{entered: 1}`
+  each, 0 resyncs, 0 reversals. REQUEST universe-directory-43 AMENDED (dated section A and B). WHAT THE REPLICA DOES WITH AN INPUT
+  IT AUTHORED: the stream never sends her own commands back nor her own levers' frames; her replica gives each to its island at
+  the tick the server took it (`queueOwn`: into the queue for its stamp, which the island applies in the canonical order with
+  whatever else is due there - the carried inputs of that stamp included; `applyOwnNow`: at the tick an acknowledgement says it
+  was applied late, after that tick's carried inputs). Context: about 60 % left.
+
+## BUILDER 13 (2026-12-08): PROTOCOL 10 (THE `input` OPERATION), weldRing ON A SHARED SCENE, slots' HARD LANDING - superseded by builder 14's section above where they differ
 
 STATE (the newest line is the truth):
 - AT THE START (HEAD ae2f0c8c): `git status --short` of the package's paths, src/net and src/core/contracts: EMPTY. The
