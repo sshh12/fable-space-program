@@ -292,6 +292,7 @@ test('the second site: Madrakah and Ka Lae from the same cameras, the shelf sea 
     // MEASURED: the foam's luminance against the lit white reference of the same frame (foamMeasure) - no pixel of foam
     // brighter than a white card square to the sun in that light.
     type OceanHandle = { debug: { setDebugView(v: string): void; setProfileSkip(mask: number): void; setTimeOffset?(s: number): void } };
+    const toMeasure: { s: SiteCams; c: Cam; sun: [number, number]; view: string }[] = [];
     /** The ocean's debug view and its profile switches (2 = no foam). */
     const ocean = (view: string, skip: number): Promise<void> =>
       page.evaluate(
@@ -354,11 +355,7 @@ test('the second site: Madrakah and Ka Lae from the same cameras, the shelf sea 
             await place(page, s, c, sun);
             await oceanDrawing(page);
             await shot(page, `foam-${s.id}-${light}-${c.name}`);
-            const m = await foamMeasure(page);
-            if (m) {
-              measures.push({ view: `${s.id}-${light}-${c.name}`, ...m });
-              console.log(`[foamMeasure] ${s.id}-${light}-${c.name}: ${JSON.stringify(m)}`);
-            }
+            toMeasure.push({ s, c, sun, view: `${s.id}-${light}-${c.name}` });
             // (The terms at the camera from 100 m and at the request's own view, at noon.)
             if (!wants('foamdiag') || light !== 'noon' || (c.name.startsWith('coast') && c.name !== 'coast-100m')) continue;
             for (const [v, k, tagged] of [['foamMap', 0, 'foamMap'], ['surf', 0, 'surf'], ['surfAge', 0, 'surfAge'], ['none', 2, 'nofoam']] as const) {
@@ -382,6 +379,16 @@ test('the second site: Madrakah and Ka Lae from the same cameras, the shelf sea 
         }
         if (has) await page.evaluate(() => ((window as Window & { __integration?: IntegrationLab }).__integration!.handles['ocean.createOceanFeature'] as OceanHandle).debug.setTimeOffset!(0));
       }
+    }
+    // THE MEASURES, in a pass of their own after every picture: the exposure they pin is not given back to the meter for
+    // the next frame-exact capture by releasing it (seen in job b3-j2: every view after a measure exposed as the one
+    // before it), so no picture is taken after one.
+    for (const t of toMeasure) {
+      await place(page, t.s, t.c, t.sun);
+      const m = await foamMeasure(page);
+      if (!m) break;
+      measures.push({ view: t.view, ...m });
+      console.log(`[foamMeasure] ${t.view}: ${JSON.stringify(m)}`);
     }
     // No pixel of foam brighter than the white card square to the sun in that light (the foam layer's own radiance).
     if (measures.length > 0) expect(measures.filter((m) => m.layerMax > 1), 'foam brighter than the lit white card').toEqual([]);
