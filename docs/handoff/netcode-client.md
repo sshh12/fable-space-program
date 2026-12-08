@@ -58,7 +58,26 @@ STATE (the newest line is the truth):
   an island sent in flight: its bytes hold the inputs that reached the server at that tick, the server's hash was taken
   before them: Bob's ..898384, one tick, both streams). The pile's end at the session's level: not flown there (its case
   is at the replica's level, restated in 69bde095).
-- ITEM 4 (THE LINES AFTER ITEM 3): BEING FLOWN on the commit of this hand-off (logs `*-<sha>.log`).
+- THE LEAD'S CALL (2026-12-08) BUILT IN **95576446**: `Bot.hashes.afterMerge` (stated-pose stream only: an assembly merged
+  from members held to the tolerances, within `TOLERANCE`, every other member exact; Ann's 8, the largest 1.65e-6 m and
+  5.26e-9 m/s; asserted 0 on the compact stream) - the two pilots 0 UNEXPLAINED ON BOTH STREAMS; `followSchedule`
+  DEFAULTS TO TRUE and every replica-level suite feeds the runs (replica.test.ts's Twin, foresee, dock, cost.test.ts); off
+  only in schedule.test.ts's contrast. The lines on 0e8bb6e8 were stopped after its unit suites (superseded).
+- THE LINES ON 95576446 (at-head, `final-95576446.out`, logs `*-95576446.log`): `tsc -p tsconfig.node.json` clean,
+  `tsconfig.json` the one foreign error (terrain-core turns.perf.spec.ts:228); the unit suite STATED 35 files, 327
+  passed, 2 skipped; COMPACT 1 RED (below); seeds 0 to 99 both streams 100 runs, 0 with a fault, 0 reversals (stated:
+  252 of 2,779 overtaken, 6 resyncs in 5 staging runs; compact: 0 of 2,959, 0 resyncs); THE SOLO FLIGHTS, STATED: 1 RED
+  (below); compact flights and the browser batch: see the report.
+- **NOT READY: TWO REDS THE SESSION'S FOLLOWING BROUGHT (5d92061f; both green on d4cf4aba, where it was off), NOT
+  TRACED TO THEIR CAUSE**:
+  (1) tests/unit/client/lostWord.test.ts on the compact stream (seed 171, a link of 3 kB/s, members said lost): ONE
+  frame draws fewer parts than the server held (..899884: the replica's `meridian-lunar~descent-stage` has 2 parts, the
+  server's 3, and stays so for the frames after, which the island-wide count hides); it came with an `outcome` replay at
+  that tick (probe: `out/scratch/netcode-client/b10/dev-lostword-probe.log`). Suspected, not shown: a state-form or whole
+  outcome put onto a copy whose schedule the replay changed.
+  (2) THE SOLO FLIGHTS MOVED (stated-pose stream): 400,366 settled control ticks (was 401,202: the ring's rails landings
+  move with the schedule, so the ticks both hold are others) and ONE UNEXPLAINED, touchdown at rtt300-stalls (6,727
+  compared, 1 differs). Not traced.
 
 WHAT BUILDER 10 CHANGED OF THE API (src/client/net/replica.ts; the wire: src/core/contracts/net.ts, src/net/codec/messages.ts):
 - THE WIRE, PROTOCOL 9: `IslandOpBody` `{ op: 'stepped'; first: number; count: number }` (stamped `first + count`,
