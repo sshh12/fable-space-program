@@ -19,7 +19,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "pad-noon.png",
-   "sha256": "223ccf45e4fe25cf70c6ef8eaf81985eca165e2898e12becd82939ef79638b88",
+   "sha256": "64b9a92b9478c09027117bc19f513803e5a77d85b9db0aa97eb730963d369c2d",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -32,8 +32,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-08T09:17:22.992Z",
-    "commit": "72ee29c1",
+    "at": "2026-12-08T15:06:25.093Z",
+    "commit": "47b959d7",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -65,10 +65,10 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-08: THE NEIGHBOURING PADS HAVE THEIR LAUNCH HARDWARE (fleet-pads f60c17d6: every pad's mount, tower, masts and farms from data) - in lc-1's two views the heavy pad lc-2 now stands in the distance behind the lightning wire (its tower, masts and water tower; the crops looked at by the lead). Found by the app's gate on the pages of 72ee29c1: these two and nothing else differ. Recorded on the pages of 72ee29c1",
+    "note": "lead, 2026-12-08: THE NEAR-SHORE SURF IS FOAM, NOT WHITE SHEETS (ocean 907af177, 07c7074e, 254be65b; request ocean-24, the trailer's B23): every surf term needs 3 mm of water (the swash's edge was painted where the surface had a film of zero over ground level with the sea), the edge and the film are ground bands of fixed width, a crest breaks at its onset only, the leftover foam gathers into wind streaks. The lead looked at reference | actual | diff of pad-noon, shoreline and sweep-app-pad on the pages of 47b959d7: the differences are the coast's surf line alone (the white slabs along Ka Lae's shore are a broken line now), nothing of the pad, the ground or the sky.",
     "leadInDifferingPixels": [
-     33891,
-     37393,
+     0,
+     25763,
      0
     ]
    },
@@ -83,7 +83,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "pad-sunset.png",
-   "sha256": "2d822f2d3f6ee002749d564a5e73d0beb004d375c65ec7d8d3ab4840cf3c99cf",
+   "sha256": "298e1b0f2bec3abd6e9e1c9670398c64ee3674e78228c31b6346f6093c0713c2",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -96,8 +96,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-08T09:18:23.251Z",
-    "commit": "72ee29c1",
+    "at": "2026-12-08T15:07:18.188Z",
+    "commit": "47b959d7",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -129,10 +129,10 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-08: THE NEIGHBOURING PADS HAVE THEIR LAUNCH HARDWARE (fleet-pads f60c17d6: every pad's mount, tower, masts and farms from data) - in lc-1's two views the heavy pad lc-2 now stands in the distance behind the lightning wire (its tower, masts and water tower; the crops looked at by the lead). Found by the app's gate on the pages of 72ee29c1: these two and nothing else differ. Recorded on the pages of 72ee29c1",
+    "note": "lead, 2026-12-08: THE NEAR-SHORE SURF IS FOAM, NOT WHITE SHEETS (ocean 907af177, 07c7074e, 254be65b; request ocean-24, the trailer's B23): every surf term needs 3 mm of water (the swash's edge was painted where the surface had a film of zero over ground level with the sea), the edge and the film are ground bands of fixed width, a crest breaks at its onset only, the leftover foam gathers into wind streaks. The lead looked at reference | actual | diff of pad-noon, shoreline and sweep-app-pad on the pages of 47b959d7: the differences are the coast's surf line alone (the white slabs along Ka Lae's shore are a broken line now), nothing of the pad, the ground or the sky.",
     "leadInDifferingPixels": [
-     21403,
-     20156,
+     0,
+     0,
      0
     ]
    },
@@ -1586,7 +1586,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "shoreline.png",
-   "sha256": "197006dcec915cc937aaea6ca0e26354121ac849321178fcbed650fd364043b3",
+   "sha256": "f5330c87a3dc6f97fe233a97ef299fd6fc94c5a53731ef33b1c652ad4fb4a33d",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1599,8 +1599,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-08T08:13:52.095Z",
-    "commit": "65ebd0fa",
+    "at": "2026-12-08T15:08:08.603Z",
+    "commit": "47b959d7",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1632,7 +1632,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
+    "note": "lead, 2026-12-08: THE NEAR-SHORE SURF IS FOAM, NOT WHITE SHEETS (ocean 907af177, 07c7074e, 254be65b; request ocean-24, the trailer's B23): every surf term needs 3 mm of water (the swash's edge was painted where the surface had a film of zero over ground level with the sea), the edge and the film are ground bands of fixed width, a crest breaks at its onset only, the leftover foam gathers into wind streaks. The lead looked at reference | actual | diff of pad-noon, shoreline and sweep-app-pad on the pages of 47b959d7: the differences are the coast's surf line alone (the white slabs along Ka Lae's shore are a broken line now), nothing of the pad, the ground or the sky.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2424,7 +2424,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-app-pad.png",
-   "sha256": "37dc4d6dde912429cfaef274ea9003a0b8aee30a2bc7858da225428a3d5c9138",
+   "sha256": "262e51da765244a0ea11361e0d5fa7a02140f0aa678d42f20141ebcb98f71b2f",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2437,8 +2437,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-08T08:24:00.043Z",
-    "commit": "65ebd0fa",
+    "at": "2026-12-08T15:09:17.797Z",
+    "commit": "47b959d7",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2470,7 +2470,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
+    "note": "lead, 2026-12-08: THE NEAR-SHORE SURF IS FOAM, NOT WHITE SHEETS (ocean 907af177, 07c7074e, 254be65b; request ocean-24, the trailer's B23): every surf term needs 3 mm of water (the swash's edge was painted where the surface had a film of zero over ground level with the sea), the edge and the film are ground bands of fixed width, a crest breaks at its onset only, the leftover foam gathers into wind streaks. The lead looked at reference | actual | diff of pad-noon, shoreline and sweep-app-pad on the pages of 47b959d7: the differences are the coast's surf line alone (the white slabs along Ka Lae's shore are a broken line now), nothing of the pad, the ground or the sky.",
     "leadInDifferingPixels": [
      0,
      0,
