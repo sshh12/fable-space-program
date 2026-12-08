@@ -115,6 +115,12 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   the first exterior frame with the sun lighting the lens: the trailer's "first exterior view" and "first Sun in
   frame" are the one cause, sky-lighting-14 (amended, 69bafeb3; the held cure is B24's cure). The first map and
   back: 0. Nothing else stands at a first switch of view; no other request.
+  RUN b6c2t, THE COLD START TRACED AFTER PLAY (class gpu, "THE PAGE: the build of commit e53344f0348d", which holds
+  4bc1fe63; log b6-c2t-coldstart-traced.log; trace traces/coldstart-b6c2t.json): THE 4 s AFTER THE KEY IS OFFERED,
+  243 FRAMES, 0 OF 33 ms (the longest 17 ms; b6c1 on 2ae6d958: 40 to 44) - the cabin bake's cure confirmed; the
+  slowest frame functions there 10.0 ms (`site.prepare` 7.8), 9.6, 7.7 (`cockpit.prepare` 5.9). (A traced run: its
+  title 3.18 s and first frame 6.13 s are no line's.) QUEUED (12:5xZ): the quiet re-run on HEAD,
+  b6-q4-quiet-both.log (legs l4 at both ends, cold start b6c3 x3).
 
 - 2026-12-07, BUILDER 5, RUNNING (the lead's four items of 2026-12-07; builder 4's line below stands for what is
   not said here). THE COMMANDS (the stack OUTSIDE, the GPU gate INSIDE; FROM THE LEAD'S 73cc5fc6 THE STACK'S
