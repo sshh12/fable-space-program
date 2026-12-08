@@ -4,6 +4,17 @@
  * INTERIOR_RANGE of the eye, and the sky pixels up to SKY_METER_MAX (what an interior view sees of the
  * daylight sky through its windows; request cockpit-16). The bins are read back asynchronously and evaluated
  * on the CPU by the rules in exposure.ts (ARCHITECTURE 10.4).
+ *
+ * THE SOLAR DISC AS THE PICTURE SHOWS IT (round picture-stability, request core-12, B07). The same pass tests
+ * DISC_SAMPLES points of the solar disc (a Vogel disc, as the flare's visibility test) against the frame's own
+ * depth ('scene.depth', with the frame's jittered projection, as it was rasterised): a point in the frame is seen
+ * where the depth is the sky's, or where what stands in front of it is nearer than DISC_NEAR_OCCLUDER (the
+ * craft, a tower, the cabin: they hide the disc from the eye, not the sun from the scene); a point outside the
+ * frame is seen unless a frame body's reference sphere is in its way. The counts ride with the histograms
+ * (four words after them) and `discVisibility()` gives the share seen, for the meter only: where a body's
+ * terrain is lower than its mean sphere the picture shows the disc before the sphere test lets it rise
+ * (`sunVisibilityAt`, frame/math.ts), and the meter sat at the dark floor while the disc and its glare were
+ * drawn (a white frame at a lunar sunrise from orbit, 13 EV in a second when the sphere let the sun up).
  */
 import type { FrameContext, RenderContext } from '@/core/contracts/render';
 import type { Perf } from '../perf';
@@ -13,15 +24,67 @@ import { DEFAULT_LOOK } from './tonemap';
 
 /** Histograms in the buffer: geometry, near geometry, sky. */
 const SECTIONS = 3;
+/** After them, the solar disc's counts: points in the frame, of those seen; points outside it, of those seen. */
+const DISC_WORDS = 4;
+const BUFFER_BYTES = (HISTOGRAM_BINS * SECTIONS + DISC_WORDS) * 4;
+/** Points of the solar disc the meter tests. */
+export const DISC_SAMPLES = 64;
+/** Geometry nearer than this (m) in front of the disc does not hide the sun from the scene (the craft, a tower, the cabin). */
+export const DISC_NEAR_OCCLUDER = 4000;
 
 const STRIDE = 4;
 
 const HISTOGRAM_CS = /* wgsl */ `
 #include "frame"
-struct Histogram { bins: array<atomic<u32>, ${HISTOGRAM_BINS * SECTIONS}> }
+struct Histogram { bins: array<atomic<u32>, ${HISTOGRAM_BINS * SECTIONS + DISC_WORDS}> }
 @group(1) @binding(0) var<storage, read_write> histogram: Histogram;
 @group(1) @binding(1) var hdrTex: texture_2d<f32>;
 @group(1) @binding(2) var depthTex: texture_depth_2d;
+const DISC = ${HISTOGRAM_BINS * SECTIONS}u;
+
+/// True when the ray from the eye along unit d meets the reference sphere of a non-star frame body the eye is above.
+fn discBodyHides(d: vec3f) -> bool {
+  for (var i = 0u; i < frame.counts.x; i++) {
+    if ((bodyFlags(i) & BODY_FLAG_STAR) != 0u || frame.bodies[i].sunDir.w <= 0.0) { continue; }
+    let c = frame.bodies[i].center.xyz;
+    let R = frame.bodies[i].center.w;
+    if (dot(d, c) <= 0.0) { continue; }
+    let cr = cross(d, c);
+    if (dot(cr, cr) < R * R) { return true; }
+  }
+  return false;
+}
+
+/// The solar disc against the frame's depth: one point a thread (a Vogel disc of ${DISC_SAMPLES}).
+@compute @workgroup_size(${DISC_SAMPLES})
+fn disc(@builtin(local_invocation_index) li: u32) {
+  let s = frame.sunDir.xyz;
+  let rs = frame.sunDir.w;
+  if (rs <= 0.0 || frame.counts.w == 0xffffffffu) { return; }
+  let a = select(vec3f(0.0, 0.0, 1.0), vec3f(1.0, 0.0, 0.0), abs(s.z) > 0.9);
+  let e1 = normalize(cross(s, a));
+  let e2 = cross(s, e1);
+  let r = sqrt((f32(li) + 0.5) / ${DISC_SAMPLES}.0) * rs;
+  let phi = f32(li) * 2.39996323;
+  let d = normalize(s + (e1 * cos(phi) + e2 * sin(phi)) * tan(r));
+  let c = frame.viewProj * vec4f(d, 0.0);
+  if (c.w > 0.0) {
+    let ndc = c.xy / c.w;
+    let uv = vec2f(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    if (all(uv >= vec2f(0.0)) && all(uv < vec2f(1.0))) {
+      let size = vec2f(textureDimensions(depthTex));
+      let depth = textureLoad(depthTex, vec2i(uv * size), 0);
+      atomicAdd(&histogram.bins[DISC], 1u);
+      // Seen: the sky, or something near the eye (its distance along the ray from the depth's view distance).
+      if (depth == 0.0 || viewZFromDepth(depth) / max(dot(d, frame.cameraForward.xyz), 1e-4) < ${DISC_NEAR_OCCLUDER}.0) {
+        atomicAdd(&histogram.bins[DISC + 1u], 1u);
+      }
+      return;
+    }
+  }
+  atomicAdd(&histogram.bins[DISC + 2u], 1u);
+  if (!discBodyHides(d)) { atomicAdd(&histogram.bins[DISC + 3u], 1u); }
+}
 
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -44,10 +107,29 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 }
 `;
 
+/** The disc's counts as read back: points in the frame and of those seen; points outside it and of those seen. */
+export interface DiscCounts {
+  onScreen: number;
+  onScreenSeen: number;
+  offScreen: number;
+  offScreenSeen: number;
+}
+
+/**
+ * The share of the solar disc the picture shows, from the meter's counts; null where the depth has nothing to
+ * say (no point of the disc in the frame: the reference spheres alone decide, `sunVisibilityAt`, exactly).
+ */
+export function discVisibilityOf(c: DiscCounts | null): number | null {
+  if (!c || c.onScreen <= 0) return null;
+  const all = c.onScreen + c.offScreen;
+  return all > 0 ? (c.onScreenSeen + c.offScreenSeen) / all : null;
+}
+
 export class ExposureMeter {
   private readonly layout: GPUBindGroupLayout;
-  private readonly pipeline: Tracked<GPUComputePipeline>;
+  private readonly pipeline: Tracked<{ histogram: GPUComputePipeline; disc: GPUComputePipeline }>;
   private readonly buffer: GPUBuffer;
+  private disc: DiscCounts | null = null;
   private readonly free: GPUBuffer[] = [];
   private inFlight = 0;
   private group: GPUBindGroup | null = null;
@@ -82,14 +164,21 @@ export class ExposureMeter {
         { binding: 2, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'depth' } },
       ],
     });
-    this.buffer = device.createBuffer({ label: 'core.histogram', size: HISTOGRAM_BINS * 4 * SECTIONS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
-    this.pipeline = shaders.tracked(() =>
-      device.createComputePipeline({
-        label: 'core.histogram',
-        layout: device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, this.layout] }),
-        compute: { module: shaders.createModule('core.histogram', HISTOGRAM_CS), entryPoint: 'main' },
-      }),
-    );
+    this.buffer = device.createBuffer({ label: 'core.histogram', size: BUFFER_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+    // One module, two entry points: the histograms and the solar disc (both created ahead with the core's).
+    this.pipeline = shaders.tracked(() => {
+      const module = shaders.createModule('core.histogram', HISTOGRAM_CS);
+      const layout = device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, this.layout] });
+      return {
+        histogram: device.createComputePipeline({ label: 'core.histogram', layout, compute: { module, entryPoint: 'main' } }),
+        disc: device.createComputePipeline({ label: 'core.histogramDisc', layout, compute: { module, entryPoint: 'disc' } }),
+      };
+    });
+  }
+
+  /** The share of the solar disc the last metered picture shows (null: no point of it in the frame). */
+  discVisibility(): number | null {
+    return discVisibilityOf(this.disc);
   }
 
   /** The stage's tracked pipelines, for `shaders.warm`. */
@@ -168,15 +257,18 @@ export class ExposureMeter {
     const gx = Math.ceil(frame.renderSize[0] / STRIDE);
     const gy = Math.ceil(frame.renderSize[1] / STRIDE);
     encoder.clearBuffer(this.buffer);
+    const pipelines = this.pipeline.get();
     const pass = encoder.beginComputePass({ label: 'histogram', timestampWrites: perf.gpuPass('core.histogram') });
-    pass.setPipeline(this.pipeline.get());
+    pass.setPipeline(pipelines.histogram);
     pass.setBindGroup(0, frameGroup);
     pass.setBindGroup(1, this.group);
     pass.dispatchWorkgroups(Math.ceil(gx / 8), Math.ceil(gy / 8));
+    pass.setPipeline(pipelines.disc);
+    pass.dispatchWorkgroups(1);
     pass.end();
     if (this.inFlight < 3) {
-      const buffer = this.free.pop() ?? device.createBuffer({ label: 'core.histogramRead', size: HISTOGRAM_BINS * 4 * SECTIONS, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-      encoder.copyBufferToBuffer(this.buffer, 0, buffer, 0, HISTOGRAM_BINS * 4 * SECTIONS);
+      const buffer = this.free.pop() ?? device.createBuffer({ label: 'core.histogramRead', size: BUFFER_BYTES, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      encoder.copyBufferToBuffer(this.buffer, 0, buffer, 0, BUFFER_BYTES);
       this.pendingRead = { buffer, samples: Math.floor((frame.renderSize[0] + STRIDE - (STRIDE >> 1) - 1) / STRIDE) * Math.floor((frame.renderSize[1] + STRIDE - (STRIDE >> 1) - 1) / STRIDE) };
     }
   }
@@ -199,6 +291,8 @@ export class ExposureMeter {
         this.histogramNear = data.subarray(HISTOGRAM_BINS, 2 * HISTOGRAM_BINS);
         this.histogramSky = data.subarray(2 * HISTOGRAM_BINS, 3 * HISTOGRAM_BINS);
         this.sampleCount = Math.max(1, read.samples);
+        const d = SECTIONS * HISTOGRAM_BINS;
+        this.disc = { onScreen: data[d]!, onScreenSeen: data[d + 1]!, offScreen: data[d + 2]!, offScreenSeen: data[d + 3]! };
       },
       () => {
         this.inFlight--;
@@ -218,6 +312,7 @@ export class ExposureMeter {
     this.histogramNear = new Uint32Array(HISTOGRAM_BINS);
     this.histogramSky = new Uint32Array(HISTOGRAM_BINS);
     this.sampleCount = 1;
+    this.disc = null;
   }
 
   /** Resolves when every read started so far has arrived: the next evaluation sees the last submitted frame. */

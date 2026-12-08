@@ -199,8 +199,6 @@ export interface CoreDebugHandle {
   readonly incidentBound: boolean;
   /** Stages of the frame switched off from the next frame on (what is not given stays); returns those in force. */
   setStages(stages: Partial<CoreStages>): CoreStages;
-  /** The features registered with the renderer (their own handles: the sky's `parts`, for the experiments). */
-  features(): readonly RenderFeature[];
 }
 
 export interface ExposureInfo {
@@ -1091,8 +1089,12 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     const sun = sunAt(camera.positionRoot, snapshot, defs);
     const sunVisibility = sunVisibilityAt(camera.positionRoot, snapshot, defs, sun);
 
-    // Exposure: meter (histogram from a few frames ago), adapt, or take the override.
-    const sunDiscInView = sunVisibility > 0 && sunInView(camera, sun.dirRoot, sun.angularRadius, rw / rh);
+    // Exposure: meter (histogram from a few frames ago), adapt, or take the override. The meter's sun is the
+    // one the picture shows where the disc is in the frame (the meter's own test against the depth, read back
+    // with the histogram: request core-12, B07 - a terrain lower than the body's mean sphere shows the disc
+    // before the sphere lets it up); elsewhere the spheres' exact fraction.
+    const meterSunVisibility = meter.discVisibility() ?? sunVisibility;
+    const sunDiscInView = meterSunVisibility > 0 && sunInView(camera, sun.dirRoot, sun.angularRadius, rw / rh);
     // A camera in space meters with the sun's illuminance AFTER the air between it and the sun (request
     // sky-lighting-10: just over the limb that air leaves a few per cent; what is near the camera is lit by
     // the same light); with the disc in the frame that light is also a floor of the exposure. A camera inside
@@ -1101,13 +1103,13 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     const inSpace = aboveEveryAtmosphere(camera.positionRoot, snapshot, defs);
     const air = atmosphereTransmittanceAlong(camera.positionRoot, sun.dirRoot, snapshot, defs);
     const sunAtCamera = sunThroughAir(sun.illuminance, 0.2126 * air[0] + 0.7152 * air[1] + 0.0722 * air[2], inSpace);
-    const sunInFrame: number | undefined = inSpace && sunDiscInView ? sunAtCamera * sunVisibility : undefined;
+    const sunInFrame: number | undefined = inSpace && sunDiscInView ? sunAtCamera * meterSunVisibility : undefined;
     // Elevation of the sun over the ground under the camera (the bound from below under the sun, request vfx-7).
     const below = nearestBody(camera.positionRoot, snapshot, defs);
     const sunElevationSin = below ? v3.dot(v3.normalize(v3.sub(camera.positionRoot, below.body.rRoot)), sun.dirRoot) : undefined;
     const metering = meter.evaluate({
       sunIlluminance: sunAtCamera,
-      sunVisibility,
+      sunVisibility: meterSunVisibility,
       // The solar disc itself counts: a camera pointed at the unoccluded sun stops down to the daylight exposure.
       litObjectInView: litObjectInView(snapshot, camera, bodies, vessels, rh, rw / rh) || sunDiscInView,
       // (Look 3 is look 2's meter: the long shoulder is a curve, not a rule of the exposure.)
@@ -1117,7 +1119,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       ...(sunElevationSin !== undefined ? { sunElevationSin } : {}),
       // Where the direct sun is nearly gone the sky is what lights the frame (request atmosphere-clouds-11).
       skyInAir: inSpace ? 0 : depthInAir(camera.positionRoot, snapshot, defs),
-      sunDirectShare: sunVisibility * (0.2126 * air[0] + 0.7152 * air[1] + 0.0722 * air[2]),
+      sunDirectShare: meterSunVisibility * (0.2126 * air[0] + 0.7152 * air[1] + 0.0722 * air[2]),
       kind: camera.kind,
       exposureCompensation: camera.exposureCompensation,
       minEv100: camera.minEv100,
@@ -1784,7 +1786,6 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
         if (s.temporal !== undefined) stages.temporal = s.temporal;
         return { ...stages };
       },
-      features: () => features,
     };
     (globalThis as unknown as { __core?: CoreDebugHandle }).__core = handle;
   }
