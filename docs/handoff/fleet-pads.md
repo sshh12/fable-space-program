@@ -6,8 +6,16 @@ STATE (builder 3, always true): A MISS OF MINE FIRST - c9b6ff59 (item 2) LEFT 13
 contact-docking's gate): 2 are the Kestrel LF's own fleet flights, RESTATED in the commit after it (30 kg more:
 the ascent 7 ticks longer, ORBIT 0.23 s later; every law of both flights unchanged); 10 are contact-docking's
 island fixtures (the ferry "visitor" is a solstice-kestrel: its vessel hash moves; NOT re-recorded, the lead's);
-1 (slots.test.ts's hard landing) is older than my commit. The whole unit gate on the export of the restating
-commit: see the line below when it is in. THE IMAGE GATE ON THE PAGES OF 9d17b754 (which holds item 1, 1532c140; compare
+1 (slots.test.ts's hard landing) is older than my commit. THE WHOLE UNIT GATE (tests/unit, tools/dev, src; three
+ranges of 2 to 4 minutes, class cpu) ON THE EXPORT OF f823920f, which holds every commit of mine: 26 red rows of
+4,497 - the 10 island-fixture rows (c9b6ff59's, the lead's to give on) and 16 that are red on 529cadab, before my
+first commit (reach.test 3, leaveUnflown 2, net/transport 1, net/wreckStream 3, reachability 2, server/headSnapshot
+1, site-bake/pads 2) or on c4a1810e, c9b6ff59's parent (slots.test's hard landing 1, wreckStream's "a wreck that
+comes to rest, on the loan alone" 1); fleetFlights green. ON THE EXPORT OF 039edf34 (the alcove): the same rows and
+fleetFlights' two (restated after it, in f823920f) - nothing of the alcove's. Logs: out/scratch/fleet-pads/b3/
+whole-<commit>-<range>.log, attrib-529cadab.log, wreck-<commit>.log. THE IMAGE GATE ON THE PAGES OF feb34dd3 (items
+3, 4 and 3b in it): 31 SAME, 2 DIFFER (leo-night, leo-nadir-night: the render core's); pad-noon and pad-sunset 0 px,
+sweep-app-pad within its tolerance (mean 0.0001): not a pixel of Ka Lae moved. THE IMAGE GATE ON THE PAGES OF 9d17b754 (which holds item 1, 1532c140; compare
 only, out/screens/fleet-pads/baselines/, gate-1.log in out/scratch/fleet-pads/b3/): 30 SAME, 3 DIFFER - leo-night
 (921,386 px), leo-nadir-night (401,176), sweep-rails-warp (3,076): the render core's exposure round, as before; THE
 FIFTEEN OF THE ATLAS ARE ON THEIR REFERENCES TO THE PIXEL (pad-noon, pad-sunset, ascent-10km, splashdown ... 0 px),
@@ -102,6 +110,15 @@ the visual file. The core's collision piece is its definition's - no `collision`
 its bounds (radius 2.2, src/sim/vessel/collide/shapes.ts) - not its model: a ferry's approach along the port's axis
 ends at the face, 2.8 m from the core's axis, and never meets that cylinder; the alcove's shoulders (to 2.5 m) are
 model only, outside the core's piece and outside the port's (its bounds cylinder, radius 1.45 from its base up).
+PICTURES (vehicle lab in orbit, three stages fired: the fairing gone; fleet.spec.ts with FLEET_VIEWS=
+out/scratch/fleet-pads/b3/alcove-views.json, gpu-shared, pages of 007b701c which holds 039edf34), looked at,
+out/screens/fleet-pads/b3-alcove/: alcove-outside (the port on its land, the blanketed shoulder carrying the
+flange's side, no gap), alcove-along-port-axis (down the axis: the face, the petals, the target; the land's square
+round the flange with round corners), alcove-side-shoulder (from the side: the shoulder a radiused pedestal under
+the port, its ends rounding into the barrel at the two frames, nothing under the flange open), alcove-from-below
+(the land sunk below the hull at the barrel's line through the port: the wall's dark seam at the port's base),
+atoll-whole. WITH A KESTREL DOCKED: NOT SHOWN (the miss in the STATE: an H port, the Kestrel's is a C; no docked
+scene in the lab).
 
 ### Item 2: request fleet-data-9 (a), the Kestrel LF's own tower
 
