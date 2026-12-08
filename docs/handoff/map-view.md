@@ -11,6 +11,18 @@ their pictures (tests/browser/flight-ui/flightView.spec.ts, fa9dda83) in flight,
 focus of its FIRST opening (the Earth, on the pad) for the rest of the flight, and nothing moves it at a change of
 sphere of influence.
 
+ITEM 5 (the HUD in the seven sheets, read; full-size crops of the doubtful ones, nothing changed for it):
+- FALSE: the burn panel reads "BURNING T+ 2:56" (07-tli-complete-chase / -cockpit / -map) and "BURNING T+ 1:55"
+  (09-lunar-orbit-chase / -map) with THR 0 % and the milestone "TLI complete" / "Lunar orbit" on: the burn is over,
+  a residual 0.4 / 0.3 m/s of the node is left. Cause: hud.ts `nodeWord` is 'Burning' whenever the node's start
+  time has passed (model.ts `describeNodeBurn().started`), whether or not an engine burns.
+- FALSE: "LAUNCH · Moon" on the Moon's surface (10-lunar-touchdown-chase, -contact, -descent-*): the launch panel
+  shows because a target is set (the Moon, since the TLI), and that target is the body the craft stands on.
+- Doubtful, true by its rule: 11-lunar-liftoff ORBIT "APOAPSIS -1.8 km, PERIAPSIS -1 737.4 km" while the altitude
+  panel reads 50.2 m RADAR: the apsides are against the Moon's datum, 1.8 km above the landing site.
+- Everything else read as true and legible (the recovery, entry, chute and resources panels, the stage stack and
+  its lock, the warp notes - B34 of flight-ui-11 is the note's persistence, already requested).
+
 Items, in the lead's order: 1 the map opens on where the craft is; 2 far bodies unlabelled; 3 the chase camera
 frames the canopies; 4 the HUD's later panels warmed (requests flight-ui-11 / flight-ui-12); 5 HUD pictures read.
 
