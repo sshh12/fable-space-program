@@ -557,6 +557,8 @@ export interface HostedIsland {
    * differences: what its next step is taken to cost). Transient, as `catchUp`: a restored host gives from empty.
    */
   work?: { bucket: number; at: number; step: number };
+  /** The protections the island refused at its cap, and how many it protected then (`protectMembers`). Transient. */
+  protectRefused?: { ids: Set<string>; protectedCount: number };
 }
 
 export class UniverseHost {
@@ -3441,12 +3443,25 @@ export class UniverseHost {
       const want = piece && this.protects(v);
       if (want !== m.protected) changes.push({ vesselId: v.id, on: want });
     }
-    if (changes.length === 0) return;
-    for (const c of changes.sort((a, b) => byId(a.vesselId, b.vesselId))) {
+    // THE ISLAND'S PROTECTION CAP (request universe-directory-40 item 3; contact's 0563925c: at most `contactPairBudget`
+    // pieces protected at once, a `protect` beyond it refused): a refused protection is not asked again - and not
+    // journaled again - every look, but once more when a place frees (the island protects fewer than when it refused).
+    // Transient: a restored host asks once again. Switch `host.protect.cap`.
+    const protectedNow = island.members.filter((m) => m.protected).length;
+    const cap = !ruleOff('host.protect.cap');
+    if (cap && h.protectRefused && protectedNow < h.protectRefused.protectedCount) h.protectRefused = undefined;
+    const asked = cap ? changes.filter((c) => !(c.on && h.protectRefused?.ids.has(c.vesselId))) : changes;
+    if (asked.length === 0) return;
+    for (const c of asked.sort((a, b) => byId(a.vesselId, b.vesselId))) {
       const input: IslandInput = { tick: island.tick, accountId: DIRECTORY_ACCOUNT, seq: this.u.nextInputSeq(h.id) ?? 0, kind: 'protect', vesselId: c.vesselId, on: c.on };
       this.row(h, 'input', island.tick, input);
       const receipt = island.applyInput(input);
       if (receipt.report) this.absorb(h, receipt.report);
+      if (c.on && island.member(c.vesselId)?.protected !== true) {
+        h.protectRefused ??= { ids: new Set(), protectedCount: 0 };
+        h.protectRefused.ids.add(c.vesselId);
+        h.protectRefused.protectedCount = island.members.filter((m) => m.protected).length;
+      }
     }
     this.touched(h);
   }

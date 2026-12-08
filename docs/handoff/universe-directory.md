@@ -10,12 +10,41 @@ state now: the rule of a replica, the remaining messages, the pressure rule's no
 pass on a grid, the rules fields; and what is NOT done: 0.F), and 3D (SECTION 0.00, which is the state now:
 the four adversarial cases written whole, the fuzzer's lane on real islands with the overlap invariant, the
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
-fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F17, FOLLOW NEWEST FIRST: SECTION F17 IS THE STATE NOW, F16's
-under it holds what F17 did not touch (F15 was
+fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F18, FOLLOW NEWEST FIRST: SECTION F18 IS THE STATE NOW, F17's
+and F16's under it hold what F18 did not touch (F15 was
 cut off at its start by the account's spend limit and left nothing); section 0.00000000000000000 (F14) holds the state
 it builds on; section 0.000000000000000 (F12) holds THE TRANSPORT CONTRACT of the directory seam for the server's
 builder (F13's and F14's sections say what they add to it); THE DIRECTORY SEAM after F8's section is the answer to
 the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
+
+## F18 (2026-12-08): THE TREE MADE SAFE, WHY F17's CASE NEVER ENDED, THE HOST'S PASS BOUNDED. A RUNNING STATE: READ THIS FIRST
+
+**STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **ITEM 1 FOUND (by reading; 11:45Z): F17's CASE DID NOT SPIN ON THE CUT, IT ASKED FOR 29.7 YEARS IN ONE PASS.**
+  out/scratch/universe-directory/f17/probe/canonical-cut.test.ts line 70, `const base = (start * 1000) / TPS + 0.001`,
+  takes the live tick (counted from the epoch, 112,588,900,000 ticks: tests/universe/fixtures.ts `EPOCH`) for a tick of
+  up-time (ManualTime starts at 1,000,000 ms). Its first pass advances up-time by about 9.38e11 ms, so the host asks the
+  two-member island to go about 1.126e11 ticks in ONE `run`; the island lands (and the host looks, `upkeep`) at every
+  control tick under contact's 0563925c rule (about 2.8e10 landings), or at every formation horizon without it (at most
+  1,200 ticks: about 9.4e7). `UniverseHost.run`'s loop (`while (... h.island.tick < limit)`) has no bound of its own.
+  Not the island's "does not move" clause: where `advanceTo` does not move, the loop steps (it progresses).
+- ITEM 0: the working tree's request -40 work saved (out/scratch/universe-directory/f18/wt-at-start.diff, the untracked
+  case as protect-cap.test.ts.wt); THE CANONICAL CUT'S PART TAKEN BACK to HEAD's (`HostOptions.canonicalCut`, the
+  run loop's `onCut`, `replayJournal`'s option, tests/universe/replica.ts `cut`, step-bound.test.ts's replay): kept in
+  that diff for item 2. THE PROTECTION CAP (request -40 item 3) COMMITTED ALONE, commit "universe-directory: (F18)
+  THE ISLAND'S PROTECTION CAP AT THE HOST ...": a protection the island refused at its cap is asked once, and again
+  only when a place frees (`HostedIsland.protectRefused`, switch `host.protect.cap`; CASE tests/universe/
+  protect-cap.test.ts, F17's, unchanged: three pieces, a cap of one, three journaled `protect` inputs however long the
+  island flies; the twin red). tests/universe/step-bound.test.ts:100 had a type error AT HEAD (TS7022, F17's b217ab55:
+  `allowance` read in its own initializer through `given`): annotated `: number`. PROOF BEFORE THE COMMIT, an export
+  of 3f7147b2 with the four files laid over (f18/a2.log): typecheck:paths src/universe tests/universe 0 errors; tests/
+  universe, tests/unit/session, boundaries 1,193 passed, 3 skipped, 2 RED NOT MINE (below).
+- **A NEW RED OF ANOTHER PACKAGE (not this package's): tests/unit/session/fleetFlights.test.ts, two of fleet-data's ten
+  flights, red on the bare export of 3f7147b2 too (f18/a3-fleetFlights-3f7147b2.log): "THE FLIGHT MOVED:
+  fleet-solstice-kestrel ends in another state than its recording (73299 steps, recorded 73271): expected
+  '291fe8c4863e53a4' to be '0bdf8da1d251c9ad'"** and fleet-kestrel-entry (345795 steps, '942027ad1ff78e09' for
+  '1427927231b42005'). By its subject fleet-pads' c9b6ff59 (the Kestrel LF's escape tower, +30 kg) moves both.
+- Context at this line: about 80 % left.
 
 ## F17 (2026-12-08): THE STEP BOUND'S NUMBER, THE MOVED COUNT, 'committed' AFTER A RESTORE, THE PROOFS OWED. A RUNNING STATE: READ THIS FIRST
 

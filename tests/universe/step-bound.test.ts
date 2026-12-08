@@ -97,7 +97,7 @@ async function flight(scene: 'pieces' | 'craft', passes: number): Promise<Flight
     const plan = plans.find((p) => p.islandId === a.islandId)!;
     // (The pass's allowance as the host gives it: the rules' number for every tick of up-time since the pass before;
     // at the first, for the ticks the island was asked to go.)
-    const allowance = contact.islandWorkPerTick * (given === null ? Math.max(1, plan.dueTick - before) : upTick() - at);
+    const allowance: number = contact.islandWorkPerTick * (given === null ? Math.max(1, plan.dueTick - before) : upTick() - at);
     given = allowance;
     const hb = rg.host.islands.get(b.islandId)!;
     const planB = plans.find((p) => p.islandId === b.islandId)!;
