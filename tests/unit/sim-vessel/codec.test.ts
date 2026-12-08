@@ -16,7 +16,9 @@ import {
   decodeVessel,
   dockMerge,
   encodeVessel,
+  endedRecordsOf,
   fitResources,
+  identStated,
   insertModule,
   libraryResolver,
   MigrationRegistry,
@@ -36,6 +38,7 @@ import { quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
 import { v3 } from '@/core/math/vec3';
 import { assembleVessel, cloneVessel, stepVessel } from '@/sim/vessel';
+import { vesselLeaves } from '@/sim/vessel/leaves';
 import { controls, DT, loadLibrary, makeEnv, STANDARD_DENSITY, VEHICLE } from './helpers';
 
 const corpusDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'corpus');
@@ -58,7 +61,7 @@ describe('round trip', () => {
       const parts = original.parts.length;
       const bytes = encode(original);
       const { vessel: loaded, report } = decode(bytes);
-      expect(report).toEqual({ version: CODEC_VERSION, defsHash: 'test-library', unknownBlocks: [], migrated: [], vehicleChanged: [] });
+      expect(report).toEqual({ version: CODEC_VERSION, defsHash: 'test-library', unknownBlocks: [], migrated: [], vehicleChanged: [], endedDropped: [] });
       expect(stateHash(loaded), name).toBe(stateHash(original));
       expect(sameBytes(encode(loaded), bytes), name).toBe(true);
       // The structure cache is not in the blob and holds no state: it is rebuilt and tied to the carried state.
@@ -395,43 +398,94 @@ describe('presentation fields are free (codec version 4)', () => {
   });
 });
 
-describe('the ended ids (codec version 5; `Vessel.endedIds`, src/sim/vessel/ended.ts)', () => {
-  it('a vessel that keeps none is version 4 to the byte but for the version in the header, and so is its state hash: the ENDED block is written only when there are ids', () => {
+describe('the identity (codec version 6; src/sim/vessel/ident.ts, request contact-docking-14)', () => {
+  /** A vessel without the identity it states (every field its place says). */
+  const bare = (v: Vessel): Vessel => {
+    const w = cloneVessel(v);
+    for (const p of w.parts) {
+      delete p.originCraft;
+      delete p.originName;
+      delete p.rooted;
+    }
+    for (const c of w.crafts) delete c.solo;
+    return w;
+  };
+  const at = (v: Vessel, version: number): Uint8Array => encodeVessel(v, { defsHash: 'test-library', refs: libraryResolver(defs), version });
+  /** The blob with a block of tag `tag` added before the end of the body (after LABELS: a block's place is not read). */
+  function withBlock(bytes: Uint8Array, tag: number, payload: number[]): Uint8Array {
+    const out = new Uint8Array(bytes.length + 2 + payload.length);
+    out.set(bytes.subarray(0, bytes.length - 1));
+    out.set([tag, payload.length, ...payload, 0], bytes.length - 1);
+    return out;
+  }
+
+  it('a vessel that states nothing is version 4 to the byte but for the version in the header (version 5 the same), and so is its state hash: the IDENT block is written only when there is something to state', () => {
     for (const name of SCENE_NAMES.filter((n) => n !== 'coasting-ended')) {
       const v = buildScene(defs, name).vessel;
-      expect(v.endedIds).toEqual([]);
-      const five = encode(v);
-      const four = encodeVessel(v, { defsHash: 'test-library', refs: libraryResolver(defs), version: 4 });
-      expect([readHeader(five).version, readHeader(four).version]).toEqual([5, 4]);
-      expect(five.length, name).toBe(four.length);
-      expect(sameBytes(five.subarray(6), four.subarray(6)), name).toBe(true);
+      expect(identStated(v), name).toBe(false);
+      const [six, five, four] = [6, 5, 4].map((k) => at(v, k));
+      expect([readHeader(six!).version, readHeader(five!).version, readHeader(four!).version]).toEqual([6, 5, 4]);
+      for (const old of [five!, four!]) {
+        expect(six!.length, name).toBe(old.length);
+        expect(sameBytes(six!.subarray(6), old.subarray(6)), name).toBe(true);
+      }
     }
   });
 
-  it('a vessel that keeps some writes them in version 5 (in the state hash) and reads them back to the record; version 4 refuses to write it; a blob of version 4 reads as keeping none', () => {
-    const scene = buildScene(defs, 'coasting-ended');
-    const v = scene.vessel;
-    expect(v.endedIds.length).toBe(2);
+  it('counts: stated in version 6 (in the state hash) and read back; written in version 5 as the ENDED records they were, which read back to the same counts; version 4 refuses them', () => {
+    const v = buildScene(defs, 'coasting-ended').vessel;
+    expect(v.parts.filter((p) => p.rooted !== undefined).map((p) => `${p.instanceId}:${p.rooted}`)).toEqual(expect.arrayContaining(['apex-cover:3']));
+    expect(endedRecordsOf(v).map((e) => `${e.root} through ${e.through}`)).toHaveLength(2);
     const bytes = encode(v);
     const back = decode(bytes).vessel;
-    expect(back.endedIds).toEqual(v.endedIds);
+    expect(back.parts.map((p) => p.rooted ?? null)).toEqual(v.parts.map((p) => p.rooted ?? null));
     expect(sameBytes(encode(back), bytes)).toBe(true);
-    const bare = cloneVessel(v);
-    bare.endedIds = [];
-    expect(stateHash(v)).not.toBe(stateHash(bare));
-    expect(bytes.length).toBeGreaterThan(encode(bare).length);
-    expect(() => encodeVessel(v, { defsHash: 't', refs: libraryResolver(defs), version: 4 })).toThrow(/keeps ended ids, which version 4 cannot state/);
-    const old = new Uint8Array(fs.readFileSync(path.join(corpusDir, 'coasting.v4.bin')));
-    expect(decode(old).vessel.endedIds).toEqual([]);
+    expect(stateHash(v)).not.toBe(stateHash(bare(v)));
+    expect(bytes.length).toBeGreaterThan(encode(bare(v)).length);
+    const five = decode(at(v, 5));
+    expect(five.report.endedDropped).toEqual([]);
+    expect(stateHash(five.vessel)).toBe(stateHash(v));
+    expect(() => at(v, 4)).toThrow(/states the count of part/);
+    // The blob of version 5 in the corpus, written by d4ae7194's export with the scene's ENDED records, reads to these counts.
+    const old = decode(new Uint8Array(fs.readFileSync(path.join(corpusDir, 'coasting-ended.v5.bin'))));
+    expect(old.report.endedDropped).toEqual([]);
+    expect(stateHash(old.vessel)).toBe(stateHash(v));
   });
 
-  it('the block is held to its rule: records out of order, twice over or of a generation 0 are refused', () => {
-    const v = buildScene(defs, 'coasting-ended').vessel;
-    for (const bad of [[...v.endedIds].reverse(), [v.endedIds[0]!, v.endedIds[0]!], [{ ...v.endedIds[0]!, through: 0 }]]) {
-      const w = cloneVessel(v);
-      w.endedIds = bad;
-      expect(() => decode(encode(w))).toThrow(VesselDecodeError);
-    }
+  it('an origin and a solo id: stated in version 6 and read back, leaf for leaf; refused by versions 5 and 4 (which cannot state them)', () => {
+    const v = buildScene(defs, 'coasting').vessel;
+    const p = v.parts.find((x) => x.parent >= 0)!;
+    p.originCraft = 'beta';
+    p.originName = p.instanceId;
+    p.rooted = 2;
+    const bytes = encode(v);
+    const back = decode(bytes).vessel;
+    const q = back.parts[v.parts.indexOf(p)]!;
+    expect([q.originCraft, q.originName, q.rooted]).toEqual(['beta', p.instanceId, 2]);
+    const [a, b] = [[] as number[], [] as number[]];
+    expect(vesselLeaves(back, a)).toBe(vesselLeaves(v, b));
+    expect(a).toEqual(b);
+    for (const k of [5, 4]) expect(() => at(v, k)).toThrow(/states the origin of part/);
+    // A craft's solo id that is not its own vessel's: refused by version 5.
+    const s = buildScene(defs, 'coasting').vessel;
+    s.crafts[0]!.solo = 'other~thing~3';
+    expect(decode(encode(s)).vessel.crafts[0]!.solo).toBe('other~thing~3');
+    expect(() => at(s, 5)).toThrow(/states the solo id/);
+  });
+
+  it('the block is held to its rule: a block that states nothing, an index out of range or out of order, a default stated, are refused; an ENDED block in a blob of version 6 is refused', () => {
+    const v = buildScene(defs, 'coasting').vessel;
+    const bytes = encode(v);
+    expect(identStated(v)).toBe(false);
+    for (const payload of [
+      [0, 0],
+      [1, 99, 0, 0],
+      [0, 1, 99, 2, 1],
+      [0, 2, 1, 2, 5, 1, 2, 5],
+      [0, 1, 1, 2, 0],
+      [0, 1, 1, 7, 1],
+    ]) expect(() => decode(withBlock(bytes, 9, payload)), JSON.stringify(payload)).toThrow(VesselDecodeError);
+    expect(() => decode(withBlock(bytes, 8, [0]))).toThrow(/holds an ENDED block/);
   });
 });
 

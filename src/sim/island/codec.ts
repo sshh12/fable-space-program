@@ -1,7 +1,7 @@
 /**
  * The island codec (docs/ARCHITECTURE.md 7.2, "The island has state of its own, and it is whole too").
  *
- * Besides its vessels (blobs of the vessel codec, version 5 - 4 in an island of version 1 to 5 - written WITHOUT their LABELS block) an island
+ * Besides its vessels (blobs of the vessel codec, version 6 - 5 in an island of version 6 or 7, 4 in one of version 1 to 5 - written WITHOUT their LABELS block) an island
  * blob carries: the tick and the frame body; the reference orbit; the member list in slot order with each
  * member's mode (the tier flag is the mode 'armed'), its conic and next event, its seat and attendance, its
  * tick of birth, the threshold-watch and terrain-regime flags, the coast timer; the anchor; nascent pairs;
@@ -25,7 +25,7 @@ import type { ControlInputs } from '@/core/contracts/controls';
 import type { Vec3 } from '@/core/math/vec3';
 import { hashLibrary } from '@/core/defs/hash';
 import { TICKS_PER_SECOND } from '../clock';
-import { decodeVessel, encodeVessel, hashBytes, libraryResolver, rebuildStructure, VesselDecodeError, type DefResolver, type Vessel } from '../vessel';
+import { decodeVessel, encodeVessel, endedRecordsOf, hashBytes, libraryResolver, rebuildStructure, VesselDecodeError, type DefResolver, type Vessel } from '../vessel';
 import { Reader, Writer } from '../vessel/codec';
 import { poseLeaves, sameLeaf, setVesselLeaves, vesselLeaves } from '../vessel/leaves';
 import type { IslandCommand, IslandDeps, IslandInit, IslandInput, IslandTimer, MemberMode, NascentOrigin, ReservationState, StepMode } from './api';
@@ -93,8 +93,21 @@ import { orbitOf } from './rails';
  * refused for an island with a jump in force or one queued (an older version cannot state it), as for its input alone.
  * (island-v6.bin and island-v6b.bin record what version 6 held before this step: its queued settle and clearing, the ended
  * ids, and an island on rails under warp.)
+ *
+ * VERSION 8 (contact-docking builder 22, 2026-12-08; request contact-docking-14, the design approved by the lead: VESSEL AND
+ * CRAFT IDS UNIQUE BY CONSTRUCTION, src/sim/vessel/ident.ts): NO LAYOUT OF ITS OWN CHANGES. Every member's vessel is written
+ * in VESSEL CODEC VERSION 6 (its parts' origins and counts, its craft's solo ids, where each is not what its place says; the
+ * ended ids are gone). The version moves because a member's blob states its own codec version inside the body: a reader of
+ * 7 must refuse an island it cannot read rather than meet a vessel of 6 inside one it thinks it can. A reader of this build
+ * takes versions 1 to 8: the members of a body of version 6 or 7 are vessels of version 5, read by the vessel codec (their
+ * ENDED records raise the counts of the parts they name; one that names no part of its vessel is dropped and named in
+ * `Island.retiredDroppedOnRead` as `<lineage>~<root> through <n> (<vessel id>)`); the retired list of a body of version 2 to
+ * 5 raises the counts of the parts of every member it names (`Island.retire`; an id that names none is dropped and named).
+ * WRITTEN IN 6 OR 7: vessels of version 5 (their counts as ENDED records); IN 1 TO 5: vessels of version 4 and the retired
+ * list made of the members' counts (`endedRecordsOf`); a vessel that states what that version cannot (an origin, a solo id
+ * that is not its own id) is refused.
  */
-export const ISLAND_CODEC_VERSION = 7;
+export const ISLAND_CODEC_VERSION = 8;
 /** The first version this build reads. */
 export const ISLAND_CODEC_FIRST_VERSION = 1;
 const MAGIC = [0x46, 0x53, 0x50, 0x49]; // "FSPI"
@@ -310,7 +323,7 @@ function unsayable(i: IslandInput, version: number): string | null {
 }
 
 /** The island codec versions an encoder of this build writes (each for what was recorded in it; the newest by default). */
-export type IslandCodecVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type IslandCodecVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 /**
  * ONE ISLAND INPUT AS BYTES, STANDING ALONE: THE ISLAND'S OWN INPUT ENCODING (request contact-docking-8; the lead's decision on
@@ -319,7 +332,7 @@ export type IslandCodecVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7;
  * CODEC VERSION it is written in (u16, as an island blob's header states it), then the input EXACTLY AS AN ISLAND BLOB OF THAT
  * VERSION WRITES A QUEUED INPUT (`wInput`: its kind, tick, account, sequence and fields) and nothing after it. So there is ONE
  * encoding of an input: the queue in an island's bytes (a checkpoint's, the journal's), and the wire's.
- * WRITTEN IN `ISLAND_CODEC_VERSION` (7). `version` writes an older one (for what was recorded in them, as `encodeIsland`),
+ * WRITTEN IN `ISLAND_CODEC_VERSION` (8: its input layout is 7's). `version` writes an older one (for what was recorded in them, as `encodeIsland`),
  * refusing ('format') what that version cannot state: a seat that names her craft (2), a `protect` (3), a reservation
  * 'committed' (4), a `settle` or a `clearing` (6), a `jump` (7). Nothing of an island's own bytes changes by this.
  */
@@ -445,10 +458,10 @@ export function encodeIsland(island: IslandImpl, names: boolean, version: Island
     if (version >= 2) wOptStr(b, s.craftId);
     if (version >= 5) wOptStr(b, s.controlPart);
   }
-  // The retired vessel ids, sorted (versions 2 to 5): from version 6 the members keep them (their vessels' ended ids); an
-  // older version states what they keep here, as ids.
+  // The retired vessel ids, sorted (versions 2 to 5): from version 6 the members' vessels state them (their counts, from
+  // version 8); an older version states the generations their counts say ended, as ids.
   if (version >= 2 && version < 6) {
-    const retired = island.retiredIds();
+    const retired = retiredListOf(island);
     b.uint(retired.length);
     for (const id of retired) wStr(b, id);
   }
@@ -515,14 +528,42 @@ export type IslandForm = 'authoritative' | 'replicated';
 export const AUTHORITATIVE_ONLY: { readonly thresholdWatch: boolean } = { thresholdWatch: false };
 
 /**
- * The vessel codec version a member's vessel is written in: 5 (its ended ids) in an island of version 6 and in a member's
- * outcome blob; 4 in an island of an older version, which states its ended ids in its retired list (`encodeIsland`).
+ * The vessel codec version a member's vessel is written in: this build's (6) in an island of version 8 and in a member's
+ * outcome blob; 5 (the counts as ENDED records) in an island of version 6 or 7; 4 in an island of an older version, which
+ * states the counts in its retired list (`encodeIsland`).
  */
-const VESSEL_IN_OLDER_ISLAND = 4;
+function vesselVersionIn(islandVersion: number): number | undefined {
+  return islandVersion >= 8 ? undefined : islandVersion >= 6 ? 5 : 4;
+}
+
+/** A vessel as an island of version 1 to 5 writes it: its parts' counts are its island's retired list, not its own. */
+function withoutCounts(v: Vessel): Vessel {
+  if (!v.parts.some((p) => p.rooted !== undefined)) return v;
+  return {
+    ...v,
+    parts: v.parts.map((p) => {
+      const q = { ...p };
+      delete q.rooted;
+      return q;
+    }),
+  };
+}
+
+/** The retired list an island of version 2 to 5 states: the generations its members' counts say ended (`endedRecordsOf`), as ids, sorted and unique. */
+function retiredListOf(island: IslandImpl): string[] {
+  const ids = new Set<string>();
+  for (const r of island.recs) {
+    for (const e of endedRecordsOf(r.vessel)) {
+      ids.add(`${e.lineage}~${e.root}`);
+      for (let n = 2; n <= e.through; n++) ids.add(`${e.lineage}~${e.root}~${n}`);
+    }
+  }
+  return [...ids].sort();
+}
 
 function wMember(b: Writer, rec: Rec, defsHash: string, stated: boolean, form: IslandForm = 'authoritative', islandVersion: number = ISLAND_CODEC_VERSION): void {
-  if (islandVersion >= 6) wBytes(b, encodeVessel(rec.vessel, { defsHash, labels: false }));
-  else wBytes(b, encodeVessel(rec.vessel.endedIds.length > 0 ? { ...rec.vessel, endedIds: [] } : rec.vessel, { defsHash, labels: false, version: VESSEL_IN_OLDER_ISLAND }));
+  const version = vesselVersionIn(islandVersion);
+  wBytes(b, encodeVessel(version === 4 ? withoutCounts(rec.vessel) : rec.vessel, version === undefined ? { defsHash, labels: false } : { defsHash, labels: false, version }));
   wMemberItems(b, rec, stated, form);
 }
 
@@ -583,8 +624,10 @@ interface MemberState {
   protected: boolean | null;
 }
 
-function rMember(island: IslandImpl, r: Reader, resolver: DefResolver, stated: boolean): MemberState {
-  const vessel = decodeVessel(rBytes(r), { resolver }).vessel;
+function rMember(island: IslandImpl, r: Reader, resolver: DefResolver, stated: boolean, dropped?: string[]): MemberState {
+  const { vessel, report } = decodeVessel(rBytes(r), { resolver });
+  // (A vessel of version 5: the ENDED records that named no part of it, named.)
+  if (dropped) for (const e of report.endedDropped) dropped.push(`${e.lineage}~${e.root} through ${e.through} (${vessel.id})`);
   return { vessel, ...rMemberItems(island, r, stated) };
 }
 
@@ -868,8 +911,9 @@ export function decodeIslandInto(make: (init: IslandInit) => IslandImpl, deps: I
     island.railsWarp = r.bool();
     if (r.bool()) island.setReference({ r0: rVec(r), v0: rVec(r), tick: r.f64() });
     const count = r.uint();
+    const dropped: string[] = [];
     for (let k = 0; k < count; k++) {
-      const m = rMember(island, r, resolver, o.version >= 3);
+      const m = rMember(island, r, resolver, o.version >= 3, dropped);
       const rec = island.restoreMember(m.vessel, { bornTick: m.bornTick, revision: m.revision, pilot: m.pilot, attended: m.attended });
       setMember(rec, m);
     }
@@ -894,13 +938,14 @@ export function decodeIslandInto(make: (init: IslandInit) => IslandImpl, deps: I
       if (o.version >= 5) seat.controlPart = rOptStr(r);
       island.seats.set(accountId, seat);
     }
-    // THE RETIRED IDS OF A BODY OF VERSION 2 TO 5 GO TO THE MEMBERS THAT CAN DERIVE THEM (`Island.retire`: each to every member
-    // that holds a craft of its lineage); those no member can derive are dropped, and named (`retiredDroppedOnRead`).
+    // THE RETIRED IDS OF A BODY OF VERSION 2 TO 5 RAISE THE COUNTS OF THE PARTS THEY NAME (`Island.retire`, in every member);
+    // those that name none are dropped, and named (`retiredDroppedOnRead`) - as the members' ENDED records of a body of version
+    // 6 or 7 that named no part of their vessel.
     if (o.version >= 2 && o.version < 6) {
       const ids: string[] = [];
       for (let n = r.uint(); n > 0; n--) ids.push(rStr(r));
       island.retiredDroppedOnRead = island.retire(ids);
-    }
+    } else if (dropped.length > 0) island.retiredDroppedOnRead = dropped;
     for (let n = r.uint(); n > 0; n--) island.queue.push(rInput(r, o.version));
     if (r.left !== 0) throw new IslandOpError('format', `the body has ${r.left} bytes this version does not read`);
     if (o.names) {

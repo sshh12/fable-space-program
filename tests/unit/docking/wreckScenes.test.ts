@@ -308,12 +308,16 @@ describe('the shared scenes', () => {
     const scene = pileTheWeldRuleTakes(s, pieces);
     expect(contactTuning(scene.rules).contactPairBudget).toBe(PILE_PAIR_BUDGET);
     const f = fly(scene);
-    const reborn = f.island.members.map((m) => m.vessel.id).filter((id) => f.island.retiredIds().some((r) => id.startsWith(`${r}~`)));
-    console.log(`the pile: welds ${f.welds.map((w) => `${w.vesselId} into ${w.intoVesselId} (${w.rule})`).join('; ')}; retired ${f.island.retiredIds().join(', ')}; born of the welded body ${f.joined.join(', ')}; at the end ${f.island.members.map((m) => m.vessel.id).join(', ')}; events ${[...f.events].map(([k, n]) => `${k} ${n}`).join(', ')}`);
+    // (Island codec 8: the island remembers no ids; the ids a weld ended are those of the pieces it took away.)
+    const ended = new Set(f.welds.map((w) => w.vesselId));
+    const reborn = f.island.members.map((m) => m.vessel.id).filter((id) => [...ended].some((r) => id.startsWith(`${r}~`)));
+    console.log(`the pile: welds ${f.welds.map((w) => `${w.vesselId} into ${w.intoVesselId} (${w.rule})`).join('; ')}; born of the welded body ${f.joined.join(', ')}; at the end ${f.island.members.map((m) => m.vessel.id).join(', ')}; events ${[...f.events].map(([k, n]) => `${k} ${n}`).join(', ')}`);
     expect(f.welds.length).toBeGreaterThanOrEqual(1);
     expect(f.welds[0]).toMatchObject({ vesselId: 'pile~fairing#panel0', intoVesselId: 'pile~les', rule: 'contact' });
-    expect(f.island.retiredIds()).toContain('pile~fairing#panel0');
-    // RE-BROKEN: the panel leaves the welded body again as a new craft, under `<retired id>~2`, born within the first second.
+    expect(f.island.retiredIds()).toEqual([]);
+    // RE-BROKEN: the panel leaves the welded body again as a new craft, its part's second piece (`<the ended id>~2`), born
+    // within the first second; its craft id hangs on the lineage's top (S4 of contact-docking-14).
+    expect(f.island.member('pile~fairing#panel0~2')!.vessel.crafts.map((c) => c.craftId)).toEqual(['pile.pile@fairing#panel0@2']);
     expect(f.joined).toContain('pile~fairing#panel0~2');
     expect(reborn).toContain('pile~fairing#panel0~2');
     expect(f.island.member('pile~fairing#panel0~2')!.bornTick - f.island.member('alpha')!.bornTick).toBeLessThan(120);
@@ -413,8 +417,9 @@ describe('the shared scenes', () => {
     expect(cut).toMatchObject({ op: 'split' });
     expect(cut!.tick - weld).toBeLessThan(120);
     expect(f.born.find((b) => b.vesselId === reborn)).toMatchObject({ from: scene.tower, tick: cut!.tick });
-    expect(f.island.retiredIds()).toContain(scene.panel);
+    expect(f.island.retiredIds()).toEqual([]);
     expect(f.island.member(reborn)).not.toBeNull();
+    expect(f.island.member(scene.panel)).toBeNull();
     // THE PILOTED CRAFT: never in a collision, there at the end.
     expect(f.collisions.filter((c) => c.split(' ').includes('alpha'))).toEqual([]);
     expect(f.island.member('alpha')).not.toBeNull();

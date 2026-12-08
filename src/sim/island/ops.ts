@@ -144,8 +144,6 @@ export function applyIslandOp(island: IslandImpl, op: IslandOp, vesselId?: strin
 export function executeIslandOp(island: IslandImpl, op: IslandOp, vesselId: string | undefined): IslandOpChecksum | null {
   const access = island.opAccess;
   const tick = island.tick;
-  // (A weld is a `remove` and the `replace` that follows it at once: every other operation forgets what a `remove` named.)
-  if (op.op !== 'replace') access.forget();
   switch (op.op) {
     case 'split': {
       const rec = memberAt(island, op.slot, vesselId);
@@ -226,8 +224,6 @@ export function executeIslandOp(island: IslandImpl, op: IslandOp, vesselId: stri
     case 'remove': {
       const rec = memberAt(island, op.slot, vesselId);
       access.pushOp({ tick, vesselId: rec.vessel.id, body: op, checksum: null });
-      // (The object was not lost: when a `replace` follows at once, this is the piece a weld ended, and its id is retired there.)
-      if (op.reason === 'removed') access.ended(rec.vessel.id);
       access.depart(rec, op.reason === 'destroyed' ? 'destroyed' : op.reason === 'removed' ? 'removed' : 'left');
       return null;
     }
@@ -282,9 +278,8 @@ export function executeIslandOp(island: IslandImpl, op: IslandOp, vesselId: stri
       access.wake(rec);
       access.dropOutcome(rec);
       rec.vessel = vessel;
-      // A WELD: the member a `remove` took away directly before this, at this tick, ended in this vessel, and its id is never
-      // issued again (the members that can derive it keep it ended, the welded vessel among them).
-      access.welded();
+      // (A weld is a `remove` and this `replace`: the welded vessel's bytes state its parts' origins and counts, and nothing
+      // else of the weld is anyone's to remember - src/sim/vessel/ident.ts.)
       rec.previous = null;
       rec.orbit = null;
       rec.railsEvent = null;

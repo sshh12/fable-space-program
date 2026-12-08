@@ -1,27 +1,32 @@
 /**
- * Runtime ids (docs/ARCHITECTURE.md section 3, "Ids").
+ * Runtime ids (docs/ARCHITECTURE.md section 3, "Ids"; the piece ids of contact-docking-14, ./ident.ts).
  *
  *   craft that was launched                 craftId, issued by an injected CraftIdSource; never changes
- *   craft that left another as a piece      <parent craft id>.<instance id of its root part>   (pieceCraftId)
+ *   craft that left another as a piece      <parent craft id>.<instance id of its root part>   when its solo id is
+ *                                           <launched craft of the parent>~<that instance id> (every piece of a
+ *                                           world without welds); else <launched craft of the parent>.<its solo id
+ *                                           with '@' for '~'>   (craftIdOfPiece)
  *   part, outside its vessel                craftId/instanceId (the PART KEY; instanceId is unique within the craft)
- *   vessel of one launched craft            vesselId = craftId
- *   vessel of one piece craft               <launched craft at the top of its lineage>~<instance id of its root part>
+ *   vessel of one craft                     the craft's SOLO id: the craft id of a launched craft; of a piece
+ *                                           <origin craft>~<origin name>[~<count>] of its root part (./ident.ts)
  *   vessel of two or more craft             a~<lowest vessel id of the two that first docked>~<tick>
  *
  * CRAFT IDS ARE UNIQUE. A craft has one part tree with one root. At a separation the piece that holds a
  * craft's root part keeps the craft (its id and its live stage stack); every other piece that takes parts
- * of it away is a NEW craft whose id is derived from its parent's and whose `parent` records the lineage.
+ * of it away is a NEW craft whose `parent` records the lineage and whose id is made of its root part's
+ * origin and count (./ident.ts): a part takes each value of its count once, so no piece craft id is made twice.
  * Two former pieces of one craft are therefore two craft, and docking them again is ordinary docking.
  * A vehicle whose file mates two trees by docking ports assembles into as many craft as it has trees.
  *
  * Alphabet. An id issued by a source and a part's instance id contain neither '/' (the part key's
  * separator), nor '~' (the separator of derived vessel ids), nor '.' (the separator of a piece craft's
- * lineage); so every composed form parses without a table, and a derived craft id cannot collide with an
- * issued one. The vessel id of a piece keeps the form it always had, so whatever is keyed by vessel id
- * (presentation state, worldlines) is unaffected by pieces being craft.
+ * lineage), nor '@' (the '~' of a solo id inside a craft id); an issued craft id is never the one string
+ * 'a' (an assembly's prefix); a launch name holds no '#' (a petal's name); so every composed form parses
+ * without a table, and a derived craft id cannot collide with an issued one.
  *
- * Every id is a deterministic function of ids and ticks: a replay, a rollback and a re-run of a split
- * issue the same ones (a piece craft's id does not come from the counter of a source).
+ * Every id is a deterministic function of the vessel's own state: a replay, a rollback and a re-run of a split
+ * issue the same ones (a piece craft's id does not come from the counter of a source, nor from what an island
+ * remembers).
  */
 import { ID_SEPARATORS } from '@/core/defs/loader';
 import type { CraftRuntime, PartRuntime, Vessel } from './types';
@@ -35,16 +40,38 @@ export interface CraftIdSource {
 /** The characters that compose ids (one list, with the definitions loader): none of them may be inside an issued craft id or an instance id. */
 export { ID_SEPARATORS };
 
-/** Throws unless `id` is usable as an issued craft id or an instance id: not empty, none of the separators inside. */
+/** The character that stands for '~' of a solo id inside a piece craft id (`craftIdOfPiece`): no issued id holds it. */
+export const SOLO_IN_CRAFT = '@';
+
+/** Throws unless `id` is usable as an issued craft id or an instance id: not empty, none of the separators inside, no '@'. */
 export function assertIssuedId(id: string, what: string): void {
   if (typeof id !== 'string' || id === '') throw new Error(`${what}: an id must be a non-empty string`);
-  for (const sep of ID_SEPARATORS) {
-    if (id.includes(sep)) throw new Error(`${what}: "${id}" contains '${sep}', which composes runtime ids ('/' the part key, '~' derived vessel ids, '.' the lineage of a piece craft)`);
+  for (const sep of [...ID_SEPARATORS, SOLO_IN_CRAFT]) {
+    if (id.includes(sep)) throw new Error(`${what}: "${id}" contains '${sep}', which composes runtime ids ('/' the part key, '~' derived vessel ids, '.' the lineage of a piece craft, '@' a solo id inside a craft id)`);
   }
 }
 
-/** The id of the craft that leaves craft `parentCraftId` as the piece whose root part is `rootInstanceId`. */
+/** Throws unless `id` is usable as an issued craft id: `assertIssuedId`, and never 'a' (`a~...` is an assembly's id). */
+export function assertIssuedCraftId(id: string, what: string): void {
+  assertIssuedId(id, what);
+  if (id === 'a') throw new Error(`${what}: the craft id "a" is the prefix of an assembly's vessel id (\`a~<id>~<tick>\`), and a piece of it would bear one`);
+}
+
+/** The id of the craft that leaves craft `parentCraftId` as the piece whose root part is `rootInstanceId`, by the old rule (a solo id of the old rule's). */
 export const pieceCraftId = (parentCraftId: string, rootInstanceId: string): string => `${parentCraftId}.${rootInstanceId}`;
+
+/**
+ * THE CRAFT ID OF A PIECE (contact-docking-14, S4): P the craft it leaves, m its root part's name in P, `solo` its solo id.
+ * `P.m` when the solo id is `<launched craft of P>~m` - the root is a part launched with this lineage under this name, rooting
+ * a piece for the first time (every piece craft of a world without welds). Otherwise `<launched craft of P>.<solo with '@'
+ * for '~'>`: it hangs on the lineage's top, not on P's path, so a craft id is bounded by its lineage's launch (one segment a
+ * part launched with it), not by history. Made once: the first form only for a part's first piece, the second an injective
+ * image of a solo id (no first-form segment holds '@').
+ */
+export function craftIdOfPiece(parentCraftId: string, rootInstanceId: string, solo: string): string {
+  const top = launchedCraftId(parentCraftId);
+  return solo === `${top}~${rootInstanceId}` ? pieceCraftId(parentCraftId, rootInstanceId) : `${top}.${solo.split('~').join(SOLO_IN_CRAFT)}`;
+}
 
 /** The launched craft at the top of a craft's lineage (the craft itself when it was launched). */
 export function launchedCraftId(craftId: string): string {
@@ -63,7 +90,7 @@ export function seededCraftIds(seed = ''): CraftIdSource {
       const n = (issued.get(vehicleId) ?? 0) + 1;
       issued.set(vehicleId, n);
       const id = n === 1 ? `${seed}${vehicleId}` : `${seed}${vehicleId}-${n}`;
-      assertIssuedId(id, 'seededCraftIds');
+      assertIssuedCraftId(id, 'seededCraftIds');
       return id;
     },
   };
@@ -104,20 +131,19 @@ export function findPartByKey(vessel: Vessel, key: string): number {
 }
 
 /**
- * Index of the part that WAS `craftId/instanceId` BEFORE A DIVISION of its vessel, on `vessel` as it is after
+ * Index of the part that WAS `craftId/instanceId` BEFORE ONE DIVISION of its vessel, on `vessel` as it is after
  * it; -1 when it is not on this vessel. A part's key does not survive a cut: the piece that takes it away from
- * its craft's root is a new craft (`pieceCraftId`: `<craftId>.<root instance>`, and so on down the lineage),
- * and the part's key there is of that craft. What does not move is the part's instance id and the craft at
- * the head of that lineage: the part is the one with this instance id whose craft is `craftId` itself or a
- * craft derived from it. Unique: an instance id is unique within a craft, and a piece takes its parts away.
+ * its craft's root is a new craft (`craftIdOfPiece`), and the part's key there is of that craft. What does not
+ * move is the part's instance id and the craft it left: the part is the one with this instance id whose craft is
+ * `craftId` itself or a craft whose `parent` is `craftId` (contact-docking-14, S5: a piece's craft id need not begin
+ * with its parent's). Unique: an instance id is unique within a craft, and a piece takes its parts away.
  */
 export function findPartOfLineage(vessel: Vessel, craftId: string, instanceId: string): number {
-  const derived = `${craftId}.`;
   for (let i = 0; i < vessel.parts.length; i++) {
     const p = vessel.parts[i]!;
     if (p.instanceId !== instanceId) continue;
-    const id = vessel.crafts[p.craft]!.craftId;
-    if (id === craftId || id.startsWith(derived)) return i;
+    const c = vessel.crafts[p.craft]!;
+    if (c.craftId === craftId || c.parent === craftId) return i;
   }
   return -1;
 }
@@ -160,23 +186,38 @@ export function craftRootInstanceId(craft: CraftRuntime): string {
   return craft.root;
 }
 
-/** The record of the craft that leaves `from` at `tick` as the piece whose root part is `rootInstanceId`: a copy of the stage state under a new id, with the lineage. */
-export function pieceCraft(from: CraftRuntime, rootInstanceId: string, tick: number): CraftRuntime {
-  return {
+/**
+ * The record of the craft that leaves `from` at `tick` as the piece whose root part is `rootInstanceId` and whose SOLO id is
+ * `solo` (./ident.ts): a copy of the stage state under its own id (`craftIdOfPiece`), with the lineage. The solo id is stated
+ * on the record only where it is not the old rule's (`singleCraftVesselId`).
+ */
+export function pieceCraft(from: CraftRuntime, rootInstanceId: string, tick: number, solo: string): CraftRuntime {
+  const c: CraftRuntime = {
     ...from,
-    craftId: pieceCraftId(from.craftId, rootInstanceId),
+    craftId: craftIdOfPiece(from.craftId, rootInstanceId, solo),
     parent: from.craftId,
     root: rootInstanceId,
     joinedTick: tick,
     pending: [],
     policy: { ...from.policy, helm: typeof from.policy.helm === 'string' ? from.policy.helm : from.policy.helm.slice() },
   };
+  // (The parent's own solo id is not the piece's.)
+  delete c.solo;
+  if (solo !== singleCraftVesselId(c)) c.solo = solo;
+  return c;
 }
 
 /**
- * The id of a vessel of ONE craft: the craft id for a craft that was launched; for a piece craft the form
- * a piece always had, `<launched craft of its lineage>~<instance id of its root part>`.
+ * THE OLD RULE of the id of a vessel of ONE craft: the craft id for a craft that was launched; for a piece craft
+ * `<launched craft of its lineage>~<instance id of its root part>`. A craft's solo id is this unless it states another
+ * (`CraftRuntime.solo`; `soloIdOf` of ./ident.ts is the id a vessel of the craft bears).
  */
 export function singleCraftVesselId(craft: CraftRuntime): string {
   return craft.parent === null ? craft.craftId : `${launchedCraftId(craft.craftId)}~${craft.root}`;
+}
+
+/** Throws unless `id` is usable as a launch name (a part's instance id in a vehicle): `assertIssuedId`, and no '#' (a petal's name, `<fairing>#panel<k>`). */
+export function assertLaunchName(id: string, what: string): void {
+  assertIssuedId(id, what);
+  if (id.includes('#')) throw new Error(`${what}: "${id}" contains '#', which composes a fairing petal's name (\`<fairing>#panel<k>\`)`);
 }

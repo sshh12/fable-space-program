@@ -95,7 +95,9 @@ describe('a version-7 island blob written by the export of the commit that chang
   });
 
   it('this build decodes it to the island it was written from; written again it is the blob, byte for byte', () => {
-    expect(CODEC_VERSION).toBe(record.vesselCodecVersion);
+    // (Its vessels are of vessel codec 5 and state nothing of their identity: a state hash of this build's vessel codec, 6,
+    // is version 5's for them - src/sim/vessel/ident.ts.)
+    expect([record.vesselCodecVersion, CODEC_VERSION]).toEqual([5, 6]);
     const island = decodeIsland(s.deps, bytes);
     expect(describeIsland(island)).toEqual(record.at);
     const again = relabelDefs(encodeIsland(island as IslandImpl, true, 7), hashLibrary(s.defs), record.defsHash);

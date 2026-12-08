@@ -196,13 +196,13 @@ describe("the island's own input encoding: encodeIslandInput / decodeIslandInput
     return out;
   };
 
-  it('every kind of the table round-trips (`settle`, `clearing` and `jump` among them); the version written is the codec\'s (7); and the bytes after it are the input as an island blob writes it queued - ONE encoding', () => {
+  it('every kind of the table round-trips (`settle`, `clearing` and `jump` among them); the version written is the codec\'s (8: an input\'s layout is 7\'s); and the bytes after it are the input as an island blob writes it queued - ONE encoding', () => {
     const all = samples();
     expect(new Set(all.map((i) => i.kind))).toEqual(new Set(Object.keys(INPUT_REPLICATION)));
     for (const x of all) {
       const bytes = encodeIslandInput(x);
       expect([bytes[0], bytes[1]]).toEqual([ISLAND_CODEC_VERSION, 0]);
-      expect(ISLAND_CODEC_VERSION).toBe(7);
+      expect(ISLAND_CODEC_VERSION).toBe(8);
       expect(decodeIslandInput(bytes), x.kind).toEqual(x);
       // The island's queue holds the same bytes.
       const island = scene();
@@ -217,9 +217,9 @@ describe("the island's own input encoding: encodeIslandInput / decodeIslandInput
     }
   });
 
-  it('a reader takes every version the island codec reads (1 to 7), each as it meant then; it refuses what it does not read, and an older version is not written with what it cannot state', () => {
+  it('a reader takes every version the island codec reads (1 to 8), each as it meant then; it refuses what it does not read, and an older version is not written with what it cannot state', () => {
     const lever = input(TICK0 + 3, { kind: 'controls', vesselId: 'alpha', controls: controls({ yaw: 0.125 }), sasHold: null });
-    for (const v of [1, 2, 3, 4, 5, 6, 7] as const) {
+    for (const v of [1, 2, 3, 4, 5, 6, 7, 8] as const) {
       const bytes = encodeIslandInput(lever, v);
       expect([bytes[0], bytes[1]]).toEqual([v, 0]);
       expect(decodeIslandInput(bytes)).toEqual(lever);

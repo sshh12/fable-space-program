@@ -23,9 +23,16 @@ import { hashLibrary } from '@/core/defs/hash';
 import { decodeIsland, ISLAND_CODEC_VERSION, islandHash, type AdvanceReport, type Island } from '@/sim/island';
 import { encodeIsland } from '@/sim/island/codec';
 import type { IslandImpl } from '@/sim/island/island';
-import { encodeVessel, endedOfId, hashBytes, lineagesOf, stateHash } from '@/sim/vessel';
+import { cloneVessel, encodeVessel, hashBytes, originOf, parseSoloId, type Vessel } from '@/sim/vessel';
 import { fixtureDefs, fixtureLibrary } from './fixtureDefs';
-import { loadLibrary, PILOT, relabelDefs, setup, type Setup } from './helpers';
+import { loadLibrary, PILOT, relabelDefs, retiredOfCounts, setup, stateHashIn, type Setup } from './helpers';
+
+/** A vessel as an island body of version 1 to 5 wrote it: its parts' counts are its island's retired list, not its own. */
+function withoutCounts(v: Vessel): Vessel {
+  const w = cloneVessel(v);
+  for (const p of w.parts) delete p.rooted;
+  return w;
+}
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 
@@ -140,12 +147,13 @@ interface FixtureRecordB {
 
 const describeB = (i: Island): DescribedB => ({
   tick: i.tick,
-  // (A member by the state hash of its vessel as version 5 knew it: without the ended ids this build's reader gives it, held on their own.)
-  members: i.members.map((m) => ({ id: m.vessel.id, mode: m.mode, pilot: m.pilot, attended: m.attended, parts: m.vessel.parts.length, crafts: m.vessel.crafts.map((c) => c.craftId), protected: m.protected, weldable: i.weldable(m.vessel.id), stateHash: stateHash(m.vessel.endedIds.length > 0 ? { ...m.vessel, endedIds: [] } : m.vessel) })),
+  // (A member by the state hash of its vessel as version 5 knew it: its body of vessel codec 4, without the counts this build's
+  // reader gives its parts, which are held on their own; the retired list as the members' counts state it, as way 2 did.)
+  members: i.members.map((m) => ({ id: m.vessel.id, mode: m.mode, pilot: m.pilot, attended: m.attended, parts: m.vessel.parts.length, crafts: m.vessel.crafts.map((c) => c.craftId), protected: m.protected, weldable: i.weldable(m.vessel.id), stateHash: stateHashIn(withoutCounts(m.vessel), 4) })),
   seats: ['pilot-c', 'pilot-d'].map((a) => ({ accountId: a, vesselId: i.seatOf(a)?.vesselId ?? null, craftId: i.seatOf(a)?.craftId ?? null, controlPart: i.seatOf(a)?.controlPart ?? null })),
   nascentPairs: i.nascentPairs.map((p) => `${p.a} ${p.b} ${p.origin}`),
   clearingPairs: i.clearingPairs.map((p) => `${p.a} ${p.b} ${p.sinceTick}`),
-  retired: i.retiredIds().slice(),
+  retired: retiredOfCounts(i),
   mergeTick: i.mergeTick,
   rate: i.rate,
   captures: i.captures.length,
@@ -175,29 +183,36 @@ describe('the second version-5 island blob: the helm by rule, the protection cap
     expect(new Set(at.queue.map((q) => q.split('@')[0]))).toEqual(new Set(['command', 'controls', 'helm', 'timer', 'reference', 'rate', 'protect', 'remove', 'add', 'destruct', 'mergeAt']));
   });
 
-  /** The ids of the blob's retired list no member can derive (a launched craft's own, one of a lineage no member holds): dropped by this build's reader. */
-  const DROPPED = ['gone-2', 'gone~apex-cover'];
+  /**
+   * The ids of the blob's retired list that name no part of any member (island codec 8, src/sim/vessel/ident.ts R4): dropped
+   * by this build's reader. Way 2's reader dropped the first two of the five's kind it could not derive (a launched craft's
+   * own, one of a lineage no member holds); this one drops the three more that name no part any member holds - the design's
+   * table (contact-docking-14.design.md 3.3): a petal's of a fairing still aboard, a renamed root's, another wreck's petal's.
+   */
+  const DROPPED = ['alpha~fairing#panel0', 'alpha~les+2', 'gone-2', 'gone~apex-cover', 'wreck-3~fairing#panel0'];
 
-  it("this build decodes it to the island it was written from, ITS RETIRED LIST DISTRIBUTED (way 2): each id to every member that holds a craft of its lineage, the two no member can derive dropped and named - and none of them can come back; written again in version 5 it is the blob but for those two", () => {
+  it("this build decodes it to the island it was written from, ITS RETIRED LIST READ INTO THE COUNTS OF THE PARTS IT NAMES (island codec 8), the five that name no part dropped and named; written again in version 5 it is the blob but for those five", () => {
     const island = decodeIsland(s.deps, bytesB);
     expect(island.retiredDroppedOnRead).toEqual(DROPPED);
+    expect(island.retiredIds()).toEqual([]);
     expect(describeB(island)).toEqual({ ...recordB.at, retired: recordB.at.retired.filter((x) => !DROPPED.includes(x)) });
-    // WHERE EACH WENT: alpha keeps its lineage's (a part it holds, its second generation, a renamed root, and a part it holds no
-    // more - its lineage can derive it again); each wreck's piece keeps its own wreck's.
-    const kept = (id: string): unknown => island.member(id)!.vessel.endedIds;
-    expect(kept('alpha')).toEqual([
-      { lineage: 'alpha', root: 'fairing#panel0', through: 1 },
-      { lineage: 'alpha', root: 'les', through: 2 },
-      { lineage: 'alpha', root: 'les+2', through: 1 },
-    ]);
-    expect(kept('wreck-3~apex-cover')).toEqual([{ lineage: 'wreck-3', root: 'fairing#panel0', through: 1 }]);
-    expect(kept('wreck-8~les')).toEqual([{ lineage: 'wreck-8', root: 'les-jettison-motor', through: 1 }]);
-    for (const m of island.members) if (!['alpha', 'wreck-3~apex-cover', 'wreck-8~les'].includes(m.vessel.id)) expect(m.vessel.endedIds, m.vessel.id).toEqual([]);
-    // NONE IS LOST THAT COULD RETURN: a launched craft's own id is derived by that craft alone, which ended; and no member holds
-    // a craft of the lineage "gone" - a craft of a lineage comes into being only by a division of one (src/sim/vessel/ended.ts).
-    expect(endedOfId('gone-2')).toBeNull();
-    for (const m of island.members) expect(lineagesOf(m.vessel).has('gone'), m.vessel.id).toBe(false);
-    // Written again in version 5: the blob but for the two ids no member keeps (each its length and its bytes).
+    // WHERE EACH WENT: alpha's part `les` has rooted two pieces (`alpha~les`, `alpha~les~2`); wreck-8's piece's motor one.
+    const counts = (id: string): string[] => {
+      const v = island.member(id)!.vessel;
+      return v.parts.filter((p) => p.rooted !== undefined).map((p) => `${p.instanceId}:${p.rooted}`);
+    };
+    expect(counts('alpha')).toEqual(['les:2']);
+    expect(counts('wreck-8~les')).toEqual(['les-jettison-motor:1']);
+    for (const m of island.members) if (!['alpha', 'wreck-8~les'].includes(m.vessel.id)) expect(counts(m.vessel.id), m.vessel.id).toEqual([]);
+    // NOTHING DROPPED GUARDS ANYTHING: no part of those origins is aboard any member, and a part that arrives brings its own count.
+    for (const id of DROPPED) {
+      const s = parseSoloId(id);
+      for (const m of island.members) for (const p of m.vessel.parts) {
+        const o = originOf(m.vessel, p);
+        expect(s !== null && o.craft === s.craft && o.name === s.name, `${id} in ${m.vessel.id}`).toBe(false);
+      }
+    }
+    // Written again in version 5: the blob but for the five ids that named no part (each its length and its bytes).
     const again = relabelDefs(encodeIsland(island as IslandImpl, true, 5), hashLibrary(s.defs), recordB.defsHash);
     expect(again.length).toBe(bytesB.length - DROPPED.reduce((t, x) => t + 1 + x.length, 0));
     const reread = decodeIsland(s.deps, again);
@@ -205,7 +220,7 @@ describe('the second version-5 island blob: the helm by rule, the protection cap
     expect(describeB(reread)).toEqual(describeB(island));
   });
 
-  it("an island so restored steps on, tick for tick, as the same island encoded anew and decoded does - and arrives where the writing commit's code took it (every queued input applied: the cap refuses the ninth protection); the destructed wreck's ended id goes away with it", () => {
+  it("an island so restored steps on, tick for tick, as the same island encoded anew and decoded does - and arrives where the writing commit's code took it (every queued input applied: the cap refuses the ninth protection); the destructed wreck's count goes away with its part", () => {
     const restored = decodeIsland(s.deps, bytesB);
     const anew = decodeIsland(s.deps, restored.encode());
     restored.recordOps = true;

@@ -10,7 +10,7 @@ import type { DefLibrary } from '@/core/contracts/defs';
 import { quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { assembleVessel, fireNextStage, launchedCraftId, mergeEnded, setRcsEnabled, setSasEnabled, setSasHoldDirection, setSasMode, stepVessel, type Vessel } from '@/sim/vessel';
+import { assembleVessel, fireNextStage, launchedCraftId, raiseByRecord, setRcsEnabled, setSasEnabled, setSasHoldDirection, setSasMode, stepVessel, type Vessel } from '@/sim/vessel';
 import { controls, DT, earthAir, makeEnv, MOON_MU, MOON_RADIUS, placeUpright, STANDARD_DENSITY, VEHICLE, type FakeEnv, type FakeEnvOptions } from './helpers';
 import { drain, stageScenario } from './scenarios';
 
@@ -179,18 +179,21 @@ export function buildScene(defs: DefLibrary, name: SceneName): Scene {
 }
 
 /**
- * THE COASTING VESSEL KEEPING ENDED IDS (vessel codec version 5, `Vessel.endedIds`): the ids of pieces of its own lineage that
- * welds ended - its apex cover's piece through the third generation, and the piece a part it still holds once rooted.
+ * THE COASTING VESSEL WHOSE PARTS ROOTED PIECES THAT WELDS TOOK BACK (written by vessel codec version 5 as ENDED records, the
+ * ids way 2 kept; read since version 6 into the COUNTS of the parts they name, src/sim/vessel/ident.ts R4): its apex cover has
+ * rooted three pieces, a part it holds one. Version 6 states the two counts in its IDENT block; written in version 5 it is the
+ * same two records.
  */
 function coastingEnded(defs: DefLibrary): Scene {
   const s = coasting(defs);
   const lineage = launchedCraftId(s.vessel.crafts[0]!.craftId);
   const held = s.vessel.parts.find((p) => p.parent >= 0 && p.instanceId !== 'apex-cover')!.instanceId;
-  s.vessel.endedIds = mergeEnded([
+  for (const e of [
     { lineage, root: 'apex-cover', through: 3 },
     { lineage, root: held, through: 1 },
-  ]);
-  return { ...s, name: 'coasting-ended', describe: 'the ascent stage and capsule coasting, keeping the ids welds ended of pieces of its lineage' };
+  ])
+    if (!raiseByRecord(s.vessel, e)) throw new Error(`coasting-ended: no part "${e.root}" aboard`);
+  return { ...s, name: 'coasting-ended', describe: 'the ascent stage and capsule coasting, two of its parts having rooted pieces that welds took back (counts 3 and 1)' };
 }
 
 /** Fly a vessel on from a scene for `n` steps; returns the number of vessels it shed. */

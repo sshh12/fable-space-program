@@ -48,7 +48,8 @@ const us = (t0: bigint, n: number): number => Number(process.hrtime.bigint() - t
 
 // ---------------------------------------------------------------- one query, one regime decision
 {
-  const a = craft('solstice-atoll', 'a', v3.zero());
+  // (A craft id is never 'a', the prefix of an assembly's vessel id: src/sim/vessel/ids.ts `assertIssuedCraftId`.)
+  const a = craft('solstice-atoll', 'ca', v3.zero());
   const b = craft('solstice-kestrel', 'b', { x: 0, y: 4, z: 2.2 + 3.65 + 0.8 }, v3.zero(), quat.fromTo({ x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: -1 }));
   const A = collidersOf(a);
   const B = collidersOf(b);

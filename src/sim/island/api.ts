@@ -774,14 +774,12 @@ export interface PairHook {
 // ---------------------------------------------------------------------------------------- state copy
 
 /**
- * What a state copy is valid for: the frame body, the ids and part set of every member in slot order, and THE
- * ENDED IDS THE MEMBERS KEEP (`Island.retiredIds`: they change with a weld, a division or an entry alone, which are
- * structural; a state says nothing of them). Compare with `sameIslandShape`.
+ * What a state copy is valid for: the frame body, the ids, part set and identity of every member in slot order
+ * (`VesselShape`). Compare with `sameIslandShape`.
  */
 export interface IslandShape {
   readonly bodyId: string;
   readonly vessels: readonly VesselShape[];
-  readonly retired: readonly string[];
 }
 
 /** A copy of an island's dynamic state (`Island.saveState`). Opaque but for what it is of. */
@@ -1022,36 +1020,38 @@ export interface Island {
    */
   seatOf(accountId: string): { vesselId: string; craftId: string | null; controlPart: string | null; controls: ControlInputs; sasHold: Vec3 | null; reference: 'surface' | 'orbit'; latchOpenTick: number | null } | null;
   /**
-   * THE VESSEL IDS THE ISLAND HAS RETIRED, sorted (island codec version 2; request contact-docking-2, section 3):
-   * the ids of members WHOSE CRAFT ENDED WHILE ITS PARTS LIVE ON, which is a weld of debris and nothing else (the
-   * absorbed piece of `AdvanceReport.merged`; on a replica the member a `remove` with the reason 'removed' took
-   * away directly before a `replace` of the same tick: the two operations of a weld). NOT a vessel that was
-   * destroyed, that left, or that a dock absorbed (its craft lives and bears its id again when it undocks alone).
-   * AN ISSUED VESSEL ID IS NEVER ISSUED AGAIN FOR ANOTHER CRAFT: every vessel a division brings into being (a
-   * staging, a break, a destroyed part, an undock) is issued its id by the island - the id the vessel package
-   * derives (`singleCraftVesselId`: a pure function of the craft), unless that id is retired or is another
-   * member's; then `<that id>~<n>`, n the smallest from 2 that is neither. Every holder of the island issues
-   * the same ids from the same members, before its ids are held against an operation's.
-   * WAY 2 (island codec version 6, vessel codec version 5; the lead's decision of 2026-12-08): THE ISLAND KEEPS NO SET OF
-   * ITS OWN. The ended ids are KEPT BY THE VESSELS THAT CAN DERIVE THEM AGAIN - every vessel that holds a craft of the
-   * ended piece's lineage (`Vessel.endedIds`, src/sim/vessel/ended.ts: a root and the generation ended through) - in their
-   * own bytes: they go with the vessel to another island and through a checkpoint, and away with the last vessel that
-   * can derive them. A weld gives the ended id to every member of its lineage (the welded vessel among them); a division
-   * gives each piece those of its lineages; a vessel that enters shares them with the members of its lineages, both
-   * ways. This list is DERIVED: the ids the members keep, expanded and sorted (the same empty object while none keeps
-   * any); it is of the island's shape (`IslandShape.retired`) through the members.
+   * THE VESSEL IDS THE ISLAND HAS RETIRED: ALWAYS NONE since island codec 8 (request contact-docking-14; kept one step:
+   * src/universe calls it and then carries nothing). AN ISSUED VESSEL ID IS NEVER ISSUED AGAIN FOR ANOTHER CRAFT, BY
+   * CONSTRUCTION: the vessel package names every piece a division brings into being by its root part's origin and count
+   * (src/sim/vessel/ident.ts), which are the part's own state, in the vessel's bytes - a part takes each value of its count
+   * once, so no id is made twice, whatever became of an id's first bearer (destroyed, welded away, in another island,
+   * stored). Nothing is remembered and nothing is looked up; the island issues nothing (`idGuard`).
    */
   retiredIds(): readonly string[];
   /**
-   * RETIRED IDS FROM OUTSIDE, GIVEN TO THE MEMBERS THAT CAN DERIVE THEM (each to every member that holds a craft of its
-   * lineage, as the reader of a version-1-to-5 body does with its retired list). Returns the ids no member can derive (a
-   * launched craft's own id, an assembly's, one of a lineage no member holds): nobody keeps them. A host has no more
-   * need of it - a vessel carries its own ended ids between islands - but for a journal row written before (request
-   * universe-directory-41); a call changes the members' vessels (state), so every holder must be given the same.
+   * RETIRED IDS OF BEFORE (a journal's `add` row with a `retired` list, a `host|retired/<vessel>` document - rows written
+   * before island codec 8; request universe-directory-41): each id `<L>~<r>` or `<L>~<r>~<n>` raises to its generation the
+   * count of every part of origin (L, r) in every member (src/sim/vessel/ident.ts `raiseByRecord`, as the reader of a
+   * body of version 2 to 5 does with its retired list). Returns the ids that name no part of any member (a launched
+   * craft's own, an assembly's, one of a part no member holds): they guard nothing - a part brings its own count. A call
+   * changes the members' vessels (state), so every holder must be given the same. It can go when universe-directory says
+   * no store holds a row of before the step.
    */
   retire(vesselIds: readonly string[]): readonly string[];
-  /** The ids of a version-1-to-5 body's retired list that no member could derive, dropped when the island was read from it (empty otherwise). Not state. */
+  /**
+   * What the island's reading of bytes of before dropped (empty otherwise; not state): of a body of version 2 to 5 the ids
+   * of its retired list that named no part of any member; of a body of version 6 or 7 its members' ENDED records that
+   * named no part of their vessel, each as `<lineage>~<root> through <n> (<vessel id>)`.
+   */
   readonly retiredDroppedOnRead: readonly string[];
+  /**
+   * THE ID GUARD (contact-docking-14, S8; NOT STATE, counted from this object's making): how often a division brought into
+   * being a vessel of one craft whose solo id another member bore, and the island named it anew - its root part's count
+   * raised to the first generation no member bears (the craft's solo id following), or, its root part gone, `<id>~<n>`.
+   * The construction excludes it for every part born under vessel codec 6: only bytes of before that hold two parts of one
+   * origin (a weld across wrecks made before the step) can reach it. 0 is the law.
+   */
+  readonly idGuard: number;
   /**
    * The environment of a member's READ-OUTS at the island's tick: the step's values (start-of-step values for the
    * next step), in an object of its own, with the altitude read-outs' surface a function of the member's state

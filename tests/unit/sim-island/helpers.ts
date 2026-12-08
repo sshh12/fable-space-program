@@ -12,11 +12,32 @@ import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { createIsland, type AdvanceReport, type AppliedOp, type Island, type IslandDeps, type IslandInput, type StepMode } from '@/sim/island';
-import { assembleVessel, seededCraftIds, type Vessel } from '@/sim/vessel';
+import { assembleVessel, encodeVessel, endedRecordsOf, hashBytes, readHeader, seededCraftIds, type Vessel } from '@/sim/vessel';
 import { loadLibrary, loadLibraryOver } from '../../../tools/sim/realWorld';
 import { flatTerrain } from '../session/fixtures';
 
 export { loadLibrary, loadLibraryOver };
+
+/** The state hash of a vessel AS VESSEL CODEC `version` WRITES IT (its body without labels in that version): a fixture's member by the hash its record states. */
+export function stateHashIn(v: Vessel, version: number): string {
+  const b = encodeVessel(v, { defsHash: 'state', labels: false, version });
+  return hashBytes(b, readHeader(b).bodyAt);
+}
+
+/** The ended records of way 2 (vessel codec 5) that a vessel's counts say (src/sim/vessel/ident.ts `endedRecordsOf`), as a fixture's record wrote them. */
+export const endedOf = (v: Vessel): string[] => endedRecordsOf(v).map((e) => `${e.lineage}~${e.root} through ${e.through}`);
+
+/** The retired list an island body of version 2 to 5 states of its members' counts (way 2's `retiredIds`: the ended generations, as ids, sorted). */
+export function retiredOfCounts(island: Island): string[] {
+  const ids = new Set<string>();
+  for (const m of island.members) {
+    for (const e of endedRecordsOf(m.vessel)) {
+      ids.add(`${e.lineage}~${e.root}`);
+      for (let n = 2; n <= e.through; n++) ids.add(`${e.lineage}~${e.root}~${n}`);
+    }
+  }
+  return [...ids].sort();
+}
 
 export const VEHICLE = 'meridian-lunar';
 /** A tick on the grid at a mission epoch (a whole number; 5 past a control tick and a sun sample). */

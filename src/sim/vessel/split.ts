@@ -10,8 +10,8 @@ import { TICKS_PER_SECOND } from '@/core/contracts/net';
 import { quat } from '@/core/math/quat';
 import { v3 } from '@/core/math/vec3';
 import { cloneVessel, createPart, defaultControlPart, emptyVessel } from './assemble';
-import { endedFor, mergeEnded } from './ended';
-import { ASSEMBLY_ID_PREFIX, craftRootInstanceId, panelInstanceId, pieceCraft, singleCraftVesselId } from './ids';
+import { canonIdent, petalOrigin, pinIdent, rootedOf, rootPiece, setRooted, soloIdFor, soloIdOf } from './ident';
+import { ASSEMBLY_ID_PREFIX, craftRootInstanceId, panelInstanceId, pieceCraft } from './ids';
 import { computeMassProps, partMass } from './massProps';
 import { invalidateStructure, panelCentroid, panelRadial } from './structure';
 import type { CraftRuntime, DockLink, PartRuntime, PendingAction, StepContext, Vessel } from './types';
@@ -183,12 +183,13 @@ function vacantHelm(v: Vessel): Vessel['helm'] {
  *
  * Craft: a craft stays with the piece that holds its root part (with the identity-keeping piece when no
  * piece holds it): that piece keeps the craft's id and its live stage stack. Every other piece that takes
- * parts of the craft away is a NEW craft (ids.ts, pieceCraft: a copy of the stage state, an id derived from
- * the parent's, the lineage recorded), so a craft id never appears in two vessels. Vessel ids: a piece of
- * one craft has the craft's own vessel id (the craft id of a launched craft; for a piece craft
- * `<launched craft>~<instance id of its root part>`, the form a piece always had); of the pieces with two
- * or more craft the one with the most craft (tie: the lowest craft id) keeps the assembly id, the others
- * are `a~<their lowest craft id>~<tick>`. The helm stays with the piece that holds its control part. The
+ * parts of the craft away is a NEW craft (ids.ts, pieceCraft: a copy of the stage state, the lineage recorded),
+ * ROOTED AT THE PIECE'S FIRST PART OF THAT CRAFT, WHOSE COUNT RISES BY ONE (./ident.ts, S2): the new craft's solo id is
+ * that part's origin and count, and its craft id is made of them (ids.ts `craftIdOfPiece`), so no id is made twice.
+ * Vessel ids: a piece of one craft bears its craft's solo id (the craft id of a launched craft; of a piece craft
+ * `<origin craft>~<origin name>[~<count>]`, for a craft that never welded the form a piece always had); of the
+ * pieces with two or more craft the one with the most craft (tie: the lowest craft id) keeps the assembly id, the
+ * others are `a~<their lowest craft id>~<tick>`. The helm stays with the piece that holds its control part. The
  * crew flag and the shown g dose of every piece are derived from the command parts it has.
  */
 export function separateVessel(vessel: Vessel, cut: readonly number[], removed: readonly number[], ctx: StepContext): Vessel[] {
@@ -290,18 +291,23 @@ export function separateVessel(vessel: Vessel, cut: readonly number[], removed: 
     }
     target.parts = newParts;
     target.links = oldLinks.filter((l) => remap.has(l.a) && remap.has(l.b)).map((l) => ({ a: remap.get(l.a)!, b: remap.get(l.b)!, roll: l.roll }));
-    // The craft goes with the piece that holds its root; what another piece takes away is a new craft.
+    // The craft goes with the piece that holds its root; what another piece takes away is a new craft, rooted at its first
+    // part of that craft, whose count rises (S2) - read in the craft it was of before this division.
+    const rose: [PartRuntime, number][] = [];
     target.crafts = crafts.map((ci, k) => {
       if (recordHolder[ci] === c) return oldCrafts[ci]!;
       const first = newParts.find((p) => p.craft === k)!;
-      return pieceCraft(oldCrafts[ci]!, first.instanceId, tick);
+      const piece = rootPiece(oldCrafts[ci]!, first);
+      rose.push([first, piece.rooted]);
+      return pieceCraft(oldCrafts[ci]!, first.instanceId, tick, piece.solo);
     });
+    for (const [p, g] of rose) setRooted(target.crafts[p.craft]!, p, g);
     const root = newParts[0]!;
     if (root.pos.x !== 0 || root.pos.y !== 0 || root.pos.z !== 0 || root.rot.w !== 1) reRoot(target, root);
     resetTransient(target);
     // Identity.
     if (crafts.length >= 2) target.id = c === assemblyKeeper ? oldId : `${ASSEMBLY_ID_PREFIX}${target.crafts.map((x) => x.craftId).sort()[0]!}~${tick}`;
-    else if (c !== keeper || wasAssembly) target.id = singleCraftVesselId(target.crafts[0]!);
+    else if (c !== keeper || wasAssembly) target.id = soloIdOf(target.crafts[0]!);
     // The helm stays with the piece that holds its control part.
     const control = remap.get(oldHelm.controlPart);
     if (control !== undefined) target.helm = { accountId: oldHelm.accountId, craft: Math.max(0, crafts.indexOf(oldHelm.craft)), controlPart: control };
@@ -340,8 +346,6 @@ export function separateVessel(vessel: Vessel, cut: readonly number[], removed: 
     }
   }
   for (const a of all) computeMassProps(a.vessel);
-  // THE ENDED IDS (./ended.ts): each piece keeps those of the lineages it holds a craft of (a piece craft is of its parent's).
-  if (template.endedIds.length > 0) for (const a of all) a.vessel.endedIds = endedFor(template.endedIds, a.vessel);
   for (const v of created) ctx.spawned.push(v);
   // A pure split is an operation of its own; a separation after destroyed parts is part of that destroy (dynamics/failure.ts).
   if (ctx.records && removed.length === 0) ctx.records.push({ op: 'split', vesselId: idBefore, cut: cut.slice(), newVesselIds: created.map((v) => v.id) });
@@ -362,7 +366,12 @@ export function applyImpulse(vessel: Vessel, jx: number, jy: number, jz: number)
  * This is not a dock: the pieces have no ports (the component pass would split them again) and the weld
  * carries no momentum, because the result is held on the ground. Both vessels must be pieces that left the
  * SAME craft (siblings of one lineage parent); each part of `other` hangs on the base's root and becomes a
- * part of the base's craft, and the craft of `other` ends there (its id is not used again).
+ * part of the base's craft, and the craft of `other` ends there.
+ *
+ * S7 (contact-docking-14, ./ident.ts): THE COUNT THE SIBLING'S ROOT TOOK IN THE CUT IS TAKEN BACK. This weld is made only
+ * inside the stage action that cut the siblings (./staging.ts `releaseClamps`); no sibling left that call as a vessel, so
+ * the value given back was borne by no vessel. The released clamps of every flight then state no count (and no origin: a
+ * sibling is of the base's lineage under its own name) - their bytes are what they were.
  */
 export function mergeVessels(base: Vessel, other: Vessel): void {
   const a = base.crafts[0];
@@ -373,6 +382,12 @@ export function mergeVessels(base: Vessel, other: Vessel): void {
   const rel = quat.rotateInv(base.q, v3.sub(other.r, base.r));
   const qRel = quat.normalize(quat.mul(quat.conj(base.q), other.q));
   const offset = base.parts.length;
+  // The origin and count of every part of `other` as it stands in its own craft; the count of its root less the rise of the cut (S7).
+  for (const p of other.parts) {
+    const root = p.instanceId === b.root;
+    pinIdent(other, p);
+    if (root) p.rooted = rootedOf(other, p) - 1;
+  }
   for (const p of other.parts) {
     p.pos = v3.add(rel, quat.rotate(qRel, p.pos));
     p.rot = quat.normalize(quat.mul(qRel, p.rot));
@@ -380,8 +395,7 @@ export function mergeVessels(base: Vessel, other: Vessel): void {
     p.craft = 0;
     base.parts.push(p);
   }
-  // (Two pieces of one craft: one lineage, the ended ids of both, ./ended.ts.)
-  base.endedIds = mergeEnded(base.endedIds, other.endedIds);
+  canonIdent(base);
   invalidateStructure(base);
   computeMassProps(base);
 }
@@ -401,20 +415,24 @@ export function jettisonPanels(vessel: Vessel, index: number, panels: number, im
   const frameQ = quat.normalize(quat.mul(vessel.q, part.rot));
   const frameW = quat.rotateInv(part.rot, vessel.w);
   for (let k = 0; k < panels; k++) {
-    // A panel leaves the fairing's craft: it is a craft of its own (no queue of its own).
+    // A panel leaves the fairing's craft: it is a craft of its own (no queue of its own), rooted at a part that comes into
+    // being here - its origin the fairing's origin craft and `<the fairing's origin name>#panel<k>`, its count 1 (S1, S2).
     const panelId = panelInstanceId(part.instanceId, k);
-    const record = pieceCraft(craft, panelId, Math.round(ctx.ut * TICKS_PER_SECOND));
+    const origin = petalOrigin(vessel, part, k);
+    const record = pieceCraft(craft, panelId, Math.round(ctx.ut * TICKS_PER_SECOND), soloIdFor(origin.craft, origin.name, 1));
     record.stageLockout = 0;
     record.sinceStaging = Infinity;
-    const v = emptyVessel(singleCraftVesselId(record), `${part.def.name} panel ${k + 1}`, record);
+    const v = emptyVessel(soloIdOf(record), `${part.def.name} panel ${k + 1}`, record);
     const p = createPart(panelId, part.def, part.stageGroup);
     p.panel = { index: k, count: panels };
     p.temps = part.temps.slice();
     p.resources = part.resources.map((x) => x / panels);
     for (const m of p.modules) if (m.type === 'fairing') m.jettisoned = true;
+    p.originCraft = origin.craft;
+    p.originName = origin.name;
+    p.rooted = 1;
     v.parts.push(p);
-    // (A panel is a piece of the fairing's craft: it keeps the ended ids of that lineage, ./ended.ts.)
-    v.endedIds = endedFor(vessel.endedIds, v);
+    canonIdent(v);
     v.r = v3.clone(framePos);
     v.q = quat.clone(frameQ);
     v.w = v3.clone(frameW);

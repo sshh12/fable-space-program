@@ -20,7 +20,7 @@ import { createIsland, decodeIsland, IslandOpError, type AdvanceReport, type App
 import { encodeIsland, ISLAND_CODEC_VERSION } from '@/sim/island/codec';
 import type { IslandImpl } from '@/sim/island/island';
 import { hashLibrary } from '@/core/defs/hash';
-import { cloneVessel, decodeVessel, defaultControlPart, encodeVessel, libraryResolver, vesselClearance, type Vessel } from '@/sim/vessel';
+import { cloneVessel, decodeVessel, defaultControlPart, encodeVessel, libraryResolver, rootedOf, vesselClearance, type Vessel } from '@/sim/vessel';
 import { partKeyOf } from '@/sim/vessel/ids';
 import { controls, input, islandAt, loadLibrary, orbiter, PILOT, replicaAgrees, setup, stepBoth, TICK0, type Setup } from '../sim-island/helpers';
 import { ringProof } from '../sim-island/stateRing';
@@ -337,7 +337,13 @@ describe('an issued vessel id is never issued again for another craft', () => {
   };
   const weldsOf = (reports: readonly AdvanceReport[]): MergedFragment[] => reports.flatMap((r) => r.merged ?? []);
 
-  it('a piece is welded away and its root part breaks off again: the new craft is issued `<id>~2`, never the id that ended; welded and broken off once more, `~3`; a replica issues the same from the same operations, to the hash', () => {
+  /** The count of the cover's part where it is now (src/sim/vessel/ident.ts): stated on it where its place does not say it. */
+  const coverCount = (island: Island, vesselId: string, coverRoot: string): number => {
+    const v = island.member(vesselId)!.vessel;
+    return rootedOf(v, v.parts.find((p) => p.instanceId === coverRoot)!);
+  };
+
+  it('a piece is welded away and its root part breaks off again: the new craft is `<id>~2` (its root part\'s second piece: contact-docking-14), never the id that ended; welded and broken off once more, `~3`; a replica names the same from the same operations, to the hash', () => {
     const { island: server, towerId, coverId, coverRoot } = wreck();
     expect(coverId).toBe(`alpha~${coverRoot}`);
     const replica = decodeIsland(deps(), server.encode(), { mode: 'predict' });
@@ -348,14 +354,15 @@ describe('an issued vessel id is never issued again for another craft', () => {
       while (server.tick % 4 !== 0);
       return weldsOf(reports);
     };
-    // THE WELD: the cover's craft ends, its parts are the tower's, and its vessel id is retired on both.
+    // THE WELD: the cover's craft ends, its parts are the tower's - the cover's part with its count (1: it rooted one piece).
     expect(toWeld()).toMatchObject([{ vesselId: coverId, intoVesselId: towerId, craftId: `alpha.${coverRoot}`, rule: 'budget' }]);
     for (const island of [server, replica]) {
       expect(island.member(coverId)).toBeNull();
-      expect(island.retiredIds()).toEqual([coverId]);
+      expect(island.retiredIds()).toEqual([]);
+      expect(coverCount(island, towerId, coverRoot)).toBe(1);
     }
     expect(replica.hash()).toBe(server.hash());
-    // THE BREAK: the part that rooted the cover's piece leaves the tower as a NEW craft. The vessel package derives the old vessel id for it ...
+    // THE BREAK: the part that rooted the cover's piece leaves the tower as a NEW craft, its second piece. Not the id that ended ...
     const stale = decodeIsland(deps(), server.encode());
     let refused: unknown = null;
     try {
@@ -365,48 +372,49 @@ describe('an issued vessel id is never issued again for another craft', () => {
     }
     expect(refused).toBeInstanceOf(IslandOpError);
     expect((refused as IslandOpError).info.problem).toBe('ids');
-    // ... and the island issues the next one that was never issued.
+    // ... its root part's next count. ITS CRAFT ID HANGS ON THE LINEAGE'S TOP (S4: not the first piece of that part, so
+    // `<lineage>.<its solo id with @>`; the old rule's `alpha.<tower>.<cover>` was the same string at every re-break).
     const second = `${coverId}~2`;
     const op = breakOff(server, towerId, coverRoot, second);
     const checksum = server.applyOp(op);
     replica.applyReported({ tick: server.tick, vesselId: towerId, body: op, checksum });
     for (const island of [server, replica]) {
       const piece = island.member(second)!;
-      expect(piece.vessel.crafts.map((c) => c.craftId)).toEqual([`alpha.${server.member(towerId)!.vessel.crafts[0]!.root}.${coverRoot}`]);
+      expect(piece.vessel.crafts.map((c) => `${c.craftId} < ${c.parent}`)).toEqual([`alpha.alpha@${coverRoot}@2 < alpha.${server.member(towerId)!.vessel.crafts[0]!.root}`]);
       expect(island.member(coverId)).toBeNull();
-      expect(island.retiredIds()).toEqual([coverId]);
+      expect(coverCount(island, second, coverRoot)).toBe(2);
     }
     expect(replica.hash()).toBe(server.hash());
-    // (The island decoded from its bytes has retired the same.)
+    // (The island decoded from its bytes is the same: the count is the part's, in its vessel's bytes.)
     const again = decodeIsland(deps(), server.encode());
-    expect(again.retiredIds()).toEqual([coverId]);
+    expect(coverCount(again, second, coverRoot)).toBe(2);
     expect(again.hash()).toBe(server.hash());
     // WELDED AGAIN at the next control tick (two members over a budget of one), and broken off again: the third id.
     expect(toWeld()).toMatchObject([{ vesselId: second, intoVesselId: towerId }]);
-    expect(server.retiredIds()).toEqual([coverId, second]);
-    expect(replica.retiredIds()).toEqual([coverId, second]);
+    for (const island of [server, replica]) expect(coverCount(island, towerId, coverRoot)).toBe(2);
     expect(replica.hash()).toBe(server.hash());
     const third = `${coverId}~3`;
     const op3 = breakOff(server, towerId, coverRoot, third);
     replica.applyReported({ tick: server.tick, vesselId: towerId, body: op3, checksum: server.applyOp(op3) });
-    expect(server.member(third)).not.toBeNull();
+    expect(server.member(third)!.vessel.crafts.map((c) => c.craftId)).toEqual([`alpha.alpha@${coverRoot}@3`]);
     expect(replica.hash()).toBe(server.hash());
+    expect(server.idGuard + replica.idGuard).toBe(0);
     for (let i = 0; i < 3; i++) stepBoth(server, replica, pending);
     expect(replica.members.map((m) => m.vessel.id)).toEqual(server.members.map((m) => m.vessel.id));
   });
 
-  it('THE ENDED IDS GO WITH THE VESSEL THAT CAN DERIVE THEM (way 2, island codec 6, vessel codec 5): a welded piece moved to another island BY VALUE (its bytes, no word of the island it left) and broken off there is `~2`; the island it left keeps none once it is gone; a checkpoint keeps them; `Island.retire` sorts ids from outside', () => {
+  it('THE COUNT GOES WITH THE PART (island codec 8, vessel codec 6): a welded piece moved to another island BY VALUE (its bytes, no word of the island it left) and broken off there is `~2`; the island it left keeps nothing; a checkpoint keeps the count; `Island.retire` reads ids of before into the counts of the parts they name', () => {
     const { island: from, towerId, coverId, coverRoot } = wreck();
     for (let k = 0; k < 4; k++) from.step();
-    expect(from.retiredIds()).toEqual([coverId]);
-    // The tower keeps the cover's ended id: it holds a craft of the cover's lineage ("alpha").
+    expect(from.retiredIds()).toEqual([]);
+    // The cover's part is the tower's now, with its count: 1 (it rooted one piece).
     const welded = from.member(towerId)!.vessel;
-    expect(welded.endedIds).toEqual([{ lineage: 'alpha', root: coverRoot, through: 1 }]);
+    expect(coverCount(from, towerId, coverRoot)).toBe(1);
     // BY VALUE: the vessel's own bytes, decoded in another island that was told nothing else.
     const blob = encodeVessel(welded, { defsHash: hashLibrary(s.defs) });
     const there = createIsland(deps(), { id: 'i-2', tick: from.tick, bodyId: 'earth' });
     there.add(decodeVessel(blob, { resolver: libraryResolver(s.defs) }).vessel);
-    expect(there.retiredIds()).toEqual([coverId]);
+    expect(coverCount(there, towerId, coverRoot)).toBe(1);
     // Broken off there: never the id the weld ended.
     let refused: unknown = null;
     try {
@@ -417,15 +425,14 @@ describe('an issued vessel id is never issued again for another craft', () => {
     expect((refused as IslandOpError).info.problem).toBe('ids');
     there.applyOp(breakOff(there, towerId, coverRoot, `${coverId}~2`));
     expect(there.member(`${coverId}~2`)).not.toBeNull();
-    // Both pieces of the lineage keep it, and a checkpoint of the island keeps it.
-    expect(there.member(`${coverId}~2`)!.vessel.endedIds).toEqual(there.member(towerId)!.vessel.endedIds);
-    expect(decodeIsland(deps(), there.encode()).retiredIds()).toEqual([coverId]);
-    // THE ISLAND IT LEFT KEEPS NONE once the vessel that could derive them is gone.
-    from.remove(towerId, 'left');
-    expect(from.retiredIds()).toEqual([]);
-    // `Island.retire`: an id of a lineage a member holds is kept by it; one of a lineage nobody holds, and a launched craft's own, are dropped (returned).
+    // The piece's root part has rooted two pieces; a checkpoint of the island says so.
+    expect(coverCount(there, `${coverId}~2`, coverRoot)).toBe(2);
+    expect(coverCount(decodeIsland(deps(), there.encode()), `${coverId}~2`, coverRoot)).toBe(2);
+    // `Island.retire` (rows of before): an id of a part a member holds raises its count; one that names no part, and a
+    // launched craft's own, are dropped (returned).
     expect(there.retire([`alpha~${coverRoot}~3`, 'beta~apex-cover', 'gamma'])).toEqual(['beta~apex-cover', 'gamma']);
-    expect(there.retiredIds()).toEqual([coverId, `${coverId}~2`, `${coverId}~3`]);
+    expect(coverCount(there, `${coverId}~2`, coverRoot)).toBe(3);
+    expect(there.retiredIds()).toEqual([]);
   });
 
   describe('the state copy\'s ring across a weld and the break that follows it', () => {
@@ -439,14 +446,14 @@ describe('an issued vessel id is never issued again for another craft', () => {
       [BREAK_AT + 3, 8],
       [12, 11],
     ]);
-    function op(): { towerId: string; body: IslandOp } {
+    function op(): { towerId: string; coverRoot: string; body: IslandOp } {
       const w = wreck();
       for (let k = 0; k < BREAK_AT; k++) w.island.step();
-      return { towerId: w.towerId, body: breakOff(w.island, w.towerId, w.coverRoot, `${w.coverId}~2`) };
+      return { towerId: w.towerId, coverRoot: w.coverRoot, body: breakOff(w.island, w.towerId, w.coverRoot, `${w.coverId}~2`) };
     }
     const dressed = (island: Island): Island => serving(island);
 
-    it('authoritative: rolled back across the weld, the break and the second weld, the island is the island decoded from its bytes of that tick (a state of an island that has retired other ids is refused)', () => {
+    it('authoritative: rolled back across the weld, the break and the second weld, the island is the island decoded from its bytes of that tick (a state of a vessel whose parts state other counts is refused: the identity is of the shape)', () => {
       const o = op();
       const proof = ringProof({
         deps: deps(),
@@ -463,9 +470,9 @@ describe('an issued vessel id is never issued again for another craft', () => {
         },
       });
       expect(proof.failures).toEqual([]);
-      expect(proof.island.retiredIds()).toHaveLength(2);
+      expect(coverCount(proof.island, o.towerId, o.coverRoot)).toBe(2);
       expect(proof.decoded).toBeGreaterThanOrEqual(5);
-      console.log(`the state copy across a weld, a break and a weld (authoritative): ${proof.rollbacks} rollbacks (${proof.inPlace} in place, ${proof.decoded} through the bytes of the state's shape), ${proof.ticks} ticks flown again beside the decoded island; retired: ${proof.island.retiredIds().join(', ')}`);
+      console.log(`the state copy across a weld, a break and a weld (authoritative): ${proof.rollbacks} rollbacks (${proof.inPlace} in place, ${proof.decoded} through the bytes of the state's shape), ${proof.ticks} ticks flown again beside the decoded island; the cover's count in the tower at the end: ${coverCount(proof.island, o.towerId, o.coverRoot)}`);
     });
 
     it('the same as a replica follows it, the predict mode: every `remove`, `replace` and `split` taken again at its stamp', () => {
@@ -498,13 +505,13 @@ describe('an issued vessel id is never issued again for another craft', () => {
         },
       });
       expect(proof.failures).toEqual([]);
-      expect(proof.island.retiredIds()).toEqual(server.retiredIds());
+      expect(coverCount(proof.island, o.towerId, o.coverRoot)).toBe(coverCount(server, o.towerId, o.coverRoot));
       expect(proof.island.hash()).toBe(server.hash());
       expect(proof.decoded).toBeGreaterThanOrEqual(5);
     });
   });
 
-  it('the universe\'s flight of request contact-docking-2, section 3, at the island\'s level (two spacecraft meet at 150 m/s under a vessel budget of six): no vessel id a weld ended is borne by a vessel again, and a replica bears the server\'s ids', () => {
+  it('the universe\'s flight of request contact-docking-2, section 3, at the island\'s level (two spacecraft meet at 150 m/s under a vessel budget of six): no vessel id a weld ended is borne by a vessel again, no vessel id and no craft id names two craft, and a replica bears the server\'s ids', () => {
     const d: IslandDeps = { ...s.deps, rules: wreckRules({}, { islandVesselBudget: 6 }) };
     const server = createIsland(d, { id: 'i-1', tick: TICK0 - 5, bodyId: 'earth' });
     server.add(orbiter(s.defs, 'alpha', 4, EARTH_MU, LEO), { pilot: PILOT, attended: true });
@@ -517,6 +524,14 @@ describe('an issued vessel id is never issued again for another craft', () => {
     const ended = new Set<string>();
     const again: string[] = [];
     const issued = new Set<string>();
+    /** Every vessel id and every craft id borne in the flight, with the craft it named first (a vessel id: its craft ids; a craft id: its root part's origin). */
+    const named = new Map<string, string>();
+    const twice: string[] = [];
+    const bear = (id: string, what: string, k: number): void => {
+      const had = named.get(id);
+      if (had === undefined) named.set(id, what);
+      else if (had !== what) twice.push(`${id} named ${had} then ${what} at +${k}`);
+    };
     let m3Named = 0;
     for (let k = 0; k < 8 * 120; k++) {
       const both = stepBoth(server, replica, pending);
@@ -527,9 +542,9 @@ describe('an issued vessel id is never issued again for another craft', () => {
       for (const m of server.members) {
         if (ended.has(m.vessel.id)) again.push(`${m.vessel.id} at +${k}`);
         if (/~[1-9][0-9]*$/.test(m.vessel.id) && m.vessel.id.split('~').length === 3) issued.add(m.vessel.id);
+        if (m.vessel.crafts.length === 1) bear(`vessel ${m.vessel.id}`, m.vessel.crafts[0]!.craftId, k);
+        for (const c of m.vessel.crafts) bear(`craft ${c.craftId}`, `${c.parent} > ${c.root}`, k);
       }
-      // (At the ticks of the welds the replica is the server to the hash: the retired ids are of the island's bytes.)
-      if (both.server.merged) expect(replica.retiredIds(), `the welds at +${k}`).toEqual(server.retiredIds());
       if (server.tick % 4 === 0) {
         expect(replica.members.map((m) => m.vessel.id), `control tick +${k}`).toEqual(server.members.map((m) => m.vessel.id));
         // (And it is the server by the law of a contact's outcomes: one hash, or the members in contact within the tolerances.)
@@ -545,24 +560,26 @@ describe('an issued vessel id is never issued again for another craft', () => {
     expect(m3Named, 'the replica bore "beta~m3"').toBeGreaterThan(0);
     // (Not one hash at the end: pieces of the wreck still lie against each other, each within the tolerances.)
     const line = welds.map((w) => `${w.vesselId} -> ${w.intoVesselId} (${w.craftId} < ${w.parent})`);
-    console.log(`the island's welds of the flight, in order:\n  ${line.join('\n  ')}\n  retired: ${server.retiredIds().join(', ')}\n  issued anew: ${[...issued].join(', ') || 'none'}`);
+    console.log(`the island's welds of the flight, in order:\n  ${line.join('\n  ')}\n  issued anew: ${[...issued].join(', ') || 'none'}`);
     expect(welds.length).toBeGreaterThan(3);
-    // NO ID A WELD ENDED IS A VESSEL'S AGAIN, and no id is welded away twice.
+    // NO ID A WELD ENDED IS A VESSEL'S AGAIN, and no id is welded away twice; NO VESSEL ID AND NO CRAFT ID NAMED TWO CRAFT.
     expect(again).toEqual([]);
     expect(new Set(welds.map((w) => w.vesselId)).size).toBe(welds.length);
-    expect(server.retiredIds()).toEqual([...ended].sort());
-    // The flight is the one of the request: a part that rooted a welded piece broke off again, and bears another id.
+    expect(twice).toEqual([]);
+    expect(server.retiredIds()).toEqual([]);
+    expect(server.idGuard + replica.idGuard).toBe(0);
+    // The flight is the one of the request: a part that rooted a welded piece broke off again, and bears its next count (its
+    // first piece was welded away: a part roots again only once the craft it rooted has ended, and only a weld ends a craft).
     expect(issued.size).toBeGreaterThan(0);
     for (const id of issued) expect(ended.has(id.slice(0, id.lastIndexOf('~'))), id).toBe(true);
-    expect(replica.retiredIds()).toEqual(server.retiredIds());
   }, 120_000);
 });
 
 // ------------------------------------------------------------------------------------- version 1
 
 describe('a version-1 island blob', () => {
-  it('is read by this build: nothing is retired, every seat is in the craft of the helm of the vessel she is in, and the pilot at the helm still leaves an undock in her ferry; written again it is of this build\'s version (7)', () => {
-    expect(ISLAND_CODEC_VERSION).toBe(7);
+  it('is read by this build: nothing is retired, every seat is in the craft of the helm of the vessel she is in, and the pilot at the helm still leaves an undock in her ferry; written again it is of this build\'s version (8)', () => {
+    expect(ISLAND_CODEC_VERSION).toBe(8);
     // A ferry's pilot at the helm of the assembly her ferry was absorbed into (the base nobody's), as a version-1 island held her.
     const server = ferries(false);
     let assemblyId: string | null = null;
@@ -571,7 +588,7 @@ describe('a version-1 island blob', () => {
     const one = encodeIsland(server as IslandImpl, true, 1);
     const now = server.encode();
     expect([one[4], one[5]]).toEqual([1, 0]);
-    expect([now[4], now[5]]).toEqual([7, 0]);
+    expect([now[4], now[5]]).toEqual([8, 0]);
     expect(now.length).toBeGreaterThan(one.length);
     const island = decodeIsland(s.deps, one);
     expect(island.retiredIds()).toEqual([]);

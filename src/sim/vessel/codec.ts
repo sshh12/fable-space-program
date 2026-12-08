@@ -44,11 +44,12 @@ import { partSimProjection, vehicleSimProjection } from '@/core/defs/simProjecti
 import { rememberStages } from '@/core/defs/stageWords';
 import { hashU32 } from '@/core/math/hash';
 import { cloneModuleState, commandRuntime, createCraft, createModuleRt, createModuleState, createPart, emptyVessel } from './assemble';
-import { pieceCraftId } from './ids';
+import { defaultRooted, endedRecordsOf, identStated, originOf, readBefore, rootedOf, type PartOrigin } from './ident';
+import { launchedCraftId, pieceCraftId, singleCraftVesselId } from './ids';
 import { computeMassProps } from './massProps';
 import { MIGRATIONS, type MigrationRegistry, type SavedModule, type SavedPart } from './migrations';
 import { LEGACY_PART_FINGERPRINTS, LEGACY_VEHICLE_HASHES } from './migrations/legacyV3';
-import type { CarriedState, CommandRuntime, CraftRuntime, HoldKind, ModuleRt, PartRuntime, PendingAction, SurfaceState, Vessel } from './types';
+import type { CarriedState, CommandRuntime, CraftRuntime, EndedRecord, HoldKind, ModuleRt, PartRuntime, PendingAction, SurfaceState, Vessel } from './types';
 
 /**
  * Version this build writes.
@@ -70,18 +71,30 @@ import type { CarriedState, CommandRuntime, CraftRuntime, HoldKind, ModuleRt, Pa
  *      migration whatever presentation field changes afterwards; what a command record copied from the
  *      definitions is dropped and read from the definitions, as for version 4.
  *   5  (contact-docking builder 16, 2026-12-08; way 2 of docs/handoff/contact-docking.md 17.3c, the lead's decision)
- *      THE ENDED IDS (`Vessel.endedIds`, ./ended.ts): the ids a weld has ended that the vessel can derive again, in a
- *      block of their own (ENDED, after CARRIED) WRITTEN ONLY WHEN THERE ARE ANY: the body of a vessel that keeps none is
- *      version 4's to the byte, and so is its state hash. READING 1 TO 4: a vessel that keeps none. A vessel that keeps
- *      some is not written in an older version (refused).
+ *      THE ENDED IDS: the ids a weld had ended that the vessel could derive again, in a block of their own (ENDED, after
+ *      CARRIED) written only when there were any.
+ *   6  (contact-docking builder 22, 2026-12-08; request contact-docking-14, the design approved by the lead: VESSEL AND
+ *      CRAFT IDS UNIQUE BY CONSTRUCTION, ./ident.ts) THE IDENTITY: every part's ORIGIN and COUNT, every craft's SOLO id,
+ *      where each is not what its place says, in ONE OPTIONAL BLOCK (IDENT, after CARRIED; its strings interned after
+ *      every other block's) WRITTEN ONLY WHEN IT STATES SOMETHING: a vessel none of whose parts passed through a weld
+ *      has none, and its body is version 4's to the byte (so is its state hash). The ENDED block is not written; a
+ *      version-6 blob that holds one is refused. THE BLOCK: a count, then for each craft that states (ascending
+ *      index) its index and its solo id; a count, then for each part that states (ascending index) its index, one byte
+ *      (1 the origin, 2 the count, 3 both), the origin as two strings (craft, name), the count. Refused: a default
+ *      stated, an index out of order or out of range, a block that states nothing.
+ *      READING 1 TO 5 (./ident.ts `readBefore`): a craft's solo id is the vessel's own where it is of one craft; the
+ *      ENDED records of version 5 raise the counts of the parts they name (one that names no part aboard is dropped and
+ *      named: `DecodeReport.endedDropped`); a piece whose id states a generation has rooted that many. WRITTEN IN
+ *      VERSION 5: the counts as ENDED records (`endedRecordsOf`), for a vessel that states no origin and no solo id but
+ *      its own id where it is of one craft (any other is refused); IN VERSIONS 1 TO 4: a vessel that states nothing.
  * Versions 1 and 2 were written by earlier states of THIS build during the package that introduced the
  * codec; no released build wrote them. Reading them proves the version dispatch and the conversions below
  * (a piece that carried a copy of its parent's craft record becomes a craft of its own), not compatibility
  * with a blob in the field.
  */
-export const CODEC_VERSION = 5;
+export const CODEC_VERSION = 6;
 /** Versions this build reads. */
-export const CODEC_VERSIONS_READ: readonly number[] = [1, 2, 3, 4, 5];
+export const CODEC_VERSIONS_READ: readonly number[] = [1, 2, 3, 4, 5, 6];
 
 const MAGIC = [0x46, 0x53, 0x50, 0x56];
 
@@ -94,8 +107,10 @@ const BLOCK_PARTS = 5;
 const BLOCK_CARRIED = 6;
 /** Names of the vessel and of its craft (version 4): in the blob, not in the state hash. */
 const BLOCK_LABELS = 7;
-/** The ended ids the vessel keeps (version 5; `Vessel.endedIds`): in the state hash; absent when it keeps none. */
+/** The ended ids a vessel of version 5 kept (read into the counts of its parts; written in version 5 from them). */
 const BLOCK_ENDED = 8;
+/** The identity a vessel states (version 6; ./ident.ts): in the state hash; absent when it states nothing. */
+const BLOCK_IDENT = 9;
 
 // ------------------------------------------------------------------------------------------------ errors
 
@@ -892,6 +907,44 @@ function writeLabels(vessel: Vessel): Writer {
 }
 
 /**
+ * The IDENT block (version 6; ./ident.ts): the solo id of every craft and the origin and count of every part THAT ARE NOT
+ * WHAT THEIR PLACE SAYS. Null when nothing is (a field that holds its default states nothing: the bytes are those of the
+ * canonical form whatever the object holds).
+ */
+function writeIdent(st: Strings, v: Vessel): Writer | null {
+  const crafts: [number, string][] = [];
+  v.crafts.forEach((c, i) => {
+    if (c.solo !== undefined && c.solo !== singleCraftVesselId(c)) crafts.push([i, c.solo]);
+  });
+  const parts: [number, number, PartOrigin, number][] = [];
+  v.parts.forEach((p, i) => {
+    const craft = v.crafts[p.craft]!;
+    const o = originOf(v, p);
+    const g = rootedOf(v, p);
+    const flags = (o.craft !== launchedCraftId(craft.craftId) || o.name !== p.instanceId ? 1 : 0) | (g !== defaultRooted(craft, p) ? 2 : 0);
+    if (flags !== 0) parts.push([i, flags, o, g]);
+  });
+  if (crafts.length === 0 && parts.length === 0) return null;
+  const w = new Writer();
+  w.uint(crafts.length);
+  for (const [i, solo] of crafts) {
+    w.uint(i);
+    w.uint(st.ref(solo));
+  }
+  w.uint(parts.length);
+  for (const [i, flags, o, g] of parts) {
+    w.uint(i);
+    w.u8(flags);
+    if (flags & 1) {
+      w.uint(st.ref(o.craft));
+      w.uint(st.ref(o.name));
+    }
+    if (flags & 2) w.uint(g);
+  }
+  return w;
+}
+
+/**
  * The body of a blob (everything after the header) in a given layout version. `labels`: with the LABELS
  * block (a blob) or without it (what the state hash is taken of); versions 1 to 3 have the names inside.
  */
@@ -916,15 +969,21 @@ function writeBody(vessel: Vessel, refs: VehicleRefSource, version: number, labe
   const core = writeVesselCore(st, vessel, version);
   const parts = writeParts(st, vessel, defIndex, version);
   const carried = writeCarried(vessel.carried, version);
-  // THE ENDED IDS (version 5), only when the vessel keeps any: their strings come after every other block's in the table.
+  // THE IDENTITY (version 6) or, in version 5, the counts as ENDED records, only when there is something to state: their
+  // strings come after every other block's in the table.
   let ended: Writer | null = null;
-  if (version >= 5 && vessel.endedIds.length > 0) {
-    ended = new Writer();
-    ended.uint(vessel.endedIds.length);
-    for (const e of vessel.endedIds) {
-      ended.uint(st.ref(e.lineage));
-      ended.uint(st.ref(e.root));
-      ended.uint(e.through);
+  let ident: Writer | null = null;
+  if (version >= 6 && identStated(vessel)) ident = writeIdent(st, vessel);
+  else if (version === 5) {
+    const records = endedRecordsOf(vessel);
+    if (records.length > 0) {
+      ended = new Writer();
+      ended.uint(records.length);
+      for (const e of records) {
+        ended.uint(st.ref(e.lineage));
+        ended.uint(st.ref(e.root));
+        ended.uint(e.through);
+      }
     }
   }
   const strings = new Writer();
@@ -950,6 +1009,10 @@ function writeBody(vessel: Vessel, refs: VehicleRefSource, version: number, labe
     out.u8(BLOCK_ENDED);
     out.block(ended);
   }
+  if (ident !== null) {
+    out.u8(BLOCK_IDENT);
+    out.block(ident);
+  }
   if (labels && version >= 4) {
     out.u8(BLOCK_LABELS);
     out.block(writeLabels(vessel));
@@ -972,11 +1035,33 @@ export interface EncodeOptions {
   labels?: boolean;
 }
 
+/**
+ * What of a vessel's identity a version before 6 cannot state (null: nothing). Version 5 states the counts (as ENDED
+ * records) and, of a vessel of one craft, the solo id that is its own id (read back by R3); versions 1 to 4 that solo id
+ * alone. No version before 6 states an origin, nor a solo id that is not the vessel's own.
+ */
+function identBefore(v: Vessel, version: number): string | null {
+  for (const p of v.parts) {
+    const craft = v.crafts[p.craft]!;
+    const o = originOf(v, p);
+    if (o.craft !== launchedCraftId(craft.craftId) || o.name !== p.instanceId) return `states the origin of part "${p.instanceId}" (${o.craft}~${o.name})`;
+    if (version < 5 && rootedOf(v, p) !== defaultRooted(craft, p)) return `states the count of part "${p.instanceId}"`;
+  }
+  for (const c of v.crafts) {
+    if (c.solo === undefined || c.solo === singleCraftVesselId(c)) continue;
+    if (v.crafts.length !== 1 || c.solo !== v.id) return `states the solo id "${c.solo}" of craft "${c.craftId}"`;
+  }
+  return null;
+}
+
 /** The complete dynamic state of a vessel as bytes. */
 export function encodeVessel(vessel: Vessel, options: EncodeOptions): Uint8Array {
   const version = options.version ?? CODEC_VERSION;
   if (!CODEC_VERSIONS_READ.includes(version)) throw new Error(`vessel codec: cannot write version ${version}`);
-  if (version < 5 && vessel.endedIds.length > 0) throw new Error(`vessel codec: "${vessel.id}" keeps ended ids, which version ${version} cannot state (they came with version 5)`);
+  if (version < 6) {
+    const why = identBefore(vessel, version);
+    if (why !== null) throw new Error(`vessel codec: "${vessel.id}" ${why}, which version ${version} cannot state (it came with version 6)`);
+  }
   const body = writeBody(vessel, options.refs ?? REFS_BY_CONTENT, version, options.labels ?? true);
   const head = new Writer();
   for (const b of MAGIC) head.u8(b);
@@ -1009,6 +1094,8 @@ export interface DecodeReport {
   migrated: { part: string; defId: string; from: string; to: string; steps: string[] }[];
   /** Craft whose library vehicle has another content hash now than when the blob was written. */
   vehicleChanged: { craftId: string; vehicleId: string; written: string; current: string }[];
+  /** The ENDED records of a version-5 blob that named no part aboard (./ident.ts R4): dropped, nothing they guarded is lost (a part brings its own count). */
+  endedDropped: EndedRecord[];
 }
 
 export interface DecodeOptions {
@@ -1043,14 +1130,15 @@ export function readHeader(bytes: Uint8Array): { version: number; defsHash: stri
 export function decodeVessel(bytes: Uint8Array, options: DecodeOptions): { vessel: Vessel; report: DecodeReport } {
   const head = readHeader(bytes);
   if (!CODEC_VERSIONS_READ.includes(head.version)) throw new VesselDecodeError('version', `codec version ${head.version} is not one this build reads (${CODEC_VERSIONS_READ.join(', ')})`);
-  const report: DecodeReport = { version: head.version, defsHash: head.defsHash, unknownBlocks: [], migrated: [], vehicleChanged: [] };
+  const report: DecodeReport = { version: head.version, defsHash: head.defsHash, unknownBlocks: [], migrated: [], vehicleChanged: [], endedDropped: [] };
   const blocks = new Map<number, Reader>();
   const r = new Reader(bytes, head.bodyAt);
   for (;;) {
     const tag = r.u8();
     if (tag === BLOCK_END) break;
     const block = r.block();
-    if ((tag >= BLOCK_STRINGS && tag <= BLOCK_LABELS) || (tag === BLOCK_ENDED && head.version >= 5)) blocks.set(tag, block);
+    if (tag === BLOCK_ENDED && head.version >= 6) throw new VesselDecodeError('format', `a blob of version ${head.version} holds an ENDED block (version 5's; version 6 states the counts in its IDENT block)`);
+    if ((tag >= BLOCK_STRINGS && tag <= BLOCK_LABELS) || (tag === BLOCK_ENDED && head.version === 5) || (tag === BLOCK_IDENT && head.version >= 6)) blocks.set(tag, block);
     else report.unknownBlocks.push(tag);
   }
   const need = (tag: number, name: string): Reader => {
@@ -1289,16 +1377,25 @@ export function decodeVessel(bytes: Uint8Array, options: DecodeOptions): { vesse
   // Carried state.
   const kr = need(BLOCK_CARRIED, 'carried');
   v.carried = readCarried(kr, head.version);
-  // The ended ids (version 5; absent: none). Each a lineage, a root and the generation ended through, sorted and unique.
-  const er = blocks.get(BLOCK_ENDED);
-  if (er) {
-    for (let n = er.uint(), i = 0; i < n; i++) {
-      const e = { lineage: str(strings, er.uint()), root: str(strings, er.uint()), through: er.uint() };
-      const last = v.endedIds[v.endedIds.length - 1];
-      if (e.through < 1 || (last && (last.lineage > e.lineage || (last.lineage === e.lineage && last.root >= e.root)))) throw new VesselDecodeError('format', `the ended ids are not sorted, unique and of a generation from 1 ("${e.lineage}~${e.root}" through ${e.through})`);
-      v.endedIds.push(e);
+  if (head.version < 6) {
+    // BYTES OF BEFORE (./ident.ts `readBefore`): the ended records of version 5 (absent: none) - each a lineage, a root and
+    // the generation ended through, sorted and unique - raise the counts of the parts they name; with the solo id of a
+    // vessel of one craft and the generation its own id states.
+    const records: EndedRecord[] = [];
+    const er = blocks.get(BLOCK_ENDED);
+    if (er) {
+      for (let n = er.uint(), i = 0; i < n; i++) {
+        const e = { lineage: str(strings, er.uint()), root: str(strings, er.uint()), through: er.uint() };
+        const last = records[records.length - 1];
+        if (e.through < 1 || (last && (last.lineage > e.lineage || (last.lineage === e.lineage && last.root >= e.root)))) throw new VesselDecodeError('format', `the ended ids are not sorted, unique and of a generation from 1 ("${e.lineage}~${e.root}" through ${e.through})`);
+        records.push(e);
+      }
+      if (er.left !== 0) throw new VesselDecodeError('block', `the ended block has ${er.left} bytes this version does not read`);
     }
-    if (er.left !== 0) throw new VesselDecodeError('block', `the ended block has ${er.left} bytes this version does not read`);
+    report.endedDropped = readBefore(v, records);
+  } else {
+    const ir = blocks.get(BLOCK_IDENT);
+    if (ir) readIdent(ir, strings, v);
   }
   // A changed definition changes the mass: the saved mass properties no longer describe the vessel.
   if (anyMigrated) {
@@ -1308,6 +1405,49 @@ export function decodeVessel(bytes: Uint8Array, options: DecodeOptions): { vesse
   }
   v.struct = null;
   return { vessel: v, report };
+}
+
+/** The IDENT block (version 6; `writeIdent`): one vessel, one body - a default stated, an index out of order or out of range, or a block that states nothing, is refused. */
+function readIdent(r: Reader, strings: readonly string[], v: Vessel): void {
+  const bad = (why: string): never => {
+    throw new VesselDecodeError('format', `the identity block ${why}`);
+  };
+  const nc = r.uint();
+  let last = -1;
+  for (let k = 0; k < nc; k++) {
+    const i = r.uint();
+    if (i <= last || i >= v.crafts.length) bad(`names craft ${i} out of order or out of range`);
+    last = i;
+    const c = v.crafts[i]!;
+    const solo = str(strings, r.uint());
+    if (solo === singleCraftVesselId(c)) bad(`states the solo id of craft "${c.craftId}" that its place says ("${solo}")`);
+    c.solo = solo;
+  }
+  const np = r.uint();
+  last = -1;
+  for (let k = 0; k < np; k++) {
+    const i = r.uint();
+    if (i <= last || i >= v.parts.length) bad(`names part ${i} out of order or out of range`);
+    last = i;
+    const p = v.parts[i]!;
+    const craft = v.crafts[p.craft]!;
+    const flags = r.u8();
+    if (flags < 1 || flags > 3) bad(`states ${flags} of part "${p.instanceId}" (1 the origin, 2 the count, 3 both)`);
+    if (flags & 1) {
+      const oc = str(strings, r.uint());
+      const on = str(strings, r.uint());
+      if (oc === launchedCraftId(craft.craftId) && on === p.instanceId) bad(`states the origin of part "${p.instanceId}" that its place says`);
+      p.originCraft = oc;
+      p.originName = on;
+    }
+    if (flags & 2) {
+      const g = r.uint();
+      if (g === defaultRooted(craft, p)) bad(`states the count of part "${p.instanceId}" that its place says (${g})`);
+      p.rooted = g;
+    }
+  }
+  if (nc === 0 && np === 0) bad('states nothing');
+  if (r.left !== 0) throw new VesselDecodeError('block', `the identity block has ${r.left} bytes this version does not read`);
 }
 
 function readCarried(r: Reader, version: number): CarriedState | null {

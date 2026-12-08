@@ -15,8 +15,9 @@
  *
  * WHAT IS THE SHAPE, and so not in it: the vessel's id; of each part the instance id, the definition, the
  * craft, the parent, the stage group, the pose in the vessel, the fairing panel it is; of each craft the id
- * (and with it the vehicle, the lineage, the root, who sits in which seat); the docked links. Each of them
- * changes only with a structural operation (a stage, a break, a dock, an undock, a destroyed part), and the
+ * (and with it the vehicle, the lineage, the root, who sits in which seat); the docked links; the vessel's
+ * identity (its parts' origins and counts, its craft's solo ids, ./ident.ts: almost always nothing). Each of them
+ * changes only with a structural operation (a stage, a break, a dock, an undock, a destroyed part, a weld), and the
  * pieces of such an operation are other vessels. `hasVesselShape` holds every one of them against a vessel
  * but what goes with a craft's id. (The tick a craft JOINED is state: the piece of a break-up that a replica
  * made a tick after the server's is put right by a whole member of the same parts with another tick.)
@@ -36,6 +37,7 @@
  */
 import type { PartDef } from '@/core/contracts/defs';
 import type { ModuleState } from '@/core/contracts/sim';
+import { identKey } from './ident';
 import type { CarriedState, ModuleRt, PendingAction, ProbeState, Vessel } from './types';
 
 /** What a state copy of a vessel is valid for: the ids, the part set and where each part is. Two vessels of one shape take each other's numbers. */
@@ -49,6 +51,8 @@ export interface VesselShape {
   readonly craftIds: readonly string[];
   /** Per link: the two port parts and the roll. */
   readonly links: readonly number[];
+  /** What the vessel states of its identity (./ident.ts `identKey`: its parts' origins and counts, its craft's solo ids; '' for almost every vessel). */
+  readonly ident: string;
 }
 
 const PART_NUMBERS = 11;
@@ -71,14 +75,14 @@ export function vesselShapeOf(v: Vessel): VesselShape {
   }
   const links: number[] = [];
   for (const l of v.links) links.push(l.a, l.b, l.roll);
-  return { id: v.id, instanceIds: v.parts.map((p) => p.instanceId), defs: v.parts.map((p) => p.def), stageGroups: v.parts.map((p) => p.stageGroup), parts, craftIds: v.crafts.map((c) => c.craftId), links };
+  return { id: v.id, instanceIds: v.parts.map((p) => p.instanceId), defs: v.parts.map((p) => p.def), stageGroups: v.parts.map((p) => p.stageGroup), parts, craftIds: v.crafts.map((c) => c.craftId), links, ident: identKey(v) };
 }
 
 /** The vessel has this shape. */
 export function hasVesselShape(v: Vessel, s: VesselShape): boolean {
   const parts = v.parts;
   const n = parts.length;
-  if (v.id !== s.id || n !== s.defs.length || v.crafts.length !== s.craftIds.length || v.links.length * 3 !== s.links.length) return false;
+  if (v.id !== s.id || n !== s.defs.length || v.crafts.length !== s.craftIds.length || v.links.length * 3 !== s.links.length || identKey(v) !== s.ident) return false;
   const ids = s.instanceIds;
   const defs = s.defs;
   const groups = s.stageGroups;
@@ -100,7 +104,7 @@ export function hasVesselShape(v: Vessel, s: VesselShape): boolean {
 /** Two shapes are one. */
 export function sameVesselShape(a: VesselShape, b: VesselShape): boolean {
   if (a === b) return true;
-  if (a.id !== b.id || a.defs.length !== b.defs.length || a.craftIds.length !== b.craftIds.length || a.links.length !== b.links.length) return false;
+  if (a.id !== b.id || a.defs.length !== b.defs.length || a.craftIds.length !== b.craftIds.length || a.links.length !== b.links.length || a.ident !== b.ident) return false;
   for (let i = 0; i < a.defs.length; i++) if (a.defs[i] !== b.defs[i] || a.instanceIds[i] !== b.instanceIds[i] || a.stageGroups[i] !== b.stageGroups[i]) return false;
   for (let i = 0; i < a.parts.length; i++) if (a.parts[i] !== b.parts[i]) return false;
   for (let i = 0; i < a.craftIds.length; i++) if (a.craftIds[i] !== b.craftIds[i]) return false;

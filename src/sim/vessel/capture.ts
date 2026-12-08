@@ -21,8 +21,8 @@ export function captureVessel(vessel: Vessel): VesselCapture {
   return { state: cloneVessel(vessel), struct: vessel.struct };
 }
 
-/** Keys that hold shared definitions or derived caches, or records never changed in place (`endedIds`): set by reference, never walked. */
-const SHARED = new Set(['def', 'vehicle', 'struct', 'endedIds']);
+/** Keys that hold shared definitions or derived caches: set by reference, never walked. (A part's origin and count and a craft's solo id are strings and numbers: copied as values, ./ident.ts.) */
+const SHARED = new Set(['def', 'vehicle', 'struct']);
 
 /** Write the values of `src` into `dst`, object by object, keeping every object of `dst` whose counterpart has the same shape. */
 function writeInto(dst: Record<string, unknown>, src: Record<string, unknown>): void {

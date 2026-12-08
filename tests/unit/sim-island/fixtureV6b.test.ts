@@ -98,7 +98,9 @@ describe('a version-6 island blob of an island on rails under warp (fixtures/isl
   });
 
   it('this build decodes it to the island it was written from; written again in version 6 it is the blob, byte for byte', () => {
-    expect(CODEC_VERSION).toBe(record.vesselCodecVersion);
+    // (Its vessels are of vessel codec 5 and state nothing of their identity: a state hash of this build's vessel codec, 6,
+    // is version 5's for them - src/sim/vessel/ident.ts.)
+    expect([record.vesselCodecVersion, CODEC_VERSION]).toEqual([5, 6]);
     const island = decodeIsland(s.deps, bytes);
     expect(describeIsland(island, hash6(island))).toEqual(record.at);
     const again = relabelDefs(encodeIsland(island as IslandImpl, true, 6), hashLibrary(s.defs), record.defsHash);

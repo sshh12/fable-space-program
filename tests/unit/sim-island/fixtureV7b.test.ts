@@ -30,9 +30,9 @@ import { hashLibrary } from '@/core/defs/hash';
 import { decodeIsland, islandHash, type AdvanceReport, type Island } from '@/sim/island';
 import { encodeIsland } from '@/sim/island/codec';
 import type { IslandImpl } from '@/sim/island/island';
-import { CODEC_VERSION, encodeVessel, hashBytes, type Vessel } from '@/sim/vessel';
+import { CODEC_VERSION, encodeVessel, hashBytes, originOf, type Vessel } from '@/sim/vessel';
 import { fixtureLibrary } from './fixtureDefs';
-import { loadLibrary, relabelDefs, setup, type Setup } from './helpers';
+import { endedOf, loadLibrary, relabelDefs, retiredOfCounts, setup, type Setup } from './helpers';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 
@@ -80,6 +80,11 @@ beforeAll(async () => {
 /** A member's vessel by the hash of its blob in the record's vessel codec (5), under the record's definitions label, without labels. */
 const vesselHash = (v: Vessel): string => hashBytes(encodeVessel(v, { defsHash: record.defsHash, labels: false, version: 5 }));
 
+/**
+ * The island as the record describes it, AS THIS BUILD STATES IT (island codec 8, vessel codec 6): a member's ended ids are the
+ * ENDED records its parts' counts say (what it writes in vessel codec 5), the retired list what the members' counts say (way
+ * 2's derived list).
+ */
 const describeIsland = (i: Island): Described => ({
   tick: i.tick,
   members: i.members.map((m) => ({
@@ -88,11 +93,21 @@ const describeIsland = (i: Island): Described => ({
     crafts: m.vessel.crafts.map((c) => `${c.craftId} (parent ${c.parent}, root ${c.root})`),
     parts: m.vessel.parts.map((p) => p.instanceId),
     vesselHash: vesselHash(m.vessel),
-    endedIds: m.vessel.endedIds.map((e) => `${e.lineage}~${e.root} through ${e.through}`),
+    endedIds: endedOf(m.vessel),
   })),
-  retired: i.retiredIds().slice(),
+  retired: retiredOfCounts(i),
   queue: (i as IslandImpl).queue.map((q) => `${q.kind}@${q.tick}`).sort(),
 });
+
+/**
+ * THE TWO ENDED RECORDS THIS BUILD'S READER DROPS (src/sim/vessel/ident.ts R4): a record raises the count of the parts of
+ * its origin IN ITS VESSEL, and these two name none - the tower that lost its cover (the part is in the piece `w~apex-cover~2`,
+ * with its count) and the sibling panel (the cover is in `t~les`, with its count). They guard nothing: a part brings its own
+ * count wherever it goes. Their members are written again without them (their vessel hash in version 5 is another).
+ */
+const DROPPED: Record<string, string> = { 't~fairing#panel0': 't~apex-cover through 2', 'w~les': 'w~apex-cover through 1' };
+/** A description with the two members whose records were dropped as this build has them: no ENDED record, the hash not held here. */
+const asRead = (d: Described): Described => ({ ...d, members: d.members.map((m) => (m.id in DROPPED ? { ...m, endedIds: [], vesselHash: '-' } : m)) });
 
 const told = (i: Island, r: AdvanceReport): string => `${r.events.map((e) => e.type).join()} / ${r.ops.map((o) => `${o.body.op}:${o.vesselId}`).join()} / ${i.members.map((m) => `${m.vessel.id}:${m.mode}`).join()} / ${i.hash()}`;
 
@@ -130,18 +145,38 @@ describe('the second version-7 island blob: counted generations, ended records w
     expect(record.divisions.find((d) => d.of === 'z~les' && d.cut === 'apex-cover')!.issued).toEqual(['z~apex-cover~2']);
   });
 
-  it('this build decodes it to the island it was written from; written again it is the blob, byte for byte', () => {
-    expect(CODEC_VERSION).toBe(record.vesselCodecVersion);
+  it('this build (island codec 8, vessel codec 6) decodes it to the island it was written from, EACH ENDED RECORD READ INTO THE COUNT OF THE PART IT NAMES IN ITS VESSEL - the two that name none dropped and named; written again in 7 it reads back to the same island, and is the blob but for those two', () => {
+    expect([record.vesselCodecVersion, CODEC_VERSION]).toEqual([5, 6]);
     const island = decodeIsland(s.deps, bytes);
-    expect(describeIsland(island)).toEqual(record.at);
+    expect(island.retiredDroppedOnRead).toEqual(Object.entries(DROPPED).map(([id, e]) => `${e} (${id})`));
+    expect(island.retiredIds()).toEqual([]);
+    expect(asRead(describeIsland(island))).toEqual(asRead(record.at));
+    // The counts: the counted generation's root 2, the tower's cover 2 (welded twice), nothing else.
+    const counts = island.members.flatMap((m) => m.vessel.parts.filter((p) => p.rooted !== undefined).map((p) => `${m.vessel.id}/${p.instanceId}:${p.rooted}`));
+    expect(counts).toEqual(['t~les/apex-cover:2', 'w~apex-cover~2/apex-cover:2']);
+    // NO PART OF ANOTHER WRECK IS READ AS ITS OWN WRECK'S: bytes of before do not say where a part came from (R1) - the twins
+    // of z (wreck q's cover alive as z~apex-cover, wreck r's in z's tower) are two parts of one origin, as the old scheme named them.
+    const z = ['z~apex-cover', 'z~les'].map((id) => island.member(id)!.vessel).map((v) => originOf(v, v.parts.find((p) => p.instanceId === 'apex-cover')!));
+    expect(z).toEqual([{ craft: 'z', name: 'apex-cover' }, { craft: 'z', name: 'apex-cover' }]);
     const again = relabelDefs(encodeIsland(island as IslandImpl, true, 7), hashLibrary(s.defs), record.defsHash);
-    expect(again).toEqual(bytes);
+    expect(again.length).toBeLessThan(bytes.length);
+    const reread = decodeIsland(s.deps, again);
+    expect(reread.retiredDroppedOnRead).toEqual([]);
+    expect(describeIsland(reread)).toEqual(describeIsland(island));
+    expect(relabelDefs(encodeIsland(reread as IslandImpl, true, 7), hashLibrary(s.defs), record.defsHash)).toEqual(again);
   });
 
-  it('every division of the record issues, from the same bytes, the ids the writing commit issued', () => {
+  it('every division of the record makes, from the same bytes, the ids the writing commit issued (contact-docking-14.design.md 3.3) - THE GUARD answering where the old island\'s membership did, counted; the craft ids by S4', () => {
+    /** The craft ids this build makes where they are not the old rule's: a cover's third piece (S4), and the guard's piece (its craft id follows its solo id). */
+    const crafts: Record<string, string> = { 't~les/apex-cover': 't.t@apex-cover@3', 'z~les/apex-cover': 'z.z@apex-cover@2' };
     for (const d of record.divisions) {
       const copy = divide(d);
-      expect(d.issued.map((id) => copy.member(id)!.vessel.crafts.map((c) => c.craftId).join('+')), `${d.of}/${d.cut}`).toEqual(d.crafts);
+      const key = `${d.of}/${d.cut}`;
+      expect(d.issued.map((id) => copy.member(id)!.vessel.crafts.map((c) => c.craftId).join('+')), key).toEqual(key in crafts ? [crafts[key]] : d.crafts);
+      expect(copy.idGuard, key).toBe(key === 'z~les/apex-cover' ? 1 : 0);
+      // No two members bear one vessel id or one craft id.
+      const craftIds = copy.members.flatMap((m) => m.vessel.crafts.map((c) => c.craftId));
+      expect(new Set(craftIds).size, key).toBe(craftIds.length);
     }
   });
 
@@ -159,7 +194,7 @@ describe('the second version-7 island blob: counted generations, ended records w
     expect(restored.encode()).toEqual(anew.encode());
     expect(events).toEqual(record.flownOnByTheWritingCommit.events);
     const after = describeIsland(restored);
-    expect(after).toEqual(record.flownOnByTheWritingCommit.after);
+    expect(asRead(after)).toEqual(asRead(record.flownOnByTheWritingCommit.after));
     expect(after.queue).toEqual([]);
     expect(after.members.map((m) => m.id)).toEqual(record.at.members.map((m) => m.id));
   });

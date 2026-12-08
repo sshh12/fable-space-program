@@ -6,17 +6,22 @@
  * This is neither a dock (`dockMerge` of ./dock.ts: two craft that keep their trees, joined by a link between
  * ports) nor the weld of the released launch clamps (`mergeVessels` of ./split.ts: siblings of one craft, held
  * on the ground, no momentum). The parts of the absorbed piece become parts of the BASE's craft: its root
- * hangs on the base's root, every other part keeps its parent, and the absorbed craft ends there (its id is
- * not used again: the caller records the lineage). An instance id of the absorbed piece that the base's craft
- * already has is given the suffix `+2`, `+3`, ... (the first that is free): an instance id is unique within
- * its craft.
+ * hangs on the base's root, every other part keeps its parent, and the absorbed craft ends there (the caller
+ * records the lineage). An instance id of the absorbed piece that the base's craft already has - or that is the
+ * name of the base craft's root, also when that part is gone (contact-docking-14, S6: only a craft's root part
+ * ever bears its root's name, so "the piece that holds the craft's root" is that part's) - is given the suffix
+ * `+2`, `+3`, ... (the first that is free): an instance id is unique within its craft.
+ *
+ * A WELD CHANGES NO PART'S ORIGIN AND NO COUNT (./ident.ts): the absorbed parts carry theirs into the base's craft,
+ * stated where their new place says otherwise. So a part of another wreck cut off the welded body again is named by
+ * its own origin and its next count - never by the base's lineage and the name it happened to have there.
  *
  * Only debris is welded: one craft each, no docked link, nothing held (the caller's rule says what debris is).
  */
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { combinedMomentum, momentumOf } from './dock';
-import { endedFor, endedOfId, mergeEnded } from './ended';
+import { canonIdent, pinIdent } from './ident';
 import { computeMassProps } from './massProps';
 import { crewAliveOf, gDoseOf } from './split';
 import { invalidateStructure } from './structure';
@@ -56,8 +61,10 @@ export function weldDebris(base: Vessel, other: Vessel): WeldRecord {
   const rel = quat.rotateInv(base.q, v3.sub(other.r, base.r));
   const qRel = quat.normalize(quat.mul(quat.conj(base.q), other.q));
   const offset = base.parts.length;
-  const used = new Set<string>();
+  const used = new Set<string>([base.crafts[0]!.root]);
   for (const p of base.parts) used.add(p.instanceId);
+  // Each absorbed part's origin and count as its own craft says them, before it changes craft and name.
+  for (const p of other.parts) pinIdent(other, p);
   for (const p of other.parts) {
     p.pos = v3.add(rel, quat.rotate(qRel, p.pos));
     p.rot = quat.normalize(quat.mul(qRel, p.rot));
@@ -74,10 +81,8 @@ export function weldDebris(base: Vessel, other: Vessel): WeldRecord {
   }
   base.crewAlive = crewAliveOf(base.parts);
   base.gDose = gDoseOf(base.parts);
-  // THE ID THE WELD ENDS (./ended.ts): the base keeps it - with what the absorbed piece kept - where it holds a craft of its
-  // lineage (a piece welded into a piece of its own wreck); the island gives it to every other member that does.
-  const endedId = endedOfId(other.id);
-  base.endedIds = endedFor(mergeEnded(base.endedIds, other.endedIds, endedId ? [endedId] : []), base);
+  // What the absorbed parts' new place says of them is not held (./ident.ts).
+  canonIdent(base);
 
   // Momentum: the welded body moves with the common centre of mass and turns with w = I^-1 L.
   invalidateStructure(base);

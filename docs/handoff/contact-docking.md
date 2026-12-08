@@ -8,6 +8,18 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 22, RUNNING (section 27; context: about 530k tokens used): **STOPPING POINT B COMMITTED (27.1): THE
+  SCHEME AND BOTH CODECS IN ONE COMMIT - VESSEL CODEC 6, ISLAND CODEC 8; island.ts is free for builder 23.** No contradiction of
+  the design found in the code; three choices the design left to the builder are said in 27.1. On the working tree (src/sim =
+  HEAD + this step): the package's three directories 787 passed, 5 red: the corpus rows x2 (KNOWN UNTIL C: no blob of version
+  6 yet) and the three red on HEAD before this step (builder 21's lostWord x2, breakupOutcomes x1: red on 45b43990's export,
+  `b22/base-45b43990.log`). THE LEAD's QUESTION (2): fixtureV6b x2 and fixtureV7 x2 were moved by f823d98b (fleet-pads' nine
+  engine visual files moved the library's hash, which a member's vessel blob carries in its header inside the island body; the
+  two tests hashed the island under the day's label): cured in 45b43990 (tests only), nothing of the simulation moved; the
+  fixtures read bodies, sites and rules live - what should be frozen with them is in 27.0. THE LEAD's NOTE (3) (`linkCarried`):
+  NOT TAKEN - it does not fall out of the IDENT writer (the carried block is another block); a successor's. Next: the golden
+  flight and the gate on B's export, then C.
+
 - 2026-12-08, builder 23, RUNNING (section 28; context: about 150k tokens used): **ITEM 1 TRACED (28.1): the replica's nascent
   list parts from the server's by a fault of `settleNascent`, NOT by a graze inside a nascent pair (the law judges none: a pair
   born of a separation is skipped whole, unchanged).** The cure (a pair born of an operation of the tick is put back until the
@@ -4394,6 +4406,62 @@ IDS THE WRITING COMMIT ISSUED for eight divisions (each part of each tower cut o
 the record; decoded to the island and written again byte for byte; every division issues the writer's ids (and craft ids);
 240 ticks on as the island encoded anew, to the writer's record. On the working tree (src/sim = HEAD 9fbf205a): 4 passed
 (`b22/v7b-wt.log`); typecheck:paths OK (`b22/tc-0.log`).
+
+THE LEAD'S QUESTION ON fixtureV6b AND fixtureV7 (red on 0152dd07, green on 2e961eda; `b22/fixtures-0c217bce.log`): every member,
+mode, queue and landing was the record's; ONLY THE ISLAND HASH OF THEIR DESCRIPTIONS differed. A member's vessel blob inside an
+island body carries the definitions library's hash in its header, and the two tests hashed the island written again UNDER THE
+DAY'S LABEL; f823d98b (fleet-pads builder 4: nine engine visual files, no simulation field) moved the library's hash. Cured in
+45b43990 (hashed relabelled to the record's label, as every other fixture test does; 10 of 10 on its export,
+`b22/fixtures-relabel.log`). WHAT IS A WEAKNESS OF THE FIXTURES, for the lead: `fixtureLibrary` freezes the parts and vehicles
+(island-defs.json) but reads the BODIES, SITES AND RULES LIVE; a continuation flown on the Earth's gravity, rotation or
+atmosphere, or on a rules field (the work weights F20 is making rules fields, the vessel budget, the contact numbers), moves
+with them. To freeze with the vehicles: the bodies the blobs fly about (`earth`, and what its conics read) and the universe rules
+(`DEFAULT_UNIVERSE_RULES` as of the writing commit) - a recorder's job like builder 15's (island-defs.json), not done here.
+
+### 27.1 THE CHANGE, ONE COMMIT (items 1 and 2): "THE VESSEL'S AND THE ISLAND'S BYTES CHANGE: VESSEL CODEC VERSION 6, ISLAND CODEC VERSION 8"
+
+THE STATE (src/sim/vessel/ident.ts has the rules S1 to S8 and the readings R1 to R5 in its header): `PartRuntime.originCraft`,
+`.originName`, `.rooted`; `CraftRuntime.solo`. `separateVessel` raises the count of the first part of each new piece craft and
+names it (`rootPiece`); a piece craft's id is `craftIdOfPiece` (ids.ts: `P.m` for a part's first piece of its own lineage, else
+`<lineage>.<solo with @>`); a vessel of one craft bears `soloIdOf(craft)`; a petal's origin is its fairing's `#panel<k>`;
+`weldDebris` pins the absorbed parts' origins and counts before they change craft and name and takes the base root's name (S6);
+`mergeVessels` (the clamps' weld) takes back the sibling's rise (S7). `findPartOfLineage` and `seatPart` by `parent` (S5). GONE:
+ended.ts, `Vessel.endedIds`, `shareEnded`, `endedTo`, `endedThrough`, `issuedId`, the ops' `ended`/`welded`/`forget`, the retired
+list in `IslandShape`. `Island.retiredIds()` is always the one frozen empty list; `Island.retire(ids)` reads ids of before into
+the counts of the parts they name (R4) and returns those that name none; `Island.idGuard` counts the guard (S8).
+THE BYTES: vessel codec 6 - the IDENT block (tag 9, after CARRIED) only when something is stated, its rules in codec.ts's header;
+reading 1 to 5 by R1 to R5 (`readBefore`), `DecodeReport.endedDropped` naming what R4 dropped; written in 5 as ENDED records
+(`endedRecordsOf`), in 1 to 4 nothing (refused when there is something). Island codec 8 - no layout of its own; members in
+vessel 6; reads 1 to 8 (a member of a body of 6 or 7 by the vessel codec's reading of 5; the retired list of 2 to 5 by `retire`);
+`retiredDroppedOnRead` also names a 6/7 member's dropped records as `<L>~<r> through <n> (<vessel id>)`.
+THREE CHOICES THE DESIGN LEFT TO THE BUILDER (7.8, 7.12):
+- THE REPRESENTATION IN MEMORY: each field ABSENT where it is what its place says (the canonical form, `canonIdent`), as in the
+  bytes. So a vessel that never welded has the leaves and the shape's mark it had (the state form, the state copy, the client's
+  ring see nothing new), and a decoded vessel is leaf for leaf and mark for mark the encoded one (codec.test 'an origin and a
+  solo id'). The cost: wherever a part changes craft or name the identity is pinned first and made canonical after (weld,
+  clamps' weld); a division changes neither the lineage's top nor a name, so it needs only the rise.
+- THE GUARD (S8) gives a piece THE DIVISION MADE the craft id of its new solo id as well (S4), not only the vessel id and the solo
+  id: in bytes of before two parts of one origin would else make one craft id twice (the twins of island-v7b: `z.les.apex-cover`
+  for wreck q's cover alive and again for wreck r's cut off). A member's own id named anew keeps its craft id (an existing craft).
+  `takeIssuedIds` (a shadow following its server) takes the guard's names the same way.
+- THE STATE COPY: a vessel's identity is of its SHAPE (`VesselShape.ident`, `identKey`; '' for almost every vessel); the island's
+  retired list left `IslandShape`.
+THE ALPHABET IN THE VESSEL PACKAGE (S0; the src/core/defs part is the lead's request): `assertIssuedId` refuses '@'; craft ids
+by `assertIssuedCraftId` (never 'a'); launch names by `assertLaunchName` (no '#'). Two of the package's own used craft id 'a'
+(colliders.test.ts, tools/sim/contactCost.ts): now 'ca'.
+RESTATED (each says why in its words): islandBytes (the cover's `~2`, `~3` as before; craft ids `alpha.alpha@apex-cover@2`, `@3`;
+the counts in place of the retired list; by value; the state copy's rings; the universe's flight: no vessel id and no craft id
+names two craft, `idGuard` 0); retiredGrowth (the bound: the blob the same size but the count's digits, the craft id grows by
+digits only); wreckScenes (the re-broken panel `pile~fairing#panel0~2`, craft `pile.pile@fairing#panel0@2`); codec.test (the
+identity: nothing stated = version 4's body to the byte for every scene; counts, origins, solo ids round trip, in the hash,
+refused by older versions; the block's rules); codecScenes' `coasting-ended` (the same two records as the counts 3 and 1 they
+are read into: its v5 blob reads to it); fixtureV5's v5b (DROPPED five, as the design's table says: written again in 5 the blob but
+for those five), fixtureV6 (the two records are counts of parts aboard; written again in 6 the blob byte for byte), fixtureV6b
+and V7 (vessel codec 5 in the record, 6 here: the same hashes), fixtureV7b (the two records naming no part of their vessel
+dropped and named; every division the writer's vessel ids, the guard answering once where the old island's membership did, the
+craft ids by S4); inputCarrier (version 8); tools/sim/pileCost.ts PILE_SCENES=ident replaces builder 17's scene of the walk.
+NOT TAKEN: the lead's note on `linkCarried` (a read that builds a structure gives a vessel a carried block): the IDENT writer
+does not touch the carried block; a successor's.
 
 ## 28. BUILDER 23 (2026-12-08): THE LAW'S OPEN REDS (the replica's nascent list, lostWord), THE LUNAR SURFACE SCENE, THE HELM'S EDGES
 

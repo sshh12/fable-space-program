@@ -21,9 +21,9 @@ import { hashLibrary } from '@/core/defs/hash';
 import { decodeIsland, islandHash, type AdvanceReport, type Island } from '@/sim/island';
 import { encodeIsland } from '@/sim/island/codec';
 import type { IslandImpl } from '@/sim/island/island';
-import { CODEC_VERSION, stateHash } from '@/sim/vessel';
+import { CODEC_VERSION } from '@/sim/vessel';
 import { fixtureLibrary } from './fixtureDefs';
-import { loadLibrary, relabelDefs, setup, type Setup } from './helpers';
+import { endedOf, loadLibrary, relabelDefs, retiredOfCounts, setup, stateHashIn, type Setup } from './helpers';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 
@@ -61,11 +61,13 @@ beforeAll(async () => {
 
 const describeIsland = (i: Island): Described => ({
   tick: i.tick,
-  members: i.members.map((m) => ({ id: m.vessel.id, mode: m.mode, pilot: m.pilot, attended: m.attended, parts: m.vessel.parts.length, crafts: m.vessel.crafts.map((c) => c.craftId), protected: m.protected, stateHash: stateHash(m.vessel), endedIds: m.vessel.endedIds.map((e) => `${e.lineage}~${e.root} through ${e.through}`) })),
+  // (Island codec 8, vessel codec 6: a member by its state hash IN THE RECORD'S VESSEL CODEC (5), its ended ids as the ENDED
+  // records its parts' counts say, and the retired list as way 2 derived it from them - src/sim/vessel/ident.ts.)
+  members: i.members.map((m) => ({ id: m.vessel.id, mode: m.mode, pilot: m.pilot, attended: m.attended, parts: m.vessel.parts.length, crafts: m.vessel.crafts.map((c) => c.craftId), protected: m.protected, stateHash: stateHashIn(m.vessel, 5), endedIds: endedOf(m.vessel) })),
   seats: ['pilot-c'].map((a) => ({ accountId: a, vesselId: i.seatOf(a)?.vesselId ?? null, craftId: i.seatOf(a)?.craftId ?? null, controlPart: i.seatOf(a)?.controlPart ?? null })),
   nascentPairs: i.nascentPairs.map((p) => `${p.a} ${p.b} ${p.origin}`),
   clearingPairs: i.clearingPairs.map((p) => `${p.a} ${p.b} ${p.sinceTick}`),
-  retired: i.retiredIds().slice(),
+  retired: retiredOfCounts(i),
   mergeTick: i.mergeTick,
   rate: i.rate,
   captures: i.captures.length,
@@ -85,11 +87,14 @@ describe('a version-6 island blob written by the export of the last commit of th
     expect(record.at.members.filter((m) => m.endedIds.length > 0).map((m) => m.id).sort()).toEqual(['alpha', record.at.members.find((m) => m.id.startsWith('wreck-w~'))!.id].sort());
   });
 
-  it('this build decodes it to the island it was written from, the ended ids with their vessels; written again it is the blob, byte for byte', () => {
-    expect(CODEC_VERSION).toBe(record.vesselCodecVersion);
+  it('this build decodes it to the island it was written from, THE ENDED IDS AS THE COUNTS OF THE PARTS THEY NAME (island codec 8: both records name a part aboard, none dropped); written again it is the blob, byte for byte', () => {
+    expect([record.vesselCodecVersion, CODEC_VERSION]).toEqual([5, 6]);
     const island = decodeIsland(s.deps, bytes);
     expect(island.retiredDroppedOnRead).toEqual([]);
+    expect(island.retiredIds()).toEqual([]);
     expect(describeIsland(island)).toEqual(record.at);
+    // The two records are the counts of parts aboard (1 each: each part rooted one piece a weld took back).
+    for (const m of island.members) expect(m.vessel.parts.filter((p) => p.rooted !== undefined).map((p) => p.rooted), m.vessel.id).toEqual(record.at.members.find((x) => x.id === m.vessel.id)!.endedIds.length > 0 ? [1] : []);
     const again = relabelDefs(encodeIsland(island as IslandImpl, true, 6), hashLibrary(s.defs), record.defsHash);
     expect(again).toEqual(bytes);
   });

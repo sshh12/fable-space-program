@@ -33,7 +33,8 @@ import { applyImpulse, crewAliveOf, separateVessel } from '../vessel/split';
 import { cloneVessel, defaultControlPart } from '../vessel/assemble';
 import { dockFace } from '../vessel/dock';
 import { weldDebris } from '../vessel/weld';
-import { endedFor, endedIdsOf, endedOfId, lineagesOf, mergeEnded, sameEnded } from '../vessel/ended';
+import { originOf as partOriginOf, parseSoloId, raiseByRecord, rootedOf, setRooted, soloIdFor } from '../vessel/ident';
+import { craftIdOfPiece, isAssemblyId, singleCraftVesselId } from '../vessel/ids';
 import { dirFromLatLon, enuBasis } from '../frames/bodyFrames';
 import { flightDirections } from '../nav/navball';
 import { propagate, type Orbit } from '../orbit/kepler';
@@ -58,7 +59,7 @@ import {
   type StepResult,
   type Vessel,
 } from '../vessel';
-import type { EndedRoot, StepContext, StructuralRecord } from '../vessel/types';
+import type { CraftRuntime, PartRuntime, StepContext, StructuralRecord } from '../vessel/types';
 import {
   REFERENCE_SETTLE_DISTANCE,
   REFERENCE_SETTLE_SPEED,
@@ -209,22 +210,22 @@ interface PreStep {
 }
 
 /**
- * Where a seat of the craft `craftId` sits after a division (`IslandImpl.reseat`): of the parts of THE CRAFT'S LINEAGE
- * (the craft, or a piece craft that came of it, `<craftId>.<root part>`), THE FIRST CREWED COMMAND PART, else the first
- * command part, in the order of `pieces` and of their parts - with the piece that holds it and the craft it is of now.
- * Null: no command part of the lineage is left in them.
+ * Where a seat of the craft `craftId` sits after ONE division (`IslandImpl.reseat`, at every division): of the parts of
+ * THE CRAFT OR A PIECE CRAFT THAT LEFT IT IN THE DIVISION (one whose `parent` is `craftId`: a piece's craft id need not
+ * begin with its parent's, contact-docking-14 S5), THE FIRST CREWED COMMAND PART, else the first command part, in the
+ * order of `pieces` and of their parts - with the piece that holds it and the craft it is of now. Null: no command part
+ * of the craft is left in them.
  */
 function seatPart(pieces: readonly Rec[], craftId: string): { rec: Rec; craftId: string } | null {
-  const derived = `${craftId}.`;
   let any: { rec: Rec; craftId: string } | null = null;
   for (const p of pieces) {
     const v = p.vessel;
     for (const part of v.parts) {
       if (part.command === null) continue;
-      const id = v.crafts[part.craft]!.craftId;
-      if (id !== craftId && !id.startsWith(derived)) continue;
-      if (part.command.crew.length > 0) return { rec: p, craftId: id };
-      any ??= { rec: p, craftId: id };
+      const c = v.crafts[part.craft]!;
+      if (c.craftId !== craftId && c.parent !== craftId) continue;
+      if (part.command.crew.length > 0) return { rec: p, craftId: c.craftId };
+      any ??= { rec: p, craftId: c.craftId };
     }
   }
   return any;
@@ -247,7 +248,7 @@ function hasArmedEngine(v: Vessel): boolean {
 }
 
 const byId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-/** `Island.retiredIds` while no member keeps an ended id: one object, so the state copy's shape stays the same object. */
+/** `Island.retiredIds`: since island codec 8 always none (the island remembers no ids). One frozen object. */
 const NONE_ENDED: readonly string[] = Object.freeze([]);
 const sameNumbers = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 const sameStrings = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -257,18 +258,90 @@ export const inputOrder = (a: IslandInput, b: IslandInput): number => a.tick - b
 export const jumpAccepted = (toTick: number, tick: number): boolean => Number.isInteger(toTick) && toTick > tick;
 const pairKey = (a: string, b: string): string => (a < b ? `${a}\n${b}` : `${b}\n${a}`);
 
+/** A craft's solo id set to `id` (held only where it is not the old rule's: src/sim/vessel/ident.ts). */
+function setSolo(c: CraftRuntime, id: string): void {
+  if (id === singleCraftVesselId(c)) delete c.solo;
+  else c.solo = id;
+}
+
+/** The root part of the one craft of `v` (the part that bears its craft's root name), when it is aboard and the craft is a piece whose solo id is its root's (origin, count). */
+function soloRoot(v: Vessel): PartRuntime | null {
+  if (v.crafts.length !== 1) return null;
+  const c = v.crafts[0]!;
+  const root = v.parts.find((p) => p.craft === 0 && p.instanceId === c.root);
+  if (c.parent === null || root === undefined) return null;
+  const o = partOriginOf(v, root);
+  return v.id === soloIdFor(o.craft, o.name, rootedOf(v, root)) ? root : null;
+}
+
 /**
- * The vessels a division made take the ids an island issued to them (`Island.retiredIds`): each stated id is the
- * vessel's derived id or `<derived id>~<n>`. False, nothing changed, when the two lists are not of one division.
+ * THE GUARD'S NAME (`IslandImpl.issue`, contact-docking-14 S8) for a vessel of a division whose id another bears, the first
+ * `free` accepts within `bound` tries (enough: fewer vessels bear ids than that): a vessel of one craft whose solo id is its
+ * root part's (origin, count) - the root's count raised to the next generation, the craft's solo id following, and where the
+ * division made the craft (`made`) its craft id too (S4 of the new solo id: so two parts of one origin in bytes of before do
+ * not make one craft id either); any other vessel of one craft `<id>~<n>`, its craft's solo id following; an assembly's
+ * piece `<id>~<n>`. True when the vessel is of one craft (the guard is counted).
+ */
+function guardName(v: Vessel, free: (id: string) => boolean, bound: number, made: boolean): boolean {
+  const root = soloRoot(v);
+  if (root !== null) {
+    const o = partOriginOf(v, root);
+    for (let g = rootedOf(v, root) + 1, n = 0; n < bound; g++, n++) {
+      const id = soloIdFor(o.craft, o.name, g);
+      if (!free(id)) continue;
+      const c = v.crafts[0]!;
+      if (made) c.craftId = craftIdOfPiece(c.parent!, c.root, id);
+      setRooted(c, root, g);
+      setSolo(c, id);
+      v.id = id;
+      return true;
+    }
+  } else {
+    const base = v.id;
+    for (let n = 2; n < bound + 2; n++) {
+      const id = `${base}~${n}`;
+      if (!free(id)) continue;
+      v.id = id;
+      if (v.crafts.length === 1) setSolo(v.crafts[0]!, id);
+      return v.crafts.length === 1;
+    }
+  }
+  throw new Error(`island: no free id for "${v.id}" within ${bound} tries`);
+}
+
+/**
+ * The vessels a division made take the ids the server's island gave them (a shadow following its server: `followOps`).
+ * The ids are the vessel package's; a stated id that is not is THE GUARD'S (`guardName`): of a vessel of one craft its root
+ * part's origin at a higher count, or `<id>~<n>`; of an assembly's piece `<id>~<n>`. False, nothing changed, when the two
+ * lists are not of one division.
  */
 function takeIssuedIds(created: readonly Vessel[], stated: readonly string[]): boolean {
   if (created.length !== stated.length) return false;
+  const take: (() => void)[] = [];
   for (let i = 0; i < created.length; i++) {
-    const derived = created[i]!.id;
+    const v = created[i]!;
     const id = stated[i]!;
-    if (id !== derived && !(id.startsWith(`${derived}~`) && /^[1-9][0-9]*$/.test(id.slice(derived.length + 1)))) return false;
+    if (id === v.id) continue;
+    const root = soloRoot(v);
+    const s = parseSoloId(id);
+    if (root !== null && s !== null) {
+      const o = partOriginOf(v, root);
+      if (s.craft !== o.craft || s.name !== o.name || s.count <= rootedOf(v, root)) return false;
+      take.push(() => {
+        const c = v.crafts[0]!;
+        c.craftId = craftIdOfPiece(c.parent!, c.root, id);
+        setRooted(c, root, s.count);
+        setSolo(c, id);
+        v.id = id;
+      });
+    } else if (root === null && id.startsWith(`${v.id}~`) && /^[1-9][0-9]*$/.test(id.slice(v.id.length + 1))) {
+      take.push(() => {
+        v.id = id;
+        if (v.crafts.length === 1) setSolo(v.crafts[0]!, id);
+      });
+    } else return false;
   }
-  for (let i = 0; i < created.length; i++) created[i]!.id = stated[i]!;
+  for (const t of take) t();
   return true;
 }
 export const orderedPair = (a: string, b: string): PairRef => (a < b ? { a, b } : { a: b, b: a });
@@ -399,9 +472,7 @@ export class IslandImpl implements Island {
   /** Ticks between two tests of the armed margin (`claim.armedTestInterval`). */
   readonly armedTestTicks: number;
   readonly seats = new Map<string, Seat>();
-  /** The member the last executed operation took away with the reason 'removed' (`opAccess.ended`); null = that was not the last operation. Not state: a weld's two operations are executed back to back. */
-  private endedByOp: { tick: number; vesselId: string } | null = null;
-  /** The ids of a version-1-to-5 body's retired list that no member could derive, dropped at the read (`Island.retiredDroppedOnRead`). Not state. */
+  /** What the reading of bytes of before dropped (`Island.retiredDroppedOnRead`). Not state. */
   retiredDroppedOnRead: readonly string[] = [];
   /** Inputs stamped for ticks the island has not reached, in arrival order. */
   queue: IslandInput[] = [];
@@ -657,112 +728,63 @@ export class IslandImpl implements Island {
     return this.seats.get(accountId) ?? null;
   }
 
-  /** The ended ids the members keep (way 2: the island keeps none of its own), expanded and sorted; the same empty list while none keeps any. */
+  /** None, always (island codec 8: the island remembers no ids; `Island.retiredIds`). The same frozen empty list. */
   retiredIds(): readonly string[] {
-    let lists: EndedRoot[][] | null = null;
-    for (const r of this.recs) if (!r.removed && r.vessel.endedIds.length > 0) (lists ??= []).push(r.vessel.endedIds);
-    return lists === null ? NONE_ENDED : endedIdsOf(mergeEnded(...lists));
+    return NONE_ENDED;
   }
 
   /**
-   * THE IDS OF A RETIRED SET GO TO THE MEMBERS THAT CAN DERIVE THEM (`Island.retire`; the reader of a version-1-to-5 body):
-   * the record of each id (`endedOfId`) to every member that holds a craft of its lineage (src/sim/vessel/ended.ts). Returns
-   * the ids no member can derive - a launched craft's own id, an assembly's, an id of a lineage no member holds - which are
-   * kept by nobody.
+   * RETIRED IDS OF BEFORE (`Island.retire`; the reader of a body of version 2 to 5): each id `<L>~<r>[~<n>]` raises to its
+   * generation the count of every part of origin (L, r) of every member (src/sim/vessel/ident.ts `raiseByRecord`). Returns
+   * the ids that named no part of any member (and those of no such form: a launched craft's own id, an assembly's).
    */
   retire(vesselIds: readonly string[]): readonly string[] {
     const dropped: string[] = [];
-    for (const id of vesselIds) if (!this.endedTo(endedOfId(id))) dropped.push(id);
+    for (const id of vesselIds) {
+      const s = isAssemblyId(id) ? null : parseSoloId(id);
+      let any = false;
+      if (s !== null) for (const r of this.recs) if (!r.removed && raiseByRecord(r.vessel, { lineage: s.craft, root: s.name, through: s.count })) any = true;
+      if (!any) dropped.push(id);
+    }
     return dropped;
   }
 
-  /** An ended id's record (null: one no division derives) to every member that holds a craft of its lineage; false when none does. */
-  private endedTo(e: EndedRoot | null): boolean {
-    if (e === null) return false;
-    let any = false;
-    for (const r of this.recs) {
-      if (r.removed || !lineagesOf(r.vessel).has(e.lineage)) continue;
-      any = true;
-      const next = mergeEnded(r.vessel.endedIds, [e]);
-      if (!sameEnded(next, r.vessel.endedIds)) r.vessel.endedIds = next;
-    }
-    return any;
-  }
+  /** `Island.idGuard`: the solo ids the guard of `issue` named anew (not state). */
+  idGuard = 0;
 
   /**
-   * A VESSEL ENTERS: THE ENDED IDS OF ITS LINEAGES ARE SHARED with the members that hold a craft of one of them, both ways
-   * (src/sim/vessel/ended.ts: every vessel that can derive an ended id keeps it). Nothing changes where nobody keeps any.
-   */
-  private shareEnded(rec: Rec): void {
-    const mine = lineagesOf(rec.vessel);
-    const peers: Rec[] = [];
-    let any = rec.vessel.endedIds.length > 0;
-    for (const r of this.recs) {
-      if (r === rec || r.removed) continue;
-      let shares = false;
-      for (const l of lineagesOf(r.vessel)) if (mine.has(l)) shares = true;
-      if (!shares) continue;
-      peers.push(r);
-      if (r.vessel.endedIds.length > 0) any = true;
-    }
-    if (!any || peers.length === 0) return;
-    const pool = mergeEnded(rec.vessel.endedIds, ...peers.map((p) => p.vessel.endedIds));
-    for (const r of [rec, ...peers]) {
-      const next = endedFor(pool, r.vessel);
-      if (!sameEnded(next, r.vessel.endedIds)) r.vessel.endedIds = next;
-    }
-  }
-
-  /**
-   * THE ID THE ISLAND ISSUES for a vessel a division brought into being under the derived id `id`
-   * (`Island.retiredIds` has the rule): `id` itself unless a member keeps it ended (`through`, the generation the members'
-   * ended records say of `id`: src/sim/vessel/ended.ts) or it is another member's; then `<id>~<n>`, n the smallest from 2
-   * above every ended generation that is not another member's. `self` is the member that bears the id it is asked about (a
-   * divided member whose own id was derived anew: it is no other member).
-   */
-  private issuedId(id: string, self: Rec | null, through: number): string {
-    const free = (x: string): boolean => {
-      const m = this.byVesselId.get(x);
-      return m === undefined || m === self;
-    };
-    if (through < 1 && free(id)) return id;
-    for (let n = Math.max(2, through + 1); ; n++) if (free(`${id}~${n}`)) return `${id}~${n}`;
-  }
-
-  /** The generation through which the members (and `also`) keep `id` ended (0: none keeps it). */
-  private endedThrough(id: string, also: readonly Vessel[]): number {
-    const e = endedOfId(id);
-    if (e === null || e.through !== 1) return 0;
-    let through = 0;
-    const look = (v: Vessel): void => {
-      for (const x of v.endedIds) if (x.lineage === e.lineage && x.root === e.root && x.through > through) through = x.through;
-    };
-    for (const r of this.recs) if (!r.removed) look(r.vessel);
-    for (const v of also) look(v);
-    return through;
-  }
-
-  /**
-   * A DIVISION OF A MEMBER HAS BEEN MADE by the vessel package (a staging or a break in its step, a destroyed
-   * part, a cut, an undock): THE ISLAND ISSUES THE IDS before anything of it is reported or held against an
-   * operation. The member's own id, when the division derived it anew (a piece of an assembly that is one craft
-   * now), and the id of every vessel it brought into being: each is the derived id or, where that is retired or
-   * another member's, the next free `<id>~<n>`. What the division wrote of the new vessels under their derived
-   * ids is put right (the events that name them, the structural records an operation is made of), and a member
-   * whose id changed is filed under the new one (`renamed`).
+   * A DIVISION OF A MEMBER HAS BEEN MADE by the vessel package (a staging or a break in its step, a destroyed part, a cut,
+   * an undock): ITS IDS ARE FINAL - the vessel package named every piece by its root part's origin and count
+   * (src/sim/vessel/ident.ts) - AND THE ISLAND ISSUES NOTHING. WHAT IS LEFT HERE IS A GUARD THAT NEVER THROWS (contact-
+   * docking-14, S8), before anything of the division is reported or held against an operation: a vessel of the division
+   * (the member's own when the division derived it anew - a piece of an assembly that is one craft now - and every vessel
+   * it brought into being) whose id another member, or another vessel of the division, bears, is named anew (`guardName`):
+   * a vessel of one craft by its root part's count raised to the first generation nobody bears (COUNTED, `idGuard`: the
+   * construction excludes it for every part born under vessel codec 6, only bytes of before can reach it), an assembly's
+   * piece `<id>~<n>` as always (an assembly id rests on a tick). A function of the island's members: every holder names
+   * alike. What the division wrote of a vessel named anew is put right (the events that name it, the structural records an
+   * operation is made of), and a member whose id changed is filed under the new one (`renamed`).
    */
   private issue(rec: Rec, idBefore: string, created: readonly Vessel[], events: readonly SimEvent[], records: readonly StructuralRecord[] | undefined): void {
     const v = rec.vessel;
+    /** Whether another than `self` bears `id`: a member (the divided one under its old id too, but for itself), the divided member, a vessel of the division. */
+    const taken = (id: string, self: Vessel): boolean => {
+      if (self !== v && id === v.id) return true;
+      for (const c of created) if (c !== self && c.id === id) return true;
+      const m = this.byVesselId.get(id);
+      return m !== undefined && !(m === rec && self === v);
+    };
+    const bound = this.recs.length + created.length + 2;
     if (v.id !== idBefore) {
-      v.id = this.issuedId(v.id, rec, this.endedThrough(v.id, created));
+      if (taken(v.id, v) && guardName(v, (id) => !taken(id, v), bound, false)) this.idGuard++;
       if (v.id !== idBefore) this.renamed(rec, idBefore);
     }
     let changed: Map<string, string> | null = null;
     for (const piece of created) {
-      const id = this.issuedId(piece.id, null, this.endedThrough(piece.id, created));
-      if (id === piece.id) continue;
-      (changed ??= new Map()).set(piece.id, id);
-      piece.id = id;
+      if (!taken(piece.id, piece)) continue;
+      const was = piece.id;
+      if (guardName(piece, (id) => !taken(id, piece), bound, true)) this.idGuard++;
+      (changed ??= new Map()).set(was, piece.id);
     }
     if (changed === null) return;
     const put = (ids: string[]): void => {
@@ -1239,8 +1261,6 @@ export class IslandImpl implements Island {
     const rec = this.newRec(vessel, options);
     this.insert(rec);
     this.sunToEnv(rec);
-    // The ended ids of its lineages, shared with the members of the same (src/sim/vessel/ended.ts).
-    this.shareEnded(rec);
     // The age of a member is the island's time since it came into being (the vessel package only counts the steps it is given).
     vessel.age = (this.tick - rec.bornTick) / TICKS_PER_SECOND;
     if (this.reference !== null) {
@@ -2078,7 +2098,7 @@ export class IslandImpl implements Island {
           for (const i of b.cutJoints) if (!(i >= 0 && i < twin.parts.length) || twin.parts[i]!.parent < 0) throw new TwinRefusal('joint');
           const ctx: StepContext = { ut: this.ut, env: this.envAt(s.rec, this.ut), instant: false, events: [], spawned: [] };
           const created = separateVessel(twin, b.cutJoints, [], ctx);
-          // (A replica issues the ids of its pieces as the server issued them, from the same members and the same retired ids.)
+          // (The pieces' ids are the vessel package's, as on the server; where the server's guard named one anew, as it did.)
           if (!takeIssuedIds(created, b.newVesselIds)) throw new TwinRefusal('ids');
           for (const piece of created) cut(piece, s, source);
           structureOf(twin);
@@ -4391,27 +4411,8 @@ export class IslandImpl implements Island {
     reseat: (rec: Rec, pieces: readonly Rec[]): void => {
       if (pieces.length > 0 && this.seats.size > 0) this.reseat(rec, pieces, null);
     },
-    /** The ids of what an operation's division brought into being are the island's to issue, before they are held against the operation's (`issue`). */
+    /** The ids of what an operation's division brought into being are final; the island's guard looks at them before they are held against the operation's (`issue`). */
     issue: (rec: Rec, idBefore: string, created: readonly Vessel[], events: readonly SimEvent[]): void => this.issue(rec, idBefore, created, events, undefined),
-    /**
-     * THE TWO OPERATIONS OF A WELD, on every holder alike (`Island.retiredIds`): a `remove` with the reason 'removed'
-     * names the member it took away (`ended`); a `replace` that is the very next operation executed, at the same
-     * tick, is the weld that member ended in (`welded`, once the replaced member holds the welded vessel, which keeps the
-     * ended id where it holds a craft of its lineage: src/sim/vessel/weld.ts), and the record of its vessel id goes to every
-     * member that holds a craft of its lineage (src/sim/vessel/ended.ts). Any other operation between the two forgets the
-     * name (`executeIslandOp` asks `welded` or `forget` for each).
-     */
-    ended: (vesselId: string): void => {
-      this.endedByOp = { tick: this.tick, vesselId };
-    },
-    welded: (): void => {
-      const e = this.endedByOp;
-      this.endedByOp = null;
-      if (e !== null && e.tick === this.tick) this.endedTo(endedOfId(e.vesselId));
-    },
-    forget: (): void => {
-      this.endedByOp = null;
-    },
     depart: (rec: Rec, reason: Departure['reason']): void => this.depart(rec, reason, this.ut),
     afterStructureChange: (rec: Rec): void => this.afterStructureChange(rec),
     pushEvents: (events: readonly SimEvent[]): void => {
@@ -4659,7 +4660,6 @@ export class IslandImpl implements Island {
     this.opSource.clear();
     this.opBorn.clear();
     this.pushedBy.clear();
-    this.endedByOp = null;
     this.own.length = 0;
     this.anchorLeft = false;
     this.pendingHandOver = null;

@@ -105,6 +105,13 @@ export interface CraftRuntime {
   parent: string | null;
   /** Instance id of the craft's root part: the part its identity goes with (the piece that holds it keeps the craft). */
   root: string;
+  /**
+   * THE ID A VESSEL OF THIS CRAFT ALONE BEARS (its SOLO id; contact-docking-14, vessel codec 6; ./ident.ts has the rule):
+   * `<origin craft>~<origin name>[~<count>]` of the part it was made with as root, at that count. ABSENT where it is the
+   * old rule's (`singleCraftVesselId`: a launched craft's own id; `<launched craft>~<root>` for a piece) - every craft of a
+   * world without welds. Kept for the craft's life, also when its root part is gone.
+   */
+  solo?: string;
   /** Next stage-stack entry to fire, lockout seconds left, queued delayed actions, seconds since the last staging action. */
   nextStage: number;
   stageLockout: number;
@@ -146,6 +153,20 @@ export interface PartRuntime {
   stress: number;
   /** Set on a part with a command module: crew, cockpit, cameras and the remote flag of this part. */
   command: CommandRuntime | null;
+  /**
+   * THE PART'S ORIGIN (contact-docking-14, vessel codec 6; ./ident.ts has the rules): the craft it was launched in and its
+   * name there, which no other part of the universe shares; set when the part comes into being and never written again.
+   * BOTH ABSENT where it is what the part's place says (`originOf`: the launched craft of its craft's id, its instance id) -
+   * every part that never passed through a weld. Both present or both absent.
+   */
+  originCraft?: string;
+  originName?: string;
+  /**
+   * THE COUNT OF THE PIECE CRAFT THIS PART HAS ROOTED (contact-docking-14; ./ident.ts): raised by one each time a division
+   * makes a new craft with the part as its root. ABSENT where it is what the part's place says (`rootedOf`: 1 for the root
+   * part of a piece craft, 0 otherwise).
+   */
+  rooted?: number;
 }
 
 /** Contact state of one probe that outlives a step: touching, under water, and the friction anchor in the body-fixed frame. */
@@ -239,8 +260,9 @@ export type SurfaceState = 'none' | 'prelaunch' | 'landed' | 'splashed';
 
 export interface Vessel {
   /**
-   * Runtime id (ARCHITECTURE section 3): the craft id for a whole single craft, `<craftId>~<root instance id>`
-   * for a piece of one craft without that craft's root, `a~<lowest id>~<tick>` for a vessel of two or more craft.
+   * Runtime id (ARCHITECTURE section 3): for a vessel of one craft its craft's SOLO id (`CraftRuntime.solo`: the craft id
+   * of a launched craft, `<origin craft>~<origin name>[~<count>]` of a piece's root part, ./ident.ts),
+   * `a~<lowest id>~<tick>` for a vessel of two or more craft.
    */
   id: string;
   name: string;
@@ -309,28 +331,18 @@ export interface Vessel {
    * structure of this part set is built (every probe free, every sphere dry, every surface exposed).
    */
   carried: CarriedState | null;
-  /**
-   * THE VESSEL IDS A WELD HAS ENDED THAT THIS VESSEL CAN DERIVE AGAIN (vessel codec version 5; way 2 of
-   * docs/handoff/contact-docking.md 17.3c, the lead's decision of 2026-12-08): ./ended.ts has the rule. Sorted by lineage,
-   * then root; empty for almost every vessel (and then not in the bytes). Never changed in place: a new array of new
-   * records is assigned.
-   */
-  endedIds: EndedRoot[];
   /** Derived, rebuilt after every structural change (a Structure, see structure.ts; null = stale). Holds no state of its own. */
   struct: unknown;
 }
 
 /**
- * ONE ROOT OF A LINEAGE WHOSE PIECES' IDS A WELD HAS ENDED (./ended.ts): the ids `<lineage>~<root>` (the first a division
- * derives for a piece rooted at a part named `root` of a craft of that lineage) and `<lineage>~<root>~<n>` for n from 2 to
- * `through` are never issued again for another craft.
+ * AN ENDED RECORD OF BYTES OF BEFORE (vessel codec 5's ENDED block, an island body of version 2 to 5's retired list): the
+ * ids `<lineage>~<root>` to `<lineage>~<root>~<through>` a weld had ended. Read into the counts of the parts they name
+ * (./ident.ts, `raiseByRecord`) and written from them in version 5; no vessel holds one.
  */
-export interface EndedRoot {
-  /** The launched craft at the top of the lineage (`launchedCraftId`). */
+export interface EndedRecord {
   lineage: string;
-  /** The instance id of the part the ended piece was rooted at. */
   root: string;
-  /** The highest generation ended: 1 for `<lineage>~<root>` alone, n for `<lineage>~<root>~<n>` and every one before it. */
   through: number;
 }
 

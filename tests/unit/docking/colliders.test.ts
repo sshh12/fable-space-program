@@ -201,7 +201,8 @@ function craft(id: string, stagesFired: number, r: Vec3, q: Quat = quat.identity
 
 describe('the colliders of a vessel', () => {
   it('every part has its pieces; the tree finds the pair that every pair gives', () => {
-    const a = craft('a', 0, v3.zero());
+    // (A craft id is never 'a', the prefix of an assembly's vessel id: src/sim/vessel/ids.ts `assertIssuedCraftId`.)
+    const a = craft('ca', 0, v3.zero());
     const A = collidersOf(a);
     expect(new Set(A.pieces.map((p) => p.part)).size).toBe(a.parts.length);
     expect(collidersOf(a)).toBe(A);
@@ -279,7 +280,7 @@ describe('the colliders of a vessel', () => {
   });
 
   it('costs microseconds per pair of vessels at arm length', () => {
-    const a = craft('a', 4, v3.zero());
+    const a = craft('ca', 4, v3.zero());
     const b = craft('b', 4, { x: 9, y: 0, z: 0 });
     const A = buildColliders(a);
     const B = buildColliders(b);
