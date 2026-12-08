@@ -13,7 +13,14 @@ STATE (the newest line is the truth):
   `MAX_STEPPED_RUN_TICKS` 2^16; one record 26 B in a frame of others; contact-docking's `opOfWire` given the arm
   `case 'stepped': return null`; the client's replica keeps the runs it is sent, no replay follows them yet). THE
   UNIVERSE'S BUILDER CAN NOW MAKE THE HOST'S STREAM CARRY THE RECORD (request universe-directory-38, its item 2).
-  The proof on its export (typecheck, tests/unit/net tests/unit/client tests/unit/server tests/universe): RUNNING.
+  THE PROOF ON ITS EXPORT (`at-head.mjs --commit=520d1558`, logs `out/scratch/netcode-client/b10/*-520d1558.log`):
+  `tsc -p tsconfig.node.json` clean; `tsc -p tsconfig.json` ONE error, tests/browser/terrain-core/turns.perf.spec.ts:228
+  (a Uint8Array as a BufferSource: not this commit's, the file untouched); tests/unit/client 33 files, 232 passed, 2
+  skipped; tests/unit/net + tests/unit/server 37 files passed, 3 failed, 1 skipped (258 passed, 5 failed, 2 skipped):
+  the KNOWN reds wreckStream.test.ts :375 :506 :537, and two that need what an export has not -
+  transport.test.ts:288 ('proxy exited 1') and server/headSnapshot.test.ts:26 - BOTH RED ALIKE ON THE PARENT'S EXPORT
+  (469deaf7: `parent-469deaf7-transport-head.log`); tests/universe 68 files passed, 1 failed (the known
+  docking-rows.test.ts :111 :142), 848 passed, 3 skipped.
 - ITEM 2 (the replica's replay by the schedule): NEXT. Items 3 (the session's level: waits for the universe's
   commit), 4 (the lines), 5 (the depth of the server's craft at the hard landings): not begun.
 
