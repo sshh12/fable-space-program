@@ -34,6 +34,13 @@ export const FERRY = 4;
 
 export interface HostRig extends Rig {
   host: UniverseHost;
+  /**
+   * WHETHER THE RIG'S HOSTS ARE HOSTS OF A SHARED UNIVERSE (`HostOptions.shared`: the case's own, else
+   * `HOST_RIG_SHARED=1`). A case that makes a host of its own beside the rig's (a second worker, a host an island
+   * migrates to) makes it with this: a shard's hosts are all shared, and a hand-over between a shared host and one
+   * that is not is no shape of the server's (F21: two-hosts.test.ts's second host was made without it).
+   */
+  shared: boolean;
   /** Radius of the low orbit the fixtures stand on, m. */
   leo: number;
   /** Events, fates and effects the host handed out, in order. */
@@ -114,6 +121,7 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, ask
   const out: HostRig = {
     ...base,
     host: new UniverseHost({ universe: portOver(base.u, port), ...options, terrain: terrainOf() }),
+    shared: options.shared ?? false,
     leo,
     events: [],
     fates: [],

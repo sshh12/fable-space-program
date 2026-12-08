@@ -44,6 +44,8 @@ async function flight(migrateAfter: number | null): Promise<{ hashes: string[]; 
         terrain: first.terrain,
         recordOps: true,
         padDuties: false,
+        // (Of the rig's kind: a shared host hands an island only to a shared one, `MigratingIsland.cut`.)
+        shared: rg.shared,
         // The vessels the directory holds outside islands are with the store: here, what the first host held of them.
         materialise: (rec) => {
           const at = first.vesselOf(rec.id);
@@ -107,6 +109,7 @@ describe('migration by value', () => {
           terrain: first.terrain,
           recordOps: true,
           padDuties: false,
+          shared: rg.shared,
           materialise: (rec) => {
             const at = first.vesselOf(rec.id);
             return at ? cloneVessel(at.vessel) : null;

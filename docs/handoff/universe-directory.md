@@ -10,12 +10,46 @@ state now: the rule of a replica, the remaining messages, the pressure rule's no
 pass on a grid, the rules fields; and what is NOT done: 0.F), and 3D (SECTION 0.00, which is the state now:
 the four adversarial cases written whole, the fuzzer's lane on real islands with the overlap invariant, the
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
-fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F20, FOLLOW NEWEST FIRST: SECTION F20 IS THE STATE NOW, F19's,
-F18's, F17's and F16's under it hold what F20 did not touch (F15 was
+fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F21, FOLLOW NEWEST FIRST: SECTION F21 IS THE STATE NOW, F20's,
+F19's, F18's, F17's and F16's under it hold what F21 did not touch (F15 was
 cut off at its start by the account's spend limit and left nothing); section 0.00000000000000000 (F14) holds the state
 it builds on; section 0.000000000000000 (F12) holds THE TRANSPORT CONTRACT of the directory seam for the server's
 builder (F13's and F14's sections say what they add to it); THE DIRECTORY SEAM after F8's section is the answer to
 the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
+
+## F21 (2026-12-08): A HAND-OVER CANNOT BE TOLD; THE ISLAND GATE WITH SHARED HOSTS; THE DAY'S REQUESTS. A RUNNING STATE: READ THIS FIRST
+
+**STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- AT THE START (HEAD 84c1bee8): src/universe and tests/universe clean against HEAD. Scratch: out/scratch/universe-directory/
+  f21/ (vitest.config.ts runs the probes of the directory against the tree the command runs in; F20's gate.mjs is used
+  from f20/ with labels written into f20/).
+- **ITEM 1, TWO HOSTS OF A SHARED UNIVERSE DISAGREED WITH ONE: TRACED AND CURED (commit below).** THE TRACE (probe
+  f21/p-twohosts.test.ts, .out.txt): Bob's island journal on one shared host against two hosts - with the second host
+  made NOT shared (the case as it stood) the first differing row is row 5, the rouse of Bob's resting island by his input:
+  one host `advance 112588900072 {to ..079, from ..072}` (the cut lands it on its grid - rate 2, stride 8 - at ..072, the
+  input stamped there), the second host `advance ..079` (no cut: to the clock's tick, the input stamped at ..079); made
+  shared, 0 rows differ. THE CAUSE WAS THE CASE'S: two-hosts.test.ts made its second (and third) host without
+  `shared`, so under `HOST_RIG_SHARED=1` a shared host handed the island to one that is not (every host of a shard is
+  shared: server/shard/core.ts, seam.ts). CURE: `HostRig.shared` (the rig's setting), the case's extra hosts and
+  migration.test.ts's made with it; THE PRODUCT REFUSES SUCH A HAND-OVER (`MigratingIsland.cut`, `immigrate` throws
+  before anything changes - the caller still holds the island by value; switch `migrate.cut`, case hand-over.test.ts).
+  THEN THE SWEEP (tests/universe/hand-over.test.ts, `HANDOVER_SEEDS` default 24, `HANDOVER_FROM`): seeded hand-overs of
+  Bob's island between two shared hosts and back, a pass at every up-time tick of a window round each hand-over with an
+  input at each (now or stamped ahead: queued across it), one just before or after the hand-over (some a stage), rates
+  1 to 4, resting or thrusting, a tight work bound in a third of the seeds; the same flight on one host. IT FOUND A
+  SECOND FAULT, OF THE PRODUCT: seeds 14 and 23 (work bound 1.2) - on one host Bob's island fell behind at ..040, on two
+  not (..042): THE RECEIVING HOST GAVE THE ISLAND A BUCKET OF ITS OWN (`h.work` undefined: a first pass's allowance), and
+  took a dilated island for one on its clock (`behind` false: it would never say `holdsAgain`). CURE: `MigratingIsland.
+  kept` - behind, the ground's wait and hold with the refusal told, catching up, the bucket - what `hosted/<island>`
+  holds for a restore (switch `migrate.kept`, twin red). PROOF (working tree): seeds 1-64 (20 s): 4,524 pass ends, 2,144
+  answers to inputs, 2,280 things told of the island (ops, events, acknowledgements), 3,216 rows that carry a decision -
+  0 differ; both journals replayed from the island as it first left are the island at the end; seeds 65-464 green
+  (t8, 120 s). NOT ROW FOR ROW, BY DESIGN AND SAID IN THE CASE: THE DIVISION OF THE `step` ROWS (in every seed) - a run
+  is cut where each host's batch writes it, at a checkpoint and at the hand-over (emigrate writes the open run, the
+  arriving bytes are the receiver's checkpoint); two hosts batch at moments of their own. Under the cut a replay derives
+  every forced step and an unforced one is written, so the replays agree (asserted). two-hosts.test.ts 5 of 5 shared and
+  not; migration.test.ts 2 of 2 shared and not. ONE RULE BROKEN: two trivial edits of hand-over.test.ts were made with
+  `sed` (an import name, a label), not the Edit tool; the file was read back and corrected with Edit.
 
 ## F20 (2026-12-08): A SHARED HOST'S RESTORE IS THE ISLAND THAT WAS KILLED; A PASS NEVER THROWS; REQUEST -44. A RUNNING STATE: READ THIS FIRST
 

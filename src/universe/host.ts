@@ -335,6 +335,25 @@ export interface MigratingIsland {
    * when no such account has given an input.
    */
   inputSeqs?: [accountId: string, seq: number][];
+  /**
+   * THE KIND OF HOST THAT LET IT GO (F21): a host of a shared universe lands its islands on the canonical cut, one
+   * that is not lands them anywhere (`HostOptions.shared`). An island handed from the one to the other rests and
+   * lands on another grid - the rouse of an input, and every landing after it, elsewhere (two-hosts.test.ts under
+   * `HOST_RIG_SHARED=1`, its second host made not shared: Bob's input applied at ..079 there and at ..072 on one
+   * host). `immigrate` refuses it before anything changes. Switch `migrate.cut`.
+   */
+  cut: boolean;
+  /**
+   * WHAT THE SENDING HOST DECIDED OF THE ISLAND AND NO RULE IMPLIES (F21; what `hosted/<island>` holds for a restored
+   * host, F20's `restore.work`): whether it is behind (U18), waiting for or held for the ground of a body (with the
+   * refusal its pilots were told), catching up after an outage, and the bucket of its work bound (`HostedIsland.work`;
+   * `at` is an up-time tick, which every host of a shard reads from one clock). Without them the receiving host gave
+   * the island a bucket of its own - an island that waited for its bucket stepped at once, and did not fall behind
+   * where the host that kept it did - and took a dilated island for one on its clock (one that caught up never held
+   * its clock again: `holdsAgain` is said by a host that knows it is behind). Absent: a host before F21.
+   * Switch `migrate.kept`.
+   */
+  kept?: { behind: boolean; terrainWait: boolean; terrainHold: boolean; terrainText: string | null; catchUp: boolean; work: { bucket: number; at: number; step: number } | null };
 }
 
 /** The seats of a vessel the directory holds with its pilots aboard (`UniverseHost.carried`). */
@@ -4647,7 +4666,9 @@ export class UniverseHost {
     this.flushRun(h);
     // Which members are copies made for this island of a vessel that another clock paces (the vessel itself is elsewhere).
     const clones = h.island.members.filter((m) => this.clones.has(m.vessel)).map((m) => m.vessel.id);
-    const out: MigratingIsland = { islandId, clockId: h.clockId, tick: h.island.tick, bytes: h.island.encode(), opSeq: h.opSeq, upkeepTick: h.upkeepTick, replan: [...h.replan].sort(), clones, orders: h.island.members.map((m) => [m.vessel.id, this.orderOf(m.vessel.id)]), seq: h.seq };
+    const out: MigratingIsland = { islandId, clockId: h.clockId, tick: h.island.tick, bytes: h.island.encode(), opSeq: h.opSeq, upkeepTick: h.upkeepTick, replan: [...h.replan].sort(), clones, orders: h.island.members.map((m) => [m.vessel.id, this.orderOf(m.vessel.id)]), seq: h.seq, cut: this.cut };
+    // (What this host decided of the island and no rule implies goes with it, as a restored host reads it from `hosted/<island>`.)
+    if (!ruleOff('migrate.kept')) out.kept = { behind: h.behind, terrainWait: h.terrainWait ?? false, terrainHold: h.terrainHold ?? false, terrainText: h.terrainText ?? null, catchUp: h.catchUp ?? false, work: h.work ? { ...h.work } : null };
     // (The island's queue is in its bytes; what the host answered of it goes with the island.)
     const queued = this.queuedInputs.get(islandId);
     if (queued) {
@@ -4683,11 +4704,16 @@ export class UniverseHost {
    */
   immigrate(m: MigratingIsland): HostedIsland {
     if (this.islands.has(m.islandId)) throw new Error(`universe host: island "${m.islandId}" is here already`);
+    // (Before anything changes: the caller still holds the island by value, for a host of its kind.)
+    if (m.cut !== this.cut && !ruleOff('migrate.cut')) throw new Error(`universe host: island "${m.islandId}" was let go by a host ${m.cut ? 'that lands on the canonical cut' : 'off the canonical cut'} and this host ${this.cut ? 'lands on it' : 'does not'}: it would land on another grid here (a shard's hosts are all of one kind, HostOptions.shared)`);
     const island = decodeIsland(this.islandDeps, m.bytes);
     if (island.tick !== m.tick) throw new Error(`universe host: the bytes of island "${m.islandId}" are of tick ${island.tick}, not of ${m.tick}`);
     island.recordOps = this.recordOps;
     island.canonicalCut = this.cut;
-    const h: HostedIsland = { id: m.islandId, island, clockId: m.clockId, journal: [], replan: new Set(m.replan), stepRun: 0, opSeq: m.opSeq, behind: false, upkeepTick: m.upkeepTick, terrainWait: false, terrainHold: false, terrainText: null, seq: m.seq, order: this.opened++, checkpointTick: m.tick, journalBytes: 0, stepped: 0, tail: null };
+    const kept = m.kept;
+    const h: HostedIsland = { id: m.islandId, island, clockId: m.clockId, journal: [], replan: new Set(m.replan), stepRun: 0, opSeq: m.opSeq, behind: kept?.behind ?? false, upkeepTick: m.upkeepTick, terrainWait: kept?.terrainWait ?? false, terrainHold: kept?.terrainHold ?? false, terrainText: kept?.terrainText ?? null, seq: m.seq, order: this.opened++, checkpointTick: m.tick, journalBytes: 0, stepped: 0, tail: null };
+    if (kept?.catchUp) h.catchUp = true;
+    if (kept?.work) h.work = { ...kept.work };
     this.islands.set(h.id, h);
     this.islandsVersion++;
     if (m.queued && m.queued.length > 0) this.queuedInputs.set(h.id, m.queued.map((q) => ({ ...q })));

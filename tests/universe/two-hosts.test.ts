@@ -13,7 +13,10 @@
  * shape: ./portRig.ts), an `IslandStream` beside each host, ONE `DirectoryDocuments` and ONE `TakeJoin` where the
  * directory stands. THE PLACEMENT is the server's of today: every island of a clock about a body on one host.
  * Ann flies on the live clock, on the first host (which also holds what is outside the islands); Bob flies on a
- * clock of his own, and his island is migrated to the second host before his session is handed anything.
+ * clock of his own, and his island is migrated to the second host before his session is handed anything. THE SECOND
+ * HOST IS OF THE RIG'S KIND (`HostRig.shared`; F21): made not shared under `HOST_RIG_SHARED=1` it was handed an island
+ * of the canonical cut and landed it on no grid - Bob's input applied at ..079 there and at ..072 in one isolate (the
+ * first differing row of his journal the rouse's `advance`); a host refuses that hand-over now (`MigratingIsland.cut`).
  *
  * THE LINE: the same script flown in one isolate (one host that holds the `Universe`, `HostMessages`) and on the
  * two hosts hands every session THE SAME MESSAGES, ENTRY FOR ENTRY, bytes included: every take and every key.
@@ -69,7 +72,7 @@ async function flown(hosts: 1 | 2): Promise<Flown> {
   const streams = new Map<string, IslandStream>();
   if (hosts === 2) {
     // THE SECOND HOST, over a mirror and an endpoint of its own on the one directory; Bob's island goes to it by value.
-    const second = new UniverseHost({ universe: mirrorPort(rg.u, { alone: true }), terrain: rg.host.terrain, recordOps: true, padDuties: false });
+    const second = new UniverseHost({ universe: mirrorPort(rg.u, { alone: true }), terrain: rg.host.terrain, recordOps: true, padDuties: false, shared: rg.shared });
     const ends = mirrorEnds(second.u)!;
     ends.endpoint.listen((effect, at) => documents.effect(effect, at));
     const stream = new IslandStream(second, { told: (effect, at) => ends.port.told(effect, at) });
@@ -141,7 +144,7 @@ async function secondHostGone(): Promise<{ first: Effect[]; waited: Effect[]; bo
   expect(rg.u.timeRequest('bob', Math.floor(rg.u.tickOf(clock)), { kind: 'setRate', warpIndex: WARP_LEVELS.indexOf(2) })).toMatchObject({ ok: true });
   rg.host.settle();
   const bob = rg.u.vessels.get('beta')!.islandId!;
-  const options = { terrain: rg.host.terrain, recordOps: true, padDuties: false };
+  const options = { terrain: rg.host.terrain, recordOps: true, padDuties: false, shared: rg.shared };
   const second = new UniverseHost({ universe: mirrorPort(rg.u, { alone: true }), ...options });
   const ends = mirrorEnds(second.u)!;
   ends.endpoint.listen((effect, at) => documents.effect(effect, at));
