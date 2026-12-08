@@ -1,5 +1,20 @@
 # Hand-off: fleet-pads (the launch hardware of every pad; running state)
 
+## Builder 4 (from 2026-12-08; the lead's items 1 to 5)
+
+STATE (builder 4, always true): ITEM 1 (the white disc in a nozzle) UNDER WAY - its reproduction spec written
+(tests/browser/vehicle/nozzle-cool.spec.ts: the real session's flight of qa-trans-earth with and without the effects
+package, and every engine in the vehicle lab), its first run on the pages of HEAD in progress. Nothing of the
+product changed yet. Items 2 to 5 not begun.
+
+| Item | State | Commit |
+|---|---|---|
+| 1 The nozzle's white disc | under way: reproduction | - |
+| 2 The site's main-thread cost on the pad | not begun | - |
+| 3 vehicle-pad-17 (the frame's one upload budget) | not begun | - |
+| 4 The turntable, every craft | not begun | - |
+| 5 A Kestrel docked at the Atoll | not begun | - |
+
 ## Builder 3 (from 2026-12-08; the lead's items 1 to 5)
 
 STATE (builder 3, always true): A MISS OF MINE FIRST - c9b6ff59 (item 2) LEFT 13 RED ROWS IN OTHER PACKAGES (found by
