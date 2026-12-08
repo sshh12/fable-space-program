@@ -118,9 +118,17 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   test.ts` (contact-docking's own fixture header, cured by its e8e1b41b, a later commit). THE GOLDEN FLIGHT ON THE
   EXPORT OF c4361d56 (at-head, the lead's form since b5a23fe1; `m6-c4361d56.log`): 38 of 39, d534fd6218d2189d,
   596,915 steps, nominal.json written during the run; the one red the tile-identity line.
-- THE LANES ON 4b1bd168 (F14's item 1: the island gate over the mirror, the restore lane in process and over the
-  mirror; through at-head, `l4b-*`, `l4br-*`, `l4brm-*` in out/scratch/universe-directory/f16): flying in that order
-  when this was written; their counts are to be held to the regression table of F14's section.
+- THE LANES ON 4b1bd168 (F14's item 1; through at-head; out/scratch/universe-directory/f16): THE ISLAND GATE OVER THE
+  MIRROR: 3,000 sequences, 0 failed, ITS DONE LINE F14's IN-PROCESS LINE ON 4b1bd168 TO THE CHARACTER (`l4b-*`,
+  2,312 s); THE RESTORE LANE IN PROCESS: 1,000 sequences, 5,996 kills and restores, 39,975 operations compared, 0
+  SEQUENCES DIFFER (`l4br-*`, 1,019 s), F11's, F12's and F14's counts to the digit. THE RESTORE LANE OVER THE MIRROR:
+  NOT FLOWN (the lead's rule from 1f171aa8: a gate job under twenty minutes; it is to be flown in two runs of 500
+  sequences, `--env FUZZ_ISLAND_FROM=1|501 --env FUZZ_ISLAND_RESTORE_SEQUENCES=500`).
+  HOW LONG EACH LANE TAKES ON THIS MACHINE (one cpu slot, others busy): the island gate in process 1,019 to 1,285 s
+  for 3,000 (cut: 2 x 1,500); over the mirror 2,114 to 2,312 s (cut: 4 x 750); the restore lane in process 1,019
+  to 1,336 s for 1,000 (cut: 2 x 500); over the mirror about 2,000 s (cut: 2 x 500, about 1,000 s each). `gate.mjs` of
+  out/scratch/universe-directory/f16 takes `--env FUZZ_ISLAND_FROM=<n> --env FUZZ_ISLAND_SEQUENCES=<n>` (or
+  `FUZZ_ISLAND_RESTORE_SEQUENCES`) for the ranges; a range's DONE line counts that range: add them.
 - GROUP B (i), THE FIRST-TOUCH COMMIT, WITH ITS CURE: BUILT, commit "universe-directory: (F16) THE FIRST TOUCH COMMITS
   A RESERVED COPY ...": `UniverseHost.firstTouch` as below, AND THE COPIES ONE ADVANCE TOUCHED ARE COMMITTED TOGETHER
   (`holder.commit(islandId, epoch, vesselId, together)`; `claims.commit`'s U5 loop skips them; switches
