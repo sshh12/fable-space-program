@@ -1,0 +1,9 @@
+{
+  "generator": "structure.thrust",
+  "params": {
+    "skin": "carbon",
+    "inner": "primer",
+    "wall": 0.05,
+    "shieldRadius": 1.25
+  }
+}

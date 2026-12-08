@@ -1,0 +1,12 @@
+{
+  "generator": "capsule.mouldline",
+  "params": {
+    "mouldLine": "visuals/shared/kestrel-mouldline",
+    "backShell": "blanket",
+    "closeOut": "shell-panel",
+    "heatShield": "blanket-base",
+    "heatShieldCharred": "blanket-base",
+    "windowFrame": 0.022,
+    "placards": "flag@128,0.7,0.24;flag@308,0.7,0.24;hatch@148,1.2,0.045;nostep@52,0.4,0.09"
+  }
+}

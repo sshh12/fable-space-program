@@ -1,10 +1,12 @@
 # Hand-off: fleet-models (models of the fleet's parts; running state)
 
-STATE (always true): started 2026-12-07. PRESENTABLE: `meridian-lunar` (before this package), `solstice-kestrel`
-and `solstice-atoll` (6cca7845, pictures accepted by the lead), `solstice-pelican` and `azimuth-pathfinder` (step 2
-of the log). NEXT: the pictures of step 2, then the three Meridian 9 m vehicles (their visual files are written and
-pass the unit suites in the working tree; committed as step 3). Open request: docs/requests/fleet-data-9.md (the
-Kestrel LF's tower on its port, the Atoll's aft port inside the hull).
+STATE (always true): started 2026-12-07. PRESENTABLE: ALL EIGHT. `meridian-lunar` (before this package),
+`solstice-kestrel` and `solstice-atoll` (6cca7845, pictures accepted by the lead), `solstice-pelican` and
+`azimuth-pathfinder` (6304db4c, 7fddf9cb; pictures sent), `meridian-egret`, `meridian-albatross`,
+`meridian-pelican-heavy` (step 3). `dock-adapter-h-c` (in no vehicle) has its model too: no part is without one.
+NEXT: the pictures of step 3, B15 (request vehicle-pad-15), the image gate, the flown lift-off, the turntable.
+Open request: docs/requests/fleet-data-9.md (the Kestrel LF's tower on its port, the Atoll's aft port inside the
+hull).
 
 ## The three families' looks (decided before modelling; held to)
 
@@ -40,7 +42,8 @@ the climbing craft, with a picture at +5 s.
 | Step | What | Commit |
 |---|---|---|
 | 1 | Solstice launcher (`solstice-s1`, `solstice-interstage`), `adapter-4m-6m6`, `kestrel-sm-fairing`, `fairing-6m6-ogive`; the docking hardware of 88609907 brought inside its bounds (`atoll-core` 2.29 m against 2.2 with its dish stowed on the forward cone, `dock-port-c`/`-h` without the skirt under the base, `rcs-quad-220`/`-440` 0.269 m against 0.28 and their plate 12 mm under the base); `solstice-kestrel` and `solstice-atoll` presentable | 6cca7845 |
-| 2 | `pelican-tank` (module.hab: an MLI-wrapped tug body with radiators, fill couplings, a boss under its side port); the Azimuth family: `azimuth-s1`, `azimuth-s2` (with its RCS blocks), `azimuth-interstage`, `azimuth-payload-adapter`, `azimuth-fairing`, `launch-clamp-s` (the heavy clamp's drawing stretched), `wren-1` / `wren-1v` (one chamber, two bells), `lyra-k`, `pathfinder-bus` (new generator `probe.bus`); the lead's three notes on step 1; `solstice-pelican` and `azimuth-pathfinder` presentable | this commit |
+| 2 | `pelican-tank` (module.hab: an MLI-wrapped tug body with radiators, fill couplings, a boss under its side port); the Azimuth family: `azimuth-s1`, `azimuth-s2` (with its RCS blocks), `azimuth-interstage`, `azimuth-payload-adapter`, `azimuth-fairing`, `launch-clamp-s` (the heavy clamp's drawing stretched), `wren-1` / `wren-1v` (one chamber, two bells), `lyra-k`, `pathfinder-bus` (new generator `probe.bus`); the lead's three notes on step 1; `solstice-pelican` and `azimuth-pathfinder` presentable | 6304db4c, 7fddf9cb |
+| 3 | The Meridian 9 m vehicles: `tank-lh2-9m` (white-foam cruiser tanks, cryocooler fairings, a ribbed forward deck cone for the depot's avionics ring), `nose-cap-9m` (cork-nosed tangent ogive, MERIDIAN wordmarks), `adapter-9m` (carbon interstage over the reactors), `thrust-structure-9m` (`structure.thrust`: thrust cones, three shadow shields, beams, feed lines), `truss-9m` (`structure.truss`: longerons and diagonals, radiators, RCS spheres, port rings, quad brackets, floodlight), `canopus-n` (`engine.liquid` reactor: pressure vessel, shield, drum actuators, long regenerative bell and radiative extension), `albatross-hab` (module.hab: windows, rails, dish on the forward cone), `egret-tank` (lander.descent: the four lobes the quads stand on), `egret-cabin` (the Kestrel mould line closed by a flat aft bulkhead, white blankets); `dock-adapter-h-c` (`dock.adapter`: an H mechanism turned over under a C one on a ribbed tunnel) | this commit |
 
 ## Generators changed (every change leaves the lunar stack's models byte-identical: a hash of every model of every LOD of its parts, before and after, out/scratch/fleet-models/hashmodels.ts)
 
@@ -81,8 +84,8 @@ the climbing craft, with a picture at +5 s.
 
 ## Not yet done (in order)
 
-Pictures of the two Solstice vehicles; `solstice-pelican`; `azimuth-pathfinder` (and its eight parts);
-`meridian-egret`, `meridian-albatross`, `meridian-pelican-heavy` (the 9 m parts, the NTR, cabins, tanks);
-`dock-adapter-h-c` (in no vehicle); staging sequences; the menu turntable; requests vehicle-pad-15 B15 and B14.
+Pictures of step 3; B15 committed with its case; the image gate after the vehicles; the flown lift-off
+(fleet-liftoff.spec.ts); the menu turntable (fleet-turntable.spec.ts); B14 is the effects package's (the canopies,
+cut ones on the water included, are drawn by src/render/vfx/chutes.ts): not taken here.
 No new marking could be added: the decal atlas is baked by tools/vehicle (not this package's path); the new
 families wear the library's generic markings (flag, stencils, placards), no wordmark of their own.

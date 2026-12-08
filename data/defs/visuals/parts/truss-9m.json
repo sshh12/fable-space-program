@@ -1,0 +1,15 @@
+{
+  "generator": "structure.truss",
+  "params": {
+    "baseInset": 0.1,
+    "longerons": 12,
+    "struts": "carbon",
+    "radiator": "paint-white",
+    "frames": "2.5",
+    "radiators": "paint-white@0,0.4,2.3,2.6;paint-white@180,0.4,2.3,2.6;paint-white@0,2.7,4.6,1.7;paint-white@180,2.7,4.6,1.7",
+    "ports": "90,3.5,1.45,2.89;270,3.5,1.45,2.89",
+    "quads": "45,2.0,3.58;135,2.0,3.58;225,2.0,3.58;315,2.0,3.58",
+    "deckY": 0.9,
+    "floodlight": "300,4.2"
+  }
+}

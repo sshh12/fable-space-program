@@ -1,0 +1,21 @@
+{
+  "generator": "fairing.petals",
+  "params": {
+    "nose": "ogive",
+    "shoulderY": 9.0,
+    "tipRadius": 0.55,
+    "wall": 0.05,
+    "edgeGap": 0.014,
+    "baseRingDepth": 0.09,
+    "frameYs": "1.4;2.7;4.6;5.9;7.2;8.4",
+    "hinges": "0.33,0.67",
+    "skin": "skin-white",
+    "shoulder": "cork",
+    "liner": "blanket",
+    "variants": 2,
+    "bands0": "paint-navy@1..179,6.7..6.86",
+    "decals0": "wordmark@90,4.6,0.9;flag@40,8.0,0.9;roundel@140,8.0,1.2",
+    "bands1": "paint-navy@1..179,6.7..6.86",
+    "decals1": "wordmark@90,4.6,0.9;serial@90,3.3,0.35"
+  }
+}

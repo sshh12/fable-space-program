@@ -1,0 +1,20 @@
+{
+  "generator": "module.hab",
+  "params": {
+    "skin": "blanket",
+    "ends": "blanket",
+    "aftCone": 0.35,
+    "fwdCone": 1.0,
+    "frames": "2.4;4.6",
+    "panels": "paint-white@90,2.3,1.7,3.4,0.25;paint-white@270,2.3,1.7,3.4,0.25;paint-navy@0,1.4,1.3,1.6,0.27;paint-navy@180,1.4,1.3,1.6,0.27",
+    "handrails": "45,0.8,6.6;135,0.8,6.6;225,0.8,6.6;315,0.8,6.6;15,3.0,6.6;195,3.0,6.6",
+    "railStandoff": 0.075,
+    "windows": "0,5.55,0.17;90,5.55,0.17;180,5.55,0.17;270,5.55,0.17;30,6.4,0.12;330,6.4,0.12",
+    "antenna": "200,0.5,0.34",
+    "floodlight": "120,6.4",
+    "floodDepth": 0.08,
+    "raceways": "steel-brushed@60,0.5,6.8,0.12,0.045;steel-brushed@240,0.5,6.8,0.12,0.045",
+    "umbilicals": "300,0.9,0.36,0.3,2",
+    "vents": "160,6.8,0.03,0.07"
+  }
+}

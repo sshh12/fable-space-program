@@ -1,0 +1,22 @@
+{
+  "generator": "engine.liquid",
+  "params": {
+    "reactor": true,
+    "reactorRadius": 0.55,
+    "expansion": 200,
+    "injectorDepth": 0.66,
+    "chamberLength": 1.6,
+    "pumps": 1,
+    "pumpLength": 0.7,
+    "bands": 9,
+    "hotFrom": 0.45,
+    "hotScale": 1,
+    "sootSeconds": 0,
+    "exitAngleDeg": 6,
+    "gasSide": "tinted",
+    "bell": "nozzle-wall",
+    "extension": "nozzle-ext",
+    "lod1Pixels": 420,
+    "lod2Pixels": 30
+  }
+}
