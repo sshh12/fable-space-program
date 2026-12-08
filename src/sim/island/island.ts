@@ -2995,6 +2995,12 @@ export class IslandImpl implements Island {
    * protects. An unreserved copy ('none') and a committed one ('committed') are debris here alike, as every unreserved
    * copy was until island codec version 4: what is due of them did not change with the weld rule.
    */
+  /** A PIECE OF DEBRIS by what it is (one craft that left another, nothing of it commands; free and whole), whoever attends or protects it: what the protection cap counts. */
+  private pieceOfDebris(rec: Rec): boolean {
+    const v = rec.vessel;
+    return v.hold === null && !v.destroyed && v.parts.length > 0 && v.crafts.length === 1 && v.crafts[0]!.parent !== null && isDebris(v);
+  }
+
   private debris(rec: Rec): boolean {
     if (rec.removed || rec.attended || rec.pilot !== null || (rec.reservation !== 'none' && rec.reservation !== 'committed') || rec.protected) return false;
     const v = rec.vessel;
@@ -3778,6 +3784,18 @@ export class IslandImpl implements Island {
         const rec = this.rec(input.vesselId);
         if (!rec) return refuse('No vessel');
         if (rec.protected === input.on) return ok;
+        // THE CAP (the lead's decision of 2026-12-08 on review 2's finding 4): a protected piece of debris keeps every
+        // pair it is in out of the weld backstop, so A PROTECTED PIECE MUST NOT UN-BOUND A PILE. Protection is of the piece
+        // a pilot targets or sits in - the host protects few: the island protects AT MOST `contactPairBudget` PIECES OF
+        // DEBRIS AT ONCE (the backstop's own number: as many protected pieces as the pairs it lets stand) and refuses a
+        // protection beyond it, in words. A vessel that is no piece of debris (a craft) is never counted nor refused: the
+        // weld rule never takes one.
+        if (input.on && this.pieceOfDebris(rec)) {
+          const cap = this.deps.rules.contact.contactPairBudget;
+          let protectedPieces = 0;
+          for (const r of this.recs) if (!r.removed && r.protected && this.pieceOfDebris(r)) protectedPieces++;
+          if (protectedPieces >= cap) return refuse(`Protection cap: ${protectedPieces} pieces of debris protected already, the most the island protects (the contact pair budget, ${cap})`);
+        }
         rec.protected = input.on;
         // The flag is the member's state and a replica is not given the host's inputs: it is told the member at the next
         // control tick, in whichever form the island tells it (the flag is among the member's items in both).

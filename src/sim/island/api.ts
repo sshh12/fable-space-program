@@ -260,7 +260,10 @@ export type IslandInput =
    * targets or has selected, a row owned in a slot - what the island cannot read off the member. Applied at its tick
    * like every input; its result is THE MEMBER'S FLAG (`IslandMember.protected`), state in the island's bytes and
    * hash (island codec version 3) and in the member's outcome blobs. Refused, changing nothing, for an id that is no
-   * member ('No vessel'). The rule of what it protects from: `Island.weldable`.
+   * member ('No vessel'). The rule of what it protects from: `Island.weldable`. THE CAP (review 2's finding 4): the island
+   * protects at most `contact.contactPairBudget` pieces of debris at once and refuses a protection of a piece beyond it
+   * ('Protection cap: ...'): a protected piece keeps its pairs out of the weld backstop, so few may be. A craft is never
+   * counted nor refused.
    */
   | (InputBase & { kind: 'protect'; vesselId: string; on: boolean });
 

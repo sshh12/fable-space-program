@@ -25,6 +25,9 @@ import { singleCraftVesselId } from '@/sim/vessel/ids';
 import { weldDebris } from '@/sim/vessel/weld';
 import { input, islandAt, loadLibrary, orbiter, PILOT, protect as protectMember, replicaAgrees, setup, TICK0, type Setup } from '../sim-island/helpers';
 
+/** The same rules with nothing to weld for: the vessel budget and the pair budget out of reach (the island that welds nothing). */
+const unwelded = (d: IslandDeps): IslandDeps => ({ ...d, rules: { ...d.rules, docking: { ...d.rules.docking, islandVesselBudget: 1e9 }, contact: { ...d.rules.contact, contactPairBudget: 1e9 } } });
+
 const EARTH_MU = 3.986004418e14;
 const LEO = 6_371_000 + 400_000;
 const SPEED = Math.sqrt(EARTH_MU / LEO);
@@ -153,8 +156,8 @@ describe('fragment merging in an island over its vessel budget', () => {
     return out;
   }
 
-  function build(order: (n: number) => number[] = (n) => [...Array(n).keys()], protect: string[] = []): Island {
-    const island = createIsland(deps(), { id: 'i-1', tick: TICK0 - 5, bodyId: 'earth' });
+  function build(order: (n: number) => number[] = (n) => [...Array(n).keys()], protect: string[] = [], d: IslandDeps = deps()): Island {
+    const island = createIsland(d, { id: 'i-1', tick: TICK0 - 5, bodyId: 'earth' });
     island.recordOps = true;
     const all = members();
     for (const i of order(all.length)) island.add(all[i]!.vessel, all[i]!.pilot ? { pilot: all[i]!.pilot, attended: true } : {});
@@ -190,9 +193,9 @@ describe('fragment merging in an island over its vessel budget', () => {
   it('welds debris down to the budget at the first control tick, lightest into nearest: never the piloted craft, a launched craft, a protected piece or a piece out of reach; the lineage, the event and the two operations of every weld; mass and momentum as in the island that welds nothing', () => {
     const island = build((n) => [...Array(n).keys()], ['wreck-03~' + pieces[3 % 2]!.crafts[0]!.root]);
     const kept = island.members.find((m) => m.vessel.id.startsWith('wreck-03~'))!.vessel.id;
-    // The same island with every piece protected: it welds nothing, and is what the debris would be.
-    const plain = build();
-    for (const m of plain.members) protectMember(plain, m.vessel.id);
+    // The same island with nothing to weld for (review 2's protection cap: protecting every piece, as this did, is refused
+    // past the contact pair budget): it welds nothing, and is what the debris would be.
+    const plain = build(undefined, [], unwelded(deps()));
     expect(island.members).toHaveLength(COUNT);
     const reports = toControlTick(island);
     toControlTick(plain);
@@ -285,9 +288,9 @@ describe('200 members', () => {
     const island = createIsland(s.deps, { id: 'i-1', tick: TICK0 - 5, bodyId: 'earth' });
     island.recordOps = true;
     cloud(island);
-    const plain = createIsland(s.deps, { id: 'i-1', tick: TICK0 - 5, bodyId: 'earth' });
+    // (The island that welds nothing: nothing to weld for. Protecting every piece is refused past the contact pair budget.)
+    const plain = createIsland(unwelded(s.deps), { id: 'i-1', tick: TICK0 - 5, bodyId: 'earth' });
     cloud(plain);
-    for (const m of plain.members) protectMember(plain, m.vessel.id);
     expect(island.members).toHaveLength(201);
     const us = (fn: () => void): number => {
       const t0 = process.hrtime.bigint();
