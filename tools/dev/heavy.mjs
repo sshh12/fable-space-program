@@ -26,8 +26,10 @@
  *             and tripled under three vitest runs (the lighting pipeline 12.2 s where it is 3.7 to 4.6 s on a
  *             quiet machine, 2026-12-07). It waits until every such slot is free; a job of another class that
  *             comes AFTER it waits behind it (so it cannot be starved), a job that came before it finishes
- *             first. It may run INSIDE its own stack (the stack outside, the quiet job inside). Everything
- *             else stands still while it runs: keep it short (under ten minutes), one at a time.
+ *             first. While ANOTHER stack is up it cannot start and lets later cpu, gpu and bake jobs go (a
+ *             stack's run lasts up to half an hour); a later stack always waits behind it. It may run INSIDE
+ *             its own stack (the stack outside, the quiet job inside). Everything else stands still while it
+ *             runs: keep it short (under ten minutes), one at a time.
  *   bake   1  Python or Node data bakes with worker pools (keep each pool at 6 workers or fewer)
  *   stack  1  the local stack (ARCHITECTURE 16.4): host processes with an embedded Postgres, or the docker
  *             compose form. ALWAYS ONE, with no override: the two forms never run together and never twice.
@@ -220,8 +222,8 @@ function tryAcquire(cls, label) {
  * and is removed here as a waiter of its own class would remove it (a stale file would otherwise be looked at
  * on every poll).
  */
-function excludedBy(cls) {
-  for (const other of EXCLUDES[cls] ?? []) {
+function excludedBy(cls, others = EXCLUDES[cls] ?? []) {
+  for (const other of others) {
     for (let i = 0; i < CAPS[other]; i++) {
       const file = slotFile(other, i);
       if (HELD_BY_ANCESTORS.includes(path.basename(file))) continue;
@@ -306,9 +308,11 @@ const TICKET_STALE_MS = 30_000;
 const queueKey = QUEUE_OF[cls] ?? cls;
 const ticketName = `queue-${queueKey}-${String(t0).padStart(15, '0')}-${process.pid}.ticket`;
 const ticketFile = path.join(lockDir, ticketName);
-function touchTicket() {
+/** Second line of a quiet waiter's ticket while another stack stands in its way (see the waiting loop). */
+const YIELDS = 'YIELDS: a stack is up';
+function touchTicket(note = '') {
   try {
-    fs.writeFileSync(ticketFile, label);
+    fs.writeFileSync(ticketFile, note ? `${label}\n${note}` : label);
   } catch {
     /* the order is best effort: without a ticket this waiter simply competes as before */
   }
@@ -324,8 +328,11 @@ function dropTicket() {
 function ticketTime(name) {
   return Number(/-(\d{15})-\d+\.ticket$/.exec(name)?.[1] ?? Number.NaN);
 }
-/** Name of an older live ticket of the line named (this waiter's own by default), or null when none stands before this waiter. */
-function olderWaiter(line = queueKey) {
+/**
+ * Name of an older live ticket of the line named (this waiter's own by default), or null when none stands before
+ * this waiter. `holding`: only a ticket that does not say it yields counts.
+ */
+function olderWaiter(line = queueKey, holding = false) {
   let names;
   try {
     names = fs.readdirSync(lockDir);
@@ -345,7 +352,18 @@ function olderWaiter(line = queueKey) {
     } catch {
       continue; // removed meanwhile
     }
-    if (fresh && Number.isInteger(pid) && alive(pid)) return name;
+    if (fresh && Number.isInteger(pid) && alive(pid)) {
+      if (holding) {
+        let text;
+        try {
+          text = fs.readFileSync(file, 'utf8');
+        } catch {
+          continue; // removed meanwhile
+        }
+        if (text.split('\n').includes(YIELDS)) continue;
+      }
+      return name;
+    }
     try {
       fs.unlinkSync(file);
     } catch {
@@ -362,13 +380,19 @@ for (;;) {
   const freeGb = os.freemem() / GB;
   const waitedMin = (Date.now() - t0) / 60_000;
   const memoryOk = freeGb >= MIN_FREE_GB || waitedMin >= MAX_WAIT_MIN;
-  touchTicket();
+  // A QUIET WAITER YIELDS WHILE ANOTHER STACK IS UP. A stack's run lasts up to half an hour and the quiet job
+  // cannot start beside it; holding every later job back for that long stalls the machine for nothing
+  // (2026-12-07: five builders' test runs stood behind a quiet job that stood behind a stack). So while a stack
+  // that is not its own is up, the quiet waiter's ticket says YIELDS and later cpu, gpu and bake jobs go; from
+  // the poll that finds no such stack its ticket holds them back, and it starts when those then running end.
+  // A LATER STACK always waits behind a quiet waiter (or the stacks of a series would starve it).
+  touchTicket(cls === QUIET && excludedBy(cls, ['stack']) !== null ? YIELDS : '');
   // The line: a nested job in the quiet class does not stand in it (its parent holds a slot the others of
   // that line wait for; the slot's exclusive creation still admits one). A job of another class that is not
-  // nested waits behind every quiet waiter that came before it.
+  // nested waits behind every quiet waiter that came before it and holds.
   const nested = HELD_BY_ANCESTORS.length > 0;
   const inLine = cls === QUIET && nested ? null : olderWaiter();
-  const behindQuiet = cls === QUIET || nested ? null : olderWaiter(QUIET);
+  const behindQuiet = cls === QUIET || nested ? null : olderWaiter(QUIET, cls !== 'stack');
   if (memoryOk && inLine === null && behindQuiet === null && excludedBy(cls) === null) {
     lock = tryAcquire(cls, label);
     if (lock) {
