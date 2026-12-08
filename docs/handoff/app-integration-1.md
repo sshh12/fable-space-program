@@ -6,6 +6,13 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-08 ~17:40Z, BUILDER 6: THE IMAGE GATE (compare only, gpu-shared, PAGES OF ca560fd9, which hold the giants'
+  registration and the stage's fade; log b6-g2-image-gate.log): 29 CLEAN, sweep-app-pad (the game's page) within
+  its tolerance; FOUR NOT CLEAN, ALL ON THE INTEGRATION LAB'S PAGES (labs/integration: no file of this package is
+  in them): pad-noon (8,972 px), pad-sunset (6,189 px) and shoreline (23,949 px) differ ONLY ALONG THE COASTLINE
+  (diff pictures out/screens/app-integration-1/baselines/*.diff.png: the ocean's shallow water - second-site's
+  ocean commits 1600c2ff, 37980769..19c98964); ascent-cloud-deck TIMED OUT waiting for the lab page to be idle (180 s;
+  it was clean on 72ee29c1 in b5's gate). Nothing of mine moved a pixel.
 - 2026-12-08 ~15:00Z, BUILDER 6, SECOND LIST (the lead's items A to F after the report), RUNNING. BUILT, NOT FLOWN
   YET: (A) request app-integration-41's host side - menu.ts `heroShown` (what the stage draws: the turntable's craft
   once the vessel feature draws it, 'earth' while its ground is on its way - the production page's "Choose a craft"
