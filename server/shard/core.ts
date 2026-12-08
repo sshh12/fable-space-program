@@ -38,7 +38,7 @@ import type { CheckpointCadence, StoredUniverse, UniverseTimeSource } from '@/co
 import { padOf, padsOf as sitePads } from '@/core/defs/sites';
 import { hashLibrary } from '@/core/defs/hash';
 import { quat } from '@/core/math/quat';
-import { v3 } from '@/core/math/vec3';
+import { v3, type Vec3 } from '@/core/math/vec3';
 import { canonicalPoseOp, decodeFrame, nearAttitude, quantizePose } from '@/net';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { utOfTick } from '@/sim/clock';
@@ -46,7 +46,7 @@ import { dirFromLatLon } from '@/sim/frames/bodyFrames';
 import { ISLAND_CODEC_VERSION, type IslandCommand } from '@/sim/island';
 import { BodyFrames } from '@/sim/island/frames';
 import { placeStart, warmStartSurface } from '@/sim/island/start';
-import { cloneVessel, type Vessel } from '@/sim/vessel';
+import { cloneVessel, structureOf, type Vessel } from '@/sim/vessel';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { CODEC_VERSION } from '@/sim/vessel/codec';
 import type { MigrationRegistry } from '@/sim/vessel/migrations';
@@ -173,6 +173,34 @@ const SLOW_PASSES_KEPT = 32;
 const DEBRIS_TOLD_KEPT = 4096;
 /** How many of an account's newest lever samples are remembered by the host's number (five seconds of sixty a second: the input buffer's span). */
 const HOST_SEQS_KEPT = 300;
+/**
+ * THE COLLISION SURFACE UNDER A PAD IS WARMED IN SLICES BEFORE A CRAFT IS BUILT ON IT (`awaitPadSurface`; builder 17
+ * of server-persistence, the lead's item 4: "a spawn's pass holds the shard's thread 40 to 60 ms"). The craft's own
+ * `warmStartSurface` (src/sim/island/start.ts) builds the collision surface under it in the pass that seats it, and
+ * on a pad whose surface is cold that is the whole of the pass's length: 65 to 85 ms of the development machine on
+ * the baked tiles for the stack's vehicle (about 15,000 vertices; the vehicle's build, the pad's height and the
+ * directory's part under 2 ms together; tests/unit/server/padSurface.test.ts). A request that names such a pad waits
+ * instead, and every pass evaluates at most this many vertices of it (`TerrainProvider.prewarmCollision`'s own count
+ * budget: about 4.5 ms of that machine, some 4.4 us a vertex) until none is missing; then it is carried out, and the
+ * craft's warm-up finds the surface built. A count, not a time: the passes stay a function of their inputs.
+ */
+export const PAD_WARM_SLICE = 1024;
+/**
+ * How much wider than the craft's own disc the pad's is warmed, m. The direction of a craft placed on a pad, read in
+ * the body's frame, is the same at every tick but for the last bits of its floats (1.6e-12 between two ticks, some
+ * 20 micrometres on Earth), and the terrain's collision memo is not a function of the point to that bit: the craft's
+ * own warm-up a few micrometres aside found 2,628 of its 15,000 vertices missing on a disc warmed whole, and 248 on a
+ * disc a metre wider (measured, tests/unit/server/padSurface.test.ts): under a quarter of a slice, in the pass that
+ * builds the craft and in no slice's.
+ */
+const PAD_WARM_MARGIN = 1;
+
+/** The disc of collision surface a craft of one vehicle on one pad has built under it (`warmStartSurface`): its body, its direction in the body's frame, its radius, m. */
+interface PadDisc {
+  bodyId: string;
+  dir: Vec3;
+  radius: number;
+}
 /** The commands of a seat the island executes (`IslandCommand`); the rest of `WireCommand` has no mechanics yet (contact-docking). */
 // (`armPort` and `undock` since contact-docking's 505f6c08: docking inside one island. What a port does with them is the island's.
 // `controlPoint`, "control from here", since request server-persistence-14: the helm's control part becomes a command part or a
@@ -229,6 +257,10 @@ export class ShardCore {
   private replicasLost = 0;
   /** What a pad is asked to take of each vehicle on each launch body (`spawn`): measured once. */
   private readonly vehicleFacts = new Map<string, VehicleFacts>();
+  /** The collision disc under a craft of a vehicle on a pad (`padDisc`), by `<vehicle>@<site>/<pad>`; null: nothing to build there (no terrain). Made once. */
+  private readonly padDiscs = new Map<string, PadDisc | null>();
+  /** The requests that wait for the surface under their pad (`awaitPadSurface`), in arrival order. */
+  private readonly padWaits: { key: string; disc: PadDisc; s: Session; m: Extract<ClientMessage, { type: 'spawn' | 'attach' }> }[] = [];
   /** What the last report said of `idle` and `frozen` (a change of either is reported at once). */
   private saidIdle = false;
   private saidFrozen = false;
@@ -352,6 +384,67 @@ export class ShardCore {
         }),
     );
     return true;
+  }
+
+  /**
+   * The disc of collision surface a craft of `vehicleId` on the pad has built under it when it is put there
+   * (`warmStartSurface`: the direction of the craft's origin in the body's frame, a quarter of its structure's
+   * bounding radius and 3 m, at least 8 m), found by placing one as `materialise` does (`placeStart`, about half a
+   * millisecond; the direction in the body's frame is the same at every tick). Null when there is nothing to build
+   * (an unknown vehicle or pad, a body without terrain). Made once a vehicle and pad.
+   */
+  private padDisc(vehicleId: string, siteId: string, padId: string): PadDisc | null {
+    const key = `${vehicleId}@${siteId}/${padId}`;
+    const known = this.padDiscs.get(key);
+    if (known !== undefined) return known;
+    const defs = this.deps.defs;
+    const site = defs.sites[siteId];
+    let disc: PadDisc | null = null;
+    if (site && defs.vehicles[vehicleId] && sitePads(site).some((p) => p.id === padId) && this.frames.base(site.bodyId).hasTerrain) {
+      const tick = this.deps.settings.epochTick;
+      const ut = utOfTick(tick);
+      const sc: ScenarioDef = { id: `pad-surface:${key}`, name: key, vehicle: vehicleId, site: siteId, pad: padId, startUt: ut, start: { kind: 'pad' }, stagesAlreadyFired: 0, target: null, suggestedLanding: null, milestones: [] };
+      const { vessel } = placeStart(defs, this.host.frames, sc, padId, { craftId: 'pad-surface', ids: { next: (v: string) => `pad-surface~${v}` } }, tick, true);
+      disc = { bodyId: site.bodyId, dir: quat.rotateInv(this.host.frames.orientAt(site.bodyId, ut), v3.normalize(vessel.r)), radius: Math.max(8, structureOf(vessel).boundingRadius * 0.25 + 3) + PAD_WARM_MARGIN };
+    }
+    this.padDiscs.set(key, disc);
+    return disc;
+  }
+
+  /**
+   * A request that builds a craft on a pad (a spawn; the seat of a craft that stands on a pad and no host holds)
+   * WAITS WHILE THE COLLISION SURFACE UNDER THE PAD IS COLD (`PAD_WARM_SLICE`): true, it is carried out again by
+   * the pass in which `warmPads` has finished the surface. A request behind another for the same pad waits with it.
+   * Its site's ground is in (`awaitGround` before it).
+   */
+  private awaitPadSurface(s: Session, m: Extract<ClientMessage, { type: 'spawn' | 'attach' }>, vehicleId: string, siteId: string, padId: string): boolean {
+    const disc = this.padDisc(vehicleId, siteId, padId);
+    if (disc === null) return false;
+    const key = `${vehicleId}@${siteId}/${padId}`;
+    if (!this.padWaits.some((w) => w.key === key) && this.host.frames.terrain.prewarmCollision(disc.bodyId, disc.dir, disc.radius, 0) === 0) return false;
+    this.padWaits.push({ key, disc, s, m });
+    return true;
+  }
+
+  /**
+   * One slice of the surface under the pad the first waiting request names (`PAD_WARM_SLICE` vertices); in the pass
+   * after the one that left none missing, every request that waits for it is carried out, in arrival order (the
+   * build, and the few vertices the craft's own warm-up still finds, `PAD_WARM_MARGIN`, are never added to a slice).
+   */
+  private warmPads(): void {
+    const first = this.padWaits[0];
+    if (!first) return;
+    this.carried.add('pad surface');
+    const terrain = this.host.frames.terrain;
+    if (terrain.prewarmCollision(first.disc.bodyId, first.disc.dir, first.disc.radius, 0) > 0) {
+      terrain.prewarmCollision(first.disc.bodyId, first.disc.dir, first.disc.radius, PAD_WARM_SLICE);
+      return;
+    }
+    const go = this.padWaits.filter((w) => w.key === first.key);
+    const rest = this.padWaits.filter((w) => w.key !== first.key);
+    this.padWaits.length = 0;
+    this.padWaits.push(...rest);
+    for (const w of go) if (this.sessions.get(w.s.n) === w.s) this.client(w.s, w.m);
   }
 
   /**
@@ -692,17 +785,25 @@ export class ShardCore {
         return;
       case 'spawn':
         if (this.awaitGround(s, m, m.request.site)) return;
+        if (this.awaitPadSurface(s, m, m.request.vehicleId, m.request.site, m.request.pad)) return;
         this.carried.add('spawn');
         this.spawn(s, m);
         return;
-      case 'spawnCancel':
+      case 'spawnCancel': {
+        // (A spawn of the session that waits for its pad's surface is withdrawn with it: the directory never had it.)
+        const kept = this.padWaits.filter((w) => !(w.s === s && w.m.type === 'spawn'));
+        this.padWaits.length = 0;
+        this.padWaits.push(...kept);
         this.dir.cancelSpawn(s.accountId);
         this.host.settle();
         return;
+      }
       case 'attach': {
         // (A craft that stands on a pad and no host holds is built on the pad's ground when its seat is taken.)
-        const pad = u.vessels.get(m.vesselId)?.pad ?? null;
+        const row = u.vessels.get(m.vesselId);
+        const pad = row?.pad ?? null;
         if (pad !== null && this.awaitGround(s, m, pad.slice(0, pad.indexOf('/')))) return;
+        if (pad !== null && row!.crafts.length === 1 && this.awaitPadSurface(s, m, row!.crafts[0]!.vehicleId, pad.slice(0, pad.indexOf('/')), pad.slice(pad.indexOf('/') + 1))) return;
         this.carried.add('attach');
         const a = this.dir.attach(s.accountId, m.vesselId, m.clockId);
         this.host.settle();
@@ -1022,7 +1123,7 @@ export class ShardCore {
    * the inbox when that pass's sample is made, and the sample of a resting shard is the heartbeat's only one.)
    */
   private get quiet(): boolean {
-    return this.started && this.host.islands.size === 0 && this.sessions.size === 0 && this.ready.length === 0 && this.groundWaits === 0;
+    return this.started && this.host.islands.size === 0 && this.sessions.size === 0 && this.ready.length === 0 && this.groundWaits === 0 && this.padWaits.length === 0;
   }
 
   /** The shard rests (6.2, the warm level): only the launch bodies' pyramids are resident, and nothing is stepped. */
@@ -1100,6 +1201,8 @@ export class ShardCore {
       this.carried.add('ground');
       fn();
     }
+    // (A slice of the surface under the pad a request waits for, and what waited for it once it is whole: `warmPads`.)
+    if (this.ground.awake) this.warmPads();
     // (A resting shard steps nothing: no island, no session, no vessel on a clock and no timer within the lead.)
     if (!this.frozen && this.ground.awake) {
       const tStep = this.deps.now();
