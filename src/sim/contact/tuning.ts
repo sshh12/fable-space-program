@@ -39,6 +39,10 @@ export const CONTACT_TUNING_FIELDS = [
   'fragmentMergeDistance',
   // THE COST BACKSTOP OF CONTACT (`IslandImpl.weldTouching`): the pairs of members the pass may solve in one step.
   'contactPairBudget',
+  // THE GRINDING PAIR (`debrisOutcomeTolerance`): how far (m) and how fast (m/s) a piece of debris in a lasting contact may
+  // differ from what a replica predicts of it before it is told (request server-persistence-15: the contract's fields).
+  'debrisOutcomePositionTolerance',
+  'debrisOutcomeVelocityTolerance',
 ] as const satisfies readonly (keyof UniverseRules['contact'])[];
 
 export type ContactTuning = Pick<UniverseRules['contact'], (typeof CONTACT_TUNING_FIELDS)[number]>;
@@ -69,22 +73,14 @@ export function contactTuning(rules: UniverseRules): Readonly<ContactTuning> {
  * THE TOLERANCE OF A DEBRIS MEMBER IN A CONTACT THAT PERSISTS (`IslandImpl.contactDue`; the lead's order of
  * 2026-12-03: a wreck that grinds told every member in such a pair at every control tick, 23 kB a second a
  * pair): TWO RULE FIELDS of `rules.contact`, `debrisOutcomePositionTolerance` (m) and
- * `debrisOutcomeVelocityTolerance` (m/s). THE CONTRACT DOES NOT HAVE THEM YET: request server-persistence-15
- * asks the contract's owner for the two fields with the values below in the default document.
- *
- * UNTIL THAT COMMIT a rules document that does not state one of them is read as `DEBRIS_OUTCOME_TOLERANCE_DEFAULT`
- * - HERE, THE ONE PLACE (the lead's word; the request names it). A document that states them is read as it
- * states them, today already. With the contract's commit the two names join `CONTACT_TUNING_FIELDS`, this
- * function reads `contactTuning(rules)` and the default is taken out.
+ * `debrisOutcomeVelocityTolerance` (m/s), read as every number of contact is (`contactTuning`: a document that does not
+ * state them is no rule set of this build, refused by the field's name; nothing is put in their place). The contract's
+ * default document states 0.25 m AND 1 m/s (the lead's decision of 2026-12-03, after the server's seed 1116 was flown on
+ * 0.25 m/s; request server-persistence-15, d82be883). THE POSITION TOLERANCE BOUNDS WHAT A PILOT CAN SEE: a piece's origin
+ * and its rim are never further from the truth than it, plus what the ticks to the next control tick add. THE VELOCITY
+ * TOLERANCE ONLY DECIDES HOW EARLY a correction is sent: at 0.25 m/s a staging wreck that is struck several times a second
+ * sent 92 of 196 debris outcomes for a velocity and not one for a position. A negative one is refused too.
  */
-/**
- * 0.25 m AND 1 m/s (the lead's decision of 2026-12-03, after the server's seed 1116 was flown on 0.25 m/s). THE
- * POSITION TOLERANCE BOUNDS WHAT A PILOT CAN SEE: a piece's origin and its rim are never further from the truth
- * than it, plus what the ticks to the next control tick add. THE VELOCITY TOLERANCE ONLY DECIDES HOW EARLY a
- * correction is sent: at 0.25 m/s a staging wreck that is struck several times a second sent 92 of 196 debris
- * outcomes for a velocity and not one for a position.
- */
-export const DEBRIS_OUTCOME_TOLERANCE_DEFAULT = { position: 0.25, velocity: 1 } as const;
 
 export interface DebrisOutcomeTolerance {
   /** How far a debris member in a lasting contact may stand from what a replica predicts of it, m (its origin, and its rim by its attitude). */
@@ -98,14 +94,11 @@ const madeDebris = new WeakMap<UniverseRules, Readonly<DebrisOutcomeTolerance>>(
 export function debrisOutcomeTolerance(rules: UniverseRules): Readonly<DebrisOutcomeTolerance> {
   let out = madeDebris.get(rules);
   if (out !== undefined) return out;
-  const stated = rules.contact as unknown as Record<string, unknown>;
-  const read = (name: string, unstated: number): number => {
-    const value = stated[name];
-    if (value === undefined) return unstated;
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error(`debrisOutcomeTolerance: the rules state contact.${name} as ${String(value)}`);
-    return value;
-  };
-  out = Object.freeze({ position: read('debrisOutcomePositionTolerance', DEBRIS_OUTCOME_TOLERANCE_DEFAULT.position), velocity: read('debrisOutcomeVelocityTolerance', DEBRIS_OUTCOME_TOLERANCE_DEFAULT.velocity) });
+  const t = contactTuning(rules);
+  for (const name of ['debrisOutcomePositionTolerance', 'debrisOutcomeVelocityTolerance'] as const) {
+    if (t[name] < 0) throw new Error(`debrisOutcomeTolerance: the rules state contact.${name} as ${t[name]}`);
+  }
+  out = Object.freeze({ position: t.debrisOutcomePositionTolerance, velocity: t.debrisOutcomeVelocityTolerance });
   madeDebris.set(rules, out);
   return out;
 }

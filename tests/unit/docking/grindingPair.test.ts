@@ -21,7 +21,7 @@ import type { UniverseRules } from '@/core/contracts/net';
 import { Prng } from '@/core/math/hash';
 import { quat } from '@/core/math/quat';
 import { v3 } from '@/core/math/vec3';
-import { DEBRIS_OUTCOME_TOLERANCE_DEFAULT, debrisOutcomeTolerance } from '@/sim/contact/tuning';
+import { debrisOutcomeTolerance } from '@/sim/contact/tuning';
 import { createIsland, decodeIsland, isStateOutcome, type AppliedOp, type Island, type IslandDeps } from '@/sim/island';
 import { createLocalSession } from '@/session';
 import { encodeVessel, hashBytes, structureOf, vesselClearance, type Vessel } from '@/sim/vessel';
@@ -135,11 +135,14 @@ function fly(rules: UniverseRules, beside: boolean, asItWas = false): Told & { f
 }
 
 describe('a piece of debris that grinds in a lasting contact is told by the debris tolerances', () => {
-  it('the rules: two fields of `rules.contact`; a document that does not state them is read as the stated default (0.25 m, 1 m/s), one that states them as it states them', () => {
-    expect(debrisOutcomeTolerance(rulesOf())).toEqual(DEBRIS_OUTCOME_TOLERANCE_DEFAULT);
-    expect(DEBRIS_OUTCOME_TOLERANCE_DEFAULT).toEqual({ position: 0.25, velocity: 1 });
+  it('the rules: two fields of `rules.contact`, read as every number of contact (the default document states 0.25 m, 1 m/s); a document that states them otherwise as it states them; one that does not state them, or states one negative, is refused by the name', () => {
+    expect(debrisOutcomeTolerance(rulesOf())).toEqual({ position: 0.25, velocity: 1 });
     expect(debrisOutcomeTolerance(rulesOf({ position: 0.5, velocity: 0.1 }))).toEqual({ position: 0.5, velocity: 0.1 });
     expect(() => debrisOutcomeTolerance(rulesOf({ position: Number.NaN, velocity: 0.1 }))).toThrow(/debrisOutcomePositionTolerance/);
+    expect(() => debrisOutcomeTolerance(rulesOf({ position: 0.25, velocity: -1 }))).toThrow(/debrisOutcomeVelocityTolerance/);
+    const contact: Record<string, unknown> = { ...rulesOf().contact };
+    delete contact.debrisOutcomeVelocityTolerance;
+    expect(() => debrisOutcomeTolerance({ ...rulesOf(), contact: contact as unknown as UniverseRules['contact'] })).toThrow(/contact\.debrisOutcomeVelocityTolerance/);
   });
 
   it('what a member in contact is held to: the capsule the reconciliation tolerances, a piece of debris the debris tolerances, a piece its host protects the reconciliation tolerances', () => {
@@ -278,7 +281,8 @@ describe('a piece of debris that grinds in a lasting contact is told by the debr
     expect(r.failures).toEqual([]);
     // It did run beyond the reconciliation tolerances (that is what is no longer told), and NEVER, AT ANY TICK, beyond the
     // position tolerance and what a control tick adds at the velocity tolerance: its origin, and its rim by its attitude.
-    const bound = DEBRIS_OUTCOME_TOLERANCE_DEFAULT.position + DEBRIS_OUTCOME_TOLERANCE_DEFAULT.velocity * (4 / 120);
+    const d = debrisOutcomeTolerance(rulesOf());
+    const bound = d.position + d.velocity * (4 / 120);
     console.log(`a replica beside the grinding wreck, at every tick of ${SECONDS} s: its copy of a piece is at most ${(r.farthest * 1000).toFixed(1)} mm from the server's by its origin and ${(r.farthestRim * 1000).toFixed(1)} mm by its rim (the position tolerance 250 mm, and ${(1000 * (bound - 0.25)).toFixed(0)} mm that a control tick adds at the velocity tolerance); every piece within the reconciliation tolerances again from ${r.fineAgain === null ? 'no tick of the flight (it grinds to the end)' : `+${r.fineAgain} ticks`} on; its debris was due by: ${r.due}`);
     expect(r.farthest).toBeGreaterThan(2 * TOLERANCE.position);
     expect(r.farthest).toBeLessThanOrEqual(bound);
