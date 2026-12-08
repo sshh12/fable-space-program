@@ -541,7 +541,16 @@ export interface NascentPair extends PairRef {
   origin: NascentOrigin;
 }
 
-/** A U5 pair: contact and capture are off between the two until they are clear, or the timer runs out (universe ticks). */
+/**
+ * A U5 pair: contact and capture are off between the two until they are clear, or the timer runs out (universe ticks).
+ * FOR TOOLS (request contact-docking-4, B17): a craft a host ENTERS within the universe's join distance of another
+ * (`LocalUniverseSession.addVessel`, `UniverseHost.enter`: src/universe/claims.ts makes the pair) is in such a pair with
+ * it, BY DESIGN - two craft that come into one island overlapping or closing must not crash for being put there - so
+ * it passes through the other, and no port captures, until the two have been clear once. A tool or a scene that wants
+ * the two to meet places the craft beyond the join distance and lets it come in, or takes the pair away after the
+ * entry (`Island.setClearing(pair, false)`; what the universe's own entry would do with an "as approached" placement
+ * is the universe's to offer).
+ */
 export interface ClearingPair extends PairRef {
   /** Tick the exemption began. */
   sinceTick: number;
