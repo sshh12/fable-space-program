@@ -12,20 +12,26 @@ shape's main thread (an island's messages encoded where they are made). NOT NOW:
 level, the split shape. Scratch: `out/scratch/server-persistence/b15/` (`step.sh` one gated step with its log
 and a line in `cpu.log`; `overlay.mjs` a commit with files laid over; `runs.sh` the stack series).**
 
-MISSES FIRST (builder 15, running; 04:35Z):
-- **tests/unit/net/wreckStream.test.ts IS RED AT HEAD AT THREE LINES AND STAYS AS IT IS UNTIL THE LEAD SAYS**: :506 (its
-  link carries the lighter wreck; builder 14's restatement was refused to a builder by the permission system and
-  waits for the user: `b14/wreckStream-restated.diff`, not committed), :375 and :537 (scene counts; restated on
-  contact-docking's two shared scenes of tests/unit/docking/wreckScenes.ts when the lead names that commit). The
-  file imports nothing of server/. EVERY COUNT OF tests/unit/net BELOW NAMES THESE THREE.
-- **FOUND, NOT THIS PACKAGE'S TO CURE: WHILE ANY ISLAND OF A SHARD FLIES NO SESSION IS TOLD A PROMPT** (request
-  universe-directory-33, filed): `DirectoryDocuments.take` tells part 3 (the clocks, the prompts) only when the
-  store has made the directory's CURRENT write number durable, and a pass hands its own batch (an island in flight
-  reports every pass) to the store before it tells its sessions. In the unit rig the link request of one pilot
-  to another is never told in 210 passes while the first one's island flies, in the order of one call a session
-  as in one call a pass (`b15/promptHeld.test.ts`, logs `b15/promptHeld-head.log`, `promptHeld-ov2.log`); on
-  their pads it is told by the third pass. The clocks are told all the same: the server sends a session its two
-  clock messages whenever their text changes, outside the take. NOT FLOWN ON A STACK.
+MISSES FIRST (builder 15, running; 06:15Z):
+- **tests/unit/net/wreckStream.test.ts IS STILL RED AT HEAD AT THREE LINES: THE RESTATEMENT ON THE SHARED SCENES DOES NOT
+  HOLD, AND IS NOT COMMITTED** (the lead's word of about 05:50Z: restate :375 and :537 on contact-docking's
+  22c51866, the precondition first by its count, the law untouched; :506 stays red and named, its restated link
+  waits for the user). FLOWN through the gate on an overlay of 517bd7a2 (`b15/wreckStream-ov.log`; the diff kept,
+  `b15/wreckStream-scenes.diff`, the working file back to HEAD's): (a) THE CAUSE on "a wreck of tens of outcomes",
+  entered by value into the harness's universe (`UniverseHost.enter`, the piloted craft seated, builder 14's cloud
+  form): THE PRECONDITION HOLDS (210 outcomes, 28 whole and 182 state forms, of 34 members) AND THE LAW IS RED AT
+  ITS COMPARISON `a.lateMaxMs > b.lateMaxMs`, 25 against 25: the scene is made to be carried (its guarantee: no
+  second over half the rules' rate), so without the loan one record waited for the cap and every outcome was at
+  the replica's door 25 ms after the island's report, as with it (the loan lent 2,097 B); the case needs a wreck
+  the link does not carry, which is the restated link that waits for the user. (b) THE WELD on "a pile the weld
+  rule takes": THE ISLAND REPORTED NO OPERATION IN TWO MINUTES - its pieces start 2 mm inside each other and the
+  striker 1 m off, and entered through the universe they are, by U5's text, clearing pairs until they have been
+  Ra + Rb + `materialiseClearance` (5 m) apart (not traced further): nothing touches. The scene is had only by
+  `Island.add`, which the client's harness does not offer (its file is netcode-client's). So the three reds stand
+  where they stood: :375, :506, :537. EVERY COUNT OF tests/unit/net BELOW NAMES THESE THREE. The lead's word.
+- **REQUEST universe-directory-33 IS CURED** (the universe's 67bb83ac: a prompt waits for the batch of its own
+  decision): `tests/unit/server/tellAll.test.ts` now holds it while a pilot flies (743b0f45: the third session's
+  prompt told at the second pass after the request, in both shapes).
 - **THE WORKER SHAPE'S MAIN THREAD IS STILL MISSED AFTER THE ONE CALL A PASS, AND SO IS ITS vCPU** (item 1's
   series below): five under thrust with the islands in a worker, THE MAIN THREAD 8.2 % (7.7 to 8.4) = 1.64 % OF A
   CORE A PILOT against the bound of 1.1 %, 0.197 vCPU (0.185 to 0.203) against the row's 0.15; one isolate 4.1 %
@@ -39,8 +45,10 @@ MISSES FIRST (builder 15, running; 04:35Z):
   transaction whose timer was late by most of a grain takes the lag over the line. Builder 14's red: 219.33 =
   wait 208.5 + commit 10.5 (the commit's p95 about 7). NOT CHANGED: the margin is a setting with a default
   (`server/config.ts`), and a host with a 1 ms timer (the deployment's Linux) has 15 ms more room; the lead's word.
-- IN FLIGHT: item 3, the mixes (`b15/runs.sh M1 mix mix+w mix-arch mix-arch+w`, 30 minutes each, from 04:50Z);
-  then the kill ranges. NOT BEGUN: item 5.
+- ITEM 3, IN PART: `mix` GREEN IN BOTH SHAPES (item 3 below); `mix-arch` and the kill ranges NOT YET FLOWN (the
+  series was stopped at 06:02Z before `mix-arch` brought a stack up, for item 4's proofs; it resumes after them).
+  EACH MIX HOLDS THE STACK SLOT ABOUT 31.5 MINUTES (30 minutes of the mix, its two bases and the stack's start and
+  stop); a kill range of 18 points about 14 minutes. NOT BEGUN: item 5.
 
 1. **ONE CALL OF THE DOOR A PASS FOR ALL SESSIONS IS IN (d37618bc; builder 14's diff as it stood at the cut, saved
    first: `b15/b14-uncommitted-shard.diff`)**. `ShardCore.pass` makes every session's island part (`partOf`) and
@@ -110,6 +118,19 @@ MISSES FIRST (builder 15, running; 04:35Z):
    WHAT WOULD CURE IT HERE, NOT DONE (a setting's default and a timing rule of the writer: the lead's word): the
    margin at 60 ms, or the reserve taken of the commits' 99th percentile and of the timer's measured lateness
    (`server/db/store.ts` `reserveMs`); each begins a transaction a few ms sooner, about 3 to 5 % more of them.
+3. **`mix`, BOTH SHAPES, ONE RUN EACH: GREEN** (`b15/runs.sh M1 mix mix+w`; `node b15/mix-sum.cjs b15/mix-mix[-w]-M1.json`;
+   HOST STACK, 0 to 3 of the gate's cpu slots held by others). Five wire-level clients, thirty minutes, 129 flights
+   each (thrust 2.1 : coast 1.8 : parked 1.0 by time; 2.0 integrated objects a client, the architecture's normal mix
+   0.75; the mix's own note says why):
+   | | one isolate (04:49Z, served ec24a75b) | the islands in a worker (05:30Z, served f497c5ae) |
+   |---|---|---|
+   | vCPU (row 0.15) | **0.122** | **0.147** |
+   | RSS mean / max (row 0.75 GB) | 633 / 678 MB | 658 / 690 MB |
+   | the main thread | 3.9 % | 7.0 % (`seam.exchange` 23.9 ms a second, `seam.door` 3.3) |
+   | socket a client | 6,553 B/s | 6,764 B/s |
+   | commit p50 / p99; transactions | 4.4 / 9.8 ms; 4.73 a second | 2.7 / 5.9 ms; 4.75 a second |
+   | Postgres (summed working sets, max; vCPU) | 244 MB; 0.013 | 243 MB; 0.008 |
+   Each held the stack slot 31.6 minutes (the worker run waited 9.5 minutes before it for another builder's job).
 
 **BUILDER 14's RUNNING STATE (2026-12-03 from 23:28Z machine time, kept true at every commit; builder 13's list
 below it stands where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 14, IN ORDER: (1) what stood
