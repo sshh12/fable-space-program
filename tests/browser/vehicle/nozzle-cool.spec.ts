@@ -284,6 +284,24 @@ async function flight(page: Page, without: string): Promise<void> {
   });
   await waitIdle(page, 30, 240_000);
   const arms = (process.env.NOZZLE_FLIGHT_ARMS ?? 'x1,physics,rails').split(',');
+  if (arms.includes('backlit')) {
+    // THE MISSION'S LIGHT: the engine cold (never fired in this page), the Sun pinned AHEAD OF THE NOSE - beyond the
+    // craft, seen from behind it, as in out/screens/mission-menu/12-moon-soi-exit-chase.png - and, for the
+    // difference, behind the camera.
+    for (const [name, d] of [['ahead', [0.25, 1, 0.35]], ['behind', [0.45, -1, 0.6]]] as const) {
+      await page.evaluate((v) => {
+        const n = Math.hypot(v[0], v[1], v[2]);
+        (window as Loose).__integration.setSunInVesselFrame({ x: v[0] / n, y: v[1] / n, z: v[2] / n });
+        (window as Loose).__test.setPaused(true);
+      }, d);
+      const ut = await page.evaluate(() => (window as Loose).__test.state().ut as number);
+      await flightShot(page, `flight${tag}-backlit-sun-${name}`, ut);
+    }
+    await page.evaluate(() => {
+      (window as Loose).__integration.setSun(null);
+      (window as Loose).__test.setPaused(false);
+    });
+  }
   if (arms.includes('still')) {
     // THE CRAFT HOLDING STILL AT ITS CUT (a burn flown on a steady attitude, as a maneuver node's): SAS off, the burn
     // through the centre of mass turns nothing, and the session grants rails the moment the engine has shut down.
@@ -339,12 +357,13 @@ async function flight(page: Page, without: string): Promise<void> {
 
 test('a nozzle after cut-off: the flight and the lab', async ({ page }) => {
   test.setTimeout(19 * 60_000);
-  if (parts.includes('flight')) {
-    await flight(page, 'cockpit');
-    if (process.env.NOZZLE_FLIGHT_WITHOUT) await flight(page, `cockpit,${process.env.NOZZLE_FLIGHT_WITHOUT}`);
-  }
+  // (The lab first: a flight arm that the session refuses does not cost the lab's pictures.)
   if (parts.includes('lab')) {
     const pick = process.env.NOZZLE_ENGINES?.split(',') ?? null;
     for (const e of LAB_ENGINES) if (!pick || pick.includes(e.name)) await labEngine(page, e);
+  }
+  if (parts.includes('flight')) {
+    await flight(page, 'cockpit');
+    if (process.env.NOZZLE_FLIGHT_WITHOUT) await flight(page, `cockpit,${process.env.NOZZLE_FLIGHT_WITHOUT}`);
   }
 });
