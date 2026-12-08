@@ -29,7 +29,8 @@ const offered = (page: Page) =>
     const line = document.querySelector<HTMLElement>('[data-testid="hero-arrival"]');
     return {
       prompts: Array.from(document.querySelectorAll<HTMLElement>('.sh-prompts .sh-prompt')).map((e) => e.innerText.replace(/\s+/g, ' ').trim()),
-      cells: strip ? Array.from(strip.children).map((c) => (c as HTMLElement).dataset['focus'] ?? (c as HTMLElement).dataset['testid'] ?? (c as HTMLElement).className) : [],
+      // The cells shown (a hidden card is not offered; an inert cell is not a control).
+      cells: strip ? Array.from(strip.children as HTMLCollectionOf<HTMLElement>).filter((c) => !c.hidden).map((c) => `${c.dataset['focus'] ?? c.dataset['testid'] ?? c.className}${c.inert ? ' (inert)' : ''}`) : [],
       line: line && line.isConnected ? line.innerText.replace(/\s+/g, ' ').trim() : null,
       status: document.querySelector<HTMLElement>('[data-testid="hero-arrival-status"]')?.textContent ?? null,
       hero: window.__shell!.hero(),
@@ -60,6 +61,7 @@ test('the craft screen while its craft arrives: the stage says what is arriving 
   expect(before.status).toBe('Azimuth 1 / Pathfinder is on its way.');
   expect(before.cells[0], "the arrival line takes the STAGES card's place in the strip").toBe('hero-arrival');
   expect(before.cells, 'no STAGES card and no switch').not.toContain('stages-apart');
+  expect(before.cells.slice(1).every((c) => c.endsWith('(inert)')), 'the burn cells draw nothing apart').toBe(true);
   for (const k of ['Take apart', 'Turn', 'Zoom']) expect(before.prompts.join(' | '), `no ${k} offered`).not.toContain(k);
   expect(before.prompts.join(' | ')).toContain('Choose');
   await saveScreenshot(page, 'shell-menu', 'arrival-1-before');
@@ -93,6 +95,7 @@ test('the craft screen while its craft arrives: the stage says what is arriving 
   console.log(`arrival: after - prompts ${JSON.stringify(after.prompts)}; strip ${JSON.stringify(after.cells)}; line ${JSON.stringify(after.line)}; status "${after.status}"`);
   expect(after.line, 'the line is gone').toBeNull();
   expect(after.cells[0]).toBe('stages-apart');
+  expect(after.cells.some((c) => c.endsWith('(inert)')), 'every cell a control again').toBe(false);
   for (const k of ['Take apart', 'Turn', 'Zoom']) expect(after.prompts.join(' | ')).toContain(k);
   await saveScreenshot(page, 'shell-menu', 'arrival-4-after');
   await page.keyboard.press('KeyX');
