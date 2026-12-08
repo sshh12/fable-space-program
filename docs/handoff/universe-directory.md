@@ -101,9 +101,19 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   mutation check, 6 passed. THE GATE ON 43edfe46 (at-head, `g5-43edfe46.log`; it holds every commit of F16 so far):
   1,866 passed, 7 skipped, red ONLY the known five (wreckStream :375 :506 :537, the stand-alone proxy,
   `headSnapshot`); the client's docking.test.ts:406 is green there (restated by its builder).
-- THE ISLAND GATE IN PROCESS (3,000 sequences), "once, at the end of items 1 to 3": flown on 43edfe46, which holds
-  items 1-3, the protect rule and -36 (`out/scratch/universe-directory/f16/f16-*.log`, `f16-fuzzIslands.report`):
-  flying when this was written.
+- THE ISLAND GATE IN PROCESS (3,000 sequences), "once, at the end of items 1 to 3": FLOWN ON 43edfe46, which holds
+  items 1-3, the protect rule and -36 (through at-head; `out/scratch/universe-directory/f16/f16-*.log`,
+  `f16-fuzzIslands.report`, 1,285 s): 3,000 SEQUENCES, 0 FAILED. ITS DONE LINE IS F14's ON 4b1bd168 (c6l) IN EVERY
+  COUNT BUT ONE: vessels 28,935 where 28,937 (two fewer; every admission, reservation granted 17,924 / denied 5,180 /
+  released 10,104 / committed 4,073, operation, jump, overlap and simulated second the same). NOT BISECTED; by
+  reading, the two are welds the island could not make before (a committed copy was never weldable before
+  24388539), or contact-docking's island commits of the range (42c12e25 and later).
+- REQUEST -37 (contact-docking builder 11, on its 5c6094c0, island codec 4 with a fifth reservation state): THE
+  COMMIT'S WORD IS `'committed'`, commit "universe-directory: (F16) THE COMMIT'S WORD IS 'committed' ...":
+  commit-weld's first case was red on HEAD after 5c6094c0 ("wreck-00~apex-cover none ...: expected 0 to be greater
+  than 0", `r37-before.log`), green with the word (`r37-after.log`: commit-weld, adversarial-claims, carry-replan,
+  37 passed). AN ISLAND'S BYTES CHANGE AGAIN FOR A MEMBER THAT WAS COMMITTED ('none' -> 'committed'). Not done: the
+  word again after a restore from a version-3 checkpoint (the request's status line says where it would go).
 - GROUP B (i), THE FIRST-TOUCH COMMIT (`UniverseHost.firstTouch`; `holder.commit` joins the port, 69 members, and
   the mirror's two sides; switch `U4.firstTouch`; the third case of `commit-weld.test.ts`): IN THE WORKING TREE,
   not committed, to be proven after the island gate. Taken before the proofs owed (F14's order) because it is what

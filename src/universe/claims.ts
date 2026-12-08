@@ -114,7 +114,7 @@ function reachesBallistically(u: UniverseCore, a: VesselRec, b: VesselRec, tick:
 const pairKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
 /** U4: grant, denial and release are journaled inputs of the island, stamped at its tick. */
-function reservationInput(u: UniverseCore, island: IslandRec, vesselId: string, state: 'granted' | 'denied' | 'none'): void {
+function reservationInput(u: UniverseCore, island: IslandRec, vesselId: string, state: 'granted' | 'denied' | 'none' | 'committed'): void {
   if (ruleOff('U4.journal')) return;
   islandInput(u, island, { ...stamp(island), kind: 'reservation', vesselId, state });
 }
@@ -570,12 +570,13 @@ export function commit(u: UniverseCore, islandId: string, epoch: number, vesselI
   }
   // The reservation has done its work: from here the vessel is the island's like any other member.
   rec.reservation = null;
-  // AND THE ISLAND IS TOLD SO (request universe-directory-35): it was told the grant, and a member it holds as
-  // reserved is never welded (`mergeable`: a reserved copy is not yet the island's to end). Untold, a committed copy
-  // stayed reserved in the island's bytes for as long as it lived, and debris that entered by value was never
-  // welded. The member's reservation is island state (its bytes, its hash): the input is in the journal at the
-  // commit's tick, and a replay has it there.
-  if (res !== null && !ruleOff('U4.commit.told')) reservationInput(u, island, vesselId, 'none');
+  // AND THE ISLAND IS TOLD SO (request universe-directory-35; the word since request -37, the island's codec 4):
+  // `'committed'`. It was told the grant, and the weld rule takes an admitted copy only once it is committed (a copy
+  // that is 'none', admitted and never reserved, is a passive vessel's, never the island's to end). Untold, a
+  // committed copy stayed reserved in the island's bytes for as long as it lived, and debris that entered by value
+  // was never welded. The member's reservation is island state (its bytes, its hash): the input is in the journal at
+  // the commit's tick, and a replay has it there.
+  if (res !== null && !ruleOff('U4.commit.told')) reservationInput(u, island, vesselId, 'committed');
   u.unindexPassive(rec);
   u.passiveCount--;
   u.fateWatch.forEach((set) => set.delete(rec.id));

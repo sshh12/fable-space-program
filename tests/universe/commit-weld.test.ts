@@ -8,8 +8,11 @@
  * case the ISLAND was told nothing, its member stayed `reservation: 'granted'` for as long as it lived, and the
  * island's weld rule (`mergeable`: a member that is reserved is never welded) refused it: debris that entered by
  * value was never welded, neither by the cost backstop of contact (`contactPairBudget`) nor under the vessel
- * budget. NOW the commit tells the island `'none'` at the commit's tick (an input of the island's journal: the
- * member's reservation is island state, in its bytes and its hash, and a replay has it where the commit was).
+ * budget. NOW the commit tells the island `'committed'` at the commit's tick (request -37: the word of the island's
+ * codec 4, whose weld rule takes an admitted copy only once it is committed; 24388539 said `'none'`, which the island
+ * now keeps for a copy admitted and never reserved, a passive vessel's that is never welded): an input of the
+ * island's journal (the member's reservation is island state, in its bytes and its hash, and a replay has it where
+ * the commit was).
  *
  * THE SCENE: Ann's capsule on the low orbit and, 40 m from it, three apex covers of other wrecks (60 kg each,
  * debris with a lineage) entered BY VALUE (`UniverseHost.enter`: passive rows in the far set of the live clock),
@@ -49,7 +52,7 @@ function coverAt(rg: HostRig, cover: Vessel, wreck: string, along: number, dv: n
 }
 
 describe('a committed copy is the island\'s in its bytes too (request universe-directory-35)', () => {
-  rule('U4.commit.told', 'DEBRIS ENTERED BY VALUE, ADMITTED, RESERVED AND COMMITTED IS WELDED BY CONTACT\'S COST BACKSTOP: the island is told at the commit that the member\'s reservation is over (one `reservation` input of state `none` a commit, in the journal at the commit\'s tick), and three covers that meet two pairs at once over a pair budget of one weld', async () => {
+  rule('U4.commit.told', 'DEBRIS ENTERED BY VALUE, ADMITTED, RESERVED AND COMMITTED IS WELDED BY CONTACT\'S COST BACKSTOP: the island is told at the commit that the member is committed (one `reservation` input of state `committed` a commit, in the journal at the commit\'s tick), and three covers that meet two pairs at once over a pair budget of one weld', async () => {
     const rg = await hostRig(rulesWith({ contact: { contactPairBudget: 1 } }), { recordOps: true, padDuties: false });
     const cover = shedPieces(setup(rg.defs))[0]!;
     expect(cover.mp.mass).toBeLessThan(100);
@@ -95,10 +98,10 @@ describe('a committed copy is the island\'s in its bytes too (request universe-d
     const retiredBefore = island.retiredIds().length;
     await rg.fly(10);
     expect(welds.length, `welds of the covers; the members' reservations after the commits: ${held.join(', ')}`).toBeGreaterThan(0);
-    // THE ISLAND WAS TOLD: one `reservation` input of state `none` a commit, in the journal at the commit's tick, and the member was no longer reserved.
+    // THE ISLAND WAS TOLD: one `reservation` input of state `committed` a commit, in the journal at the commit's tick, and the member was committed.
     expect(told.map((r) => (r.input as { vesselId: string; state: string }).vesselId).sort()).toEqual([...pieces].sort());
-    for (const r of told) expect({ state: (r.input as { state: string }).state, tick: r.tick }).toEqual({ state: 'none', tick: commitTick });
-    expect(held).toEqual(pieces.map((id) => `${id} none`));
+    for (const r of told) expect({ state: (r.input as { state: string }).state, tick: r.tick }).toEqual({ state: 'committed', tick: commitTick });
+    expect(held).toEqual(pieces.map((id) => `${id} committed`));
     for (const w of welds) {
       expect(w.rule).toBe('contact');
       expect(pieces).toContain(w.vesselId);
