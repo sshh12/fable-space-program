@@ -11,9 +11,17 @@ further left); nothing of LC-1 moves. Side-by-side crops: out/screens/fleet-pads
 crop-pad-sunset.png (reference, actual, the differing pixels); actuals beside them. For the lead to re-record. Request fleet-data-9 (item 3)
 NOT cured: both placements are in the assemblies, not in the vehicles' files (the request's fleet-pads section).
 Item 4 (the families' markings): COMMITTED in 4444148d (livery, the four parts' files, the baked atlas and its
-ORM, cut and coarse copies, the bake's `motif`). Their pictures: out/scratch/fleet-pads/markings.json with
-tests/browser/vehicle/fleet.spec.ts into out/screens/fleet-pads/markings/ (queued at the hand-off's last state);
-the image gate on 4444148d NOT flown (the atlas grew in its free corner - two roundels at the end of the last shelf,
+ORM, cut and coarse copies, the bake's `motif`). Pictures (vehicle lab on the pad, pages of bbe0b4cf), looked at:
+out/screens/fleet-pads/markings/ - solstice-whole, solstice-s1-wordmark (SOLSTICE reads, pale under the S1's
+prelaunch frost veil), solstice-s1-roundel (reads), kestrel-sm-fairing (the roundel on a white rectangle: fairing
+markings are atlas rectangles), azimuth-whole, azimuth-s1-wordmark (DOES NOT READ: on the frosted stage the letters
+break into dashes), azimuth-s1-roundel (a speck at 0.55 m: too small), azimuth-fairing (roundel and wordmark read).
+NEXT for the markings: the Azimuth S1's wordmark and roundel larger and seen unfrosted (in flight) before they are
+judged; the lead's pictures "one of each family on its pad, one close of the wordmark" are these.
+vehicle-pad-16's 433 ms interval on the dev server, by name: the 2048-square `tile_orm.png` texture made in it is
+the SITE'S (material `refractory`: the trench floor, the deflector, the mount's ring); the 277 height answers and
+the terrain's leaves texture are the terrain's; of the 43 texture writes the page does not say whose. The site's
+script in that frame: 9.0 ms. The image gate on 4444148d NOT flown (the atlas grew in its free corner - two roundels at the end of the last shelf,
 the two wordmarks on a new one - and no existing rect moved; the lunar stack's models hash the same as fleet-models'
 last check; a coarse mip near the new entries could still differ by a level: the gate says).
 
