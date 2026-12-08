@@ -6,12 +6,20 @@
  * of one control tick besides: the writer's line is a batch's age when durable at most `intervalMs` less a control
  * tick (216.67 ms). The writer's turn is a timer armed for `intervalMs - reserve - age`; the age when durable is that,
  * plus how late the timer fired, plus the commit. So the reserve must hold A CONTROL TICK, THE COMMIT AND THE TIMER'S
- * LATENESS, each at its 99th percentile:
+ * LATENESS:
  *
- *   measured = control tick + p99 of the recent commits + p99 of the recent lateness of the writer's own turns
+ *   measured = control tick + THE LARGEST of the recent commits + p99 of the recent lateness of the writer's own turns
  *   floor    = the margin of the setting (`BATCH_MARGIN_MS`, 50: a control tick and 16.7 ms of a timer's grain) +
  *              p95 of the last 64 commits - THE RESERVE AS IT WAS until this file
  *   reserve  = min(cap, max(floor, measured)),   cap = half the interval (125 ms), as before
+ *
+ * THE COMMIT AT ITS LARGEST, NOT A PERCENTILE (the lead's decision of 2026-12-08 on builder 17's miss 1: `tail`'s p99
+ * green in both shapes from some 1,300 ages, its LARGEST age red by one event each time, 253 and 259 ms against the
+ * 250 a player may lose - one commit of 25 ms where the commits' p99 was 7): A PROMISE ABOUT THE WORST IS KEPT BY
+ * RESERVING FOR THE WORST SEEN. The window is the last `RESERVE_WINDOW` commits (some 30 s of the writer's four a
+ * second): one slow commit raises the reserve until it has left the window, and the writer turns that much sooner
+ * (fewer batches a transaction, more transactions a second) meanwhile. The timer's lateness stays at its 99th
+ * percentile (the second largest of 128: one stray pass moves nothing).
  *
  * ON A HOST WHOSE TIMERS ARE EXACT (lateness about 1 ms: a Linux container) `measured` is under the floor (33.3 +
  * the commits' p99 + 1 against 50 + their p95) and the writer keeps what it kept before, to the bit: its
@@ -48,6 +56,8 @@ export interface ReserveParts {
   capMs: number;
   commitP95: number;
   commitP99: number;
+  /** The largest commit of the window (`RESERVE_WINDOW`), ms: the commit's share of `measuredMs`. */
+  commitMax: number;
   lateP99: number;
   /** How many lateness samples the window holds, and how many of them came from the probe at start. */
   lateSamples: number;
@@ -88,13 +98,15 @@ export class WriterReserve {
 
   parts(): ReserveParts {
     const commitP95 = pct(sorted(this.commits.slice(-FLOOR_WINDOW)), 0.95);
-    const commitP99 = pct(sorted(this.commits), 0.99);
+    const all = sorted(this.commits);
+    const commitP99 = pct(all, 0.99);
+    const commitMax = all.length === 0 ? 0 : all[all.length - 1]!;
     const lateP99 = pct(sorted(this.lates), 0.99);
     const capMs = this.o.intervalMs / 2;
-    if (this.o.marginMs === null) return { reserveMs: Math.min(capMs, commitP95), floorMs: commitP95, measuredMs: 0, capMs, commitP95, commitP99, lateP99, lateSamples: this.lates.length, probed: this.probed };
+    if (this.o.marginMs === null) return { reserveMs: Math.min(capMs, commitP95), floorMs: commitP95, measuredMs: 0, capMs, commitP95, commitP99, commitMax, lateP99, lateSamples: this.lates.length, probed: this.probed };
     const floorMs = this.o.marginMs + commitP95;
-    const measuredMs = this.o.tickMs + commitP99 + lateP99;
-    return { reserveMs: Math.min(capMs, Math.max(floorMs, measuredMs)), floorMs, measuredMs, capMs, commitP95, commitP99, lateP99, lateSamples: this.lates.length, probed: this.probed };
+    const measuredMs = this.o.tickMs + commitMax + lateP99;
+    return { reserveMs: Math.min(capMs, Math.max(floorMs, measuredMs)), floorMs, measuredMs, capMs, commitP95, commitP99, commitMax, lateP99, lateSamples: this.lates.length, probed: this.probed };
   }
 
   /** What the writer keeps of the interval, ms. */

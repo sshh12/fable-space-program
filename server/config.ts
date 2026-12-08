@@ -32,7 +32,7 @@ export interface ServerSettings {
    * (250: the kill row's "at most 250 ms re-run"), and what the writer keeps of it beside the commit it measures
    * (`BATCH_MARGIN_MS`, 50: the control tick whose step a batch holds and the grain of a timer). A transaction
    * begins when its oldest batch is `batchMs - reserve` old, the reserve built from what is measured on the host
-   * (server/db/reserve.ts: a control tick + the commits' 99th percentile + the 99th percentile of the writer's own
+   * (server/db/reserve.ts: a control tick + the largest of the recent commits + the 99th percentile of the writer's own
    * timer's lateness) and never less than `batchMarginMs + (the recent commits' 95th percentile)`, the floor.
    */
   batchMs: number;

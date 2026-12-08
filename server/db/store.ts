@@ -349,8 +349,8 @@ export class PgStore implements UniverseStorage {
    * WHEN THE NEXT TRANSACTION BEGINS. `intervalMs` (250) IS THE AGE A BATCH MAY REACH BEFORE IT IS DURABLE, counted
    * from its hand-over: what a kill may roll back of a flight (15.1; the kill row's "at most 250 ms re-run"). So
    * the transaction of the oldest batch that waits begins when that batch is `intervalMs` old LESS what it still
-   * needs: THE RESERVE (./reserve.ts): a control tick, the commit and the lateness of the writer's own timer, each
-   * at the 99th percentile of what was measured on this host, never less than the margin of the setting and the
+   * needs: THE RESERVE (./reserve.ts): a control tick, the LARGEST commit of the recent window and the 99th
+   * percentile of the lateness of the writer's own timer, measured on this host, never less than the margin of the setting and the
    * commits' 95th percentile (the reserve as it was), never more than half the interval. EVERY TURN SAYS HOW LATE
    * IT FIRED past the delay it was armed for: the reserve's lateness is kept current by the turns themselves.
    *
