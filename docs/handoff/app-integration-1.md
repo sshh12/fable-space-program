@@ -19,6 +19,21 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   request fleet-pads-2: `LongInterval.uploads` (`core.meshes.textureWrites`), the legs' read-out by texture and by
   the destination's label. SESSION-SWITCH-12 LANDED (019d6192): the two leave cases of leaveUnflown are green now
   (not touched). Context: about half left.
+  (E) THE WHOLE MISSION'S PICTURES LOOKED AT (run m8, pages of beea31b0: 78 pictures, not 60, in seven contact
+  sheets out/screens/mission-menu/sheets/sheet-01..07.png, 12 a sheet at 640 px with their names; tool
+  out/scratch/app-integration-1/b6-sheets.mjs, pngjs; every sheet looked at). WRONG OR DOUBTFUL, WITH THE OWNER:
+  1. 04-fairing-jettison-cockpit: a white frame - known (the exposure's builder).
+  2. 05-stage-sep-2-cockpit: bleached - known (the exposure's builder).
+  3. THE MAP SHOWS THE EARTH WHILE THE CRAFT IS AT THE MOON: 09-lunar-orbit-map, 10-lunar-touchdown-map,
+     11-lunar-liftoff-map (and 08-moon-soi-enter-map, the Earth filling the view) are the Earth with Ka Lae's LC-1
+     and the recovery zones; neither the Moon nor the craft nor its orbit is in view (the HUD says Moon, landed).
+     Owner: the map view (src/map) or its rig's focus (src/camera mapRig) - the lead routes.
+  4. Doubtful: 17-splashdown-splash-plus-1s / -plus-3s - a pink-white foam field over most of the sea in view, gone
+     by +10 s (the ocean's / the effects' splash; owner ocean or vfx).
+  5. Doubtful: 12-moon-soi-exit-chase - a white disc larger than the capsule behind it (the Sun through the bloom,
+     camera toward the Sun; owner core / sky).
+  Everything else is right as pictured (the stack, the stages apart, the fairings, the lunar descent and its
+  shadow, the chutes' lines, the splash and the chute on the water, the menu's four screens).
 - 2026-12-08, BUILDER 6, RUNNING (the lead's seven items of 2026-12-08; builder 5's line below stands for what is
   not said here; logs out/scratch/app-integration-1/logs/b6-*.log).
   THE STANDING, FIRST (details below in the order they were flown): (1) RUN q4, ONE GPU-QUIET JOB ON THE PRODUCTION
