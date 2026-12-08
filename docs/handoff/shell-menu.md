@@ -8,7 +8,10 @@ also: menu.spec 4 of 4 (the deploy flow and the Hangar with the Pathfinder on th
 holds there); heroArrival.spec and startView.spec red BY THEIR OWN FAULTS (capitals; a pointer left on the rail),
 cured in 54d9508e - the arrival's "before" read in the run: prompts ENTER CHOOSE | ESC BACK, the strip [arrival cell,
 three inert burn cells], "ARRIVING AZIMUTH 1 / PATHFINDER 11 %", status "Azimuth 1 / Pathfinder is on its way.".
-Job g3 (suite part B: heroArrival, startView, legibility, settings, gallery) queued.
+Job g3 (suite part B: heroArrival, startView, legibility, settings, gallery) running from 15:09Z on the pages of
+302977e2 (gallery now 1.2 to 1.3 min a size where it was 34 s: the Hangar's stage view is drawn now; THE JOB WILL RUN
+PAST 20 MINUTES - not cancelled). THE LEAD'S WORD ON THE IMAGE GATE (789b6cd6): on pages of 47b959d7 or later it
+reads 33 of 33 - any checkpoint that differs in this round's gate is this round's or a finding.
 STATE, step 4 (context: about 330k tokens used): THE LEAD'S ITEM 7 (mid-round) TAKEN: the warm-up of the next screens
 before the scene's first frame - BUILT AND COMMITTED (7b5994cb: shell.ts warmAhead no longer waits for the snapshot;
 the lab's shell ticks during the boot as the app's does; warmAhead.spec measures T1/T2 per arm and the compiles after

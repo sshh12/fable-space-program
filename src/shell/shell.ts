@@ -844,7 +844,7 @@ export function createShell(deps: ShellDeps): Shell {
       sel.startView = v;
       savePrefs();
     },
-    heroDrawn: (asked) => heroDrawn(asked, deps.heroShown?.() ?? null),
+    heroDrawn: (asked) => heroDrawn(askedOf(asked), deps.heroShown?.() ?? null),
     scale: uiScale,
     reduced,
   });
@@ -1383,9 +1383,14 @@ export function createShell(deps: ShellDeps): Shell {
     liveArrival(view);
   };
 
+  /**
+   * The hero a screen asks for, as the host is asked for it (`frameHero`): a turntable that names no craft shows the
+   * selected one (Settings' scene; run g3: without this the arrival line stood on Settings > Graphics over a drawn craft).
+   */
+  const askedOf = (h: S.Hero): S.Hero => (h.subject === 'turntable' && (h.vehicleId ?? null) === null ? { ...h, vehicleId: sel.vehicleId } : h);
   /** The stage's arrival line (heroArrival.ts): what the screen's hero is while the host does not draw it yet, and how far it has come. */
   const liveArrival = (v: S.ScreenView): void => {
-    const asked = v.hero();
+    const asked = askedOf(v.hero());
     const line = v.chrome === 'frame' ? arrival.next(asked, deps.heroShown?.() ?? null, S.heroName(ctx(), asked)) : null;
     if (line === null) {
       arrivalCell.remove();
@@ -1531,13 +1536,16 @@ export function createShell(deps: ShellDeps): Shell {
   const moveMarkers = (): void => {
     if (!view?.markers || view.markers.length === 0 || !deps.project) return;
     const s = stage.getBoundingClientRect();
-    const named: { y: number; x: number; label: HTMLElement }[] = [];
+    const named: { y: number; x: number; label: HTMLElement; el: HTMLElement }[] = [];
+    marks = [];
     for (const m of view.markers) {
       const p = deps.project(m.siteId, m.padId);
       const t = p ? `translate(${Math.round(p.x - s.left)}px, ${Math.round(p.y - s.top)}px) translateY(-50%)` : 'translate(-200vw, 0)';
       if (m.el.style.transform !== t) m.el.style.transform = t;
       const label = m.el.querySelector<HTMLElement>('span');
-      if (p && label) named.push({ x: p.x, y: p.y, label });
+      if (p && label) named.push({ x: p.x, y: p.y, label, el: m.el });
+      const mark = p ? m.el.querySelector<HTMLElement>('i') : null;
+      if (mark) marks.push(mark.getBoundingClientRect());
     }
     // Pads that stand close together: their names are stacked, one below the other, never over each other - AND NEVER
     // OVER ANOTHER PAD'S MARK (menu-round, item 4: a name stacked down lay on the diamond of a pad below it, and its
@@ -1555,8 +1563,16 @@ export function createShell(deps: ShellDeps): Shell {
       for (const o of named) if (o !== n && o.x > n.x && o.x - n.x < reach && Math.abs(o.y - y) < line) dx = Math.max(dx, o.x - n.x);
       const t = y === n.y && dx === 0 ? '' : `translate(${Math.round(dx)}px, ${Math.round(y - n.y)}px)`;
       if (n.label.style.transform !== t) n.label.style.transform = t;
+      // Where the name STANDS once its move is done (it glides there: its rectangle now may be mid-way): the map's
+      // crossing names keep off it (`moveMap`).
+      const at = n.el.getBoundingClientRect();
+      const left = at.left + n.label.offsetLeft + Math.round(dx);
+      const top = at.top + n.label.offsetTop + Math.round(y - n.y);
+      marks.push({ left, top, right: left + n.label.offsetWidth, bottom: top + n.label.offsetHeight });
     }
   };
+  /** The pads' marks and names as they stand on the page (viewport px), after the last `moveMarkers`. */
+  let marks: { left: number; top: number; right: number; bottom: number }[] = [];
 
   /**
    * The wall map of the screen's site, drawn on the live globe: its lines are projected again whenever the camera
@@ -1573,6 +1589,16 @@ export function createShell(deps: ShellDeps): Shell {
       labelWidths.set(t, w);
     }
     return w;
+  };
+  /** The height of a crossing's name, px (its type's size; measured once per element, as its width is). */
+  const labelHeights = new WeakMap<SVGTextElement, number>();
+  const labelHeight = (t: SVGTextElement): number => {
+    let h = labelHeights.get(t);
+    if (h === undefined) {
+      h = parseFloat(getComputedStyle(t).fontSize);
+      labelHeights.set(t, h);
+    }
+    return h;
   };
   const moveMap = (): void => {
     const m = view?.map;
@@ -1641,7 +1667,13 @@ export function createShell(deps: ShellDeps): Shell {
       const right = p !== null ? p.x + MAP_LABEL_OFFSET + labelWidth(l.el) : 0;
       // A name is written whole or not at all: one the free area's right edge would cut is left out, and one that would stand on the scale bar.
       const whole = p !== null && right <= s.right - MAP_LABEL_OFFSET && !(right > scaleBox.left - MAP_LABEL_CLEAR.scale && p.x < scaleBox.right && p.y > scaleBox.top - MAP_LABEL_CLEAR.scale && p.y < scaleBox.bottom + MAP_LABEL_CLEAR.y);
-      const clear = p !== null && whole && pads.every((q) => q === null || p.x + MAP_LABEL_CLEAR.left < q.x || p.x > q.x + MAP_LABEL_CLEAR.right || Math.abs(p.y - q.y) > MAP_LABEL_CLEAR.y);
+      // ...nor on a pad's mark or name WHERE IT STANDS (menu-round, gallery at 3840 x 2160 by night: a name stacked below
+      // its pad, out of the clearance about the pad's point, lay under "19° N 156° W").
+      const x0 = p !== null ? p.x + MAP_LABEL_OFFSET : 0;
+      const y1 = p !== null ? p.y - MAP_LABEL_OFFSET : 0;
+      const y0 = y1 - labelHeight(l.el);
+      const onMark = marks.some((b) => x0 < b.right + MAP_LABEL_OFFSET && right > b.left - MAP_LABEL_OFFSET && y0 < b.bottom + MAP_LABEL_OFFSET && y1 > b.top - MAP_LABEL_OFFSET);
+      const clear = p !== null && whole && !onMark && pads.every((q) => q === null || p.x + MAP_LABEL_CLEAR.left < q.x || p.x > q.x + MAP_LABEL_CLEAR.right || Math.abs(p.y - q.y) > MAP_LABEL_CLEAR.y);
       const shown = clear ? '' : 'none';
       if (l.el.style.display !== shown) l.el.style.display = shown;
       if (!p || !clear) continue;

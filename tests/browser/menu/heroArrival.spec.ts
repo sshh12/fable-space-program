@@ -16,11 +16,12 @@
  */
 import type { Page } from '@playwright/test';
 import { expect, expectNoErrors, saveScreenshot, test } from '../harness';
-import { openLab, press, settle, waitState } from './menuPage';
+import { openLab, press, settle, textContrast, waitState } from './menuPage';
 
 test.setTimeout(10 * 60_000);
 
-const DELAY_S = 12;
+// (Long enough for the line's contrast to be measured and for several shares to be read before the craft comes.)
+const DELAY_S = 20;
 
 /** What the craft screen offers now: the prompt bar's words, the strip's cells and focus ids, the arrival line and the polite status. */
 const offered = (page: Page) =>
@@ -67,6 +68,11 @@ test('the craft screen while its craft arrives: the stage says what is arriving 
   for (const k of ['take apart', 'turn', 'zoom']) expect(promptsBefore, `no ${k} offered`).not.toContain(k);
   expect(promptsBefore).toContain('choose');
   await saveScreenshot(page, 'shell-menu', 'arrival-1-before');
+  // The line is read as every text of the menu is (legibility.spec's measure: 4.5:1 over what is behind it).
+  const line = (await textContrast(page, { save: 'backdrop-arrival-before' })).filter((t) => /arriving|pathfinder|%/i.test(t.text) && !t.disabled);
+  console.log(`arrival: the line's contrast ${JSON.stringify(line.map((t) => [t.text, Number(t.p2.toFixed(2))]))}`);
+  expect(line.length, 'the line was measured').toBeGreaterThan(0);
+  for (const t of line) expect(t.p2, `"${t.text}" over its backdrop`).toBeGreaterThanOrEqual(4.5);
   // X takes nothing apart while nothing is drawn.
   await page.keyboard.press('KeyX');
   await settle(page, 30);

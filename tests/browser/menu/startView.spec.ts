@@ -12,7 +12,7 @@
  */
 import type { Page } from '@playwright/test';
 import { expect, expectNoErrors, test } from '../harness';
-import { click, heroSettled, openLab, press, shot, waitFocus, waitMain, waitState } from './menuPage';
+import { click, heroSettled, openLab, press, shot, waitMain, waitState } from './menuPage';
 
 test.setTimeout(12 * 60_000);
 
@@ -20,16 +20,14 @@ const transitOf = (page: Page) => page.evaluate(() => window.__shell!.lastTransi
 const storedView = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('fsp.menu.v1') ?? '{}') as { startView?: string }).startView ?? null);
 
 /**
- * From "Choose a craft", the craft `vehicleId` (its row clicked: on to the pads), the pad offered first, its briefing.
- * The pointer is taken off the rail at once: left over it, it takes the pad screen's focus to whatever lies under it
- * (run g2: Enter then chose a site card, not the pad).
+ * From "Choose a craft", the craft `vehicleId` - the next row by `key` when the focus is not on it - by the keyboard
+ * only (runs g2 and g3: a click leaves the pointer over the rail, where the pad screen's site cards then take the
+ * focus), the pad offered first, its briefing.
  */
-async function toBriefing(page: Page, vehicleId: string): Promise<void> {
-  await click(page, `vehicle-${vehicleId}`);
-  const vp = page.viewportSize()!;
-  await page.mouse.move(vp.width * 0.8, vp.height * 0.45);
-  await waitState(page, 'deploy/pad');
-  await waitFocus(page, 'pad-*');
+async function toBriefing(page: Page, vehicleId: string, key: 'ArrowDown' | 'ArrowUp'): Promise<void> {
+  const row = `vehicle-${vehicleId}`;
+  if ((await page.evaluate(() => window.__shell!.hooks().focus)) !== row) await press(page, key, undefined, row);
+  await press(page, 'Enter', 'deploy/pad', 'pad-*');
   await heroSettled(page, 20);
   await heroSettled(page, 20);
   await press(page, 'Enter', 'deploy/briefing', 'launch-commit');
@@ -41,7 +39,7 @@ test('the transit intent carries the start view: the CABIN chosen for a craft wi
   await press(page, 'Enter', 'hub/play', 'launch');
   await press(page, 'Enter', 'deploy/vehicle', 'vehicle-*');
   // A craft with a cabin (the Kestrel LF).
-  await toBriefing(page, 'solstice-kestrel');
+  await toBriefing(page, 'solstice-kestrel', 'ArrowDown');
   expect(await page.locator('[data-focus="view-chase"]').count(), 'OUTSIDE is offered').toBe(1);
   expect(await page.locator('[data-focus="view-cockpit"]').count(), 'CABIN is offered').toBe(1);
   await click(page, 'view-cockpit');
@@ -60,7 +58,7 @@ test('the transit intent carries the start view: the CABIN chosen for a craft wi
   await press(page, 'Enter', 'leaving');
   await waitState(page, 'hub/play');
   await press(page, 'Enter', 'deploy/vehicle', 'vehicle-*');
-  await toBriefing(page, 'azimuth-pathfinder');
+  await toBriefing(page, 'azimuth-pathfinder', 'ArrowUp');
   expect(await page.locator('[data-focus="view-chase"], [data-focus="view-cockpit"]').count(), 'no OUTSIDE | CABIN for a craft without a cabin').toBe(0);
   await expect(page.locator('.sh-rail')).toContainText('Outside: this craft has no cabin.');
   await shot(page, 'startview-2-no-cabin-briefing');
