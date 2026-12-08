@@ -40,8 +40,40 @@ STATE (the newest line is the truth):
   it falls on at 7.8 to 8.0 m/s with no contact force until its descent stage is destroyed (..078). Probe:
   `out/scratch/netcode-client/b10/landingDepth.probe.test.ts`, log `probe-landing-1052-rtt150.log` (an export of
   69bde095; not a proof of a commit, a measure).
-- ITEM 3 (the session's level): WAITS FOR THE UNIVERSE'S COMMIT (the host's stream carrying the record; not named yet).
-  ITEM 4 (the lines): next, on the last commit of mine if item 3 has not come.
+- THE LINES ON d4cf4aba (BEFORE ITEM 3: the session's replay on its own rule; the client's code 69bde095's), both streams,
+  each through the CPU gate on the export (`out/scratch/netcode-client/b10/final.sh`, logs `*-d4cf4aba.log`): the unit
+  suite 35 files, 327 passed, 2 skipped (each stream); seeds 0 to 99: 100 runs, 0 with a fault, 0 reversals (stated:
+  224 of 2,810 outcomes overtaken, 4 staging runs asked for their island, 5 resyncs; compact: 0 of 2,958, 0 resyncs);
+  THE 18 SOLO FLIGHTS 18 of 18, 401,202 settled control ticks, 0 unexplained (9 at an operation, 497 under the rest
+  count), 0 resyncs, 0 reversals, ON EACH STREAM; the observed flight 2 of 2 (coasting beyond 20 km 1.178 / 1.214 m,
+  near-tier thrust 2.570 m). The numbers of builder 9's table, to the tick.
+- ITEM 3 COMMITTED: **5d92061f - THE SESSION'S REPLAY FOLLOWS THE SERVER'S SCHEDULE** (the lead named universe-directory's
+  261948cd, the host's stream carrying the records): `NetSession` makes its replica with `followSchedule` on. THE TWO
+  PILOTS (docking.test.ts) RESTATED: compact stream 0 of 3,166 (Ann) and 0 of 3,191 (Bob) unexplained, NO ISLAND ASKED
+  FOR; stated-pose stream Bob 0, no island asked for, ANN 8 (10 on d4cf4aba's tree) - A FINDING, TRACED: every one is the
+  assembly of the hard dock, 1.65 um off the server's (the same step count, mode, temperatures and thresholdWatch): the
+  two craft were followed through their contact up to the merge, where the stated-pose stream holds a replica's copies to
+  the tolerances, and the merge made the assembly of those copies (0 on the compact stream, whose state forms make the
+  copies exact). Asserted to exist there, after the dock only. NEW KIND counted apart, `Bot.hashes.atEnter` (the tick of
+  an island sent in flight: its bytes hold the inputs that reached the server at that tick, the server's hash was taken
+  before them: Bob's ..898384, one tick, both streams). The pile's end at the session's level: not flown there (its case
+  is at the replica's level, restated in 69bde095).
+- ITEM 4 (THE LINES AFTER ITEM 3): BEING FLOWN on the commit of this hand-off (logs `*-<sha>.log`).
+
+WHAT BUILDER 10 CHANGED OF THE API (src/client/net/replica.ts; the wire: src/core/contracts/net.ts, src/net/codec/messages.ts):
+- THE WIRE, PROTOCOL 9: `IslandOpBody` `{ op: 'stepped'; first: number; count: number }` (stamped `first + count`,
+  `vesselId` '', `checksum` null); `WIRE_PROTOCOL_VERSION = 9`; `MAX_STEPPED_RUN_TICKS = 2 ** 16` (src/net/codec/messages.ts).
+  One record: 26 B in a frame of other messages (25 with a seq under 128, 28 for the longest run), 27 B alone.
+- `ReplicaOptions.followSchedule?: boolean` (default false; `NetSession` does not set it until the stream carries the
+  records: item 3). `PredictingReplica.op(m)` takes a `stepped` record (kept, joined; it says the stream has come to its
+  stamp); `frame(tick)` also says the schedule is known before `tick`.
+- `ReplicaStats.runsHeard`; `ReplicaStats.schedule = { followed, ahead, cannotRail, replays, beyondRing }` (advances by the
+  server's schedule; by the replica's own rule ahead of what it was told; known ticks it could not rail where its server
+  did; replays its own schedule caused when the server's arrived; ticks whose schedule came after the ring let them go);
+  a new correction cause 'schedule'; `held().runs`.
+- WHAT THE PREDICTION DOES AHEAD OF WHAT IT HAS BEEN TOLD: its own rule, as every builder before flew it (a step while its
+  island must integrate, else a rails advance landing at the next tick of its log, a step where that does not move); it
+  remembers the ticks it stepped from (the ring's span) and puts them to the server's runs as they arrive.
 
 ## BUILDER 9, THE FIX ROUND CLOSED (2026-12-07): superseded by builder 10's section above where they differ
 
