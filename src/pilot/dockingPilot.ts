@@ -138,6 +138,10 @@ const ROLL_LEVER_FULL = 2 * DEG;
 const DEPART_TIME = 180;
 const ALIGN_TIME = 240;
 const APPROACH_TIME = 300;
+/** Giving up (review 2's finding 6): the time to null the closing rate and back off to the stand-off, s. */
+const SAFE_TIME = 120;
+/** The phases a failure is flown out of (the craft near the target and moving against it), not dropped. */
+const SAFED: ReadonlySet<string> = new Set(['depart', 'retreat', 'align', 'approach']);
 
 /** The face of a part's docking port in its vessel's axes (the port module's own node, as the island measures it: `portFrame`). */
 interface Face {
@@ -176,7 +180,10 @@ class Pilot extends PilotCore implements DockingPilot {
   private peerKey: string | null = null;
   /** The own port's axis in the craft's axes (unit). */
   private axis: Vec3 = { x: 0, y: 1, z: 0 };
+  /** The RCS propellant of the pilot's own craft at the start, kg (`ownRcs`). */
   private rcsAtStart: number | null = null;
+  /** The failure being flown out (`safe`): the craft backs off before the pilot lets go. */
+  private giveUp: string | null = null;
   private steady = 0;
   /** The lateral loop's integral (ROOT axes, across the target port's axis), m s. */
   private integral: Vec3 = v3.zero();
@@ -339,8 +346,77 @@ class Pilot extends PilotCore implements DockingPilot {
       else if (e.type === 'dockCapture' && e.partId === own) this.report.captures++;
       else if (e.type === 'docked' && (e.partId === own || e.otherPartId === own)) this.report.docks++;
     }
-    if (this.rcsAtStart === null && this.rd.rcsFraction !== null) this.rcsAtStart = this.rd.rcsFraction;
-    if (this.rcsAtStart !== null && this.rd.rcsFraction !== null) this.report.propellantUsed = this.rcsAtStart - this.rd.rcsFraction;
+    // THE FERRY'S OWN TANKS ON BOTH SIDES OF AN UNDOCK (review 2's finding 6: the vessel's fraction was the assembly's
+    // before the undock and the ferry's after it - a full station made a ferry at 60 % "spend" 20.9 % in 0.1 s).
+    const rcs = this.ownRcs();
+    if (rcs !== null) {
+      if (this.rcsAtStart === null) this.rcsAtStart = rcs.kg;
+      this.report.propellantUsed = (this.rcsAtStart - rcs.kg) / rcs.cap;
+    }
+  }
+
+  /** The RCS propellant OF THE PILOT'S OWN CRAFT (the parts of the craft its port is of, docked or not), kg, and what its tanks hold full. Null: none. */
+  private ownRcs(): { kg: number; cap: number } | null {
+    const own = this.ownPart();
+    if (!own) return null;
+    const names = new Set<string>();
+    for (const p of this.v.parts) if (p.craftId === own.craftId) for (const m of this.defs.parts[p.def]?.modules ?? []) if (m.type === 'rcs') names.add(m.resource);
+    let kg = 0;
+    let cap = 0;
+    for (const p of this.v.parts) {
+      if (p.craftId !== own.craftId) continue;
+      for (const r of this.defs.parts[p.def]?.resources ?? []) {
+        if (!names.has(r.resource)) continue;
+        kg += p.resources[r.resource] ?? 0;
+        cap += r.capacity;
+      }
+    }
+    return cap > 0 ? { kg, cap } : null;
+  }
+
+  /** The target port is armed by its owner, as the snapshot shows it; null while it is not in view. */
+  private targetArmed(): boolean | null {
+    const b = this.peerVessel();
+    const part = b?.parts.find((p) => keyOf(p) === this.peerKey) ?? null;
+    const port = this.portState(part);
+    return port === null ? null : port.armed;
+  }
+
+  /** The target port disarmed by its owner (read at every look of an approach: review 2's finding 6): said at once, and the craft backs off. */
+  private disarmed(): boolean {
+    if (this.targetArmed() !== false) return false;
+    this.fail(`the target port ${this.peerKey} is not armed by its owner (disarmed during the ${this.phase}): no capture can be made`);
+    return true;
+  }
+
+  /**
+   * A FAILURE IS FLOWN OUT, NOT DROPPED (review 2's finding 6: a pilot that gave up left its craft closing, and it met the
+   * turning station): a failure in a phase that flies near the target and against it (`SAFED`) first nulls the closing
+   * rate and backs off to the stand-off in the target port's turning frame (`safe`), and only then is the failure, saying
+   * where the craft stands; any other failure is at once.
+   */
+  protected override fail(reason: string): void {
+    if (this.giveUp === null && this.failure === null && SAFED.has(this.phase) && this.look() !== null) {
+      this.giveUp = reason;
+      this.enter('safe', SAFE_TIME + 30, `giving up (${reason}): the closing rate nulled, back to the stand-off`);
+      return;
+    }
+    super.fail(this.giveUp !== null && this.phase === 'safe' ? `${this.giveUp}; ${reason}` : reason);
+  }
+
+  /** Giving up: back to the stand-off on the target port's axis and stopped there, then the failure in words. */
+  private safe(): void {
+    const l = this.look();
+    if (!l) {
+      this.fail('the target port went out of view while backing off');
+      return;
+    }
+    if (this.late(SAFE_TIME, 'not backed off to the stand-off', l)) return;
+    this.ensureSas('stability');
+    const short = this.standoff - l.axial;
+    const closing = short > 0.3 ? -clamp(0.15 * short, 0.08, 0.3) : 0;
+    this.fly(l, closing, 0, false);
+    if (short <= 0.3 && v3.len(l.u) < STOPPED) this.fail(`GIVEN UP: the closing rate nulled, backed off to ${l.axial.toFixed(1)} m in front of the port and stopped there (${v3.len(l.u).toFixed(3)} m/s against it)`);
   }
 
   /** Target the peer port on the vessel that has it now. */
@@ -432,7 +508,7 @@ class Pilot extends PilotCore implements DockingPilot {
 
   protected tick(): void {
     this.count();
-    if (this.report.propellantUsed > this.propellantBudget) {
+    if (this.phase !== 'safe' && this.report.propellantUsed > this.propellantBudget) {
       this.fail(`spent ${(100 * this.report.propellantUsed).toFixed(1)} % of the RCS propellant, more than the ${(100 * this.propellantBudget).toFixed(0)} % one docking may: ${this.where(this.look())}`);
       return;
     }
@@ -450,6 +526,8 @@ class Pilot extends PilotCore implements DockingPilot {
         return this.docked();
       case 'leave':
         return this.leave();
+      case 'safe':
+        return this.safe();
       default:
         this.fail(`unknown phase "${this.phase}"`);
     }
@@ -479,7 +557,7 @@ class Pilot extends PilotCore implements DockingPilot {
     const dk = this.rd.docking;
     if (this.late(ALIGN_TIME, 'not aligned at the stand-off', l)) return;
     if (!l || !dk) return;
-    if (this.tooFast(l)) return;
+    if (this.tooFast(l) || this.disarmed()) return;
     this.ensureSas('portAlign');
     this.roll(l);
     this.fly(l, 0, LATERAL_SPEED_FAR, true);
@@ -504,7 +582,7 @@ class Pilot extends PilotCore implements DockingPilot {
     const l = this.look();
     if (this.late(APPROACH_TIME, 'no capture', l)) return;
     if (!l || !dk) return;
-    if (this.tooFast(l)) return;
+    if (this.tooFast(l) || this.disarmed()) return;
     this.ensureSas('portAlign');
     this.roll(l);
     const near = l.axial < NEAR;

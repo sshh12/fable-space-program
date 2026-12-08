@@ -313,7 +313,8 @@ describe('the docking pilot flies what the envelope allows (finding [6], B16)', 
     const f = await fly({ target: 'station', hand: bump });
     report('a bump at the face', f);
     expect(f.pilot.report.lost).toEqual(['outside the envelope (closing)']);
-    expect(f.pilot.failure).toMatch(/^retreat: the target turns at \d\.\d{3} deg\/s, faster than the 0\.600 deg\/s of the ports' capture envelope that this pilot follows: no approach/);
+    // (Review 2's finding 6: the failure is flown out - the craft backs off to the stand-off before the pilot lets go.)
+    expect(f.pilot.failure).toMatch(/^safe: the target turns at \d\.\d{3} deg\/s, faster than the 0\.600 deg\/s of the ports' capture envelope that this pilot follows: no approach .*; GIVEN UP: the closing rate nulled, backed off to /);
   }, 600_000);
 
   it('THE DOCKED PAIR\'S ATTITUDE: at the side port of a station whose owner left its SAS off, the pilot keeps its SAS on through the capture and the assembly (the station its base, so the station\'s SAS state) is held from the hard dock', async () => {
