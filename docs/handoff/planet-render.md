@@ -2,21 +2,24 @@
 
 ## ROUND 2 (2026-12-08; the lead's decisions D1-D4 on round 1's findings)
 
-- **STATE (always true):** committed and NOT yet flown (the GPU's line was long): 44d125d1 item 1 (D1, D2);
+- **STATE (always true):** committed: 44d125d1 + e33bb478 item 1 (D1, D2; e33bb478 after the first pictures);
   30532a52 item 2 (the rings filtered over each pixel's footprint) and D4 part 1 (BodyRenderDef.deck / .rings in
   the contracts, validated by the loader; the giants read them from the definitions); e26d09b7 core-14 (the
-  lighting in a shaped body's sphere space; image gate NOT yet run on it); 4cba3e63 D4 part 3 (the maps at
-  /defs/render/<id>/: frozen server read-through, the build ships them). Written, NOT committed (waits for
-  core-14's gate): core-15 (the rings' shadow) in src/render/core/{frame,lighting,shaders}, its specs
-  (tests/browser/giants/ringShadow.spec.ts) and unit test (tests/unit/giants/ringShadow.test.ts). D4 part 2 (the
-  absorber rename) not started. Pictures will be in out/screens/planet-render/r2/ (round 1's in
-  out/screens/planet-render/ are the BEFORE); the sheets by out/scratch/planet-render/r2/sheets.py.
+  lighting in a shaped body's sphere space); 4cba3e63 D4 part 3 (the maps at /defs/render/<id>/: frozen server
+  read-through, the build ships them). FLOWN: the first pictures of item 1 on pages of 4cba3e63 (4 of 4 passed;
+  they hold core-14 and the knee-0.6 per-channel ceiling: Jupiter's disc washed out, Uranus nearly white - what
+  e33bb478 corrects; NOT yet flown again). The image gate on core-14: queued behind another builder's GPU job for
+  over 85 minutes at the time of writing. Written, NOT committed (waits for core-14's gate): core-15 (the rings'
+  shadow) in src/render/core/{frame,lighting,shaders}, its spec (tests/browser/giants/ringShadow.spec.ts) and
+  unit test (tests/unit/giants/ringShadow.test.ts). D4 part 2 (the absorber rename) not started. Pictures in
+  out/screens/planet-render/r2/ (round 1's in out/screens/planet-render/ are the BEFORE); the sheets by
+  out/scratch/planet-render/r2/sheets.py.
 - **D1 as built:** the map balanced to `render.meanColor` (kept), then one factor k so that the planet's I/F at the
   disc's centre at full phase (the deck through the shell, plane-parallel at mu = mu0 = 1; the centre = the map's
   equatorial band |lat| <= 15 deg over all longitudes) has the luminance of the published disc-centre I/F in the
-  deck data (`deck.photometry.discCentreIF`, 650 / 550 / 444 nm, with its source in `$photometry`); the deck's
-  albedo under a soft ceiling (knee 0.6, ceiling 0.9: the map as scaled below the knee, compressed above it,
-  never past the ceiling; the deck shader applies it per channel). src/render/giants/photometry.ts.
+  deck data (`render.deck.photometry.discCentreIF`, 650 / 550 / 444 nm, with its source in `$photometry`); the
+  deck's albedo under a soft ceiling (knee 0.7, ceiling 0.9: a texel compressed by its brightest channel, so that
+  its hue is kept; never past the ceiling). src/render/giants/photometry.ts (`deckNormalisation`, `ceilingOf`).
 - **D2 as built:** a haze in every giant's shell, through the atmosphere model's Mie term (scattering, grey
   absorption, scale height, asymmetry) and, on Jupiter and Saturn, its absorbing layer (the haze's blue
   absorption, placed where the stratospheric haze is; on Uranus and Neptune the layer holds the methane, so their
