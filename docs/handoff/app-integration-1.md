@@ -31,6 +31,43 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   production page's is run q5. B29 IS LIVE ON THE SHELL'S SIDE (929f03d8): tests/browser/app/startView.spec.ts is its
   browser proof (unflown). The shell moved its warm-up before the first frame (7b5994cb): item F's runs are in q5
   (three quiet cold starts) and a boot trace (COLDSTART_TRACE=boot) follows.
+  RUN q5 (ONE GPU-QUIET JOB IN THE STACK, "THE PAGE: the build of commit e5cc421e0856" - it holds a7886783 (-41's
+  host side, the giants), 44f6dc2a (the fade's copy after the frame) and the shell's 7b5994cb (warm-up before the
+  first frame); no `STARTS BESIDE` line; the candidate boot pack, 50 Mbit/s, packcache=1, cold profiles; log
+  b6-q5-quiet.log; records hero-arrival-production-q5-{default,lunar}.json, legs-production-q5-default.json,
+  coldstart-packcache-1-candidate-boot-pack-q5{,-r2,-r3}.json):
+  (A) "CHOOSE A CRAFT" TO THE CRAFT DRAWN, ON THE PRODUCTION PAGE:
+  | Visit | the Pathfinder (the list opens on it) | the lunar stack (focused at once) |
+  |---|---|---|
+  | COLD | 12.94 s: its ground and the craft in the same frame (the models were in before the ground) | 14.32 s, likewise |
+  | warm (the page reloaded: HTTP cache and pack cache warm) | 0.46 s (inside the glide: no fade needed) | 0.32 s (ground 0.24 s) |
+  WHAT THE COLD WAIT IS MADE OF: THE HOME BODY'S HEIGHTS - the turntable stands only when the whole body is loaded
+  (menu.ts `displayCraft`: `heights.bodyLoaded`), 437 / 445 of 1,020 height reads answered when the screen opened,
+  all 1,020 at the arrival; they come through the pack reader (a worker: its bytes are not in the page's network
+  events), asked when the key is offered, and share the link with 43.4 / 49.6 MB of THE CRAFT AND PADS' MAPS
+  (/assets/vehicle) asked at the key (the aimed ask and the site's 25 pads) - at 50 Mbit/s 6.9 to 7.9 s of the link
+  by themselves. THE CROSS-FADE ON THE PRODUCTION PAGE: one fade at the arrival in both cold visits, the kept frame
+  a picture (mean luma 32.9 / 34.1), no frame of either wait offered the craft's keys; pictures
+  hero-arrival-q5-{default,lunar}-production-cold-{1-first-frame,2-waiting,3-cross-fade,4-arrived}.png (looked at:
+  the planet, "ARRIVING ... n %" in the stages card's place with no TAKE APART / TURN / ZOOM, the planet dissolving
+  into the craft on its pad, the craft with its keys). WHAT WOULD SHORTEN IT (more than 2 s cold; none built): (1)
+  the turntable standing when the pad's own disc of heights is in, not the whole body (the camera code asks the
+  body's heights of every craft in the frame: the height authority's and the camera's owners); (2) the pads' and
+  the craft's FULL maps behind the ground (their reduced copies are enough for the hero; 43 to 50 MB share the
+  link now: the site feature's and the vessel feature's asks, fleet-pads); (3) asking the home heights behind the
+  first frame instead of at the key would move T2 (Play has ~7.5 s and ~45 MB of headroom; not measured). AFTER RUN
+  q5 (f6a1aad3, not flown): a glide whose target changes on its way (the warm visit's craft at 0.24 to 0.46 s) is
+  flown on from where the camera is, never jumped.
+  (B) THE GIANTS REGISTERED: they start behind the first frame (5.54 -> 5.62 s, 15 shader modules, 2 synchronous and
+  15 asynchronous pipelines, no long task) - NOT IN THE TITLE'S WAIT: T1 5.57 / 5.58 / 5.64 s at 11.98 MB (b6c3:
+  5.49 to 5.55 s), the first frame still waits for core.lighting (2.17 to 2.25 s), no giants' pipeline among the
+  slowest or the last; T2 22.49 / 22.99 / 22.25 s at 104.6 to 105.3 MB. The image gate: queued after the mission.
+  (F) THE WARM-UP BEFORE THE FIRST FRAME (7b5994cb) TAKES THE 183 TO 200 ms AWAY: q5's three cold starts have 50,
+  50 / 66.7, 33.5 / 33.2 / 50 ms at 2.67 to 3.03 s after the first frame where b6c3 had 183.3 / 200 / 183.3; 33 to
+  83 ms at 0.05 to 0.2 s after the first frame remain; the 4 s after the key 0 in all three. The boot trace that
+  confirms it was that raster: queued (COLDSTART_TRACE=boot).
+  (C) The Pathfinder's legs on e5cc421e: 0 intervals of 33 ms in every leg, the first map included (l4's 33.4 ms
+  did not recur, so it is not named; the read-out by texture is in the legs from a7886783).
   (E) THE WHOLE MISSION'S PICTURES LOOKED AT (run m8, pages of beea31b0: 78 pictures, not 60, in seven contact
   sheets out/screens/mission-menu/sheets/sheet-01..07.png, 12 a sheet at 640 px with their names; tool
   out/scratch/app-integration-1/b6-sheets.mjs, pngjs; every sheet looked at). WRONG OR DOUBTFUL, WITH THE OWNER:
