@@ -11,7 +11,7 @@
     "inner": "primer",
     "ringSpacing": 2.2,
     "seamsPerRing": 0,
-    "frost": 0.6,
+    "frost": 0.25,
     "sootTop": 0.8,
     "baseShieldY": 0,
     "domeAft": 0.22,
