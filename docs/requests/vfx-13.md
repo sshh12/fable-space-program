@@ -11,3 +11,16 @@ Each bug's section of docs/qa/v2/trailer-platform-feedback.md names the repro UR
 
 ## Requested change
 Each bug cured where its cause is, or its cause found where the feedback says "not located"; a case that is red before the cure; the pictures looked at. A cure that is meant to move pixels is told to the lead before the image gate is flown (the lead re-records).
+
+## 2026-12-08, picture-stability (the render core's round; docs/handoff/picture-stability.md)
+- B11, NOT REPRODUCED BY DAY: the measure's e-plume-far (lunar-direct with the test pilot, a ground camera 5 km north
+  and 5 km east of LC-1, 20 m up, fov 16, 1,200 frames from the ignition) finds no glow ball: the largest single-frame
+  event is 204 px at T 32, the ground moving under the tracking camera (heat map out/screens/picture-stability/head/
+  e-plume-far-heat.png). The trailer's takes were telephoto and at dusk; a night lift-off is not measured this
+  round (it needs the pilot started after a warp to the night on the pad).
+- The likely mechanism, if it is the same as the Moon's and the glints' (B10, B12): a far plume's core is a few pixels
+  over the display range, and the bloom spread the jitter-dependent part of its energy for one frame. The core's
+  e5f3d3bc (the bloom's history, reprojected) damps exactly that; nothing is changed in src/render/vfx.
+- At fov 8 and 2560 x 1440 the page fails at its start: "terrain: no free texture layer for an always-resident tile of
+  earth (pools too small)" (src/render/terrain/streamer.ts:571) - the terrain's, told here because a far telephoto of
+  a lift-off is where it shows.

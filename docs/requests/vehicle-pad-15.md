@@ -26,3 +26,19 @@ Each bug cured where its cause is, or its cause found where the feedback says "n
   (src/render/vfx/chutes.ts, the canopy's style and pattern), not by this package; it belongs to the vfx request
   list.
 - B13 NOT TAKEN by fleet-models (not in its brief): the pad's floodlights, request shell-menu-9.
+
+## 2026-12-08, picture-stability (the render core's round; docs/handoff/picture-stability.md)
+- B13 MEASURED: bench-pad-dawn warped to the next blue hour (the sun 6 deg under the horizon), floodlights on, the
+  chase camera's framing (out/screens/picture-stability/head/b-pad-floodlit-*): the lamp heads are white discs of
+  about 50 px at 2560 x 1440 (EV 6.5); still, they do not blink (the scene's largest single-frame event is 27 px, on
+  the tower). The stack under them is clipped white.
+- THE CAUSE OF A FIXED-SIZE ORB, as the core sees it: a lamp head's emitted luminance stands far over the HDR range;
+  it is clipped there (writeHdr, HDR_MAX), so what the bloom spreads is the clip's energy over the head's pixels, not
+  the lamp's - the same disc at EV 0 and at EV -3. And (request shell-menu-9) the resolve keeps a sub-pixel source's
+  energy according to the camera's motion: still, its firefly rejection takes most of a head that the jitter catches
+  in some phases only (points); moving, the history is reprojected and clipped and the current frame's bright samples
+  are kept (discs).
+- THE CURE I WOULD MAKE, in this package: the head's emissive as a luminance the HDR range holds (its lens's real
+  luminance times the share of the head it covers, not the bulb's), so that the clip does not decide its glow and
+  the exposure does; in the core (a later round): an energy-keeping resolve for a source smaller than a pixel. The
+  round's bloom history (e5f3d3bc) does not change a steady lamp's glow.
