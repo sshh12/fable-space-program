@@ -1818,8 +1818,12 @@ export class UniverseHost {
       return h.island.applyInput(input);
     });
     journaled.set('settle', (vesselId: string): void => {
-      this.row(h, 'settle', h.island.tick, { vesselId });
-      h.island.settle(vesselId);
+      // AN ISLAND INPUT SINCE ISLAND CODEC VERSION 6 (request universe-directory-41): stamped as the host's other inputs,
+      // journaled as an 'input' row and replayed as every input (a stored row 'settle' still replays: `replayRow`).
+      const input: IslandInput = { tick: h.island.tick, accountId: DIRECTORY_ACCOUNT, seq: this.u.nextInputSeq(h.id) ?? 0, kind: 'settle', vesselId };
+      this.row(h, 'input', h.island.tick, input);
+      const receipt = h.island.applyInput(input);
+      if (receipt.report) this.absorb(h, receipt.report);
     });
     journaled.set('refreshMargins', (): void => {
       this.row(h, 'margins', h.island.tick, null);
@@ -2145,8 +2149,11 @@ export class UniverseHost {
       case 'clearing': {
         const h = this.islands.get(e.islandId);
         if (!h || !h.island.member(e.a) || !h.island.member(e.b)) return;
-        this.row(h, 'clearing', h.island.tick, { a: e.a, b: e.b, on: e.on, sinceTick: e.tick });
-        h.island.setClearing({ a: e.a, b: e.b, sinceTick: e.tick }, e.on);
+        // (An island input since island codec version 6, request universe-directory-41, as `settle`: an 'input' row.)
+        const input: IslandInput = { tick: h.island.tick, accountId: DIRECTORY_ACCOUNT, seq: this.u.nextInputSeq(h.id) ?? 0, kind: 'clearing', a: e.a, b: e.b, on: e.on, sinceTick: e.tick };
+        this.row(h, 'input', h.island.tick, input);
+        const receipt = h.island.applyInput(input);
+        if (receipt.report) this.absorb(h, receipt.report);
         this.tell('effect', e);
         return;
       }
