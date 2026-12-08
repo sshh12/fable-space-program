@@ -13,7 +13,11 @@
  *
  * WHAT IS SHARED WITH THE SHELL: the rule and its numbers (opacity 0.001 with `will-change: opacity`,
  * `contain: strict`, `pointer-events: none` over the whole subtree, `inert`, `aria-hidden`, no id or test id,
- * three displayed frames counted by requestAnimationFrame, then removed). The code is not shared: src/shell and
+ * three displayed frames counted by requestAnimationFrame, then removed). ADDED FOR THE HUD: `touch`, a change in
+ * the later frames that Chrome rasters over what it has drawn (the HUD repaints parts of its tiles in flight - the
+ * staging lock's tile, the panels after the key help - and those partial rasters load the tile's content into a
+ * multisampled pass: Graphite's "w/ msaa load" pipelines, which a fresh tile never uses; the flight-ui lab's trace
+ * of 822ee1cb named 13 of them). The code is not shared: src/shell and
  * src/ui may import only src/core and src/render/core, and the shell's warm-up is inside its own module; this
  * module has no dependency of the HUD's and can move to src/core/ui as it stands (docs/requests/shell-menu-*.md
  * of the flight-view round asks for it).
@@ -55,7 +59,18 @@ export function asWarmRoot(r: HTMLElement): HTMLElement {
  * Put `roots` (made warm roots) into `container` for WARM_FRAMES displayed frames, then take them out; `state` is
  * kept up to date. Returns a function that takes them out at once (a disposal before the frames have passed).
  */
-export function showWarmRoots(container: HTMLElement, roots: readonly HTMLElement[], state: WarmState, raf: (cb: () => void) => void = (cb) => requestAnimationFrame(cb)): () => void {
+export function showWarmRoots(
+  container: HTMLElement,
+  roots: readonly HTMLElement[],
+  state: WarmState,
+  /**
+   * Called at each displayed frame after the first (n = 1, 2): a change of the roots' own that Chrome rasters over
+   * what it has drawn of them (a live page repaints parts of its tiles over their content, with other pipelines -
+   * Graphite's "w/ msaa load" passes - than a fresh tile's).
+   */
+  touch: ((n: number) => void) | null = null,
+  raf: (cb: () => void) => void = (cb) => requestAnimationFrame(cb),
+): () => void {
   for (const r of roots) container.append(asWarmRoot(r));
   state.state = 'shown';
   state.roots = roots.length;
@@ -69,8 +84,10 @@ export function showWarmRoots(container: HTMLElement, roots: readonly HTMLElemen
   let n = 0;
   const next = (): void => {
     if (state.state !== 'shown') return;
-    if (++n < WARM_FRAMES) raf(next);
-    else end();
+    if (++n < WARM_FRAMES) {
+      touch?.(n);
+      raf(next);
+    } else end();
   };
   raf(next);
   return end;

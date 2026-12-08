@@ -1497,9 +1497,19 @@ export function createHud(opts: HudOptions): HudImpl {
     c.querySelector('.toasts')?.replaceChildren(el('div', 'toast', ['Notice', el('span', 'count', ['×2'])]), el('div', 'toast info fade', ['Notice']));
     return c;
   };
+  /**
+   * The second and third frames: every box of the copies repainted over what is drawn of it (a colour that moves no
+   * channel by a level at 0.001; the box, its glow and what is in it - icons, bars, text - rastered again), as the
+   * live HUD repaints a panel over its tile when its state changes.
+   */
+  const WARM_TOUCHED = '.panel, .tile, .later, .more, .pill, .toast, .housing, .speed, .prw, .sasbtn, .kbcap, .zone, .bar, .ico, .sheet, .failed, .clock';
   const startWarm = (container: HTMLElement): void => {
     if (warm.state !== 'waiting') return;
-    endWarm = showWarmRoots(container, WARM_VARIANTS.map(warmCopy), warm);
+    const copies = WARM_VARIANTS.map(warmCopy);
+    const touch = (n: number): void => {
+      for (const c of copies) for (const e of Array.from(c.querySelectorAll<HTMLElement>(WARM_TOUCHED))) e.style.color = n % 2 === 1 ? 'rgb(250, 250, 250)' : 'rgb(240, 240, 240)';
+    };
+    endWarm = showWarmRoots(container, copies, warm, touch);
   };
 
   const hud: HudImpl = {
