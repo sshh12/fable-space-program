@@ -23,6 +23,7 @@ import {
   findCockpitSeat,
   createMapRig,
   createViewManager,
+  mapFraming,
   MAP_MAX_DISTANCE,
   MAP_MIN_DISTANCE,
   resolveSeatPose,
@@ -617,7 +618,7 @@ describe('map rig', () => {
     expect(v3.angle(viewForward(c.qViewToRoot), v3.sub(moon.rRoot, c.positionRoot))).toBeLessThan(1e-6);
   });
 
-  it('starts on the ray through the previous camera', () => {
+  it("opens over the craft's orbit (mapFraming; until the flight-view round on the ray through the previous camera); a focus of her own without a turn of her own starts on that ray", () => {
     const src = sim('lowOrbit');
     const s = src.snap();
     const chase = createChaseRig({ defs });
@@ -627,7 +628,14 @@ describe('map rig', () => {
     rig.activate(from, s);
     const c = rig.update(s, IDLE, 0);
     const earth = s.bodies.find((b) => b.id === 'earth')!;
-    expect(v3.angle(v3.sub(c.positionRoot, earth.rRoot), v3.sub(from.positionRoot, earth.rRoot))).toBeLessThan(1e-9);
+    expect(v3.angle(v3.sub(c.positionRoot, earth.rRoot), mapFraming(defs, s)!.dir)).toBeLessThan(1e-9);
+    // Her own focus (the Moon, by a double click); the map closed and opened again in the same sphere.
+    rig.update(s, { ...IDLE, focusBodyId: 'moon' }, DT);
+    rig.activate(from, s);
+    const m = rig.update(s, IDLE, 0);
+    const moon = s.bodies.find((b) => b.id === 'moon')!;
+    expect(m.focusBodyId).toBe('moon');
+    expect(v3.angle(v3.sub(m.positionRoot, moon.rRoot), v3.sub(from.positionRoot, moon.rRoot))).toBeLessThan(1e-9);
   });
 });
 
@@ -747,9 +755,10 @@ describe('the view manager across a replacement of the render root (presentation
     expect(views.blending).toBe(true);
     expect(v3.dist(first.camera.positionRoot, vessel)).toBeLessThan(10 * v3.len(relBefore));
     expect(v3.dist(first.target.positionRoot, vessel)).toBeLessThan(1e7);
-    // The map turns about the body the vessel orbits: its eye starts on the ray from that body through the chase camera.
+    // The map turns about the body the vessel orbits: its eye stands where the map's framing of the craft's orbit
+    // puts it (flight-view round; until then on the ray from that body through the chase camera), read in the new frame.
     const centre = s.bodies.find((b) => b.id === bodyId)!.rRoot;
-    expect(v3.dot(v3.normalize(v3.sub(first.target.positionRoot, centre)), v3.normalize(v3.sub(vessel, centre)))).toBeGreaterThan(0.9);
+    expect(v3.dot(v3.normalize(v3.sub(first.target.positionRoot, centre)), mapFraming(defs, s)!.dir)).toBeGreaterThan(1 - 1e-9);
   });
 
   it('cuts when the frame cannot be reached from the one it last saw (another session)', () => {

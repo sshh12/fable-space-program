@@ -28,7 +28,8 @@ export {
   type ChaseRig,
   type ChaseRigOptions,
 } from './chaseRig';
-export { createMapRig, MAP_FILL_LIGHT, MAP_FOCUS_SECONDS, MAP_MAX_DISTANCE, MAP_MIN_DISTANCE, MAP_MIN_EV100, type MapCinema, type MapFocus, type MapRigOptions } from './mapRig';
+export { createMapRig, MAP_FILL_LIGHT, MAP_FOCUS_SECONDS, MAP_MAX_DISTANCE, MAP_MIN_DISTANCE, MAP_MIN_EV100, sphereKey, type MapCinema, type MapFocus, type MapOwnChoice, type MapRigOptions } from './mapRig';
+export { FRAME_FACTOR, mapFraming, MIN_REACH_RADII, ORBIT_VIEW_ELEVATION, type MapFraming } from './mapFraming';
 export { createViewManager, VIEW_BLEND_SECONDS, type ViewFrame, type ViewManager, type ViewManagerOptions } from './viewManager';
 export { buildAudioListener, buildLodObservers, OBSERVER_CAMERA_RANGE, OBSERVER_FOOTPRINT_MARGIN, OBSERVER_SURFACE_DISTANCE, pressureAtCamera, vesselGroundObserver } from './listener';
 export { createCameraInputMapper, type CameraInputContext, type CameraInputMapper, type CameraInputMapperOptions } from './cameraInput';

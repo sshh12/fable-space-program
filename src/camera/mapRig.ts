@@ -10,6 +10,19 @@
  *   MapUpdateResult.focus). The pivot glides from the old focus to the new one over FOCUS_SECONDS with the
  *   C-infinity smooth step (both ends tracked live, so a moving Moon or vessel is followed throughout) and the
  *   distance eases to the new focus's default.
+ * - THE MAP OPENS ON WHERE THE CRAFT IS (flight-view round, 2026-12-08; until then the rig kept the focus of its
+ *   first opening for the rest of the flight - the Earth on the pad - and the map showed the Earth while the
+ *   craft orbited or stood on the Moon). At every opening the rig takes `mapFraming` (mapFraming.ts): the body
+ *   whose sphere of influence the followed craft is in, at the distance and from the direction that hold the
+ *   craft's whole current orbit (its landed place, or its trajectory to the next sphere's edge) with the body.
+ *   WHAT THE PILOT CHOSE HERSELF ON THE MAP - a focus (double click on a body or a craft), a zoom (the wheel,
+ *   Page Up / Down, Num + / -), a turn of the view (a drag, the arrow keys), `setOrbit` - IS HERS WHILE THE
+ *   CRAFT STAYS IN THAT SPHERE: kept while the map is open and at every reopening, each of the three for
+ *   itself (a zoom alone keeps the framing's focus and direction; a new focus drops the zoom chosen for the
+ *   old one). IT IS LET GO WHEN THE CRAFT CHANGES SPHERE (or the view follows another craft): the map then
+ *   frames the new sphere, gliding there over FOCUS_SECONDS if it is open at that moment. The map's framing
+ *   is taken once at each opening and at each change of sphere, never on its own while the map stays open:
+ *   the view does not drift with the craft.
  * - Presentation: fill light 0.005 of the sun (night sides readable) and an exposure floor (minEv100).
  */
 import type { DefLibrary } from '@/core/contracts/defs';
@@ -19,7 +32,8 @@ import { quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { followedVesselOf } from '@/core/access/snapshotAccess';
-import { approach, fallbackBodyId, lookRotation, smoothBlend, vesselComRoot, type FlightCameraRig } from './cameraMath';
+import { approach, fallbackBodyId, lookRotation, slerpDir, smoothBlend, vesselComRoot, type FlightCameraRig } from './cameraMath';
+import { mapFraming, type MapFraming } from './mapFraming';
 
 export const MAP_MIN_DISTANCE = 1e5;
 export const MAP_MAX_DISTANCE = 2e9;
@@ -50,12 +64,36 @@ export interface MapCinema {
 
 export type MapFocus = { kind: 'body'; id: string } | { kind: 'vessel'; id: string };
 
+/**
+ * What the pilot chose herself on the map, and the sphere she chose it in (`sphereKey`): each part is kept while
+ * the craft stays there (null = not chosen: the framing's).
+ */
+export interface MapOwnChoice {
+  readonly sphere: string;
+  readonly focus: MapFocus | null;
+  /** Log of the distance from the focus surface. */
+  readonly logDistance: number | null;
+  readonly orbit: { azimuth: number; elevation: number } | null;
+}
+
+/** The sphere a choice belongs to: the followed craft and the body whose sphere it is in ('' with no craft in view). */
+export function sphereKey(s: SimSnapshot): string {
+  const v = followedVesselOf(s);
+  return v ? `${v.id}|${v.bodyId}` : '';
+}
+
 const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
+const dirOf = (azimuth: number, elevation: number): Vec3 => {
+  const c = Math.cos(elevation);
+  return { x: c * Math.cos(azimuth), y: c * Math.sin(azimuth), z: Math.sin(elevation) };
+};
 
 export function createMapRig(opts: MapRigOptions): FlightCameraRig & {
   readonly focus: MapFocus | null;
   /** Distance from the focus surface, m. */
   readonly distance: number;
+  /** What the pilot chose herself and still holds (null: nothing; the map frames where the craft is). */
+  readonly ownChoice: MapOwnChoice | null;
   setOrbit(azimuth: number, elevation: number, distance: number): void;
   /** Footage: change the field of view and the farthest distance during a take (a zoom-out past the limit eases back inside it). */
   setCinema(c: MapCinema): void;
@@ -76,10 +114,24 @@ export function createMapRig(opts: MapRigOptions): FlightCameraRig & {
   let logDistTarget = logDist;
   let azimuth = -90 * DEG;
   let elevation = 25 * DEG;
-  let glide: { from: MapFocus; fromEyeDistance: number; t: number } | null = null;
+  let glide: { from: MapFocus; fromEyeDistance: number; fromDir: Vec3; t: number } | null = null;
   let pendingOrbit: { azimuth: number; elevation: number; distance: number } | null = null;
+  /** The sphere (`sphereKey`) of the last activation or update. */
+  let sphereSeen: string | null = null;
+  /** The pilot's own choice (see the header); its parts are filled as she makes them. */
+  let own: { sphere: string; focus: MapFocus | null; logDistance: number | null; orbit: { azimuth: number; elevation: number } | null } | null = null;
+  const ownChoice = (s: SimSnapshot): NonNullable<typeof own> => (own ??= { sphere: sphereKey(s), focus: null, logDistance: null, orbit: null });
 
   const surfaceRadius = (f: MapFocus): number => (f.kind === 'body' ? (defs.bodies[f.id]?.radius ?? 0) : 0);
+  const setDir = (d: Vec3): void => {
+    azimuth = Math.atan2(d.y, d.x);
+    elevation = clamp(Math.asin(clamp(d.z, -1, 1)), -MAX_ELEVATION, MAX_ELEVATION);
+  };
+  /** The framing of the craft's sphere when `f` is that sphere's body (else null: a focus the pilot chose elsewhere). */
+  const framingOf = (s: SimSnapshot, f: MapFocus): MapFraming | null => {
+    const fr = f.kind === 'body' ? mapFraming(defs, s, fovY) : null;
+    return fr && fr.bodyId === f.id ? fr : null;
+  };
 
   /** Focus position in ROOT; a vessel or body that disappeared yields null. */
   const focusPos = (s: SimSnapshot, f: MapFocus): Vec3 | null => {
@@ -88,35 +140,47 @@ export function createMapRig(opts: MapRigOptions): FlightCameraRig & {
     return v ? vesselComRoot(v) : null;
   };
 
-  /** A distance that frames the focus: a body with the active vessel's orbit, a vessel with its surroundings. */
+  /**
+   * A distance that frames the focus: the craft's sphere's body by its framing (`mapFraming`), another body
+   * with 1.6 radii about it, a vessel with its surroundings.
+   */
   const defaultDistance = (s: SimSnapshot, f: MapFocus): number => {
-    if (f.kind === 'vessel') return 2e6;
-    const body = defs.bodies[f.id];
-    const R = body?.radius ?? 1e6;
-    // (The vessel the view follows; its apoapsis is a read-out of the seated viewer's craft and 0 for one that is only watched, whose altitude then frames it.)
-    const v = followedVesselOf(s);
-    let reach = 1.6 * R;
-    if (v && v.bodyId === f.id) {
-      const ap = s.readouts.apoapsisAltitude;
-      const alt = v3.len(v.r) - R;
-      const far = Number.isFinite(ap) && ap > 0 ? Math.max(ap, alt) : alt;
-      reach = Math.max(reach, R + far);
-    }
-    return clamp(2.4 * reach - R, MAP_MIN_DISTANCE, maxDistance);
+    if (f.kind === 'vessel') return clamp(2e6, MAP_MIN_DISTANCE, maxDistance);
+    const fr = framingOf(s, f);
+    if (fr) return clamp(fr.distance, MAP_MIN_DISTANCE, maxDistance);
+    const R = defs.bodies[f.id]?.radius ?? 1e6;
+    return clamp(2.4 * 1.6 * R - R, MAP_MIN_DISTANCE, maxDistance);
   };
 
-  const setFocus = (s: SimSnapshot, next: MapFocus): void => {
-    if (focus && focus.kind === next.kind && focus.id === next.id) return;
-    if (focusPos(s, next) === null) return;
+  /** The direction the eye is presented from now (during a glide, on its way from where the glide began). */
+  const presentedDir = (): Vec3 => {
+    const d = dirOf(azimuth, elevation);
+    return glide ? slerpDir(glide.fromDir, d, smoothBlend(glide.t)) : d;
+  };
+
+  /** Glide from what is presented now to `next` (the eye's distance continuous, re-based on the new focus surface). */
+  const glideTo = (s: SimSnapshot, next: MapFocus): void => {
     if (focus && focusPos(s, focus) !== null) {
-      // Keep the eye continuous: the glide starts at the current centre distance and the log distance is
-      // re-based on the new focus surface.
       const eyeDist = Math.exp(logDist) + surfaceRadius(focus);
       logDist = Math.log(clamp(eyeDist - surfaceRadius(next), MAP_MIN_DISTANCE, maxDistance));
-      glide = { from: focus, fromEyeDistance: eyeDist, t: 0 };
+      glide = { from: focus, fromEyeDistance: eyeDist, fromDir: presentedDir(), t: 0 };
     }
     focus = next;
+  };
+
+  const setFocus = (s: SimSnapshot, next: MapFocus): boolean => {
+    if (focus && focus.kind === next.kind && focus.id === next.id) return false;
+    if (focusPos(s, next) === null) return false;
+    glideTo(s, next);
     logDistTarget = Math.log(defaultDistance(s, next));
+    return true;
+  };
+
+  /** The craft changed sphere while the map is open: the new sphere's framing, glided to. */
+  const reframe = (s: SimSnapshot, fr: MapFraming): void => {
+    glideTo(s, { kind: 'body', id: fr.bodyId });
+    logDistTarget = Math.log(clamp(fr.distance, MAP_MIN_DISTANCE, maxDistance));
+    setDir(fr.dir);
   };
 
   return {
@@ -127,6 +191,9 @@ export function createMapRig(opts: MapRigOptions): FlightCameraRig & {
     },
     get distance() {
       return Math.exp(logDist);
+    },
+    get ownChoice() {
+      return own;
     },
     get fovY() {
       return fovY;
@@ -145,37 +212,61 @@ export function createMapRig(opts: MapRigOptions): FlightCameraRig & {
       if (c.exposureCompensation !== undefined) cineComp = c.exposureCompensation !== null && Number.isFinite(c.exposureCompensation) ? c.exposureCompensation : 0;
     },
     activate(from, s) {
-      // Without an active vessel (the menu, a spectator) the map opens on the body at the render root.
-      if (!focus || focusPos(s, focus) === null) focus = { kind: 'body', id: fallbackBodyId(defs, s) };
+      const key = sphereKey(s);
+      // A choice made in another sphere (or of another craft) is let go: the map opens on where the craft is now.
+      if (own && own.sphere !== key) own = null;
+      sphereSeen = key;
       glide = null;
-      const d = defaultDistance(s, focus);
-      logDistTarget = Math.log(d);
-      const pivot = focusPos(s, focus)!;
-      if (from) {
-        // Start on the ray through the previous eye so the zoom-out reads as one move.
-        const rel = v3.sub(from.positionRoot, pivot);
-        const len = v3.len(rel);
-        if (len > 1) {
-          azimuth = Math.atan2(rel.y, rel.x);
-          elevation = clamp(Math.asin(clamp(rel.z / len, -1, 1)), -MAX_ELEVATION, MAX_ELEVATION);
-          logDist = Math.log(clamp(len - surfaceRadius(focus), MAP_MIN_DISTANCE, maxDistance));
-          return;
-        }
-      }
+      const ownFocus = own?.focus && focusPos(s, own.focus) !== null ? own.focus : null;
+      const framing = mapFraming(defs, s, fovY);
+      // Without a craft in view (the menu, a spectator) the map opens on the body at the render root.
+      focus = ownFocus ?? (framing ? { kind: 'body', id: framing.bodyId } : { kind: 'body', id: fallbackBodyId(defs, s) });
+      const fr = framingOf(s, focus);
+      logDistTarget = own?.logDistance != null ? clamp(own.logDistance, Math.log(MAP_MIN_DISTANCE), Math.log(maxDistance)) : Math.log(defaultDistance(s, focus));
+      // The view manager's blend carries the eye from the previous view to this one (log-polar about the craft).
       logDist = logDistTarget;
+      if (own?.orbit) {
+        azimuth = own.orbit.azimuth;
+        elevation = own.orbit.elevation;
+      } else if (fr) {
+        setDir(fr.dir);
+      } else if (from) {
+        // A focus of her own without a turn of her own: on the ray through the previous eye.
+        const rel = v3.sub(from.positionRoot, focusPos(s, focus)!);
+        if (v3.len(rel) > 1) setDir(v3.normalize(rel));
+      }
     },
     update(s: SimSnapshot, input: CameraInput, realDt: number): CameraState {
+      const key = sphereKey(s);
+      if (sphereSeen !== null && key !== sphereSeen) {
+        // The craft changed sphere (or the view follows another craft) while the map is open: what she chose is
+        // let go and the map glides to the new sphere's framing.
+        if (own && own.sphere !== key) own = null;
+        const fr = mapFraming(defs, s, fovY);
+        if (fr && focus && focusPos(s, focus) !== null && focusPos(s, { kind: 'body', id: fr.bodyId }) !== null) reframe(s, fr);
+      }
+      sphereSeen = key;
       if (!focus || focusPos(s, focus) === null) {
-        focus = { kind: 'body', id: fallbackBodyId(defs, s) };
+        const fr = mapFraming(defs, s, fovY);
+        focus = { kind: 'body', id: fr ? fr.bodyId : fallbackBodyId(defs, s) };
         logDistTarget = logDist = Math.log(defaultDistance(s, focus));
+        if (fr) setDir(fr.dir);
         glide = null;
       }
-      if (input.focusVesselId) setFocus(s, { kind: 'vessel', id: input.focusVesselId });
-      else if (input.focusBodyId) setFocus(s, { kind: 'body', id: input.focusBodyId });
+      const askedFocus: MapFocus | null = input.focusVesselId ? { kind: 'vessel', id: input.focusVesselId } : input.focusBodyId ? { kind: 'body', id: input.focusBodyId } : null;
+      if (askedFocus && setFocus(s, askedFocus)) {
+        // Her focus; the zoom she chose was for the one before.
+        const o = ownChoice(s);
+        o.focus = focus;
+        o.logDistance = null;
+      }
 
       azimuth -= input.yaw;
       elevation = clamp(elevation - input.pitch, -MAX_ELEVATION, MAX_ELEVATION);
-      if (input.zoom > 0 && Number.isFinite(input.zoom) && input.zoom !== 1) logDistTarget += Math.log(input.zoom);
+      const turned = input.yaw !== 0 || input.pitch !== 0;
+      const zoomed = input.zoom > 0 && Number.isFinite(input.zoom) && input.zoom !== 1;
+      if (zoomed) logDistTarget += Math.log(input.zoom);
+      const placed = pendingOrbit !== null;
       if (pendingOrbit) {
         azimuth = pendingOrbit.azimuth;
         elevation = clamp(pendingOrbit.elevation, -MAX_ELEVATION, MAX_ELEVATION);
@@ -183,21 +274,23 @@ export function createMapRig(opts: MapRigOptions): FlightCameraRig & {
         pendingOrbit = null;
       }
       logDistTarget = clamp(logDistTarget, Math.log(MAP_MIN_DISTANCE), Math.log(maxDistance));
+      if (turned || placed) ownChoice(s).orbit = { azimuth, elevation };
+      if (zoomed || placed) ownChoice(s).logDistance = logDistTarget;
       logDist += (logDistTarget - logDist) * approach(realDt, glide ? 0.35 : 0.14);
 
       let pivot = focusPos(s, focus)!;
       let eyeDistance = surfaceRadius(focus) + Math.exp(logDist);
+      let dir = dirOf(azimuth, elevation);
       if (glide) {
         glide.t = Math.min(1, glide.t + Math.max(0, realDt) / MAP_FOCUS_SECONDS);
         const k = smoothBlend(glide.t);
         const fromPos = focusPos(s, glide.from);
         if (fromPos) pivot = v3.lerp(fromPos, pivot, k);
         eyeDistance = glide.fromEyeDistance + (eyeDistance - glide.fromEyeDistance) * k;
+        dir = slerpDir(glide.fromDir, dir, k);
         if (glide.t >= 1) glide = null;
       }
 
-      const c = Math.cos(elevation);
-      const dir = { x: c * Math.cos(azimuth), y: c * Math.sin(azimuth), z: Math.sin(elevation) };
       const eye = v3.addScaled(pivot, dir, eyeDistance);
       const qViewToRoot = lookRotation(v3.neg(dir), v3.unitZ());
       return {
