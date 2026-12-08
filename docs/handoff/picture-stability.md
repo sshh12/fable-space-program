@@ -2,7 +2,20 @@
 
 ## ROUND 3 (builder of round 3, 2026-12-08; the lead takes back part of rule 8 (b): its weight is for geometry the Sun lights)
 
-STATE (the newest line is the truth): step 6 - THE IMAGE GATE (compare only, BASELINE_EXACT_TRIES=1, actuals in
+STATE (the newest line is the truth): step 7 - ITEM 4 MEASURED, NOT CURED (j5, class gpu, core.perf.spec.ts three
+runs on one job, CORE_PERF_AB=meterDisc,meterHistogram, pages of d3b47fb6; log out/scratch/picture-stability-3/logs/
+j5-perf.log; p50/p99 ms, 7 ms ballast): THE LINE'S EXCESS IS NOT THE METER'S GPU WORK. Loaded, the three runs: the
+line 0.311 / 0.313 / 0.311 p99, of which core.histogram 0.018 (p50 0.017), core.tonemap 0.294 / 0.295 / 0.293 (p50
+0.040-0.041), core.tonemap.clear 0. THE DISC TEST: off/on/off/on 0.017/0.019/0.017/0.019 (and 0.016/0.019/0.017/0.018,
+0.017/0.019/0.016/0.019) - a fiftieth of a millisecond, nothing in the line. THE HISTOGRAM PASS OFF (no pass, no clear,
+no readback): the line 0.044 / 0.041 / 0.042 / 0.042 / 0.041 / 0.041 - the TONEMAP's p99 falls to its p50 (0.041); ON:
+0.318 / 0.433 / 0.313 / 0.315 / 0.314 / 0.303. So in about one frame of a hundred the tonemap pass (the first pass on
+the canvas) takes 0.25 ms more while the meter runs, and its p50 does not move: a stall of the canvas pass that the
+meter's per-frame readback (copy + mapAsync of the counts) brings about, not GPU work of either pass (the histogram's
+own time is 0.018 ms p99, as round 1's 0.058 line held). Not looked at further (the next step: a switch that keeps the
+pass and leaves the readback out, then a readback that does not land beside the canvas pass); the line stays over its
+0.2 ms and the spec red on it. Idle: the line 0.062 / 0.134 / 0.064 (the second run's idle histogram p99 0.070 once).
+Step 6 - THE IMAGE GATE (compare only, BASELINE_EXACT_TRIES=1, actuals in
 out/screens/picture-stability-3/baselines; two halves: j3a pages of f39d7627, j3b pages of e7f6ef34, both hold items
 1-3 and 848cb65c): LEO-NIGHT AND LEO-NADIR-NIGHT BACK ON THEIR REFERENCES AT 0 PIXELS; 29 OF 33 CLEAN (every exact one
 at 0 px, the four with a tolerance within it; reentry-peak-heating 0 px: items 2 and 3 move no checkpoint). FOUR
