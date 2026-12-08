@@ -267,12 +267,24 @@ describe('when the site feature asks for textures', () => {
     const withCraft = store.asked.size;
     expect([withCraft > 0, store.models() > 0]).toEqual([true, true]);
     console.log(`the launch complex with a craft on it: ${withCraft} maps, ${mb(store.asked, coarseTextureFile).toFixed(2)} MB reduced, ${mb(store.asked).toFixed(2)} MB full`);
-    // The camera at the pad: drawn; nothing new is asked for or built by the pad that was asked already.
+    // From 800 km the pad was taken in with the coarsest LOD of every structure only. The camera at the pad: it
+    // is drawn at once, and its finer LODs are written over the next frames, no frame writing more than 1 MiB
+    // (request vehicle-pad-16) unless one structure alone is larger.
     const near = overPad(pad, site.id, first.id, 300);
     const models = store.models();
     feature.prepare!(frameOf(pad, near, next++));
     expect(feature.stats.pads).toBeGreaterThan(0);
-    expect(store.models()).toBe(models);
+    let frames = 0;
+    let most = 0;
+    await framesUntilIdle(feature, (i) => frameOf(pad, near, next + i), 2, () => {
+      frames++;
+      most = Math.max(most, feature.stats.uploadBytes);
+      expect(feature.stats.pads, 'the pad stays drawn while its finer LODs come in').toBeGreaterThan(0);
+    });
+    console.log(`the pad's finer LODs: ${store.models() - models} models in ${frames} frames, at most ${(most / 1e6).toFixed(2)} MB a frame`);
+    expect(store.models()).toBeGreaterThan(models);
+    expect(frames).toBeGreaterThan(3);
+    expect(most).toBeLessThanOrEqual(6e6);
   }, 120_000);
 
   it('the camera alone brings a pad into the scene: asked for in that frame, drawn whole when its structures are in and not before', async () => {
@@ -291,8 +303,9 @@ describe('when the site feature asks for textures', () => {
     // structures are in already; when it is idle the pad stands whole.
     let undrawn = 0;
     let stepped = 0;
+    // (Once placed the pad is drawn - its coarsest LODs at first - while the finer LODs its frames pick come in.)
     await framesUntilIdle(feature, (i) => frameOf(snapshot, near, i), 1, () => {
-      if (feature.isIdle!()) return;
+      if (feature.stats.building === 0) return;
       undrawn++;
       if (store.models() > 0) stepped++;
       expect(feature.stats.instances, 'nothing is drawn of a pad that is not whole').toBe(0);

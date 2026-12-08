@@ -75,6 +75,8 @@ export interface SiteStats {
   updateMs: number;
   /** Pads whose structures were asked for and are still on their way (such a pad is not drawn yet; the feature is not idle). */
   building: number;
+  /** Bytes of the structures' geometry written to the GPU in the last frame (at most UPLOAD_BYTES_PER_FRAME, or one structure's alone). */
+  uploadBytes: number;
 }
 
 export interface SiteFeature extends RenderFeature, TemporalFeature {
@@ -96,12 +98,35 @@ export interface SiteFeature extends RenderFeature, TemporalFeature {
   askTextures(siteId?: string, padId?: string): void;
 }
 
-/** The models of one structure visual: every LOD as a single-LOD model, and the switch sizes. */
+/**
+ * The models of one structure visual: every LOD as a single-LOD model, and the switch sizes. Only the coarsest LOD
+ * of each model is written when the structure comes in; a finer one is written (from `built`) when a frame first
+ * picks it, and until then the nearest coarser one that is written is drawn in its place (`pending` holds what
+ * was picked and is not written: `<model>#<lod>`).
+ */
 interface StructureModels {
   visual: SiteVisual;
-  lods: Record<string, ModelHandle[]>;
+  lods: Record<string, (ModelHandle | null)[]>;
   lodPixels: Record<string, readonly number[]>;
+  /** LOD 0's bounding sphere of every model: the LOD selector's measure, as the mesh system states it for a handle. */
+  bounds: Record<string, { center: [number, number, number]; radius: number }>;
+  built: BuiltModels;
+  pending: Set<string>;
 }
+
+/**
+ * Bytes of geometry the site writes to the GPU in one frame (request vehicle-pad-16: the GPU process decodes every
+ * byte a frame writes, and LC-1's 47 MB taken in at once stood half a second in it). A mesh larger than this is
+ * written alone in a frame of its own (the largest, a tower's gratings at LOD 0, 5.2 MB).
+ */
+const UPLOAD_BYTES_PER_FRAME = 1 << 20;
+
+/** Bytes a mesh writes (its arrays). */
+const meshBytes = (mesh: object): number => {
+  let n = 0;
+  for (const a of Object.values(mesh)) if (ArrayBuffer.isView(a)) n += a.byteLength;
+  return n;
+};
 
 interface Placed {
   visual: SiteVisual;
@@ -159,6 +184,8 @@ interface SiteRuntime {
   override: Partial<SiteState> | null;
   /** The textures of the pad's structures have been asked for (the pad is in the scene). */
   texturesAsked: boolean;
+  /** The camera's distance from the pad's centre this frame, m (Infinity: its body is not in the frame). */
+  distance: number;
 }
 
 export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature {
@@ -183,7 +210,7 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
   let source: ModelSource;
   let lastUt = Number.NaN;
   const lodSelector = new LodSelector();
-  const stats: SiteStats = { sites: 0, pads: 0, instances: 0, triangles: 0, shadowTriangles: 0, fading: 0, movingInstances: 0, lights: 0, updateMs: 0, building: 0 };
+  const stats: SiteStats = { sites: 0, pads: 0, instances: 0, triangles: 0, shadowTriangles: 0, fading: 0, movingInstances: 0, lights: 0, updateMs: 0, building: 0, uploadBytes: 0 };
 
   const elevationOf = (site: LaunchSiteDef, pad: PadDef): number => {
     if (options.padElevation) return options.padElevation(site, pad);
@@ -202,7 +229,7 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
     const north = v3.cross(up, east);
     const padHeight = elevationOf(site, pad);
     const centre = v3.scale(up, body.radius + padHeight);
-    return { site, pad, centre, up, east, north, padHeight, placed: null, structures: 'none', building: new Map(), state: { night: 0, arms: 1, crewArm: 1 }, target: { arms: 1, crewArm: 1 }, seen: false, override: null, texturesAsked: false };
+    return { site, pad, centre, up, east, north, padHeight, placed: null, structures: 'none', building: new Map(), state: { night: 0, arms: 1, crewArm: 1 }, target: { arms: 1, crewArm: 1 }, seen: false, override: null, texturesAsked: false, distance: Infinity };
   };
 
   /** (A structure is built on the ground where it stands: the placement is part of what it is. Two alike are one.) */
@@ -238,15 +265,59 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
     coreOf(ctx).reportError(`site "${rt.site.id}", pad "${rt.pad.id}": ${e instanceof Error ? e.message : String(e)}`);
   };
 
+  /** A pad with work to do: structures on their way, or LODs a frame picked that are not written yet. */
+  const wanted = (rt: SiteRuntime): boolean => rt.structures === 'building' || (rt.structures === 'ready' && !!rt.placed?.some((pl) => pl.models.pending.size > 0));
+
   /**
-   * Once a frame: the next steps of the pads on their way, in the frame's share of the page's main thread
-   * (ModelSource.step, shared with the vessel feature): every structure's functions, then, as the worker's
-   * arrays arrive, its models' buffers; a pad whose structures are all in is placed, and drawn from then on -
-   * whole or not at all.
+   * The handle to draw for LOD `lod` of a structure's model: that LOD's once written; until then it is asked for
+   * (written by `stepPads` in a later frame) and the nearest coarser written one stands in (the coarsest always is).
    */
+  const handleFor = (m: StructureModels, name: string, lod: number): ModelHandle => {
+    const list = m.lods[name]!;
+    const own = list[lod];
+    if (own) return own;
+    m.pending.add(`${name}#${lod}`);
+    for (let i = lod + 1; i < list.length; i++) if (list[i]) return list[i]!;
+    throw new Error(`site: model "${name}" has no LOD written`);
+  };
+
+  /**
+   * Once a frame: the next steps of the pads on their way, nearest to the camera first (the pad it looks at), in
+   * the frame's share of the page's main thread (ModelSource.step, shared with the vessel feature) and under the
+   * frame's budget of bytes written to the GPU (UPLOAD_BYTES_PER_FRAME; a mesh larger than the budget alone in a
+   * frame of its own): every structure's functions, then, as the worker's arrays arrive, the coarsest LOD of each
+   * of its models - a pad whose structures are all in is placed, and drawn from then on, whole or not at all - and
+   * then every finer LOD a frame has picked, one mesh at a time.
+   */
+  /** Bytes written by this frame's `stepPads`. */
+  let written = 0;
   const stepPads = (frameIndex: number): void => {
-    for (const rt of sites) {
-      if (rt.structures !== 'building') continue;
+    written = 0;
+    /** Is there room this frame for `bytes` more? (The first write of a frame always goes.) */
+    const room = (bytes: number): boolean => written === 0 || written + bytes <= UPLOAD_BYTES_PER_FRAME;
+    const meshes = coreOf(ctx).meshes;
+    const write = (model: BuiltModels[string], lod: number): ModelHandle => meshes.createModel({ name: `${model.name}.lod${lod}`, lods: [model.lods[lod]!], materials: model.materials });
+    for (const rt of sites.filter(wanted).sort((a, b) => a.distance - b.distance)) {
+      if (rt.structures === 'ready') {
+        // The finer LODs its frames picked, one mesh at a time.
+        for (const pl of rt.placed!) {
+          const m = pl.models;
+          for (const key of [...m.pending]) {
+            const [name, lod] = [key.slice(0, key.lastIndexOf('#')), Number(key.slice(key.lastIndexOf('#') + 1))];
+            const model = m.built[name]!;
+            const bytes = meshBytes(model.lods[lod]!);
+            if (!room(bytes)) return;
+            if (!source.step(frameIndex, () => {
+              const h = write(model, lod);
+              if (rt.texturesAsked) h.requestTextures();
+              m.lods[name]![lod] = h;
+              m.pending.delete(key);
+            })) return;
+            written += bytes;
+          }
+        }
+        continue;
+      }
       for (const structure of rt.building.values()) {
         if (structure.visual) continue;
         if (!source.step(frameIndex, () => {
@@ -268,18 +339,26 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
           whole = false;
           continue;
         }
+        let bytes = 0;
+        for (const model of Object.values(built)) bytes += meshBytes(model.lods[model.lods.length - 1]!);
+        if (!room(bytes)) return;
         if (!source.step(frameIndex, () => {
-          const meshes = coreOf(ctx).meshes;
-          const lods: Record<string, ModelHandle[]> = {};
+          const lods: Record<string, (ModelHandle | null)[]> = {};
           const lodPixels: Record<string, readonly number[]> = {};
+          const bounds: StructureModels['bounds'] = {};
           for (const [name, model] of Object.entries(built)) {
-            lods[name] = model.lods.map((mesh, i) => meshes.createModel({ name: `${model.name}.lod${i}`, lods: [mesh], materials: model.materials }));
+            const n = model.lods.length;
+            // The coarsest LOD now, the finer ones when a frame picks them.
+            lods[name] = model.lods.map((_, i) => (i === n - 1 ? write(model, i) : null));
             lodPixels[name] = model.lodPixels ?? DEFAULT_LOD_PIXELS;
+            const b = model.lods[0]!.bounds;
+            bounds[name] = { center: [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2], radius: Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) / 2 };
           }
           // (The structure's visual whole again: the functions of the hollow run with the models of the worker's.)
           hollow.models = built;
-          structure.models = { visual: hollow, lods, lodPixels };
+          structure.models = { visual: hollow, lods, lodPixels, bounds, built, pending: new Set() };
         })) return;
+        written += bytes;
       }
       if (whole) place(rt);
     }
@@ -303,10 +382,9 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       entry.visual.pose(
         { night: 0, arms: 0, crewArm: 0 },
         (model, pos) => {
-          const h0 = entry.lods[model]?.[0];
-          if (!h0) return;
-          const c = h0.boundsCenter;
-          reach = Math.max(reach, Math.hypot(pos?.[0] ?? 0, pos?.[1] ?? 0, pos?.[2] ?? 0) + Math.hypot(c[0], c[1], c[2]) + h0.boundsRadius);
+          const b = entry.bounds[model];
+          if (!b) return;
+          reach = Math.max(reach, Math.hypot(pos?.[0] ?? 0, pos?.[1] ?? 0, pos?.[2] ?? 0) + Math.hypot(b.center[0], b.center[1], b.center[2]) + b.radius);
         },
         { arms: false, crewArm: false },
       );
@@ -317,7 +395,7 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
   };
 
   const requestTextures = (rt: SiteRuntime): void => {
-    for (const pl of rt.placed ?? []) for (const list of Object.values(pl.models.lods)) for (const h of list) h.requestTextures();
+    for (const pl of rt.placed ?? []) for (const h of Object.values(pl.models.lods).flat()) h?.requestTextures();
   };
 
   /**
@@ -427,7 +505,12 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       stats.movingInstances = 0;
       const lamps: { pos: Vec3; end: Vec3 | null; dir: Vec3 | null; cone: [number, number] | null; radius: number; castShadow: boolean; intensity: [number, number, number]; range: number; d: number }[] = [];
       const vesselsFixed = new Map<string, Vec3[]>();
+      for (const rt of sites) {
+        const pose = frame.bodies.find((b) => b.id === rt.site.bodyId);
+        rt.distance = pose ? v3.dist(pose.cameraFixed, rt.centre) : Infinity;
+      }
       stepPads(frame.frameIndex);
+      stats.uploadBytes = written;
       for (const rt of sites) {
         const pose = frame.bodies.find((b) => b.id === rt.site.bodyId);
         if (!pose) continue;
@@ -482,22 +565,25 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
               if (opts?.emissive !== undefined) inst.emissiveScale = opts.emissive;
               if (opts?.grime) inst.soot = opts.grime;
               const target = opts?.shadowProxy ? (opts.fineShadowOnly ? fineCasterBatch : opts.nearShadowOnly ? proxyNearBatch : proxyBatch) : opts?.fineShadowOnly ? fineBatch : opts?.nearShadowOnly ? nearBatch : batch;
-              const h0 = lods[0]!;
-              const draw = lodSelector.pick(state, lodSelector.sizePx(inst.originRelCam, inst.q, h0.boundsCenter, h0.boundsRadius), pl.models.lodPixels[model]!, lods.length);
+              const b0 = pl.models.bounds[model]!;
+              const draw = lodSelector.pick(state, lodSelector.sizePx(inst.originRelCam, inst.q, b0.center, b0.radius), pl.models.lodPixels[model]!, lods.length);
+              // (A LOD not written yet is asked for, and the nearest coarser one is drawn until it is in.)
+              const solid = handleFor(pl.models, model, draw.solid);
               // An ordinary structure casts from a coarser copy; the thin-structure classes cast what is drawn.
               const proxied = target === batch && inst.castShadow !== false;
               if (proxied) inst.castShadow = false;
-              target.add(lods[draw.solid]!, inst);
+              target.add(solid, inst);
               if (proxied) {
                 inst.castShadow = true;
-                casterBatch.add(lods[Math.min(Math.max(draw.solid, 1), lods.length - 1)]!, inst);
+                casterBatch.add(handleFor(pl.models, model, Math.min(Math.max(draw.solid, 1), lods.length - 1)), inst);
               }
               if (draw.fading >= 0) stats.fading++;
               if (draw.fading >= 0 && draw.fade > 0.01) {
                 // The LOD that dithers in or out casts nothing: the solid one carries the shadow.
+                const fading = handleFor(pl.models, model, draw.fading);
                 inst.fade = draw.fade;
                 inst.castShadow = false;
-                target.add(lods[draw.fading]!, inst);
+                if (fading !== solid) target.add(fading, inst);
               }
               stats.instances++;
               if (opts?.moving) stats.movingInstances++;
@@ -561,7 +647,8 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
     },
 
     // (Busy while a pad that was asked for is on its way: a picture is not taken of a scene whose pad is not in.)
-    isIdle: () => !sites.some((rt) => rt.structures === 'building') && coreOf(ctx).meshes.isIdle(),
+    // (Also while a pad near the camera has its finer LODs on their way.)
+    isIdle: () => !sites.some(wanted) && coreOf(ctx).meshes.isIdle(),
 
     /**
      * Frame-exact capture (RENDER_API 13): every LOD is chosen afresh from where the camera stands (no
@@ -585,7 +672,8 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       fineCasterBatch.destroy();
       // (Every structure whose buffers were written, placed or not.)
       for (const rt of sites) {
-        for (const structure of rt.building.values()) if (structure.models) for (const list of Object.values(structure.models.lods)) for (const h of list) h.destroy();
+        // (The LODs never picked were never written.)
+        for (const structure of rt.building.values()) if (structure.models) for (const h of Object.values(structure.models.lods).flat()) h?.destroy();
         rt.structures = 'failed';
       }
       sites.length = 0;
