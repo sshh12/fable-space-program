@@ -2,7 +2,20 @@
 
 ## ROUND 3 (builder of round 3, 2026-12-08; the lead takes back part of rule 8 (b): its weight is for geometry the Sun lights)
 
-STATE (the newest line is the truth): step 7 - ITEM 4 MEASURED, NOT CURED (j5, class gpu, core.perf.spec.ts three
+STATE (the newest line is the truth): step 8 - THE ROUND'S ACCOUNT (queued and not yet flown: j6 the night lift-off
+with the simulation's clock and the particle counters, j7 the four re-recorded coast checkpoints; both wait behind
+another builder's gpu job).
+MISSES: item 2 (B09 by day) NOT CURED - the sheath is drawn smaller than its hint (2.7 % against 10.4 % at 16 m), so
+rule 7 on the drawn share cannot act; a rule 7 decision for the lead (the same as the lead's item 7). Item 3 (B11 at
+night) NOT CURED - the cap of 16 lights is ruled out (the stable choice blinks as the old one: 143.25 / 143.5 a 100
+frames, period 2); the cause not found yet. Item 4 NOT CURED - the excess is a stall of the canvas pass in ~1 % of
+frames while the meter's readback runs, not the passes' GPU work. The lead's items 6 and 7: not started (round 4).
+Item 1 DONE: the gate's night views at 0 px, 29 of 33 clean, the other four the ocean's (re-recorded since); the
+EVs of 29 of 33 the references' to 1e-4, four off by their load's inputs only; the night lift-off's targets equal the
+rules before round 2 on every frame; both lunar sunrises as round 2. Item 5 DONE (rule 8 (b) and (c) in the text).
+PROCESS: twice I edited a tracked file with a script rather than the Edit tool (renderer.ts at item 1, a constant of
+the since deleted plasmaDrawn.ts); j1 waited 25 min for its slot and its test ran 9.5 min.
+Step 7 - ITEM 4 MEASURED, NOT CURED (j5, class gpu, core.perf.spec.ts three
 runs on one job, CORE_PERF_AB=meterDisc,meterHistogram, pages of d3b47fb6; log out/scratch/picture-stability-3/logs/
 j5-perf.log; p50/p99 ms, 7 ms ballast): THE LINE'S EXCESS IS NOT THE METER'S GPU WORK. Loaded, the three runs: the
 line 0.311 / 0.313 / 0.311 p99, of which core.histogram 0.018 (p50 0.017), core.tonemap 0.294 / 0.295 / 0.293 (p50
