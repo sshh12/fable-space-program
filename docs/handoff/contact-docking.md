@@ -8,6 +8,14 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-07, builder 9, RUNNING: the fix round goes on (section 15). **FINDING [3] IS STOPPED AT THE LEAD'S GATE: THE
+  DECIDED FORM MOVES THE GOLDEN FLIGHT** (15.4). Builder 8's uncommitted nascent-pair work was finished (three faults
+  of it found and cured: 15.4) and its cases pass (8 of 8), the package's suites too (49 files, 371 cases) - and
+  `npm run test:mission` on that tree is 30 of 39: AT THE FAIRING JETTISON EACH OF THE FOUR PANELS' SIX WEDGES, BORN
+  37.8 TO 38.8 MM INSIDE THE STACK'S `m3`, IS DRIVEN 0.2 TO 0.8 M/S DEEPER BY THE PANEL'S OWN TURN (0.29 TO 0.31
+  RAD/S), REACHES THE DEPTH AND IS HELD THERE (68 pair sub-steps where the flight has none; panel 1 clear after
+  0.83 s, the line is 0.5). Nothing was changed to make it stand. The work is NOT in the tree: its diff, its test
+  file and the mission's contacts are in out/scratch/contact-docking/b9/item1-*; src/sim is HEAD's.
 - 2026-12-04, builder 8, RUNNING: THE FIX ROUND OF THE INDEPENDENT REVIEW (docs/qa/v2/contact-docking.review-1.md, of
   791e4a8d: NOT READY, five majors). SECTION 15 IS THE TABLE OF THE REVIEW'S FINDINGS, each with its commit and
   its proof, kept true at every commit; where 15 and 1 to 14 differ, 15 is right. **8f271a23 THE STREAM CHANGES
@@ -2441,6 +2449,7 @@ is run on every commit that changes the island; its logs are `out/scratch/contac
 | 1 [4] | `Island.outcomeLost` of an Armed member wrote a stale whole outcome every replica refuses; the same stale read for a followed member that is Armed | CURED; the second half PRODUCED | 8f271a23 | `tests/unit/docking/lostWord.test.ts` (3): the word 0 to 30 ticks late about a piece that coasts alone; the piece born of a break whose neighbour its host removes, Armed 63 ticks later inside its follow second (15 stale state forms before, 1 exact word now); each of its outcomes not delivered in turn, the word 0 to 30 ticks late. Red before on 2e215010 with the reviewer's message. Gate on 8f271a23: 228 files, the three known reds only |
 | 2 [1] | a part the damage rule destroys survived when the same collision broke a joint above it | CURED | 78693abb | `tests/unit/docking/collisionPlans.test.ts` (the ferry at 12, 20, 30, 40 m/s: every part a collision event names is on no member after the step and has its `partDestroyed`); `sweep.test.ts` holds the event against the island's parts after every step and has a 30 m/s row (4,804 parts named, 0 on a member) |
 | 2 [2] | a vessel in two pairs in one tick: the second pair's damage on the wrong part | CURED | 78693abb | `collisionPlans.test.ts` (the reviewer's five two-ferry cases: the port nothing touched stands; with the fragment rule out of the way the parts destroyed ARE the parts the events name) |
+| 3 [3] | an undock under main-engine thrust flies the ferry through the station (the nascent pair's exemption never ends) | BUILT, NOT COMMITTED: STOPPED, THE GOLDEN FLIGHT MOVES (builder 9) | - (out/scratch/contact-docking/b9/item1-nascent-by-parts.diff on 203ce207) | its cases 8 of 8 and the package's suites 371 of 371 on that tree; the mission 30 of 39 (15.4: the fairing's wedges in `m3`). The lead's to decide |
 
 ### 15.2 Finding [4]: how it is cured, and when a followed member is Armed
 
@@ -2491,3 +2500,57 @@ is run on every commit that changes the island; its logs are `out/scratch/contac
 - RESTATED: `breakupOutcomes.test.ts` (the stack on its own wreckage is a vessel in several pairs at every tick): 24
   members at most and 20 split and destroy operations where the stale index made 25 and 21; 40 outcomes in
   the first second (38 state forms) where there were 46 (44).
+
+### 15.4 Finding [3] (builder 9): the decided form, built; the golden flight moves; NOT in the tree
+
+THE WORK: `out/scratch/contact-docking/b9/item1-nascent-by-parts.diff` (src/sim/contact/pass.ts, src/sim/island/island.ts;
+applies to 203ce207 with `git apply`) and `item1-nascentParts.test.ts` (tests/unit/docking/nascentParts.test.ts). The
+probes that found what is below: `out/scratch/contact-docking/b9/p1..p8.test.ts` with their `.out.txt`.
+
+Builder 8 left the decided form (lead 2026-12-04: a nascent pair looked at every tick by pairs of parts; no contact
+between apart and D; a contact held at D once deeper; no contact deeper than 2 D, born in each other; an opening pair
+not solved) uncommitted with 6 of its 8 cases red. Three faults of it, each measured, each cured in the diff:
+1. A CONTACT HELD AT D UNDER A LOAD WAS DROPPED AT EVERY OTHER TICK: every solve leaves it opening by 0.04 to 0.24 mm/s
+   (the two vessels' turn, the sub-step's forces after the solve) and "opening" was anything over 1e-9 m/s; in each
+   dropped tick the engine pushed it 0.2 to 1 mm deeper, past 2 D in 1.5 s, where it counted as born there: the ferry
+   went through after all. Cure: a pair opens only when it opens faster than the tick's forces can turn it
+   (`restlessness`: the two proper accelerations of the last step, which are state, and the centripetal acceleration of
+   each turn at its colliders' reach, times the tick). Held now at 55 to 60 mm, solved at every tick.
+2. THE "IDLE" PAIR (a nascent pair looked at because one of the two is on the sub-stepped path with a third vessel)
+   drew the pilot's craft onto the sub-stepped path in the nine stagings when the interstage brushed the payload
+   adapter at 0.22 m/s: the stagings' hash moved at the payload adapter's parting. Cure: only a BLOW does it (a pair
+   whose points can close fast enough that the struck piece may move the depth in the tick: (1 + restitution) times
+   the closing bound, four times for a slender piece's far end, `BLOW_LEVER`), and a nascent pair a blow reaches in
+   which nothing stands deeper than D is no longer nascent (an ordinary pair from that tick): two apex covers born face
+   to face, one struck from behind by a 3.8 t tower at 10 m/s, sink 109 mm as an ordinary pair (the pairs are solved one
+   by one) - held at D they sank past 2 D and were dropped as born there, and the cover went through.
+3. A PIECE THAT SLIDES INTO ANOTHER was taken for one that parts: the normal speed of two pieces that stand in each
+   other is not the speed at which they go deeper (the ferry's capsule along the turning station's core: opening at
+   0.8 m/s by the normal, 7 mm deeper every tick). Cure in the regime: each pair of pieces is also measured where the
+   tick's rigid motion takes it, and closes at the larger of the two speeds. NOT CURED IN THE SOLVE: once on the
+   sub-stepped path the solver pushes along the overlap's normal, and the capsule still slides 108.7 mm into the core
+   (420.3 mm when the assembly was under thrust at the undock) before she leaves; the ordinary pair 2.0 mm. She never
+   goes through; it is a limit of a nascent overlap deeper than the collider queries' normals are good for.
+
+ITS CASES on that tree (8 of 8): the undock under thrust, both ways (the ports held at 59.8 and 56.2 mm, D = 50; the
+ordinary pair at 2.0 and 1.8; skipped whole: 3.35 and 3.74 m through); pushed at a radial port, she turns the station
+(0.97 rad/s) and slides off, as the ordinary pair does, and the turning station's port strikes her capsule and is
+destroyed in both. The stage she left sent back at her at 1 m/s BY VALUE (through the controls she cannot: her RCS
+reverses the parting's 0.47 m/s in seconds and her own timer drops the third stage 65 ticks after it): the faces held
+at 46.9 mm, the bell born 396 mm in goes 50.9 mm deeper and no more; skipped whole the faces go 413 mm in. The covers
+at 10 m/s: 91.2 mm at the deepest (the ordinary pair 112.3), never through; at 20 and 40 m/s the tower destroys the
+lower cover (both ways). The nine stagings by parts and skipped whole: one hash at every tick, 40 pair sub-steps each.
+
+THE GOLDEN FLIGHT ON THAT TREE (`node tools/dev/heavy.mjs --class=cpu -- npm run test:mission`, 104 s; log
+out/scratch/contact-docking/b9/mission-1.log): 30 of 39. `pairSubsteps` 68 where it is 0; the ascent's clearance line:
+"Lander adapter fairing panel 1 / Meridian / Heron / Kestrel lunar stack: expected 0.83 to be <= 0.5"; the trajectory
+guards after it. WHICH PAIR AT WHICH STAGING (`item1-mission-fairing-contacts.txt`, the ascent instrumented): at the
+FAIRING JETTISON (tick 112588992165 and the four after it; again panel 0 at +52 to +55 and panel 2 at +54 to +61), each
+of the four panels `meridian-lunar~fairing#panel0..3` with the stack `meridian-lunar`: the panel's six wedge pieces
+(#0 to #5) against the stack's `m3` (piece #13), BORN 37.8 TO 38.8 MM INSIDE IT, closing at 0.2 to 0.8 m/s along their
+normals as the panel turns away at 0.29 to 0.31 rad/s (its foot sweeps into the stage it stood on), to 48.9 mm: each
+reaches D within the tick and is a contact by rule (b). Ways the lead may take, none built: (a) the flight as it now
+is, re-recorded; (b) a depth of its own for the rule (a new field of `UniverseRules`: `nascentClearance` also ends the
+pair, and moving it moves when pairs clear); (c) a contact by (b) only for what the TRANSLATION of the two closes (the
+undock under thrust, a stage driven back) and not their turns (a hinged panel) - memoryless, and an approximation of
+physics that the lead would have to accept.
