@@ -77,7 +77,23 @@ STATE (the newest line is the truth):
   outcome put onto a copy whose schedule the replay changed.
   (2) THE SOLO FLIGHTS MOVED (stated-pose stream): 400,366 settled control ticks (was 401,202: the ring's rails landings
   move with the schedule, so the ticks both hold are others) and ONE UNEXPLAINED, touchdown at rtt300-stalls (6,727
-  compared, 1 differs). Not traced.
+  compared, 1 differs). Not traced. THE SAME ON THE COMPACT STREAM (400,366, 1 unexplained, the same flight). The observed
+  flight 2 of 2 on each stream (coasting beyond 20 km 1.178 / 1.214 m, near-tier thrust 2.570 m): unchanged.
+- THE BROWSER BATCH (gpu-shared, `out/scratch/netcode-client/b10/browser-batch.log`): 7 OF 7, pages of e2935d37 (a lead's
+  commit after 51fe99d2; the client's code 95576446's). PICTURES LOOKED AT (8 of 19): `ascent-30s` (online, rtt 154,
+  lead 119, margin 42 ms, corrections 0, reversals 0, 38 parts, 2 vessels, 687 m at 71 m/s: right); `identity-first-load`
+  (signature verified, key not extractable, persisted false, warn true: right); `hidden-tab-after-return` (burn, flying,
+  377,640 m, rtt 151, corrections 0, reversals 0: right); `landing-rtt150-strobe` (the red line about 80 ms before the
+  yellow, the blue line unbroken, the last whole silhouette's stage about a metre below the ground line: the server's
+  craft is there, request contact-docking-7); `landing-rtt150-film` (lower in each cell to -22 ms, the cabin alone after,
+  rising: right); `landing-rtt150-wreck` (cabin alone 16.62 m up at +12.57 m/s, 6 parts, the event list, corrections 0,
+  drain 253 ms: right); `landing-rtt300-strobe` (lines about 180 ms apart, the blue line unbroken, the picture stands
+  17 ms: right); `landing-rtt150-nodrain-strobe` (the comparison, wrong as it must be: the stage through the ground line,
+  the blue line broken from about 5 m to 11 m). NOT LOOKED AT (the context ran short): the rtt0 four, the rtt300 film,
+  wreck and falling, the nodrain film, wreck and falling, the rtt150 falling.
+- VERDICT: **NOT READY FOR REVIEW 2** - the two reds above (lostWord on the compact stream; the solo flights' one
+  unexplained tick and their count moved) came with the session's following and are not traced; 11 pictures not looked at.
+  The successor's first items: trace those two (probes: `out/scratch/netcode-client/b10/`), then the lines again.
 
 WHAT BUILDER 10 CHANGED OF THE API (src/client/net/replica.ts; the wire: src/core/contracts/net.ts, src/net/codec/messages.ts):
 - THE WIRE, PROTOCOL 9: `IslandOpBody` `{ op: 'stepped'; first: number; count: number }` (stamped `first + count`,
