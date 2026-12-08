@@ -1168,6 +1168,50 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
     expect(gw.session.budget.outcomesWaiting).toBe(0);
   });
 
+  /**
+   * A `stepped` RECORD (protocol 9, netcode-client's 520d1558; in the host's stream since universe-directory's
+   * 261948cd: a run of ticks at which the authoritative island integrated, `vesselId` '' and no checksum; the law is
+   * docs/requests/contact-docking-6.decision.md) IS, TO THE SENDER'S BUDGET, AN ISLAND OPERATION THAT NAMES NO MEMBER
+   * (`operationRole`: no outcome, no names): a structural record, paid by the structure reserve and then by the loan,
+   * never superseded, never held for the cap, never behind a frame. Its size is said.
+   */
+  it('A `stepped` RECORD IS A CONTROL RECORD OF A FEW BYTES THAT LEAVES AT ONCE: under a budget that binds (no burst, a delta of every pass waiting), each of sixty runs leaves in the flush it was offered in, ahead of the frames that wait, in its order, none dropped or joined, nothing held for the cap', () => {
+    const sent: Sent[] = [];
+    const gw = withholding({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s));
+    gw.session.setOwnSlot(0);
+    gw.at(1000);
+    gw.push(key(120, 3));
+    for (let t = 1500; t <= 4000; t += 500) gw.at(t);
+    sent.length = 0;
+    const stepped = (first: number): Op => op('', first + 4, { op: 'stepped', first, count: 4 });
+    const bytes = encodeMessage(stepped(124)).length;
+    const offeredAt = new Map<number, number>();
+    for (let k = 0; k < 60; k++) {
+      const t = 4033 + 33 * k;
+      gw.at(t);
+      gw.push(delta(124 + 4 * k, 120, 3));
+      offeredAt.set(124 + 4 * k, t);
+      gw.push(stepped(124 + 4 * k));
+    }
+    for (let t = 6100; t <= 30_000; t += 33) gw.at(t);
+    const out = sent.map((s) => ({ s, m: decodeOne(s.record) }));
+    const runs = out.flatMap(({ s, m }) => (m.type === 'islandOp' && m.body.op === 'stepped' ? [{ first: m.body.first, count: m.body.count, atMs: s.atMs }] : []));
+    const deltas = out.filter(({ m }) => m.type === 'islandDelta');
+    const late = deltas.filter(({ s, m }) => s.atMs > (offeredAt.get((m as Delta).tick) ?? Infinity)).length;
+    const stats = gw.session.budget.stats;
+    console.log(`a stepped record of four ticks: ${bytes} B; 60 offered, ${runs.length} left, at once ${runs.filter((r) => r.atMs === offeredAt.get(r.first)).length}; deltas ${deltas.length} left of 60, ${late} of them later than offered; held for the cap ${stats.capHeld}, the loan ${Math.round(stats.loanBytes)} B, the structure reserve ${stats.structureReserveBytes} B`);
+    // A FEW BYTES (26 on protocol 9: the operation's head with an empty vessel id, no checksum, two numbers).
+    expect(bytes).toBeLessThanOrEqual(32);
+    // THE BUDGET BINDS: frames waited or were superseded.
+    expect(late + (60 - deltas.length)).toBeGreaterThan(0);
+    // EVERY RUN, IN ITS ORDER, NONE JOINED OR DROPPED, EACH IN THE FLUSH IT WAS OFFERED IN.
+    expect(runs.map((r) => [r.first, r.count])).toEqual(Array.from({ length: 60 }, (_, k) => [124 + 4 * k, 4]));
+    for (const r of runs) expect(r.atMs, `the run from ${r.first}`).toBe(offeredAt.get(r.first));
+    // ON THE STRUCTURAL LOAN, nothing held for the cap.
+    expect(stats.loanBytes).toBeGreaterThan(0);
+    expect(stats.capHeld).toBe(0);
+  });
+
   it('an operation that names a member still pins its waiting outcome before itself, and a pose offered after it leaves after both', () => {
     const sent: Sent[] = [];
     const gw = withholding({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s));
