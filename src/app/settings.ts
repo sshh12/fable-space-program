@@ -35,6 +35,8 @@
  *   &bootpack=0           a page that reads packs (delivery.ts) takes no boot pack (a measurement of what it saves)
  *   &packcache=1          a page that reads packs keeps their bytes in the origin-private file system (default: it
  *                         does not; see `packCache` below for the measurement)
+ *   &nearsea=first        the menu path leaves the ocean's near sea to the ocean (begun after its first frame), not
+ *                         with the starts (a measurement: request app-integration-38)
  *   &calibrate=0          the menu path begins no calibration by itself at the first Play (Settings still runs it)
  *   &ballast=<iterations> the GPU ballast flag: a slower graphics card, simulated (ballast.ts)
  *   &paused=1             the simulation paused from the first frame, as the pause key does: it stays at the
@@ -101,6 +103,13 @@ export interface AppSettings {
    */
   packCache: boolean;
   /**
+   * When the ocean's near sea is begun on the menu path (request app-integration-38): 'starts' (default) with the
+   * first stage's starts, so that `ocean.surface` (about 8 s to create) compiles beside the core's lighting;
+   * 'first' (`&nearsea=first`) by the ocean itself in a task after its first frame, so that the lighting the
+   * title's first frame waits for compiles alone. A measurement of the trade (the cold start's runs c16).
+   */
+  nearSea: 'starts' | 'first';
+  /**
    * The first Play's calibration is flown when it is due (default true). `&calibrate=0`: this page begins none
    * by itself (the specs of the menu's flows and the mission: their keys must reach the menu, and their frame
    * lines are not the shots'); Settings > Graphics still runs it when asked.
@@ -164,6 +173,7 @@ export function readSettings(query: URLSearchParams): AppSettings {
     endpoints: query.has('endpoints') ? query.get('endpoints') === '1' : null,
     bootPack: query.get('bootpack') !== '0',
     packCache: query.get('packcache') === '1',
+    nearSea: query.get('nearsea') === 'first' ? 'first' : 'starts',
   };
 }
 

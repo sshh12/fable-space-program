@@ -31,10 +31,14 @@ const LINK = { downloadThroughput: (50e6 / 8) | 0, uploadThroughput: (50e6 / 8) 
 const BUDGET = { titleBytes: 25e6, titleSeconds: 8 };
 /** `COLDSTART_RUN` names the run (c11, c12) in the record's and the pictures' names, so that a later run does not write over them. */
 const RUN = (process.env.COLDSTART_RUN ?? '').replace(/[^A-Za-z0-9]+/g, '-');
-/** The run's name in this test: `COLDSTART_RUN`, and under `--repeat-each=n` the repeat's number (`c15-r2`), so that no repeat writes over another. */
+/**
+ * The run's name in this test: `COLDSTART_RUN`, and under `--repeat-each=n` the second and later repeats with
+ * their number (`c15`, `c15-r2`, `c15-r3`), so that no repeat writes over another. (`project.repeatEach` does not
+ * see the command line's option; the repeat's index does.)
+ */
 const runName = (): string => {
-  const info = test.info();
-  return info.project.repeatEach > 1 ? `${RUN ? `${RUN}-` : ''}r${info.repeatEachIndex + 1}` : RUN;
+  const i = test.info().repeatEachIndex;
+  return i > 0 ? `${RUN ? `${RUN}-` : ''}r${i + 1}` : RUN;
 };
 const shotName = (what: string): string => `coldstart${runName() ? `-${runName()}` : ''}-${what}`;
 /**
@@ -357,10 +361,17 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
       };
     }),
     // Pipelines made SYNCHRONOUSLY from the end of the wait to two seconds after the first frame: a pipeline the
-    // first frames draw with that the wait did not name is built there, in a frame.
-    syncPipelinesAtTheFirstFrames: raw.made
-      .filter((m) => (m.kind === 'createRenderPipeline' || m.kind === 'createComputePipeline') && m.at >= (tl.warm?.to ?? firstFrameMs) && m.at <= firstFrameMs + 2000)
-      .map((m) => ({ label: m.label, atS: Number((m.at / 1000).toFixed(2)) })),
+    // first frames draw with that the wait did not name is built there, in a frame. `fromTheCache`: the same label
+    // had been created asynchronously before (the shader library's builds after its `warm`: the device's cache
+    // answers them); `built`: none had - compiled on the spot.
+    syncPipelinesAtTheFirstFrames: (() => {
+      const sync = raw.made.filter((m) => (m.kind === 'createRenderPipeline' || m.kind === 'createComputePipeline') && m.at >= (tl.warm?.to ?? firstFrameMs) && m.at <= firstFrameMs + 2000);
+      const cached = (m: { label: string; at: number }): boolean => raw.created.some((c) => c.label === m.label && c.to !== null && c.to <= m.at + 1);
+      return {
+        fromTheCache: sync.filter(cached).length,
+        built: sync.filter((m) => !cached(m)).map((m) => ({ label: m.label, atS: Number((m.at / 1000).toFixed(2)) })),
+      };
+    })(),
   };
   console.log('cold start, THE BOOT BY STEP (s on the page\'s clock; shader modules, pipelines made synchronously / asynchronously; long tasks):');
   for (const w of bootWindows) {
@@ -377,7 +388,8 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   for (const p of bootTimeline.pipelinesAskedBeforeTheFirstFrameByPackage) {
     console.log(`  ${p.package}: ${p.asked} asked; the last to exist ${p.lastToExist ? `${p.lastToExist.label} ${p.lastToExist.fromS.toFixed(2)} -> ${p.lastToExist.toS.toFixed(2)} s` : 'none'}; ${p.behindTheFirstFrame} existed only behind the first frame${p.behindLabels.length > 0 ? ` (${p.behindLabels.join(', ')})` : ''}${p.notExistingAtTheEnd > 0 ? `; ${p.notExistingAtTheEnd} NOT AT ALL by the record's end` : ''}`);
   }
-  console.log(`cold start, pipelines made SYNCHRONOUSLY from the end of the wait to 2 s after the first frame: ${bootTimeline.syncPipelinesAtTheFirstFrames.map((m) => `${m.label} at ${m.atS} s`).join(', ') || 'none'}`);
+  const sync = bootTimeline.syncPipelinesAtTheFirstFrames;
+  console.log(`cold start, pipelines made SYNCHRONOUSLY from the end of the wait to 2 s after the first frame: ${sync.fromTheCache} answered from the cache (created asynchronously before); BUILT ON THE SPOT: ${sync.built.map((m) => `${m.label} at ${m.atS} s`).join(', ') || 'none'}`);
   // WHAT PLAY WAITED FOR OF THE NEAR SEA (the lead's question on request -38): when the ocean's last pipeline
   // existed against the moment Play was offered and the moments the boot's rows ended (`boot`: what the view waited
   // for, row by row).

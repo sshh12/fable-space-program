@@ -699,8 +699,9 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   // before the start, it is begun at the end of the ocean's `init` and compiles beside the core's lighting on
   // another thread of the GPU process (the first-frame round's job 2: side by side, not one behind the other). On
   // the menu path the first frame does not wait for it (`renderer.warm({ first })` below); the direct path waits
-  // for every creation as it did when every start began its near sea.
-  features.ocean.beginNearSea();
+  // for every creation as it did when every start began its near sea. `&nearsea=first` (settings.ts) leaves it to
+  // the ocean on the menu path, so that the lighting compiles alone: the trade is measured (cold start, run c16).
+  if (!deps.menu || settings.nearSea === 'starts') features.ocean.beginNearSea();
   const startsFrom = performance.now();
   const starts = stageStarts({
     features: features.list,

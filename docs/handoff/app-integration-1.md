@@ -21,7 +21,16 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
     runs on to the end of calibration).
   - the legs on the production page: the same stack command (`LEGS_LINK_MBIT=50 LEGS_QUERY=packcache=1
     LEGS_RUN=<run>`, class gpu-quiet) with `tests/browser/app/legs.perf.spec.ts --project=perf`.
-  QUEUED: c15 (class gpu: the changed spec's first flight, NOT a T1 number), then c16 (the same in gpu-quiet).
+  RUN c15 (class gpu BESIDE OTHER BUILDERS' JOBS: the changed spec's first flight, NOT A T1 NUMBER; "THE PAGE: the
+  build of commit 5ec966e7ca6d"; the candidate boot pack, 50 Mbit/s, packcache=1; 3 passed): the title 2.78 to
+  2.91 s at 1.72 MB; THE FIRST FRAME 10.31 / 10.79 / 10.40 s at 26.2 to 27.2 MB, WAITING FOR `core.lighting`
+  (asked 2.5 to 2.7 s, existed 9.3 to 9.9: 6.68 / 7.22 / 7.01 s, against 3.7 to 4.6 alone on a quiet machine)
+  while `ocean.surface` compiled beside it (12.0 to 12.75 s) and existed only behind the first frame (the wait by
+  name holds); PLAY 21.73 / 22.34 / 21.96 s at 66 MB, held by the ground and the opening move (the status line
+  "Loading the ground", "Opening the view from orbit" to the end), NOT by the near sea (in at 14.5 to 15.4 s).
+  QUEUED: c16 in gpu-quiet, two arms alternating three times: a = the near sea with the starts (the default), b =
+  `&nearsea=first` (settings.ts: left to the ocean, begun after its first frame, so the lighting compiles alone);
+  script out/scratch/app-integration-1/c16-arms.sh.
   ITEM 1 (request -38) BUILT, NOT FLOWN YET: on the menu path `features.ocean.beginNearSea()` before the starts
   (the near sea compiles beside the core's lighting from the first moment) and `renderer.warm({ first:
   titlePicturePipeline })` (startStages.ts `TITLE_PICTURE_PIPELINES`: `terrain.`, `sky.`, `atmosphere.`; the
