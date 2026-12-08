@@ -84,8 +84,7 @@ the deck fills the frame by at most 0.32 EV over a factor 1.65 of altitude). `ju
 
 (f) The image gate: before on 37b2af9b, 29 of 33 (others' four, since re-recorded by the lead). After on
 913a96e4: 30 of 33, the three coastal views differing along the surf line only (the ocean's 37980769; see STATE).
-The atmosphere's unit suites green (tests/unit/atmosphere, 48 with the new shape test); its browser suites were
-not run this round (the gate's atmosphere views are exact).
+The atmosphere's unit suites green (tests/unit/atmosphere: 57 of 57 with the new shape test).
 
 (g) Exposure (request core-16): Jupiter EV 10.40 (sunny 16 at about 4,700 lux: 10.3; right), Saturn 8.65
 (8.5; right), Uranus 6.09 (6.5: 0.4 EV too bright), Neptune 4.86 (5.2: 0.4 too bright).
