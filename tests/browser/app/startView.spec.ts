@@ -52,8 +52,10 @@ test('the lunar stack: CABIN on the briefing begins the flight in the cabin, the
   await openPage(page, '/?mute=1&calibrate=0', { timeoutMs: 300_000 });
   await assertDiscreteGpu(page);
   await toBriefing(page, 'meridian-lunar');
-  expect(await focusOn(page, 'view-cockpit'), 'the briefing offers CABIN for a craft with a cabin').toBe(true);
-  await page.keyboard.press('Enter');
+  // (The segment is chosen by the pointer, as a player may: the arrow keys' path to it is the shell's to keep.)
+  const cabin = page.locator('[data-focus="view-cockpit"]');
+  expect(await cabin.count(), 'the briefing offers CABIN for a craft with a cabin').toBe(1);
+  await cabin.click();
   await settle(page, 6);
   await saveScreenshot(page, SHOTS, 'start-view-1-briefing-cabin');
   await launch(page);
@@ -75,9 +77,9 @@ test('the Pathfinder (no cabin): the briefing offers no choice and the flight be
   await openPage(page, '/?mute=1&calibrate=0', { timeoutMs: 300_000 });
   await assertDiscreteGpu(page);
   await toBriefing(page, null);
-  const offered = await focusOn(page, 'view-cockpit');
+  const offered = await page.locator('[data-focus="view-cockpit"]').count();
   await saveScreenshot(page, SHOTS, 'start-view-4-briefing-no-cabin');
-  expect(offered, 'no CABIN on the briefing of a craft without a cabin').toBe(false);
+  expect(offered, 'no CABIN on the briefing of a craft without a cabin').toBe(0);
   await launch(page);
   await page.waitForFunction(() => !window.__app!.viewBlending(), undefined, { timeout: 20_000 });
   await settle(page, 30);
