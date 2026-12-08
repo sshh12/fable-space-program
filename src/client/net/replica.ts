@@ -39,7 +39,11 @@
  * the grid of the island's rate (`cutStride(rate)`: the control interval times the rate, 30 landings a second of real time
  * at any warp), every tick it steps, every tick a record of its log names (an operation's stamp, a run's first tick and
  * stamp) and every tick its rate changes (its `rate` input, carried, foretold by the clock's word `clockRate`; the island's rate is its own state, in
- * its bytes) - `landingsBetween` of src/sim/island/schedule.ts, the one rule both sides read. Its islands are under
+ * its bytes) - `landingsBetween` of src/sim/island/schedule.ts, the one rule both sides read. A CLOCK'S JUMP IS ONE LANDING
+ * (island codec version 7, request contact-docking-9): the host's `jump` input, carried, puts the island's next landing at
+ * its `toTick` in one rails advance; WHERE ITS ISLAND LANDS NEXT THE REPLICA ASKS THE ISLAND (`Island.nextCutTick`: its grid,
+ * or its jump in force) and derives no grid of its own; the landings it puts to its server's are `landingsBetween` with the
+ * carried jumps beside the rates (`checkSchedule`). Its islands are under
  * `Island.canonicalCut`; the ticks it has been told are followed with `followSchedule(.., { cut: 'canonical' })`, one
  * landing an advance. THREE RULES MAKE EVERY SETTLED TICK INDEPENDENT OF THE PREDICTION:
  *  (1) A FRAME MAY STAND OFF THE CUT, NOTHING IS CARRIED FROM THERE. The picture is drawn at the frame's tick, which is
@@ -94,7 +98,7 @@ import { CONTROL_TICK_STEPS, type SimEvent } from '@/core/contracts/sim';
 import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { quatAngle } from '@/net';
-import { checksumsAgree, cutStride, decodeIsland, decodeIslandInput, followSchedule, INPUT_REPLICATION, IslandOpError, IslandStateError, joinRuns, landingsBetween, nextGridTick, opOfWire, sameIslandShape, sameOperation, ScheduleError, steppedAt, underThresholdWatch, type AdvanceReport, type RateRecord, type AppliedOp, type Departure, type InputReceipt, type Island, type IslandDeps, type IslandInput, type IslandOp, type IslandShape, type IslandState, type SteppedRun } from '@/sim/island';
+import { checksumsAgree, cutStride, decodeIsland, decodeIslandInput, followSchedule, INPUT_REPLICATION, IslandOpError, IslandStateError, joinRuns, landingsBetween, opOfWire, sameIslandShape, sameOperation, ScheduleError, steppedAt, underThresholdWatch, type AdvanceReport, type JumpRecord, type RateRecord, type AppliedOp, type Departure, type InputReceipt, type Island, type IslandDeps, type IslandInput, type IslandOp, type IslandShape, type IslandState, type SteppedRun } from '@/sim/island';
 import { anyPending, legsDeployed, type Vessel } from '@/sim/vessel';
 import { slotGuard, type SlotGuard } from './slots';
 import { inputOfCommandEvent, inputsOfControlState } from './wire';
@@ -209,9 +213,11 @@ export interface ReplicaStats {
    * came `RATE_WORD_TICKS` past the word's tick and the last rate input it carried for that tick is the word's rate;
    * `unmatched`: it carried none for that tick; `contradicted`: another rate - each of these two counted and the island ASKED
    * FOR (`needsResync`, with the reason), never followed silently. `above`: words above the physics warp, where no island
-   * input is carried and the word is the only one.
+   * input is carried and the word is the only one. `restated`: words that name the rate in force before their tick (a clock
+   * anchored again at the rate it ran at: a JUMP of the clock, builder 15) with no rate input carried for their tick - such a
+   * word announces no input and changes nothing; one that a carried rate input of its tick contradicts is still `contradicted`.
    */
-  rateWords: { told: number; agreed: number; unmatched: number; contradicted: number; above: number };
+  rateWords: { told: number; agreed: number; unmatched: number; contradicted: number; above: number; restated: number };
   /**
    * THE FORESEEN OUTCOME OF THE PILOT'S OWN CRAFT (`PredictingReplica.standsBefore`): steps of the authoritative
    * twin (`looks`), the times the replica stood before a tick for one (`stands`), and how each stand ended: the
@@ -559,7 +565,7 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0, landings: { rails: 0, offCut: 0, left: 0, replays: 0, ringRails: 0, guarded: 0 } }, ticksHeld: 0, inputs: { heard: 0, applied: 0, refused: 0, refusals: [] }, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, rateWords: { told: 0, agreed: 0, unmatched: 0, contradicted: 0, above: 0 }, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0 };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0, landings: { rails: 0, offCut: 0, left: 0, replays: 0, ringRails: 0, guarded: 0 } }, ticksHeld: 0, inputs: { heard: 0, applied: 0, refused: 0, refusals: [] }, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, rateWords: { told: 0, agreed: 0, unmatched: 0, contradicted: 0, above: 0, restated: 0 }, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0 };
 
   /**
    * THE FORESEEN OUTCOME (`standsBefore`). `foresee`: the caller's switch (the session: on while the link is up
@@ -632,6 +638,13 @@ export class PredictingReplica {
    * input the server's island applied, carried (`noteRate`): the grid of the canonical cut from each on (`landingsBetween`).
    */
   private rates: RateRecord[] = [];
+  /**
+   * THE ISLAND'S JUMPS BY ITS RECORDS (a clock's jump is one landing, request contact-docking-9; island codec version 7): the
+   * jump in force at the tick the island was sent (`enter`, its bytes' `jumpTo`), every later one a `jump` input the server's
+   * island applied, carried (`noteJump`) - read with the rates by `landingsBetween` where the replica puts its landings to its
+   * server's (`checkSchedule`). Where the island goes next it reads itself (`Island.nextCutTick`).
+   */
+  private jumps: JumpRecord[] = [];
   /** The clock's rates the session heard (`clockRate`, a prediction of the carried `rate` input): given to the island at their ticks where no carried one is (`applyAt`). */
   private clockRates: RateRecord[] = [];
   /** The clock's words not yet held against the carried rate input of their tick (`checkRateWords`), and the last word told (`clockRate`). */
@@ -767,11 +780,29 @@ export class PredictingReplica {
     return rate;
   }
 
-  /** The next tick after `now` at which the island lands by the canonical cut without being sent there: the grid of its rate, a change of its rate. */
-  private nextCut(now: number): number {
-    let next = nextGridTick(now, this.island!.rate);
-    for (const r of this.rates) if (r.tick > now && r.tick < next) next = r.tick;
-    return next;
+  /** A `jump` INPUT OF THE SERVER'S ISLAND, CARRIED (protocol 10; island codec version 7): the record says where the cut's landings went for `checkSchedule`. */
+  private noteJump(tick: number, toTick: number): void {
+    this.jumps = this.jumps.filter((j) => j.tick !== tick);
+    this.jumps.push({ tick, toTick });
+    this.jumps.sort((a, b) => a.tick - b.tick);
+  }
+
+  /** The jump in force at `tick` by the records (`noteJump`): the last applied at or before it, while it names a later tick; null: none. */
+  private jumpAt(tick: number): number | null {
+    let jump: number | null = null;
+    for (const j of this.jumps) if (j.tick <= tick && j.toTick > j.tick) jump = j.toTick;
+    return jump !== null && jump > tick ? jump : null;
+  }
+
+  /**
+   * THE NEXT TICK AFTER THE ISLAND'S AT WHICH IT LANDS BY THE CANONICAL CUT WITHOUT BEING SENT THERE: THE ISLAND'S OWN WORD
+   * (`Island.nextCutTick`: the grid of its rate, or the tick of its jump in force - or due where it stands - in one advance).
+   * The replica derives no grid of its own (until builder 15 it read `nextGridTick` of the island's rate and its rate records
+   * here, and walked the grid where its server jumped). A change of the rate and the stamp of a jump are ticks of its log
+   * (`nextLogTick`), as every carried input is.
+   */
+  private nextCut(): number {
+    return this.island!.nextCutTick();
   }
 
   /**
@@ -941,6 +972,12 @@ export class PredictingReplica {
         this.stats.rateWords.agreed++;
         continue;
       }
+      // (A WORD THAT CHANGES NO RATE - the clock anchored again at the rate the island ran at before the word's tick, as at a
+      // jump of the clock - announces no input: with none carried for its tick it is counted, not asked about.)
+      if (carried === null && this.rateAt(w.tick - 1) === w.rate) {
+        this.stats.rateWords.restated++;
+        continue;
+      }
       if (carried === null) this.stats.rateWords.unmatched++;
       else this.stats.rateWords.contradicted++;
       this.needsResync ??= carried === null ? `the clock's word (rate ${w.rate} from tick ${w.tick}) has no carried rate input: the stream came ${RATE_WORD_TICKS} ticks past it` : `the carried rate input of tick ${w.tick} (rate ${carried}) contradicts the clock's word (rate ${w.rate})`;
@@ -1013,7 +1050,7 @@ export class PredictingReplica {
     // every one of which was a landing of the cut (none of the replica's before it differs).
     let landing = Infinity;
     if (this.cut) {
-      const cut = new Set(landingsBetween(from, end, { ops: this.ops, runs: this.runs, rates: this.rates.filter((r) => r.tick > from) }, this.rateAt(from)));
+      const cut = new Set(landingsBetween(from, end, { ops: this.ops, runs: this.runs, rates: this.rates.filter((r) => r.tick > from), jumps: this.jumps.filter((j) => j.tick > from) }, this.rateAt(from), this.jumpAt(from)));
       const stood = (t: number): boolean => this.ownLandings.has(t) || this.ownSteps.has(t - 1) || t === this.enteredTick;
       for (const [t, why] of this.ownLandings) if (why === 'log' && t > from && t <= end && t < landing && !cut.has(t) && !steppedAt(this.runs, t - 1)) landing = t;
       for (const t of cut) if (t < landing && !stood(t)) landing = t;
@@ -1142,6 +1179,8 @@ export class PredictingReplica {
     this.ownStepsFrom = message.tick;
     // (The island's rate at its tick is in its bytes; a later one is its carried `rate` input, foretold by the clock's word, `clockRate`.)
     this.rates = [{ tick: message.tick, rate: island.rate }];
+    // (And the jump in force there, `Island.jumpTo`, in its bytes: a record of its tick, which is no landing of the span after it.)
+    this.jumps = island.jumpTo !== null ? [{ tick: message.tick, toTick: island.jumpTo }] : [];
     this.clockRates = [];
     this.rateWords = [];
     this.offCut = null;
@@ -1299,6 +1338,7 @@ export class PredictingReplica {
     // (It may change the member list, as an operation: a frame's slots are read before or after it by its count.)
     if (m.seq > this.opsHeard) this.opsHeard = m.seq;
     if (input.kind === 'rate') this.noteRate(m.tick, input.rate);
+    if (input.kind === 'jump') this.noteJump(m.tick, input.toTick);
     this.insertOp(m);
     if (m.tick > this.closedThrough) {
       // HELD as every operation of a tick the stream has not come past (the header: THE OPERATIONS OF ONE TICK ARE ONE EVENT).
@@ -2054,14 +2094,14 @@ export class PredictingReplica {
       let natural = to;
       if (!step) {
         natural = Math.min(this.nextLogTick(now, Infinity), this.scheduleTo);
-        // (THE CANONICAL CUT: one landing an advance - the grid of the island's rate, a change of its rate.)
-        if (cut) natural = Math.min(natural, this.nextCut(now));
+        // (THE CANONICAL CUT: one landing an advance - the island's next, `nextCut`; a change of its rate, a jump's stamp: the log's.)
+        if (cut) natural = Math.min(natural, this.nextCut());
         const event = island.nextEvent();
         if (event !== null && event.tick > now && event.tick < natural) natural = event.tick;
         to = Math.min(natural, target);
       }
       try {
-        const reports = followSchedule(island, { ops: [], runs: this.runs.filter((r) => r.first + r.count > now), rates: this.rates.filter((r) => r.tick > now) }, to, { cut: cut ? 'canonical' : 'stamps' });
+        const reports = followSchedule(island, { ops: [], runs: this.runs.filter((r) => r.first + r.count > now), rates: this.rates.filter((r) => r.tick > now), jumps: this.jumps.filter((j) => j.tick > now) }, to, { cut: cut ? 'canonical' : 'stamps' });
         if (island.tick === now) return null;
         this.stats.schedule.followed++;
         return { reports, stepped: step, to, natural };
@@ -2080,8 +2120,8 @@ export class PredictingReplica {
     let to = now + 1;
     let natural = to;
     if (!island.mustIntegrate()) {
-      // (Under the canonical cut the island itself stops at the grid of its rate; the log's ticks and a change of the rate land it too.)
-      natural = cut ? Math.min(this.nextLogTick(now, Infinity), this.nextCut(now)) : this.nextLogTick(now, Infinity);
+      // (Under the canonical cut the island itself stops at its next landing, `nextCut`; the log's ticks and a change of the rate land it too.)
+      natural = cut ? Math.min(this.nextLogTick(now, Infinity), this.nextCut()) : this.nextLogTick(now, Infinity);
       to = Math.min(natural, target);
       report = island.advanceTo(to);
       stepped = false;
@@ -2231,6 +2271,8 @@ export class PredictingReplica {
     // (Of the clock's rates, the one in force at the horizon and every later one.)
     if (this.rates.length > 1 && this.rates[1]!.tick <= horizon) this.rates = this.rates.filter((r, i) => r.tick > horizon || this.rates[i + 1] === undefined || this.rates[i + 1]!.tick > horizon);
     if (this.clockRates.length > 0 && this.clockRates[0]!.tick < horizon) this.clockRates = this.clockRates.filter((r) => r.tick >= horizon);
+    // (Of the jumps, the last applied at or before the horizon - it may be in force there - and every later one.)
+    if (this.jumps.length > 1 && this.jumps[1]!.tick <= horizon) this.jumps = this.jumps.filter((j, i) => j.tick > horizon || this.jumps[i + 1] === undefined || this.jumps[i + 1]!.tick > horizon);
     // (`heldAt` is not let go with the ring: a tick that held operations is marked when the stream comes past it, and one
     // the ring no longer reaches then asks for the island, as an operation older than the ring always has. It is bounded
     // by the stream: every frame and every operation comes past what it holds.)

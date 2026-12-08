@@ -3,6 +3,32 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
+## BUILDER 15 (2026-12-08): THE REPLICA READS THE JUMP, THE PRODUCT'S STREAM CARRIES, THE TWO HALVES FLOWN TOGETHER - RUNNING STATE, read this first; it overrides every section below where they differ
+
+STATE (the newest line is the truth):
+- AT THE START (HEAD 8aa0d66a, F19's carrier behind `MessagesOptions.carryInputs` in): `git status --short` of the package's
+  paths: EMPTY. The lead's items in order: (1) the replica reads the jump; (2) request netcode-client-12 - the harness flies the
+  universe's carrier, every line again on the product's stream (with the tick-by-tick check and the browser batch); (3) the
+  rig: two NetSessions against the product's `ShardCore` in process; (4) the staging resync traced, the clock's word (clockPlan
+  not changed by F19 since 95d260b8: NOT IN). Probes and logs: `out/scratch/netcode-client/b15/`.
+- **ITEM 1 BUILT (the commit after this line): THE REPLICA ASKS ITS ISLAND WHERE IT LANDS NEXT.** REMOVED from
+  src/client/net/replica.ts: `nextCut(now)`'s own grid (`nextGridTick(now, island.rate)` and the rate records ahead of it) -
+  now `Island.nextCutTick()` (the grid of the island's rate, or its jump in force or due where it stands); the import of
+  `nextGridTick`. ADDED: the carried jumps as records (`jumps`, `noteJump`, `jumpAt`; the jump in force at `enter` from the
+  bytes' `jumpTo`), read by `landingsBetween(.., rates, jumps, rateAt(from), jumpAt(from))` in `checkSchedule` and handed to
+  `followSchedule` beside the rates; trimmed with them. (`railsKept`'s `cutStride` stays: the ring's sparseness, not where a
+  landing is.) FOUND BY THE CASE: the pilot's clock anchored again at a jump's tick at the rate it ran at is a word of the clock
+  with no rate input - `checkRateWords` asked for the island for it; such a word changes no rate and announces no input:
+  `ReplicaStats.rateWords.restated` (counted, not asked about; a carried rate of its tick that contradicts it is still
+  `contradicted`). CASE tests/unit/client/jump.test.ts (12): rates 1 and 1,000 x jumps of 60 s, 1 hour, 30 days x with and
+  without a timer of the craft queued inside the span (carried when queued): the server's advances from S to T exactly
+  `[T]` (queued: `[M, M+1, T]`), the replica one replicated hash with it at T and at 148 to 150 settled control ticks, no grid
+  tick of the span in its ring, nothing asked, ring at most 152 to 154 (bound 184), landings counted (a walk fails at the
+  count), `guarded` 0, the prediction ahead of S replayed from S (cause 'op'). GREEN on the working tree
+  (`b15/jump-2.log`); RED WITH HEAD's REPLICA (overlay of 8aa0d66a with the case laid over, `b15/jump-before.log`): 12 of 12 -
+  the ring 997 states at 2.08 s (rate 1; bound 184), 1,087 (1,000x, 30 days), at 1,000x 60 s 21 and 88 settled ticks differ
+  after T and a grid tick of the span landed at. Context: about 70 % left.
+
 ## BUILDER 14 (2026-12-08): THE TWO PILOTS TRACED, slots' body SLOT, THE LINES ON PROTOCOL 10, THE CLOCK's RATE - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth):
