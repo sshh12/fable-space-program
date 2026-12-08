@@ -135,6 +135,17 @@ export function followOutSetting(): boolean | undefined {
   return stated === '1' ? true : stated === '0' ? false : undefined;
 }
 
+/**
+ * THE SUITES' SERVER LANDS ITS ISLANDS ON THE CANONICAL CUT, AS THE HOST OF A SHARED UNIVERSE (the lead's decision of
+ * 2026-12-08 on contact-docking's review 2, finding 5; contact-docking's 0563925c and 27d08111; the host's side is request
+ * universe-directory-40), and the sessions it serves land by it (`NetSessionOptions.canonicalCut`): the two switch together.
+ * `NET_CUT=stamps` flies both on the stamps' cut (as before the decision), for a comparison; anything else, the cut.
+ */
+export function cutSetting(): boolean {
+  const stated = typeof process !== 'undefined' && process.env ? process.env['NET_CUT'] : undefined;
+  return stated !== 'stamps';
+}
+
 export class InProcessServer implements ServerHost {
   readonly defs: DefLibrary;
   readonly rules: UniverseRules;
@@ -223,6 +234,8 @@ export class InProcessServer implements ServerHost {
    * (`ServerConfig.withholdPoses`, with the key's members named by id, `setKeyMembers`: the server's 53c733bb).
    */
   readonly contact: { compact: boolean; withhold: boolean };
+  /** THE CANONICAL CUT on every island the host runs (`cutSetting`; `pump`), and on the sessions it serves (`Bot`). */
+  readonly cut: boolean = cutSetting();
   /** The stream follows a session out of the island that ended its pilot's vessel (`ServerOptions.followOut`); undefined: the universe's own default. */
   readonly followOut: boolean | undefined;
   /** Members the island was told it no longer knows a replica's state of (`Island.replicaLost`, and `Island.outcomeLost` below), counted. */
@@ -268,6 +281,11 @@ export class InProcessServer implements ServerHost {
     this.followOut = opts.followOut ?? followOutSetting();
     this.feed = new HostMessages(this.host, { withholdDuePoses: this.contact.withhold, ...(this.followOut !== undefined ? { followOut: this.followOut } : {}) });
     this.host.taps.push({
+      // (THE CANONICAL CUT on an island the host opens within a pass, before its first advance: `pump`.)
+      islandOpened: (islandId) => {
+        const h = this.host.islands.get(islandId);
+        if (h && this.cut) h.island.canonicalCut = true;
+      },
       advanced: (islandId) => {
         const h = this.host.islands.get(islandId);
         if (!h) return;
@@ -681,6 +699,10 @@ export class InProcessServer implements ServerHost {
   async pump(): Promise<void> {
     // (The compact contact outcome is the island's switch, set as the shard sets it: on every island the host holds.)
     if (this.contact.compact) for (const h of this.host.islands.values()) if (!h.island.compactOutcomes) h.island.compactOutcomes = true;
+    // THE CANONICAL CUT (`cutSetting`): `Island.canonicalCut` on every island the host runs, before its pass, and on every
+    // island it opens within one (`islandOpened`), as the host of a shared universe sets it (request universe-directory-40).
+    // (A setting, not state: an island the host decodes or receives has it unset until here.)
+    if (this.cut) for (const h of this.host.islands.values()) if (!h.island.canonicalCut) h.island.canonicalCut = true;
     await this.host.runAwaited({ upMs: this.scheduler.now() });
     for (const [id, h] of this.host.islands) this.pumpResidue.set(id, h.island.tick % 4);
     if (this.nearTier) this.noteFar();

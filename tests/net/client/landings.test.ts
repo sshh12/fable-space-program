@@ -16,9 +16,17 @@
  *  - NOTHING IS DRAWN BELOW THE GROUND WHERE THE SERVER'S CRAFT IS NOT: in every frame that draws the craft whole, its
  *    origin is where the server's craft's origin is AT THE SAME TICK, to `SAME_TICK_M` (a frame is drawn up to a tick
  *    behind the tick it names, and the fastest of these falls is 0.1 m a tick). So no part of the picture's own share
- *    is below the ground: what is below it is the server's craft, on its collapsing legs between the tick they break
- *    and the tick its stage is destroyed (the review's item (a): the simulation's). THE LOWEST POINT DRAWN, and so the
- *    server's craft's lowest point at that tick, is STATED per flight, not held.
+ *    is below the ground. THE LOWEST POINT DRAWN (the lowest end of any part's bounds, as the lab page measures it), and
+ *    so the server's craft's at that tick, is STATED per flight, not held. WHAT THE SERVER'S CRAFT DOES THERE (request
+ *    netcode-client-10, on contact-docking's c4a1810e, "WHAT A CONTACT DOES CHANGES"): its legs collapse at the touchdown
+ *    and what is left of each is a rigid structural contact at the length its strut had; at these seeds (7.75 to 7.8 m/s)
+ *    the remains meet the ground faster than the structural crash tolerance (6 m/s), the gear is destroyed in that tick,
+ *    the craft falls about 1.1 m onto its descent stage, which its own impact destroys, and the rest comes to rest - no
+ *    part of its contact geometry more than the contact's own give (0.25 m) in the ground at any tick. Before that commit
+ *    a collapsed leg carried nothing and the craft fell on through the ground, its gear up to 1.07 m in (request
+ *    contact-docking-7), and this line held that the whole craft was drawn below the ground in some frame; it holds no
+ *    longer, and is not asked (a part's bounds are not its contact geometry: the bounds of a gear in its stroke reach below
+ *    its pads, 0.38 m at a soft touchdown, contact-docking's hand-off 19.1).
  *  - ZERO REVERSALS, and the zero-reversal line's own faults (`faultsOf`).
  */
 import { describe, expect, it } from 'vitest';
@@ -111,9 +119,9 @@ describe('the review\'s hard landings at 150 and at 300 ms', () => {
       expect(r.foreseen!.letGo, line).toBe(0);
       // NOTHING OF THE PICTURE BELOW THE GROUND WHERE THE SERVER'S CRAFT IS NOT: the whole craft drawn where the server's stands at that tick.
       // (These falls are short by their nature - the watch armed late - and at 300 ms the session draws the last few
-      // frames of the whole craft only: 8 of them for seed 1052. The case is one when the whole craft was drawn under the ground.)
+      // frames of the whole craft only: 8 of them for seed 1052. The lowest point drawn is stated in the line, not held:
+      // request netcode-client-10, the header.)
       expect(compared.length, line).toBeGreaterThanOrEqual(5);
-      expect(below.length, line).toBeGreaterThan(0);
       expect(off, line).toBeLessThan(SAME_TICK_M);
       // ZERO REVERSALS, and nothing else of the line.
       expect(r.reversals, line).toBe(0);

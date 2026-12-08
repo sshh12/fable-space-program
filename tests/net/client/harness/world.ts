@@ -221,6 +221,8 @@ export class Bot {
       rules: world.rules,
       random: seeded(hashOf(accountId)),
       countBytes: true,
+      // (The session lands where its server lands: the two switch together, `cutSetting`.)
+      canonicalCut: world.server.cut,
       ...world.botOptions(accountId),
     });
   }

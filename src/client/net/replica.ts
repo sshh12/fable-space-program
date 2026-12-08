@@ -32,6 +32,31 @@
  * did; when the schedule of those ticks arrives the two are compared and the first tick at which they differ is
  * replayed like any other arrival for the past (cause 'schedule').
  *
+ * WHERE IT LANDS IS THE CANONICAL CUT (`ReplicaOptions.canonicalCut`, default true; request netcode-client-9; the lead's
+ * decision of 2026-12-08 on contact-docking's review 2, finding 5, and its correction of the same day: contact-docking's
+ * 0563925c and 27d08111). A rails advance cut elsewhere gives other bits (a turning member's attitude is carried per
+ * advance; the upkeep, and the Armed tier with it, runs at every landing), so the replica lands where its server does: at
+ * the grid of the island's rate (`cutStride(rate)`: the control interval times the rate, 30 landings a second of real time
+ * at any warp), every tick it steps, every tick a record of its log names (an operation's stamp, a run's first tick and
+ * stamp) and every tick its rate changes (`clockRate`: the clock the server stated; the island's rate is its own state, in
+ * its bytes) - `landingsBetween` of src/sim/island/schedule.ts, the one rule both sides read. Its islands are under
+ * `Island.canonicalCut`; the ticks it has been told are followed with `followSchedule(.., { cut: 'canonical' })`, one
+ * landing an advance. THREE RULES MAKE EVERY SETTLED TICK INDEPENDENT OF THE PREDICTION:
+ *  (1) A FRAME MAY STAND OFF THE CUT, NOTHING IS CARRIED FROM THERE. The picture is drawn at the frame's tick, which is
+ *      seldom a landing (a frame of 60 Hz between the grid's ticks): a rails advance to it is made (`offCut`), its state
+ *      is not put in the ring, and the next advance goes back to the last landing the ring holds and goes on from there
+ *      (`stats.schedule.offCut`). So the prediction too lands only where the cut, as the replica knows it, says.
+ *  (2) THE PILOT'S INPUT IS NO LANDING: an input given at a frame off the cut is queued at the landing before (an advance
+ *      queues the inputs given at a tick it passes over; the island lands at the stamp, where the server steps for it).
+ *  (3) THE SCHEDULE IS CHECKED IN LANDINGS AS IN STEPS (`checkSchedule`): when the server's records of ticks the replica
+ *      has passed arrive, a landing of the replica the cut does not name, or a landing of the cut the replica passed
+ *      over, is a difference like a step: the replay starts from the last landing at or before the first difference.
+ * THE RING KEEPS RAILS STATES SPARSELY: a replay from an earlier landing lands on the same ticks under the cut and gives the
+ * same bits, so of an island on rails the ring keeps the state of a landing on the grid of its rate (one in a control
+ * interval of real time, 1/30 s, whatever the rate) and of no other rails landing; of an island that steps, one in
+ * `ringStride` steps (every stepped tick by default), as before. Its span stays a span of real time (`trim`): at any rate
+ * it holds at most 30 rails states a second of that span (tests/unit/client/cutRing.test.ts counts them).
+ *
  * THE OPERATIONS OF ONE TICK ARE ONE EVENT IN THE PICTURE (builder 11; found by tests/unit/client/lostWord.test.ts, seed
  * 171 on a link of 3 kB/s). The server's island makes the operations of a step together (a weld is the welded piece's
  * `remove` AND the other's `replace`; two welds into one body are four operations), and no frame of the server stands
@@ -52,7 +77,7 @@ import { CONTROL_TICK_STEPS, type SimEvent } from '@/core/contracts/sim';
 import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { quatAngle } from '@/net';
-import { checksumsAgree, decodeIsland, followSchedule, IslandOpError, IslandStateError, joinRuns, opOfWire, sameIslandShape, sameOperation, ScheduleError, steppedAt, underThresholdWatch, type AdvanceReport, type AppliedOp, type Departure, type InputReceipt, type Island, type IslandDeps, type IslandInput, type IslandOp, type IslandShape, type IslandState, type SteppedRun } from '@/sim/island';
+import { checksumsAgree, cutStride, decodeIsland, followSchedule, IslandOpError, IslandStateError, joinRuns, landingsBetween, nextGridTick, opOfWire, sameIslandShape, sameOperation, ScheduleError, steppedAt, underThresholdWatch, type AdvanceReport, type RateRecord, type AppliedOp, type Departure, type InputReceipt, type Island, type IslandDeps, type IslandInput, type IslandOp, type IslandShape, type IslandState, type SteppedRun } from '@/sim/island';
 import { anyPending, legsDeployed, type Vessel } from '@/sim/vessel';
 import { slotGuard, type SlotGuard } from './slots';
 import { inputOfCommandEvent, inputsOfControlState } from './wire';
@@ -83,6 +108,23 @@ export interface Correction {
    * said what broke (ARCHITECTURE 6.4).
    */
   wreck: ReadonlySet<string>;
+}
+
+/**
+ * THE CANONICAL CUT, COUNTED (`ReplicaOptions.canonicalCut`; the header). `rails`: rails advances that landed and were
+ * carried on (each a landing of the cut as the replica knew it); `offCut`: frames that stood off the cut (a rails advance
+ * to the frame's tick), and `left`: the times the next advance went back from such a stand to the last landing the ring
+ * held; `replays`: the replays the schedule's landings asked for (a landing of the replica the cut does not name, or one of
+ * the cut it passed over: `checkSchedule`); `ringRails`: rails states the ring took (one a landing on the grid of the rate);
+ * `guarded`: advances that stopped at `LANDINGS_PER_RUN` (none at the rate the server stated).
+ */
+export interface LandingStats {
+  rails: number;
+  offCut: number;
+  left: number;
+  replays: number;
+  ringRails: number;
+  guarded: number;
 }
 
 export interface ReplicaStats {
@@ -118,7 +160,7 @@ export interface ReplicaStats {
    * found other than its server's when that arrived (`replays`: a replay from the first such tick); ticks whose schedule
    * arrived when the ring no longer reached them (`beyondRing`: not compared, no replay could mend them).
    */
-  schedule: { followed: number; ahead: number; cannotRail: number; replays: number; beyondRing: number };
+  schedule: { followed: number; ahead: number; cannotRail: number; replays: number; beyondRing: number; landings: LandingStats };
   /** Ticks the replica stood at holding the operations stamped with them, the stream not yet past them (the header: THE OPERATIONS OF ONE TICK ARE ONE EVENT), each time it stood there. */
   ticksHeld: number;
   /** Operations after which the replica's vessel was not the one the server's checksum states (each asks for the island). */
@@ -279,6 +321,16 @@ export interface ReplicaOptions {
    * every suite that flies a replica feeds them as the stream does.
    */
   followSchedule?: boolean;
+  /**
+   * THE CANONICAL CUT (the header; request netcode-client-9): in a shared universe an island on rails lands only at the grid
+   * of its rate, every tick it steps, every tick a record of its log names and every tick its rate changes
+   * (`landingsBetween`, the one rule the host and every replica read). True: every island the replica holds is under
+   * `Island.canonicalCut`, the ticks it was told are followed with `followSchedule(.., { cut: 'canonical' })`, a frame that
+   * stands off the cut is not carried on, the ring keeps one rails state a landing on the grid, and the schedule is checked in
+   * landings as in steps. DEFAULT TRUE, AS THE HOST OF A SHARED UNIVERSE LANDS (request universe-directory-40; the suites'
+   * server sets it on every island it runs, tests/net/client/harness/server.ts). False: the stamps' cut, as before 27d08111.
+   */
+  canonicalCut?: boolean;
 }
 
 /**
@@ -422,6 +474,15 @@ export const TAIL_STRIDE = 8;
 /** How many of the newest corrections' sizes `ReplicaStats.correctionSizes` keeps. */
 export const CORRECTION_SIZES_KEPT = 512;
 
+/**
+ * THE MOST RAILS LANDINGS ONE ADVANCE OF THE REPLICA MAKES UNDER THE CANONICAL CUT (`run`): a bound, never a rate. At the
+ * rate its server stated a frame makes one or two (30 a second of real time); a replica that was not told a warp's rate
+ * (its island's grid 4 ticks apart, 10,000,000x asked of it) would make 5 million in a frame of 2e7 ticks and keep a ring
+ * state of each - the unit suite's cruise did so before the rate was told (builder 12; builder 11's attempt ran out of memory
+ * so). At the bound the island stands where it is and goes on at the next advance (`LandingStats.guarded`).
+ */
+export const LANDINGS_PER_RUN = 1024;
+
 /** The stride of a ring that holds one state in a control tick's steps (`ReplicaOptions.ringStride`: an option, not the default). */
 export const RING_STRIDE = CONTROL_TICK_STEPS;
 
@@ -454,7 +515,7 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0 }, ticksHeld: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0 };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0, landings: { rails: 0, offCut: 0, left: 0, replays: 0, ringRails: 0, guarded: 0 } }, ticksHeld: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0 };
 
   /**
    * THE FORESEEN OUTCOME (`standsBefore`). `foresee`: the caller's switch (the session: on while the link is up
@@ -515,6 +576,20 @@ export class PredictingReplica {
   private readonly heldWreck = new Map<number, string[]>();
   /** The ticks the replica's island STEPPED from as it was flown (in the ring's span): put to the server's schedule as that becomes known (`checkSchedule`). */
   private readonly ownSteps = new Set<number>();
+  /**
+   * THE CANONICAL CUT: the ticks a rails advance of the replica's island landed at and went on from (in the ring's span),
+   * each with why it ended there ('log': where it was sent, a landing of the cut as the replica knew it; 'event': short of
+   * it, at an event of the island's own, which every holder of its states finds alike and which needs no record): put to
+   * the server's landings as they become known (`checkSchedule`).
+   */
+  private readonly ownLandings = new Map<number, 'log' | 'event'>();
+  /**
+   * THE CLOCK'S RATE AS THE SERVER STATED IT (`clockRate`): the rate of the island held from each tick on, the first record
+   * the island's own at the tick it was sent (`enter`). The island is given a `rate` input at each later one (`applyAt`).
+   */
+  private rates: RateRecord[] = [];
+  /** THE FRAME STANDS OFF THE CUT at this tick (the header, rule 1): its state is in no ring and nothing is carried from it. Null: it stands on a landing. */
+  private offCut: number | null = null;
   /** The oldest tick `ownSteps` still knows (it is trimmed with the ring: no replay reaches further back). */
   private ownStepsFrom = -Infinity;
   private own: OwnEntry[] = [];
@@ -561,6 +636,8 @@ export class PredictingReplica {
   private readonly stride: number;
   /** `ReplicaOptions.followSchedule` (default true). */
   private readonly follows: boolean;
+  /** `ReplicaOptions.canonicalCut` (default true): set on every island the replica holds (`hold`). */
+  readonly cut: boolean;
   /** The residue of the ticks the ring holds a state of while the island is integrated (`onGrid`). */
   private phase = 0;
 
@@ -575,6 +652,47 @@ export class PredictingReplica {
     this.copier = typeof options.copier === 'function' ? options.copier(this.deps) : (options.copier ?? stateCopier(this.deps));
     this.foresee = options.foresee ?? true;
     this.follows = options.followSchedule ?? true;
+    this.cut = options.canonicalCut ?? true;
+  }
+
+  /** The island the replica holds from now on, under the canonical cut when the replica is (`Island.canonicalCut` is a setting, not state: an island decoded from bytes has it unset). */
+  private hold(island: Island): Island {
+    island.canonicalCut = this.cut;
+    return island;
+  }
+
+  /**
+   * THE CLOCK'S RATE AS THE SERVER STATED IT (the pilot's clock: `tick0` and `rate` of its schedule). The server's host tells
+   * every island of the clock its rate with every plan (a `rate` input, src/universe/clockPlan.ts, at the clock's tick when
+   * the plan was made: the schedule's `tick0`), and the island's grid under the canonical cut is read from it (`cutStride`):
+   * A REPLICA MUST HOLD ITS SERVER'S RATE. A rate other than the one in force from `tick` is recorded and given to the island
+   * at that tick (`applyAt`, a `rate` input, which makes the island step there as its server's did); a record for a tick the
+   * replica has passed is replayed from there (cause 'rate'). The island's own rate at the tick it was sent comes with its
+   * bytes (`enter`).
+   */
+  clockRate(tick: number, rate: number): void {
+    const island = this.island;
+    // (At or before the tick the island was sent its bytes hold the rate the server had given it.)
+    if (!island || !(rate >= 0) || !Number.isFinite(tick) || tick <= this.enteredTick) return;
+    const t = Math.ceil(tick);
+    if (this.rateAt(t) === rate) return;
+    this.rates = this.rates.filter((r) => r.tick < t);
+    this.rates.push({ tick: t, rate });
+    if (t <= island.tick) this.mark(t, 'rate');
+  }
+
+  /** The island's rate in force at `tick` by the records (`clockRate`); NaN before the island held was sent. */
+  private rateAt(tick: number): number {
+    let rate = NaN;
+    for (const r of this.rates) if (r.tick <= tick) rate = r.rate;
+    return rate;
+  }
+
+  /** The next tick after `now` at which the island lands by the canonical cut without being sent there: the grid of its rate, a change of its rate. */
+  private nextCut(now: number): number {
+    let next = nextGridTick(now, this.island!.rate);
+    for (const r of this.rates) if (r.tick > now && r.tick < next) next = r.tick;
+    return next;
   }
 
   /**
@@ -778,7 +896,23 @@ export class PredictingReplica {
         break;
       }
     }
-    if (first === Infinity) return;
+    // UNDER THE CANONICAL CUT, THE LANDINGS TOO (the header, rule 3): a rails landing of the replica in (from, end] that the
+    // cut does not name (nor a step's), and a landing the cut names that the replica passed over on rails. The replay then
+    // starts before the first of them: from the newest state the ring holds at or before the last landing ahead of it,
+    // every one of which was a landing of the cut (none of the replica's before it differs).
+    let landing = Infinity;
+    if (this.cut) {
+      const cut = new Set(landingsBetween(from, end, { ops: this.ops, runs: this.runs, rates: this.rates.filter((r) => r.tick > from) }, this.rateAt(from)));
+      const stood = (t: number): boolean => this.ownLandings.has(t) || this.ownSteps.has(t - 1) || t === this.enteredTick;
+      for (const [t, why] of this.ownLandings) if (why === 'log' && t > from && t <= end && t < landing && !cut.has(t) && !steppedAt(this.runs, t - 1)) landing = t;
+      for (const t of cut) if (t < landing && !stood(t)) landing = t;
+    }
+    if (landing <= first) {
+      if (landing === Infinity) return;
+      this.stats.schedule.landings.replays++;
+      this.mark(landing - 1, 'schedule');
+      return;
+    }
     this.stats.schedule.replays++;
     this.mark(first, 'schedule');
   }
@@ -872,7 +1006,7 @@ export class PredictingReplica {
       throw new Error(`islandEnter states tick ${message.tick}, its island stands at ${island.tick}`);
     }
     const old = this.island;
-    this.island = island;
+    this.island = this.hold(island);
     if (old) this.retire(old);
     this.islandNumber = message.island;
     this.islandId = message.islandId;
@@ -893,7 +1027,11 @@ export class PredictingReplica {
     this.heldAt.clear();
     this.heldWreck.clear();
     this.ownSteps.clear();
+    this.ownLandings.clear();
     this.ownStepsFrom = message.tick;
+    // (The island's rate at its tick is in its bytes: the clock's later word is given again by the session, `clockRate`.)
+    this.rates = [{ tick: message.tick, rate: island.rate }];
+    this.offCut = null;
     this.states = [];
     this.told = [];
     this.samples.clear();
@@ -1511,6 +1649,16 @@ export class PredictingReplica {
     this.reap();
     this.checkSlow();
     const goal = Math.max(target, this.floorTick);
+    // THE FRAME STOOD OFF THE CUT (the header, rule 1): the replica goes on from the last landing the ring holds, not from
+    // there. Not a replay: nothing arrived, nothing was wrong with the picture (the frame's state is the cut's own advance
+    // to that tick); the ticks it goes through again are not new (`frontier`).
+    if (this.offCut !== null && this.offCut !== this.island!.tick) this.offCut = null;
+    if (this.offCut !== null && this.island!.tick < goal) {
+      let at = -Infinity;
+      for (const t of this.ring.keys()) if (t < this.offCut && t > at) at = t;
+      if (at === -Infinity) throw new Error(`the replica stands off the canonical cut at tick ${this.offCut} and its ring holds no landing before it`);
+      if (this.restore(at)) this.stats.schedule.landings.left++;
+    }
     if (this.island!.tick < goal) this.run(goal, true);
     this.frontier = Math.max(this.frontier, this.island!.tick);
     this.trim();
@@ -1527,7 +1675,7 @@ export class PredictingReplica {
       return false;
     }
     const held = this.island!;
-    this.island = this.copier.restore(this.ring.get(at), held);
+    this.island = this.hold(this.copier.restore(this.ring.get(at), held));
     // (Another island object in its place: the one that was held is let go as scratch, `retire`.)
     if (this.island !== held) this.retire(held);
     // (A stand before a foreseen outcome was made on the state that is replayed now: it is looked at again.)
@@ -1541,6 +1689,8 @@ export class PredictingReplica {
     for (const t of [...this.poses.keys()]) if (t >= at) this.poses.delete(t);
     // (The replay steps again where it steps, and holds again what it holds: `applyAt`.)
     for (const t of [...this.ownSteps]) if (t >= at) this.ownSteps.delete(t);
+    for (const t of [...this.ownLandings.keys()]) if (t > at) this.ownLandings.delete(t);
+    this.offCut = null;
     for (const t of [...this.heldAt]) if (t >= at) this.heldAt.delete(t);
     // (What an advance from `at` or later made is made again by the replay; what the advance that ended at `at` made stays.)
     for (const [t, list] of [...this.made]) {
@@ -1616,6 +1766,9 @@ export class PredictingReplica {
     }
     if (last) this.compareChecksums(tick, last);
     framesBefore(Infinity);
+    // The clock's rate the server stated from this tick (`clockRate`): the island is given it as its server was (by the
+    // directory, whose inputs come first in the island's order), and steps here for it.
+    for (const r of this.rates) if (r.tick === tick && r.tick > this.enteredTick && island.rate !== r.rate) island.applyInput({ kind: 'rate', rate: r.rate, tick, accountId: '', seq: 0 });
     // The pilot's own, by the route the server took and in the order it took them (the order they were given in):
     // applied at once where it was late, queued for its stamp otherwise.
     for (const e of this.own) {
@@ -1682,10 +1835,13 @@ export class PredictingReplica {
     for (const m of this.ops) if (m.tick > now && m.tick < next) next = m.tick;
     for (const e of this.own) {
       if (e.pending) continue;
-      const at = e.late ?? e.queuedAt;
+      // (Under the canonical cut the tick an input was given at is no landing: it is queued by the advance that passes it, `queueGiven`.)
+      const at = e.late ?? (this.cut ? Infinity : e.queuedAt);
       if (at > now && at < next) next = at;
       if (e.late === null && e.stamp > now && e.stamp < next) next = e.stamp;
     }
+    // (Where the clock's rate changes: the island is given it there, `applyAt`.)
+    for (const r of this.rates) if (r.tick > now && r.tick < next) next = r.tick;
     for (const s of this.states) if (s.tick > now && s.tick < next) next = s.tick;
     for (const t of this.told) if (t.tick > now && t.tick < next) next = t.tick;
     for (const t of this.samples.keys()) if (t > now && t < next) next = t;
@@ -1708,22 +1864,28 @@ export class PredictingReplica {
    * a rails advance (and a step where that does not move). What it did there is put to the server's schedule when that
    * arrives (`checkSchedule`).
    */
-  private advanceOnce(now: number, target: number): { reports: AdvanceReport[]; stepped: boolean } | null {
+  private advanceOnce(now: number, target: number): { reports: AdvanceReport[]; stepped: boolean; to: number; natural: number } | null {
     const island = this.island!;
     const following = this.follows;
+    const cut = this.cut;
     if (following && now < this.scheduleTo) {
       const step = steppedAt(this.runs, now);
       let to = now + 1;
+      // (Where the advance would land were the frame not drawn short of it: past `to` it lands off the cut, `run`.)
+      let natural = to;
       if (!step) {
-        to = Math.min(this.nextLogTick(now, target), this.scheduleTo);
+        natural = Math.min(this.nextLogTick(now, Infinity), this.scheduleTo);
+        // (THE CANONICAL CUT: one landing an advance - the grid of the island's rate, a change of its rate.)
+        if (cut) natural = Math.min(natural, this.nextCut(now));
         const event = island.nextEvent();
-        if (event !== null && event.tick > now && event.tick < to) to = event.tick;
+        if (event !== null && event.tick > now && event.tick < natural) natural = event.tick;
+        to = Math.min(natural, target);
       }
       try {
-        const reports = followSchedule(island, { ops: [], runs: this.runs.filter((r) => r.first + r.count > now) }, to);
+        const reports = followSchedule(island, { ops: [], runs: this.runs.filter((r) => r.first + r.count > now), rates: this.rates.filter((r) => r.tick > now) }, to, { cut: cut ? 'canonical' : 'stamps' });
         if (island.tick === now) return null;
         this.stats.schedule.followed++;
-        return { reports, stepped: step };
+        return { reports, stepped: step, to, natural };
       } catch (e) {
         if (!(e instanceof ScheduleError)) throw e;
         this.stats.schedule.cannotRail++;
@@ -1736,48 +1898,101 @@ export class PredictingReplica {
     } else if (following) this.stats.schedule.ahead++;
     let report: AdvanceReport;
     let stepped = true;
+    let to = now + 1;
+    let natural = to;
     if (!island.mustIntegrate()) {
-      report = island.advanceTo(this.nextLogTick(now, target));
+      // (Under the canonical cut the island itself stops at the grid of its rate; the log's ticks and a change of the rate land it too.)
+      natural = cut ? Math.min(this.nextLogTick(now, Infinity), this.nextCut(now)) : this.nextLogTick(now, Infinity);
+      to = Math.min(natural, target);
+      report = island.advanceTo(to);
       stepped = false;
       if (island.tick === now && !report.held) {
         report = island.step();
         stepped = true;
+        to = natural = now + 1;
       }
     } else report = island.step();
     if (report.held || island.tick === now) return null;
-    return { reports: [report], stepped };
+    return { reports: [report], stepped, to, natural };
+  }
+
+  /**
+   * THE PILOT'S INPUT IS NO LANDING (the header, rule 2): an input given while the island stood at a tick the cut does not
+   * name (a frame between two landings) is queued by the rails advance that passed over that tick, where it lands (`now` to
+   * `landed`, both ends out: an input given at a landing is queued there, `applyAt`), and not at the tick it was given at,
+   * which would cut the advance there. The advance never passes its stamp (`nextLogTick`): the island lands there, at the
+   * latest, and steps for it as the server does. (Queued before the ring's state of `landed` is taken: that state holds it,
+   * as a state after the tick it was given at always did, and a replay from it does not queue it again.)
+   */
+  private queueGiven(now: number, landed: number): void {
+    for (const e of this.own) if (!e.pending && e.late === null && !this.arrivedAtStamp(e) && e.queuedAt > now && e.queuedAt < landed) this.queueOwn(e);
   }
 
   /** Step (or coast) to `target`, applying the log at every tick stood at. `live`: ticks beyond the frontier are new. */
   private run(target: number, live: boolean): void {
     const island = this.island!;
+    let landings = 0;
     while (island.tick < target) {
       const now = island.tick;
       if (island.terrainHeld()) return;
+      // NO ADVANCE SPINS (`LANDINGS_PER_RUN`): where the cut would land the island more often than that in one call, it
+      // stands where it is and goes on at the next (counted, `landings.guarded`). With the rate the server stated (`clockRate`)
+      // a call makes a landing or two a frame at any warp; a replica that was not told its rate would land 4 ticks apart.
+      if (this.cut && landings >= LANDINGS_PER_RUN) {
+        this.stats.schedule.landings.guarded++;
+        return;
+      }
       // (A step that is new: not into a foreseen outcome of the pilot's own craft before the server has spoken.)
       if (live && now >= this.frontier && this.standsBefore(now)) return;
       const made = this.advanceOnce(now, target);
       if (made === null) return;
       const stepped = made.stepped;
       this.stats.steps++;
+      // THE FRAME STANDS OFF THE CUT (the header, rule 1): a rails advance that ended at the frame's tick, short of the landing
+      // it would have made. Nothing is carried from here (`advance` goes back to the ring's last landing first): no state of
+      // it in the ring, no landing in the replica's schedule. (It is drawn; its own operations and events are as any.)
+      const off = this.cut && !stepped && island.tick === made.to && made.to < made.natural;
+      if (this.cut && !stepped) this.queueGiven(now, island.tick);
       // (Following the schedule: the replica's own schedule as it was flown, a step from `now` or none from `now` to where it landed.)
       if (this.follows) {
         if (stepped) this.ownSteps.add(now);
         else if (this.ownSteps.size > 0) for (const t of this.ownSteps) if (t >= now && t < island.tick) this.ownSteps.delete(t);
+        if (this.cut) {
+          for (const t of this.ownLandings.keys()) if (t > now && t <= island.tick) this.ownLandings.delete(t);
+          if (!stepped && !off) this.ownLandings.set(island.tick, island.tick < made.to ? 'event' : 'log');
+        }
       }
       const fresh = live && island.tick > this.frontier;
       for (const report of made.reports) {
         this.absorb(report, fresh, island.tick);
         for (const op of report.ops) this.noteMade(now, op);
       }
-      // (A state of every advance on rails, which may span any number of ticks; of a step, one in `ringStride`.)
-      if (!stepped || island.tick % this.stride === this.phase) {
+      if (off) {
+        this.offCut = island.tick;
+        this.stats.schedule.landings.offCut++;
+      } else if (!stepped && this.cut) {
+        this.stats.schedule.landings.rails++;
+        landings++;
+      }
+      // (Of a step, a state in `ringStride`. On rails: under the canonical cut a state of a landing on the grid of the
+      // island's rate, or where the ring holds none within a stride of it - a replay from an earlier landing lands on the same
+      // ticks; without the cut, a state of every advance, which may span any number of ticks. None of a frame off the cut.)
+      if (stepped ? island.tick % this.stride === this.phase : !off && (!this.cut || this.railsKept(island.tick))) {
         this.ring.set(island.tick, this.copier.copy(island));
         this.ringAt.set(island.tick, this.nowMs);
         this.stats.copies++;
+        if (!stepped) this.stats.schedule.landings.ringRails++;
       }
       this.applyAt(island.tick);
     }
+  }
+
+  /** THE RING'S RAILS STATES UNDER THE CANONICAL CUT (the header): a landing on the grid of the island's rate, or one the ring holds no state within a stride before. */
+  private railsKept(tick: number): boolean {
+    const stride = cutStride(this.island!.rate);
+    if (tick % stride === 0) return true;
+    for (const t of this.ring.keys()) if (t < tick && t >= tick - stride) return false;
+    return true;
   }
 
   private absorb(report: AdvanceReport, live: boolean, tick: number): void {
@@ -1826,7 +2041,10 @@ export class PredictingReplica {
     if (this.ops.length > 0 && this.ops[0]!.tick < horizon) this.ops = this.ops.filter((m) => m.tick >= horizon);
     if (this.runs.length > 0 && this.runs[0]!.first + this.runs[0]!.count <= horizon) this.runs = this.runs.filter((r) => r.first + r.count > horizon);
     for (const t of this.ownSteps) if (t < horizon) this.ownSteps.delete(t);
+    for (const t of this.ownLandings.keys()) if (t < horizon) this.ownLandings.delete(t);
     if (horizon > this.ownStepsFrom) this.ownStepsFrom = horizon;
+    // (Of the clock's rates, the one in force at the horizon and every later one.)
+    if (this.rates.length > 1 && this.rates[1]!.tick <= horizon) this.rates = this.rates.filter((r, i) => r.tick > horizon || this.rates[i + 1] === undefined || this.rates[i + 1]!.tick > horizon);
     // (`heldAt` is not let go with the ring: a tick that held operations is marked when the stream comes past it, and one
     // the ring no longer reaches then asks for the island, as an operation older than the ring always has. It is bounded
     // by the stream: every frame and every operation comes past what it holds.)

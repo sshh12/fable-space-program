@@ -3,7 +3,36 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
-## BUILDER 11 (2026-12-08): BUILDER 10's TWO REDS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
+## BUILDER 12 (2026-12-08): THE REPLICA'S REPLAY AND THE SESSION LAND BY THE CANONICAL CUT - RUNNING STATE, read this first; it overrides every section below where they differ
+
+STATE (the newest line is the truth):
+- AT THE START (HEAD ff92dbd6): `git status --short` of the package's paths: EMPTY. Under the client since builder 11's
+  lines: contact-docking's c4a1810e (the hard landing: a collapsed leg is a rigid contact) and 27d08111 (THE CUT'S GRID
+  SCALES WITH THE RATE: `cutStride(rate)` = 4 x floor(rate) ticks; `Island.rate` is state in the bytes, changed only by
+  the `rate` input); request netcode-client-10 filed by contact-docking's builder 14 (the landing line's statement of the
+  lowest point drawn is false now, in the right direction). THE HOST'S SIDE OF THE CUT (universe-directory-40, F18: a
+  commit "A SHARED HOST LANDS ITS ISLANDS ON THE CANONICAL CUT") IS NOT COMMITTED at the start (F18's work is in the
+  working tree's src/universe/host.ts); HEAD's host STEPS an island whose rails advance the cut refuses (its run loop's
+  fall-through), so the harness's server on HEAD's host is the cut's own island stepping at a pass's tail.
+- NOT IN THIS ROUND: request netcode-client-8 (protocol 10, one `input` operation): it waits for contact-docking's exports
+  (request contact-docking-8, not built); not begun - THE SUCCESSOR'S.
+- BUILDING (working tree, not committed): `ReplicaOptions.canonicalCut` (default true) in src/client/net/replica.ts - the
+  islands under `Island.canonicalCut`, the known ticks followed with `{ cut: 'canonical' }` one landing an advance, a frame
+  off the cut not carried (`offCut`), the pilot's input queued by the advance that passes the tick it was given at, the
+  schedule checked in landings as in steps, the ring's rails states one a landing on the grid of the rate, the clock's rate
+  told to the replica (`clockRate`, from the session's `tellRate`); the harness's server sets the cut (`cutSetting`,
+  `NET_CUT=stamps` for the comparison). Context: about two thirds left.
+- **A RUN OF MINE GREW WITHOUT BOUND, AND STOPPING IT WAS REFUSED**: an ungated `npx vitest run tests/unit/client/replica.test.ts
+  tests/unit/client/schedule.test.ts` on the working tree (the change above, before its first commit) - its worker (pid
+  41908) at 9.5 GB and growing after 25 minutes; `Stop-Process` of my own three processes was REFUSED by the permission
+  system (not retried another way). It ends at its heap's limit. THE CAUSE, READ: replica.test.ts "STAND AT AN EARLIER
+  TICK" advances a replica 20,000,000 ticks a frame (a 10,000,000x cruise) WITHOUT TELLING IT THE RATE: its island's grid
+  stays 4 ticks apart, 5 million landings and ring states a frame. Cured: the case tells the replica its clock
+  (`clockRate`, as the session does in a cruise), and NO ADVANCE SPINS - `LANDINGS_PER_RUN` (1,024 rails landings one
+  `run` makes at most; counted `landings.guarded`, asserted 0 in that case). My later runs carry `NODE_OPTIONS=
+  --max-old-space-size=4096` so a case that grows dies at 4 GB.
+
+## BUILDER 11 (2026-12-08): BUILDER 10's TWO REDS TRACED - superseded by builder 12's section above where they differ
 
 STATE (the newest line is the truth):
 - AT THE START (HEAD b4b5bd3a): `git status --short` of the package's paths, src/net, server and src/sim: EMPTY (nothing of

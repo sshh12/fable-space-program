@@ -74,6 +74,12 @@ export interface NetSessionOptions {
   /** One state of the ring in this many ticks while the island is integrated (`ReplicaOptions.ringStride`; default 1: every tick. `RING_STRIDE` is measured and NOT proven: one flight of 18 does not hold on it). */
   ringStride?: number;
   /**
+   * THE CANONICAL CUT (`ReplicaOptions.canonicalCut`; request netcode-client-9): the replica lands where a host of a shared
+   * universe lands its islands (`landingsBetween` of src/sim/island/schedule.ts). Default true; false: the stamps' cut, for a
+   * server that does not land on the cut (the two switch together).
+   */
+  canonicalCut?: boolean;
+  /**
    * The ring's copier (`IslandCopier` of ./replica.ts), made from the deps the replica makes its islands with
    * (the session's, their terrain policy behind the replica's slot guard: ./slots.ts). Absent: the island's
    * state copy (`stateCopier`: what a session runs on). `codecCopier` is the proof's (the same replica to the
@@ -522,7 +528,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     // (THE SERVER'S SCHEDULE IS ON THE STREAM: protocol 9's `stepped` records, which every server this session can be
     // seated by sends - one of protocol 8 is refused at the hello. The replica's settled ticks follow it: request
     // contact-docking-6; the host's stream since universe-directory's 261948cd.)
-    this.replica = new PredictingReplica(this.deps, this.accountId, { ringTicks: Math.round((opts.ringSeconds ?? 1) * TICKS_PER_SECOND), tailTicks: Math.round((opts.tailSeconds ?? 6) * TICKS_PER_SECOND), ...(opts.ringStride !== undefined ? { ringStride: opts.ringStride } : {}), ...(opts.copier ? { copier: opts.copier } : {}), foresee: this.holdForeseen, followSchedule: true });
+    this.replica = new PredictingReplica(this.deps, this.accountId, { ringTicks: Math.round((opts.ringSeconds ?? 1) * TICKS_PER_SECOND), tailTicks: Math.round((opts.tailSeconds ?? 6) * TICKS_PER_SECOND), ...(opts.ringStride !== undefined ? { ringStride: opts.ringStride } : {}), ...(opts.copier ? { copier: opts.copier } : {}), foresee: this.holdForeseen, followSchedule: true, canonicalCut: opts.canonicalCut ?? true });
     this.plan = new Planning(this.frames);
     this.near = new NearSet(this.frames, this.policy, opts.defs, this.census, () => this.scheduler.now(), this.rules.limits);
     this.far = this.near;
@@ -708,6 +714,19 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     if (this.railsAsked) return true;
     const c = this.clockNow();
     return c !== null && c.rate > PHYSICS_WARP_RATE;
+  }
+
+  /**
+   * THE REPLICA HOLDS ITS SERVER'S RATE (request netcode-client-9 as 27d08111 changed it): under the canonical cut an island
+   * on rails lands on the grid of ITS rate (the control interval times it), which is its own state, told by its host with
+   * every plan of its clock at the clock's tick then (`tick0`). The pilot's clock as the server stated it is told to the
+   * replica (`PredictingReplica.clockRate`) whenever it comes and whenever an island is sent; in a cruise above the physics
+   * warp, where the vessel is no island's, the island the session keeps on rails lands so on the grid of the cruise's rate
+   * (30 landings a second of real time at 10,000,000x, where a grid of the island's last rate would be 300 million).
+   */
+  private tellRate(): void {
+    const c = this.clockNow();
+    if (c) this.replica.clockRate(c.tick0, c.rate);
   }
 
   refresh(): void {
@@ -1832,6 +1851,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.showDue(true);
     const correction = this.replica.enter(m, bytes);
     this.took(correction);
+    // (The island's rate at its tick is in its bytes; a later word of its clock is told again, `tellRate`.)
+    this.tellRate();
     this.sentControls = null;
     this.syncRoster();
     if (back.length > 0) {
@@ -1955,6 +1976,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
           if (this.cruiseLost !== null) this.cruiseLost = 'stated';
           this.settleRate();
         } else this.liveClock = m.clock;
+        this.tellRate();
         this.touch();
         return;
       case 'rules':
