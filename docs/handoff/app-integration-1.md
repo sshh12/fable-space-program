@@ -8,6 +8,16 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 - 2026-12-08, BUILDER 6, RUNNING (the lead's seven items of 2026-12-08; builder 5's line below stands for what is
   not said here; logs out/scratch/app-integration-1/logs/b6-*.log).
+  THE STANDING, FIRST (details below in the order they were flown): (1) RUN q4, ONE GPU-QUIET JOB ON THE PRODUCTION
+  PAGE OF a44f6430: NO INTERVAL OF 33 ms FROM THE TITLE'S KEY TO CONTROL ON THE PAD AT BOTH ENDS OF THE FLEET (the
+  Pathfinder to lc-4: the aimed ask's transit 0 in 835 frames; the lunar stack to lc-1: 0 in every leg, B25 gone),
+  one 33.4 ms at the Pathfinder's first map; T1 MET (5.49 to 5.55 s, 12.2 MB), T2 MET (22.19 to 22.27 s, 104.3 to
+  104.7 MB), the 4 s after Play 0. STILL FROM THE TITLE: frame 0's ~465 ms (the sky's normalisation, held for the
+  user) and one 183 to 200 ms ~2.95 s after the first frame (the shell's warm-up raster by its moment, not traced).
+  (2) B24 = the same sky normalisation at the first exterior view (sky-lighting-14 amended). (3) B33 located in the
+  LocalSession (session-switch-12, shell-menu-13); the app's part built; its case and the board's picture red.
+  (4) B29's host side built (shell-menu-11 amended). (5) The mission through the menu to MAX_Q: milestones green;
+  THE WHOLE MISSION flying (log b6-m8-mission-menu-whole.log). (6) Item 7: no product fault.
   B33 LOCATED, NOT CURED BY THE APP ALONE: THE LocalSession's `detach()` LEAVES A NEVER-FLOWN CRAFT ON ITS PAD (the
   directory keeps it 'passive', the pads store 'reserved' with its id - the board's "Taken · by a briefing" - 61
   frames after the leave and until the next launch is seated): the trailer's own repro (Esc > Leave from the pad)
