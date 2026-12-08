@@ -15,6 +15,13 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
   case of the package restated, known red only the corpus row; C the corpus in vessel codec 6 + guard pins; D island-v8.bin;
   E the acceptance cases (the reviewer's probes, the fuzz); F the requests. Next: B.
 
+- 2026-12-08, builder 21, LAST (section 26; context: about 760k tokens used, at my end): **ITEM 1 BUILT AND PROVEN ON ITS
+  EXPORT: 9fbf205a, ONE CRASH LAW BY THE WHOLE SPEED A PART MEETS. GOLDEN FLIGHT UNMOVED (38 of 39, d534fd6218d2189d, 596,915
+  steps). The reviewer's p-land 271 of 271 by whole speed (was 243), the crew at 60 m/s LOST (was alive), p-blast B2 by the law,
+  p-envelope's capture exact at every limit.** THE GATE: 2,489 passed, 19 red = the known 4 + 4 fixtures red on the parent too +
+  3 MINE OPEN (breakupOutcomes seeds 5/6: a nascent pair the server keeps and the replica drops - a replica's agreement, trace it
+  first; lostWord x2) + 8 of other packages the law moved, each a request (universe-directory-46, netcode-client-13,
+  session-switch-13, server-persistence-22). ITEMS 2 AND 3 NOT BEGUN (26.6 says where each starts). Clean tree of mine.
 - 2026-12-08, builder 21, RUNNING (section 26; context: about 700k tokens used, near my end): **ITEM 1 BUILT: 9fbf205a "THE
   CRASH LAW CHANGES: ONE LAW BY THE WHOLE SPEED A PART MEETS" (no byte layout changed). THE GOLDEN FLIGHT ON ITS EXPORT DID NOT
   MOVE: 38 of 39, :524 and :525 green (596,915 steps, d534fd6218d2189d), :526 the tile identity the one red
@@ -4315,6 +4322,49 @@ tree after (every hardFall row, 88).
   break scene restated (an escape tower at 150 m/s: the adapter meets it at 36 m/s; the 60 kg cover of before it met at 0.75
   m/s), the piece is born, but its follow-time lines (203 ticks against 120; "1 > 1") are not restated: the tower's blast moves
   the neighbours the scene meant to be gone.
+
+### 26.5 Proofs on the export of 9fbf205a (logs in `b21/`), and what they moved elsewhere
+- THE GOLDEN FLIGHT (`mission-9fbf205a.log`): 38 of 39, :524 and :525 green (596,915 steps, d534fd6218d2189d), :526 the tile
+  identity the one red. UNMOVED: its touchdown, separations and splashdown are under every tolerance by the whole speed too.
+- THE REVIEWER'S PROBES, copied to `b21/` (their helpers the working tree's, `@` the export's src; `b21/vitest.over.config.ts`):
+  `p-land` 271 of 271 "BY WHOLE SPEED holds" (sets A and BCDE; `p-land.*.after.out.txt`; before, 28 broken): the capsule
+  that skids in at 1,600 m/s is destroyed at its first touch, the sea at 100 across destroys it; THE CREW at 60 m/s is LOST (Moon
+  and Earth; it was alive: the blasts that brake the capsule are a blow to it); on the Moon from 4 to 7.5 m/s the crew still
+  lives (the descent stage's blast pushes the remnant under 9 m/s). `p-blast` B2 BY THE LAW: the cover against the station
+  destroyed from 6.5 m/s (was 10), two covers whole at 12 (6 each: at the tolerance) and lost at 14. `p-envelope`: the capture
+  exact at every limit as the reviewer flew it (inside: docked; outside: captureLost by that limit; every scene one hash flown
+  again and from its bytes); at 10 x the ceiling the collision at 3.0 m/s now destroys nothing (each vessel meets the other at
+  under the ports' 2.5: the ferry at 3.0 x m_station / (m_ferry + m_station)) - the law's, where the energy rule took both ports.
+- THE GATE (`gate-9fbf205a.log`; tests/unit/docking, sim-island, sim-vessel, session, tests/universe, unit/server, unit/net,
+  unit/client, guard-pins): 2,489 passed, 19 red, 7 skipped. THE KNOWN 4 (transport's proxy, wreckStream x2, headSnapshot).
+  RED ON THE PARENT 0152dd07 TOO, NOT THE LAW'S (`attrib-parent.log`): fixtureV6b x2, fixtureV7 x2 (the definitions under the
+  fixtures moved by another commit). MINE, OPEN (26.4): breakupOutcomes, lostWord x2. MOVED BY THE LAW IN OTHER PACKAGES (green
+  on the parent), each a request with the rule that moved it, none re-recorded: tests/universe pad-launch and weld-rows
+  (universe-directory-46), tests/unit/client crash seed 6 and pile seed 171 (netcode-client-13), tests/unit/session viewReference
+  x3, qa-lunar-surface sample 127's session block (session-switch-13: NOT TRACED - a touchdown or a placement that meets the
+  turning ground with a sideways speed), tests/unit/net replica.test.ts seed 3, 165 of 240 control ticks at the server's hash
+  against 180 (server-persistence-22; it may be the nascent-pair divergence of 26.4, then mine). The fleet's pinned flights
+  (fleetFlights.test.ts in tests/unit/session) did NOT move.
+- typecheck:paths clean for every changed file; boundaries 93 passed; check-stubs OK.
+
+### 26.6 NOT DONE, in the lead's order (my context ends here)
+1. Item 1's open reds (26.4): the nascent pair the server keeps and the replica drops (breakupOutcomes seeds 5 and 6; perhaps
+   server-persistence-22) - trace it first: it is a replica's agreement; then lostWord's follow-time lines.
+2. ITEM 2 (request contact-docking-16, the helm's edges): NOT BEGUN. The reviewer's `p-own` is copied to `b21/p-own.test.ts`
+   (imports and output path set for a run on an export). What I read for it: the levers are refused at `applyNow` 'controls'
+   (island.ts, "Not at the helm") and judged ahead by `refusedAtTheHelm` (the step schedule and the canonical cut read it: a
+   recorded lever of a seat not at the helm changes nothing the step reads, so it must keep forcing no step); the helm passes by
+   `passHelm` / `giveHelm`; `vessel.helm.accountId` is written only by the `helm` input (stale after `giveHelm`, `reseat`); the
+   `helm` input takes any craft and any part (`controlPartKey`). BUILDER 22 now owns the naming of pieces and `seatPart` /
+   `findPartOfLineage`: run `git log --oneline -8 -- src/sim/island src/sim/vessel` before starting.
+3. ITEM 3 (a read must not change the bytes): NOT BEGUN. Where: `linkCarried` (src/sim/vessel/structure.ts) sets
+   `vessel.carried` to a fresh all-free block whenever a structure is built for a vessel that has none, so `structureOf` from a
+   read (a test's probe, `vesselBaseY`, a read-out) puts a carried block into the bytes and the state hash. The cure as a change
+   of what a READ builds: the structure gets its own fresh block and the vessel adopts it only when a step writes into it (the
+   step's `structureOf`); no layout change. THE GOLDEN HASH INCLUDES THE CARRIED BLOCKS (`stateHash` hashes the body): a vessel
+   whose structure only a read built ends without a block - fly the golden flight on its export before anything else.
+4. Item 4: the reviewer's blind tests - hardFall flies sideways, sloped, on water and vessel against vessel now (26.3: cured);
+   the seat's levers across time off the helm wait for item 2; the "id never issued again" cases are builder 22's.
 
 ## 27. BUILDER 22 (2026-12-08): REQUEST contact-docking-14 - VESSEL AND CRAFT IDS UNIQUE BY CONSTRUCTION (VESSEL CODEC 6, ISLAND CODEC 8)
 
