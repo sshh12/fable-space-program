@@ -16,8 +16,65 @@ weld case (:590, six state forms never sent, the replica different at the end); 
 the end in both arms) and why the form follows the sender; (3) bisect :495 (at rest compared 54); (4) the spawn's
 pass of 40 to 60 ms on the shard's thread, by its parts, cut where it is this package's; (5) `tail`'s p99 from at
 least 1,000 batches and the largest age as a line against 250 ms; (6) `shared: true` once request
-universe-directory-42 is cured. Scratch: `out/scratch/server-persistence/b17/` (`step.sh <name> -- <command>` one
-gated step, a line in `b17/cpu.log`).**
+universe-directory-42 is cured. Scratch: `out/scratch/server-persistence/b17/` (`step.sh <name> [in-overlay] --
+<command>` one gated step, a line in `b17/cpu.log`; `in-overlay` runs in builder 15's `b15/overlay/tree`, made by
+`node out/scratch/server-persistence/b15/overlay.mjs <sha> <files>`).**
+
+MISSES FIRST (builder 17; context about two thirds left at 14:55Z):
+- RULE THIS BUILDER BROKE, said: at 14:56Z one number of this hand-off (":706" to ":704") was changed by `sed -i` in the
+  shell, where the lead's rule is the Edit and Write tools only; a plain digit swap, read back (`grep`), nothing else
+  in the file moved. Every other edit of this builder's was made with the Edit and Write tools.
+- **ITEM 3: wreckStream "A WRECK THAT COMES TO REST" (:495, now :704) STAYS RED AND IS NAMED: THE SCENE NO LONGER MAKES
+  ITS WRECK.** Bisected on exports (`b17/rest-at.sh`, `b17/rest-bisect.txt`): 3aa8f6a2 and 116deefd green (at rest 0 of
+  404, the last operation 33.6 s after the first break), **contact-docking's c4a1810e** red and every commit after it
+  (at rest 0 of 54, the last operation 45.3 s; 3f618b8a the same flight). WHAT MOVED IT: c4a1810e's crushed gear (a
+  collapsed leg is a rigid structural contact; "WHAT A CONTACT DOES CHANGES") makes another wreck of the case's two
+  landers: tanks burst about 6 s after the first break and their blast (src/sim/dynamics/failure.ts, at most 60 m/s a
+  piece) flings the other lander's remnant up some 330 m at 33 m/s and the pilot's craft at 15 m/s; the pilot's lands
+  at 25.5 s, breaks and is flung again at 44 m/s; the other's falls back and is destroyed at 45.3 s, past the case's
+  45 s watch, so "at rest" (from a second after the last operation) was the last 2 s. WATCHED ON TO 80 s THE PILOT'S
+  CRAFT IS DESTROYED WHEN IT FALLS BACK (52.9 s): no watch gives "both remain, at rest" (`b17/pileTrace*.txt`). VERDICT:
+  THE CASE'S NUMBER WAS THE OLD FLIGHT'S (its 45 s watch); the product is not shown wrong by it (the impulses are the
+  blast model's). Other drops flown: 16 to 19 m destroy no part; 20, 22, 26 and 36 m (24 m 2 m aside, 30 m 3 m aside)
+  end with the pilot's craft destroyed. A scene that makes the wreck again: the lead's word.
+- **A FINDING ON THE WAY, NOT TRACED, NOT MINE: AT SOME OF THOSE DROPS THE REPLICA DIFFERS FROM THE SERVER AT SETTLED
+  TICKS WITH NO KIND** (the harness's `Bot.hashes.different`, the count no rule explains): 22 m 61 ticks of 2,454
+  compared, 20 m 11 of 190, 26 m 3 of 1,360, 24 m (2 m aside) 1 of 730; 36 m (the case's), 16 to 19 m, 30 m: 0
+  (`NET_CONTACT=compact,withhold`, export of 6aac26e5; `PILE_OVER_H=22 ... b17/pileTrace.test.ts`). For the replica's
+  owners (netcode-client) or the stream's; the lead assigns.
+- ITEM 2 IN (47b959d7), WITH A FINDING THE LEAD ASKED FOR: AT BUILDER 16's 2,000 B/s THE FORM DID NOT FOLLOW AN ENCODING
+  BUT A RESYNC, AND THE LAW AS STATED CANNOT HOLD THERE (below).
+
+ITEMS DONE (builder 17):
+- **ITEM 1 (d96c4b68): wreckStream's weld case IS GREEN; its red was the proof's.** The trace above (STATE LINE), both
+  streams: with `NET_CONTACT` unset the island reports 18 whole outcomes and the welds' `remove`/`replace` are held the
+  same way (an island sent whole in the take that would have handed them, where the next pair's first touch is in
+  their report). The proof now records every take of the host's stream for the session in one order with the island's
+  reports (`Flight.takes`) and does not ask of the replica's door an operation HELD BY AN ISLAND IT WAS GIVEN WHOLE; the
+  flight's line says how often the island was sent whole, why, and what it held, and the last tick's kind. Over
+  96be1fdc: 6 cases, 3 passed (the weld case; red at :590 [0, 6] without the rule, builder 16's run of 37b2af9b).
+- **ITEM 2 (47b959d7): THE CAUSE CASE RESTATED BY THE LEAD'S LAW AND GREEN.** WHY THE FORM FOLLOWED THE SENDER (b17/
+  tensTrace.test.ts, both arms, links 2,000 to 16,000 B/s): NOTHING RE-ENCODES A HELD OUTCOME (it leaves as it was
+  offered). The island tells an outcome against what it holds a replica to know of the member; AN ISLAND SENT WHOLE
+  VOIDS THAT FOR EVERY MEMBER (the glue's `Island.replicaLost` on an `islandEnter`). On 2,000 B/s the arm without the
+  loan held an outcome 6.2 s; its replica was handed something "for tick ..604, older than the replica's ring" and
+  ASKED A RESYNC; the island was sent whole to that arm only (reason `asked`), the glue voided 35 members, and the two
+  reports part at the next control tick (16 members told whole at once; 224 outcomes against 213: 142 whole / 82
+  state against 126 / 87). So the arms' operations differ IN NUMBER, not only in form, and THE LEAD'S LAW (identity and
+  content, form left out) IS RED THERE TOO. The same at 3,000, 4,000 and the rules' own 6,000 B/s (resync each time);
+  from 9,000 B/s the arm without the loan waits (64 records held for the cap, an outcome 4,658 ms late) and asks
+  nothing, and the two reports are one to the form. THE CASE: link 9,000 B/s; the precondition first (more than 50
+  outcomes of 8 members or more; the arm without the loan waits; the island sent whole at the same ticks for the same
+  reasons in both arms; no resync); the island's operations by identity and content (tick, vessel, kind, the vessel's
+  state in the server's island when reported), form left out; the loan's lines as before; and in both arms the
+  replica member by member at the last tick both hold (to the bit, or in contact within its tolerance), no tick
+  different but by the harness's kinds. Watch 30 s (at 15 s the loan was 1,049 B open and 10 members in contact at the
+  end; at 30 s the loan closed and both replicas THE SAME BYTES as the server's). Over a86e915b: 6 cases, 4 passed.
+  WHY 9,000 AND NOT THE RULES' 6,000: through a host most of this wreck's bytes are not its outcomes - every first touch
+  of the scene's reserved copies commits them (`input reservation`, a call the wire has no carrier for) and the island
+  of 35 members is sent whole, 5 times in the first 2.8 s, each followed by every member told whole (126 of the 213
+  outcomes whole, where the scene on a bare island makes 79 outcomes): A COST OF THE STREAM FOR A WRECK OF COPIES (the
+  universe's `UNCARRIED`), stated for the lead, not a fault of delivery.
 
 **BUILDER 16's RUNNING STATE (2026-12-08 from 12:59Z machine time, kept true at every commit; builder 15's list below
 it stands where this one does not say otherwise; this lane is not the project's first priority). THE LEAD'S ORDER TO

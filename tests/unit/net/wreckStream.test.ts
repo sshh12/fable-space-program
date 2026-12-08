@@ -663,6 +663,19 @@ describe('a wreck through the session layer to a predicting replica: the same fl
     }
   }, 240_000);
 
+  /**
+   * RED SINCE contact-docking's c4a1810e AND NAMED (builder 17, item 3; bisected on exports: 116deefd green, c4a1810e
+   * red, "a craft whose legs have collapsed meets the ground on its crushed gear"): THE SCENE NO LONGER MAKES THE WRECK
+   * THIS CASE NAMES. On it the gear no longer sinks, tanks burst about 6 s after the first break and the blast
+   * (src/sim/dynamics/failure.ts) flings the other lander's remnant up some 330 m at 33 m/s and the pilot's craft at
+   * 15 m/s; the pilot's lands and breaks again at 25.5 s and is flung at 44 m/s; the island's last operation moved from
+   * 33.6 s after the first break to 45.3 s, past the 45 s watch (so "at rest" was the last 2 s: 54 settled ticks
+   * compared, where the case asks more than 100), and watched on to 80 s THE PILOT'S CRAFT IS DESTROYED when it falls
+   * back (52.9 s): no watch makes "both remain, at rest" of it. The case's number was the old flight's; the product is
+   * not shown wrong by it (the blast's impulse is the model's). Flown from other heights (b17/pileTrace): 16 to 19 m
+   * destroy no part, 20 to 36 m (and 24 m and 30 m a few metres aside) end with the pilot's craft destroyed. A scene
+   * that makes the wreck again is the next builder's (the lead's word on whether the case keeps a lander pile).
+   */
   it('A WRECK THAT COMES TO REST, ON THE LOAN ALONE (no burst, no reserve): a lander falls on another, parts of both are destroyed and both remain; every operation of the island reaches the replica in order, nothing is skipped, and AT REST THE REPLICA\'S ISLAND IS THE SERVER\'S, BIT FOR BIT', async () => {
     const f = await fly(defs, { kind: 'pile', limits: { downstreamBurstSeconds: 0 }, watchS: 45 });
     const p = proofOf(f);
