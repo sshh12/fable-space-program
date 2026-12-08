@@ -817,12 +817,14 @@ export interface Island {
   /**
    * The pilot's seat as the island holds it: the latched controls, the hold direction and the velocity reference; null = no such pilot.
    * `craftId` is THE CRAFT SHE SITS IN (island codec version 2): the craft of the vessel's helm when she was
-   * seated (or the craft her `seat` input named), kept through a dock (a craft keeps its id in an assembly) and
-   * through a staging (the craft stays with the piece that holds its root part). AT AN UNDOCK EVERY SEAT GOES
-   * WITH THE PIECE THAT HOLDS ITS CRAFT, and a pilot whose craft's piece has a vacant helm takes it. Null: a
-   * seat that states no craft (the craft ended); it stays with the vessel object.
+   * seated (or the craft her `seat` input named), kept through a dock (a craft keeps its id in an assembly). AT EVERY
+   * DIVISION (an undock, a staging, a break) A SEAT GOES WITH ITS CRAFT: into the piece that holds her craft's command
+   * part, in the craft that part is of now, at its helm if that piece has nobody at its helm (the lead's rule of
+   * 2026-12-08). Null: a seat that states no craft (a version-1 body); it stays with the vessel object.
+   * `controlPart` is HER CONTROL POINT (island codec version 5): the part of her craft she flies it from, by its key;
+   * null = her craft's command part. At the helm it is the helm's control part.
    */
-  seatOf(accountId: string): { vesselId: string; craftId: string | null; controls: ControlInputs; sasHold: Vec3 | null; reference: 'surface' | 'orbit'; latchOpenTick: number | null } | null;
+  seatOf(accountId: string): { vesselId: string; craftId: string | null; controlPart: string | null; controls: ControlInputs; sasHold: Vec3 | null; reference: 'surface' | 'orbit'; latchOpenTick: number | null } | null;
   /**
    * THE VESSEL IDS THE ISLAND HAS RETIRED, sorted (island codec version 2; request contact-docking-2, section 3):
    * the ids of members WHOSE CRAFT ENDED WHILE ITS PARTS LIVE ON, which is a weld of debris and nothing else (the

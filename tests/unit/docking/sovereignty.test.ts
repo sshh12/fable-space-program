@@ -82,8 +82,10 @@ describe('craft sovereignty: a pilot arms only her craft\'s ports and undocks on
     expect(command(island, id, me, { kind: 'armPort', portId: `${theirs}/sc-port`, armed: false })).toBe(NOT_MINE);
     expect(command(island, id, me, { kind: 'undock', portId: `${theirs}/sc-port` })).toBe(NEITHER);
     // (Named from the station's side, the link is the same link: still not hers.)
+    // (Review 2: this was asserted only if the station's side was found. It must be: a link has two ports.)
     const stationSide = portsOf(island.member(id)!.vessel).find((p) => p.state.peer?.partKey === `${theirs}/sc-port`);
-    if (stationSide) expect(command(island, id, me, { kind: 'undock', portId: `station/${island.member(id)!.vessel.parts[stationSide.part]!.instanceId}` })).toBe(NEITHER);
+    expect(stationSide).toBeDefined();
+    expect(command(island, id, me, { kind: 'undock', portId: `station/${island.member(id)!.vessel.parts[stationSide!.part]!.instanceId}` })).toBe(NEITHER);
     // The station's spare port stays as its owner left it: disarmed.
     const v = island.member(id)!.vessel;
     expect(portsOf(v).find((p) => p.part === findPartByKey(v, 'station/sc-c-port-3'))!.state.armed).toBe(false);

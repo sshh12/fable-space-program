@@ -103,7 +103,8 @@ describe('request contact-docking-5: an admitted copy is welded only once the di
   it("a committed copy is 'committed' in the island's bytes (version 4) and in its state copy; released to 'none' it is weldable no more", () => {
     const island = pile(true, () => ['granted', 'committed']);
     const bytes = island.encode();
-    expect([bytes[4], bytes[5]]).toEqual([4, 0]);
+    // (Version 4 and every later one: 'committed' came with 4.)
+    expect(bytes[4]).toBeGreaterThanOrEqual(4);
     const decoded = decodeIsland({ ...s.deps, rules: pileTheWeldRuleTakes(s, pieces).rules }, bytes);
     expect(decoded.member('pile~les')!.reservation).toBe('committed');
     expect(decoded.hash()).toBe(island.hash());

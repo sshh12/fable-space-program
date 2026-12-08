@@ -109,6 +109,21 @@ describe('a version-4 island blob written by the export of the last commit of ve
     expect(islandHash(again)).toBe(record.hashOfVersion4Body);
   });
 
+  it('an island of version 4 is not written with a seat that states her control point: refused (it came with version 5)', () => {
+    expect(ISLAND_CODEC_VERSION).toBe(5);
+    const island = decodeIsland(s.deps, bytes);
+    const seat = island.seatOf('pilot-c')!;
+    const v = island.member(seat.vesselId)!.vessel;
+    const port = v.parts.findIndex((p) => p.instanceId.includes('port') && v.crafts[p.craft]!.craftId === seat.craftId);
+    const capsule = v.parts.findIndex((p) => p.command !== null && v.crafts[p.craft]!.craftId === seat.craftId);
+    const key = `${seat.craftId}/${v.parts[port >= 0 ? port : capsule]!.instanceId}`;
+    const r = island.applyInput({ kind: 'command', vesselId: seat.vesselId, command: { kind: 'controlPoint', partKey: key }, tick: island.tick, accountId: 'pilot-c', seq: 1 });
+    expect(r.outcome).toMatchObject({ ok: true });
+    expect(island.seatOf('pilot-c')!.controlPart).toBe(key);
+    expect(() => encodeIsland(island as IslandImpl, true, 4)).toThrow(/not written in version 4/);
+    expect(decodeIsland(s.deps, island.encode()).seatOf('pilot-c')!.controlPart).toBe(key);
+  });
+
   it("an island so restored steps on, tick for tick, as the same island encoded anew and decoded does - and arrives where the writing commit's code took it", () => {
     const restored = decodeIsland(s.deps, bytes);
     const anew = decodeIsland(s.deps, restored.encode());

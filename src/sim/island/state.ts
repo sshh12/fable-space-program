@@ -217,14 +217,15 @@ function writeIslandItems(island: IslandImpl, b: StateBuffer): void {
     a[n++] = s.latchOpenTick === null ? 0 : 1;
     a[n++] = s.latchOpenTick === null ? 0 : s.latchOpenTick;
   }
-  // (The vessel each seat is in, after the accounts; then the craft of it she sits in.)
+  // (The vessel each seat is in, after the accounts; then the craft of it she sits in; then the part she controls from.)
   const seats = b.r - r0;
   for (let k = 0; k < seats; k++) {
     const s = island.seats.get(refs[r0 + k] as string)!;
     refs[b.r + k] = s.vesselId;
     refs[b.r + seats + k] = s.craftId;
+    refs[b.r + 2 * seats + k] = s.controlPart;
   }
-  b.r += 2 * seats;
+  b.r += 3 * seats;
   b.n = n;
 }
 
@@ -376,9 +377,10 @@ export function restoreIslandState(island: IslandImpl, s: SavedState, kept: bool
     for (let k = 0; k < seats; k++) {
       const accountId = refs[r + k] as string;
       let seat = had.get(accountId);
-      if (seat === undefined) seat = { accountId, vesselId: '', craftId: null, controls: { pitch: 0, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle: 0 }, sasHold: null, reference: 'surface', latchOpenTick: null };
+      if (seat === undefined) seat = { accountId, vesselId: '', craftId: null, controlPart: null, controls: { pitch: 0, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle: 0 }, sasHold: null, reference: 'surface', latchOpenTick: null };
       seat.vesselId = refs[r + seats + k] as string;
       seat.craftId = refs[r + 2 * seats + k] as string | null;
+      seat.controlPart = refs[r + 3 * seats + k] as string | null;
       const c = seat.controls;
       c.pitch = a[n++]!;
       c.yaw = a[n++]!;
@@ -395,7 +397,7 @@ export function restoreIslandState(island: IslandImpl, s: SavedState, kept: bool
       n += 2;
       if (!inOrder) island.seats.set(accountId, seat);
     }
-    r += 3 * seats;
+    r += 4 * seats;
     b.n = n;
     b.r = r;
     const recs = island.recs;

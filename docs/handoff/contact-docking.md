@@ -8,6 +8,13 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 13, RUNNING (about two thirds of my context left): **b4b5bd3a (A) PROVEN ON ITS EXPORT**: golden
+  flight 38 of 39, the step count and d534fd6218d2189d passed, the tile identity the one red (b13/mission-b4b5bd3a.log);
+  the seven-directory gate 249 passed, 5 red - the known only (transport proxy, wreckStream :383 :514 :545 as builder 15
+  stated them, headSnapshot). **0514d546 THE FIXTURES**: island-v3.bin written again by the export of e3c6f58b,
+  island-v4.bin by the export of b4b5bd3a; the continuations held whatever the day's definitions. **C (FINDING 3) BEING
+  COMMITTED: THE ISLAND'S BYTES AND THE STREAM CHANGE - ISLAND CODEC VERSION 5** (a seat's control point; 18.3). Next: B.
+
 - 2026-12-08, builder 13, RUNNING (section 18: the fix round of review 2; about three quarters of my context left):
   **FINDING 1 (A) BUILT - A SEAT GOES WITH ITS CRAFT AT EVERY DIVISION** (WHERE A SEAT IS RECORDED CHANGES, so the island's
   bytes of such a flight: no layout, no codec version); case `tests/unit/docking/seatGoesWithCraft.test.ts` (3; red before on
@@ -3133,7 +3140,9 @@ directories of the gate on its own export: `b13/mission-<sha>.log`, `b13/gate-<s
 
 | line | finding | state | commit | the reviewer's probe | the package's case |
 |---|---|---|---|---|---|
-| A | 1 (MAJOR): a pilot who stages while docked is left in the station, her open throttle driving it | CURED: A SEAT GOES WITH ITS CRAFT AT EVERY DIVISION (18.2) | (this line's commit) | `n-nascent` V3 | `seatGoesWithCraft.test.ts` (3): the reviewer's docked flight with two stage presses (her seat in her capsule at its helm, the station's helm vacant and its throttle closed, the speed between the pieces moves by 0.00007 m/s in 7 s with her lever open; the reviewer's 1.8 -> 19.1 m/s); a piece of debris at 30 and 60 m/s destroys a mated port of two ferries (each pilot in her own ferry at its helm). Red before on c54ebc8d |
+| F-t | the tests: the fixtures' continuations skip themselves when the library's hash moves; island-v3.bin written from a dirty tree | CURED: island-v3.bin written again BY THE EXPORT OF e3c6f58b (the same bytes but the definitions label: 68b82b43970510c7 was the dirty tree's, 9cb0e3f572d39847 is the commit's); island-v4.bin NEW, by the export of b4b5bd3a (the last of version 4); fixtureV1 to V4 hold the continuation in the record's own label whatever the day's definitions (no skip), V3 and V4 the blob written again in its version byte for byte (`relabelDefs`) | 0514d546 | `n-bytes` | fixtureV1..V4 (16): over b4b5bd3a's sources 13 passed before the version-5 cases were added |
+| C | 3 (MAJOR): `stage`, `abort`, `controlPoint` act on the helm's craft | CURED: THE SEAT'S CRAFT, ALWAYS (18.3); a seat's control point is hers: ISLAND CODEC VERSION 5 | (C's commit) | `n-sovereignty` S2, S2b | `ownCraft.test.ts` (3 of C): the helm passed by the host without a craft (S2) and a helm its holder left taken again (S2b): her stage fires "Service module jettison" of her stack, the station's and Bob's stacks unchanged; her abort sets her craft's lockout only; her control point the station's core refused, her capsule and her port accepted, kept through the bytes. Red before on 0514d546 (b13/red-before-C.log). sovereignty.test.ts :86 asserted unconditionally; openLines' two stage-undock cases seat the pilot in the craft whose stack they fire |
+| A | 1 (MAJOR): a pilot who stages while docked is left in the station, her open throttle driving it | CURED: A SEAT GOES WITH ITS CRAFT AT EVERY DIVISION (18.2) | b4b5bd3a (golden flight on its export: 38 of 39, d534fd6218d2189d; gate: 249 passed, the known 5 red) | `n-nascent` V3 | `seatGoesWithCraft.test.ts` (3): the reviewer's docked flight with two stage presses (her seat in her capsule at its helm, the station's helm vacant and its throttle closed, the speed between the pieces moves by 0.00007 m/s in 7 s with her lever open; the reviewer's 1.8 -> 19.1 m/s); a piece of debris at 30 and 60 m/s destroys a mated port of two ferries (each pilot in her own ferry at its helm). Red before on c54ebc8d |
 
 ### 18.2 A SEAT GOES WITH ITS CRAFT (finding 1; `IslandImpl.reseat`, `seatPart`)
 
@@ -3154,3 +3163,19 @@ Every site of a division calls it: the step (`postStep`: every spawned piece, no
 commands, `destroyMember`, `breakJoints`, the undock (`dockAccess.divided`), and the operations a replica applies
 (`opAccess.reseat`, src/sim/island/ops.ts: `split`, `destroy`). Where a seat is recorded is the island's state: a flight
 that divides a vessel with a seat in it has other bytes than before (where the seat is); no layout, no codec version.
+
+### 18.3 THE SEAT'S CRAFT, ALWAYS (finding 3; `IslandImpl.command`) AND ISLAND CODEC VERSION 5
+
+- `stage` and `abort` fire the stack and the abort sequence of THE CRAFT HER SEAT SITS IN (`fireNextStage(v, env, craft)`,
+  `abort(v, env, craft)`; the twin a server keeps of a followed member the same, `commandOnTwin`). The helm's craft says
+  who steers, never whose stack is staged. (A seat that states no craft - a version-1 body - sits in the helm's craft.)
+- `controlPoint` chooses a command part or a docking port OF HER CRAFT (null: her craft's command part); any other part is
+  'No such part on this craft'. IT IS HER SEAT'S (`Seat.controlPart`, a part key or null): at the helm it is the helm's
+  control part and the helm is on her craft; a pilot who takes a helm (a division, a vacant helm) takes it at her craft and
+  her control point; at a division her control point is named again where its part is (`controlPointIn`), or null if the
+  part left her craft.
+- ISLAND CODEC VERSION 5: every seat states her control point (an optional part key after the craft she sits in). A reader
+  of this build takes 1 to 5; an older seat states none (her command part). An island with a seat that states one is not
+  written in an older version (refused). The state copy (`saveState`) holds it. THE ISLAND'S BYTES AND THE STREAM CHANGE
+  (the island bytes the stream carries are of version 5; a reader of 4 refuses them: client and server of one build).
+  The fixture of version 4 was written first, from the export of b4b5bd3a (0514d546).

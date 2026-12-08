@@ -61,8 +61,14 @@ import { orbitOf } from './rails';
  * side: a weld of a passive vessel's copy puts the parts of the directory's row into another vessel, which the
  * directory refuses to follow; a weld not made costs pairs, which the host bounds by the island's counts). A body of an
  * older version cannot state 'committed' (`encodeIsland` refuses to write one that has a committed member).
+ *
+ * VERSION 5 (contact-docking, 2026-12-08; the lead's decision on review 2's findings 2 and 3: a pilot's commands of her
+ * own craft are hers whether or not she is at the helm, `controlPoint` among them): every seat states HER CONTROL POINT
+ * (`Seat.controlPart`, an optional part key after the craft she sits in): the part of her craft she flies it from, null
+ * for her craft's command part. A reader of this build takes versions 1 to 5: a seat of an older body states none (null:
+ * her craft's command part). An island with a seat that states one is not written in an older version (refused).
  */
-export const ISLAND_CODEC_VERSION = 4;
+export const ISLAND_CODEC_VERSION = 5;
 /** The first version this build reads. */
 export const ISLAND_CODEC_FIRST_VERSION = 1;
 const MAGIC = [0x46, 0x53, 0x50, 0x49]; // "FSPI"
@@ -266,9 +272,12 @@ function defsHashOf(deps: IslandDeps): string {
  * for what was recorded in them and for the proof that this build reads them. Each says nothing of what came after it,
  * and an island with a committed member is not written in one: refused.)
  */
-export function encodeIsland(island: IslandImpl, names: boolean, version: 1 | 2 | 3 | 4 = ISLAND_CODEC_VERSION, form: IslandForm = 'authoritative'): Uint8Array {
+export function encodeIsland(island: IslandImpl, names: boolean, version: 1 | 2 | 3 | 4 | 5 = ISLAND_CODEC_VERSION, form: IslandForm = 'authoritative'): Uint8Array {
   if (version < 4 && (island.recs.some((r) => r.reservation === 'committed') || island.queue.some((i) => i.kind === 'reservation' && i.state === 'committed'))) {
     throw new IslandOpError('format', `an island with a committed copy is not written in version ${version} (a reservation 'committed' came with version 4)`);
+  }
+  if (version < 5 && [...island.seats.values()].some((s) => s.controlPart !== null)) {
+    throw new IslandOpError('format', `an island with a seat that states her control point is not written in version ${version} (it came with version 5)`);
   }
   const defsHash = defsHashOf(island.deps);
   const b = new Writer();
@@ -323,6 +332,7 @@ export function encodeIsland(island: IslandImpl, names: boolean, version: 1 | 2 
     b.bool(s.reference === 'orbit');
     wOptTick(b, s.latchOpenTick);
     if (version >= 2) wOptStr(b, s.craftId);
+    if (version >= 5) wOptStr(b, s.controlPart);
   }
   // The retired vessel ids, sorted (version 2).
   if (version >= 2) {
@@ -748,13 +758,15 @@ export function decodeIslandInto(make: (init: IslandInit) => IslandImpl, deps: I
     for (let n = r.uint(); n > 0; n--) island.captures.push({ a: rStr(r), b: rStr(r), aPort: r.uint(), bPort: r.uint(), state: rBytes(r), clampTicks: r.f64(), ageTicks: r.f64(), dwellTicks: r.f64() });
     for (let n = r.uint(); n > 0; n--) {
       const accountId = rStr(r);
-      const seat: Seat = { accountId, vesselId: rStr(r), craftId: null, controls: rControls(r), sasHold: r.bool() ? rVec(r) : null, reference: r.bool() ? 'orbit' : 'surface', latchOpenTick: rOptTick(r) };
+      const seat: Seat = { accountId, vesselId: rStr(r), craftId: null, controlPart: null, controls: rControls(r), sasHold: r.bool() ? rVec(r) : null, reference: r.bool() ? 'orbit' : 'surface', latchOpenTick: rOptTick(r) };
       if (o.version >= 2) seat.craftId = rOptStr(r);
       else {
         // (Version 1 states no craft: the craft of the helm of the vessel she is in, as a seat made now would state it.)
         const rec = island.rec(seat.vesselId);
         seat.craftId = rec ? island.helmCraftId(rec) : null;
       }
+      // (Version 5 states her control point; an older seat's is her craft's command part.)
+      if (o.version >= 5) seat.controlPart = rOptStr(r);
       island.seats.set(accountId, seat);
     }
     if (o.version >= 2) for (let n = r.uint(); n > 0; n--) island.retireId(rStr(r));

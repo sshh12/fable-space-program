@@ -91,9 +91,10 @@ describe('the stage action undock in an island', () => {
     const id = island.members[0]!.vessel.id;
     // The sequence's entries act on the TUG's parts, and a craft fires only the actions on its own parts: from the
     // capsule's craft the stage command has "No stages left" (the walk of a launch sequence across the craft of an
-    // assembly is the helm rules', not built). The helm on the tug's craft fires them.
+    // assembly is the helm rules', not built). A pilot SEATED IN the tug's craft fires them (the stage command fires the
+    // stack of the craft her seat sits in, whatever the helm's craft: the lead's decision on review 2's finding 3).
     expect(island.applyInput(input(island.tick, { kind: 'command', vesselId: id, command: { kind: 'stage' } })).outcome).toMatchObject({ ok: false, reason: 'No stages left' });
-    expect(island.applyInput(input(island.tick, { kind: 'helm', vesselId: id, pilot: PILOT, craftId: tandem.crafts[1]!.craftId, controlPartKey: null })).accepted).toBe(true);
+    expect(island.applyInput(input(island.tick, { kind: 'seat', vesselId: id, aboard: true, craftId: tandem.crafts[1]!.craftId })).accepted).toBe(true);
     const events: SimEvent[] = [];
     let presses = 0;
     while (island.members.length === 1 && presses < 6) {
@@ -132,8 +133,9 @@ describe('the stage action undock in an island', () => {
     expect(island.members).toHaveLength(1);
     const merged = island.members[0]!.vessel;
     expect(merged.links).toHaveLength(1);
-    // The pilot of the assembly, at the helm of the FERRY's craft: the stage command walks that craft's stack.
-    island.applyInput(input(island.tick, { kind: 'seat', vesselId: merged.id, aboard: true }));
+    // The pilot of the assembly, SEATED IN THE FERRY's craft: the stage command walks that craft's stack (the craft her
+    // seat sits in, whatever the helm's craft: the lead's decision on review 2's finding 3).
+    expect(island.applyInput(input(island.tick, { kind: 'seat', vesselId: merged.id, aboard: true, craftId: 'visitor' })).accepted).toBe(true);
     expect(island.applyInput(input(island.tick, { kind: 'helm', vesselId: merged.id, pilot: PILOT, craftId: 'visitor', controlPartKey: null })).accepted).toBe(true);
     const receipt = island.applyInput(input(island.tick, { kind: 'command', vesselId: merged.id, command: { kind: 'stage' } }));
     expect(receipt.outcome).toMatchObject({ ok: true });

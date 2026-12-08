@@ -127,6 +127,13 @@ export interface Seat {
   vesselId: string;
   /** The craft of that vessel she sits in (`Island.seatOf`); null = none stated. */
   craftId: string | null;
+  /**
+   * HER CONTROL POINT (island codec version 5; the lead's decision of 2026-12-08 on review 2's findings 2 and 3): the part
+   * of her craft she flies it from - a command part or a docking port, by its part key - set by her `controlPoint` command
+   * whether or not she is at the helm; null = her craft's own command part (`defaultControlPart`). At the helm it is the
+   * helm's control part (the CTL frame, the docking instrument's own port, the 'portAlign' hold).
+   */
+  controlPart: string | null;
   controls: ControlInputs;
   sasHold: Vec3 | null;
   reference: 'surface' | 'orbit';
@@ -1217,12 +1224,32 @@ export class IslandImpl implements Island {
 
   /** A new seat in a member's vessel: in the craft named, else in the craft the vessel's helm is of. */
   private newSeat(accountId: string, rec: Rec, craftId: string | null = null): Seat {
-    return { accountId, vesselId: rec.vessel.id, craftId: craftId ?? this.helmCraftId(rec), controls: cloneControls(NEUTRAL_CONTROLS), sasHold: null, reference: 'surface', latchOpenTick: null };
+    return { accountId, vesselId: rec.vessel.id, craftId: craftId ?? this.helmCraftId(rec), controlPart: null, controls: cloneControls(NEUTRAL_CONTROLS), sasHold: null, reference: 'surface', latchOpenTick: null };
   }
 
   /** The id of the craft a member's helm is of; null for a vessel without one. */
   helmCraftId(rec: Rec): string | null {
     return rec.vessel.crafts[rec.vessel.helm.craft]?.craftId ?? null;
+  }
+
+  /** The part a seat's control point names in a member's vessel, a part of her craft (`craft`, its index); her craft's command part when she states none or it is not of her craft there. */
+  private controlIndex(rec: Rec, seat: Seat, craft: number): number {
+    const v = rec.vessel;
+    if (seat.controlPart !== null) {
+      const i = findPartByKey(v, seat.controlPart);
+      if (i >= 0 && v.parts[i]!.craft === craft) return i;
+    }
+    return defaultControlPart(v, craft);
+  }
+
+  /** A seat's control point named again in the member she is in after a division: the part of her craft's lineage with its instance id, if it is of the craft she sits in now; else null (her command part). */
+  private controlPointIn(rec: Rec, seat: Seat): string | null {
+    const key = seat.controlPart!;
+    const slash = key.indexOf('/');
+    const v = rec.vessel;
+    const i = findPartOfLineage(v, key.slice(0, slash), key.slice(slash + 1));
+    if (i < 0 || v.crafts[v.parts[i]!.craft]!.craftId !== seat.craftId) return null;
+    return partKeyOf(v, i);
   }
 
   remove(vesselId: string, _reason: 'left' | 'removed' = 'left'): Vessel | null {
@@ -3614,10 +3641,12 @@ export class IslandImpl implements Island {
         // that sets a switch, and any other leaves the replica's copy unknown.
         const s = this.following() ? this.shadows.get(rec) : undefined;
         const exact = s !== undefined && s.ok && this.shadowIs(rec, s);
-        const result = this.command(rec, input.command, seat.craftId ?? this.helmCraftId(rec));
+        // (The craft she commanded from, as it was before the command: a stage may seat her elsewhere.)
+        const craftBefore = seat.craftId;
+        const result = this.command(rec, input.command, seat);
         if (s !== undefined && result === null && this.shadows.get(rec) === s) {
           if (exact && !rec.removed && rec.vessel.hold === null) this.shadowFrom(rec, encodeMember(this, rec)).touch = s.touch;
-          else if (!s.ok || !this.commandOnTwin(rec, s, input.command)) this.voidShadow(rec);
+          else if (!s.ok || !this.commandOnTwin(rec, s, input.command, craftBefore)) this.voidShadow(rec);
         }
         const report = this.report;
         this.report = saved;
@@ -3819,13 +3848,16 @@ export class IslandImpl implements Island {
    * a stage or an abort, whose pieces are what the replica holds of the member's pieces of the same ids. False:
    * the twin did not take it as the member did (or it is another command): the replica's copy is not known.
    */
-  private commandOnTwin(rec: Rec, s: Shadow, c: IslandCommand): boolean {
+  private commandOnTwin(rec: Rec, s: Shadow, c: IslandCommand, craftId: string | null): boolean {
     const twin = s.rec.vessel;
     switch (c.kind) {
       case 'stage':
       case 'abort': {
         const env = this.envAt(s.rec, this.ut);
-        const res = c.kind === 'stage' ? fireNextStage(twin, env) : abortVessel(twin, env);
+        // (Her craft's stack, as on the member: `command`.)
+        const craft = craftId === null ? twin.helm.craft : twin.crafts.findIndex((x) => x.craftId === craftId);
+        if (craft < 0) return false;
+        const res = c.kind === 'stage' ? fireNextStage(twin, env, craft) : abortVessel(twin, env, craft);
         if (!res.ok || twin.id !== rec.vessel.id) return false;
         for (const piece of res.spawned) {
           const child = this.byVesselId.get(piece.id);
@@ -3867,18 +3899,27 @@ export class IslandImpl implements Island {
    * its owner left): its ports keep the state its owner left them in, and nobody else arms or disarms them; a link between
    * it and a visitor is the visitor's to undock (one side of it is hers). Who may sit in an empty craft is the directory's
    * lend policy, not the island's.
+   *
+   * THE SEAT'S CRAFT, ALWAYS (the lead's decision of 2026-12-08 on review 2's finding 3): `stage` and `abort` fire HER
+   * CRAFT'S stack and its abort sequence, and `controlPoint` chooses a part of HER CRAFT - never the stack or the parts
+   * of whichever craft the helm is of (the helm's craft says who steers, never whose stack is staged). Her control point
+   * is her seat's (`Seat.controlPart`); at the helm it is the helm's control part, and the helm is on her craft.
    */
-  private command(rec: Rec, c: IslandCommand, craftId: string | null): string | null {
+  private command(rec: Rec, c: IslandCommand, seat: Seat): string | null {
     const v = rec.vessel;
     const ut = this.ut;
+    const craftId = seat.craftId ?? this.helmCraftId(rec);
+    // (The craft she sits in, by its index in the vessel; a seat that states none sits in the helm's.)
+    const craft = seat.craftId === null ? v.helm.craft : v.crafts.findIndex((x) => x.craftId === seat.craftId);
     switch (c.kind) {
       case 'stage':
       case 'abort': {
+        if (craft < 0) return 'No such craft';
         const env = this.envAt(rec, ut);
         const idBefore = v.id;
         // (The part the helm is flown from, should the stage undock: `reseat`.)
         const controlKey = v.links.length > 0 && this.seats.size > 0 && v.helm.controlPart >= 0 && v.helm.controlPart < v.parts.length ? partKeyOf(v, v.helm.controlPart) : null;
-        const res = c.kind === 'stage' ? fireNextStage(v, env) : abortVessel(v, env);
+        const res = c.kind === 'stage' ? fireNextStage(v, env, craft) : abortVessel(v, env, craft);
         if (!res.ok) return res.reason ?? (c.kind === 'stage' ? 'Staging refused' : 'Abort refused');
         // The ids of what the command brought into being are the island's to issue (and the member's own, when it is one craft now).
         this.issue(rec, idBefore, res.spawned, res.events, undefined);
@@ -3906,12 +3947,15 @@ export class IslandImpl implements Island {
         return undockPort(this, rec, i);
       }
       case 'controlPoint': {
-        // "Control from here": a command part or a docking port of the craft the helm is on; null = that craft's own command part.
-        const i = c.partKey === null ? defaultControlPart(v, v.helm.craft) : findPartByKey(v, c.partKey);
+        // "Control from here": a command part or a docking port OF HER CRAFT; null = her craft's own command part.
+        if (craft < 0) return 'No such craft';
+        const i = c.partKey === null ? defaultControlPart(v, craft) : findPartByKey(v, c.partKey);
         const part = v.parts[i];
-        if (!part || part.craft !== v.helm.craft) return 'No such part on this craft';
+        if (!part || part.craft !== craft) return 'No such part on this craft';
         if (part.command === null && dockFace(part) === null) return 'Not a part to control from';
-        v.helm.controlPart = i;
+        seat.controlPart = c.partKey === null ? null : partKeyOf(v, i);
+        // At the helm, the helm is flown from it (and so is on her craft).
+        if (rec.pilot === seat.accountId) v.helm = { accountId: v.helm.accountId, craft, controlPart: i };
         return null;
       }
       case 'sas':
@@ -4069,12 +4113,14 @@ export class IslandImpl implements Island {
       if (to === undefined) to = seat.accountId === helmPilot && controlKey !== null ? (all.find((p) => findPartByKey(p.vessel, controlKey) >= 0) ?? rec) : rec;
       seat.vesselId = to.vessel.id;
       if (at !== null) seat.craftId = at.craftId;
+      // Her control point is a part of her craft by its key: named again where it is now, or her command part if it left her.
+      if (seat.controlPart !== null) seat.controlPart = this.controlPointIn(to, seat);
     }
-    /** The pilot of a seat takes the helm of the piece she is in: at the craft she sits in, where the piece's helm is not of it. */
+    /** The pilot of a seat takes the helm of the piece she is in: at the craft she sits in and her control point, where the piece's helm is not of it. */
     const takes = (p: Rec, seat: Seat): void => {
       p.pilot = seat.accountId;
       const craft = seat.craftId === null ? -1 : p.vessel.crafts.findIndex((c) => c.craftId === seat.craftId);
-      if (craft >= 0 && p.vessel.helm.craft !== craft) p.vessel.helm = { accountId: p.vessel.helm.accountId, craft, controlPart: defaultControlPart(p.vessel, craft) };
+      if (craft >= 0 && p.vessel.helm.craft !== craft) p.vessel.helm = { accountId: p.vessel.helm.accountId, craft, controlPart: this.controlIndex(p, seat, craft) };
     };
     const helmSeat = helmPilot !== null ? this.seats.get(helmPilot) : undefined;
     let left = false;
