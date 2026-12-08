@@ -83,6 +83,22 @@ export interface VolumeCombiner {
   run(frame: FrameContext, encoder: GPUCommandEncoder, emit: ManagedTarget, moment: ManagedTarget, target: ManagedTarget, targetMoment: ManagedTarget, haveEmitters: boolean): void;
 }
 
+/**
+ * THE CABIN'S REACH (round picture-stability 4, item 2: the cabin a white frame at the tower and fairing jettison). In an
+ * interior view the eye is inside the craft, and the volumes - plumes, the sheath, fireballs, smoke - are gas outside
+ * it; but a volume is marched from the eye to the surface each pixel shows, so where the eye stands inside a volume's
+ * box (the escape tower's motor fires four to six metres over the cabin, its exhaust flowing down past the capsule)
+ * the cabin's own walls, console and displays were drawn behind the gas of the metre or two of cabin air in front of
+ * them: at the jettison the HDR target's median went to 1.6 pre-exposed at the exposure the cabin had (EV 8.1), every
+ * pixel of the cabin under one even veil, while the meter's histogram, taken before the transparent pass, read the
+ * cabin as dark as before (log-mean 0.044 pre-exposed). In an interior view the composite draws no volume on a
+ * surface within VFX_CABIN_REACH of the eye (the cabin: its walls stand one to two and a half metres from a seat),
+ * fading in over VFX_CABIN_FADE beyond it; through a window, where the surface is the world, the gas is drawn as it
+ * is (with the metre or so of the march that lies inside the cabin, a small part of what the window shows of it).
+ */
+export const VFX_CABIN_REACH = 2.5;
+export const VFX_CABIN_FADE = 1;
+
 const COMPOSITE_WGSL = /* wgsl */ `
 #include "vfx_common"
 #include "upsample"
@@ -133,6 +149,12 @@ fn volumeUpsample(uv: vec2f, fullDepth: f32, zCap: f32) -> vec4f {
       let surface = viewZFromDepth(d) * rayLen;
       // (Only what is clearly behind: a volume that hugs the ground is as far away as the ground is.)
       v *= 1.0 - smoothstep(1.1, 1.35, exp2(m.r / m.g) / surface);
+    }
+    // The eye in a cabin (vfx.misc.z > 0: an interior view; round picture-stability 4, item 2): every volume is gas
+    // outside the craft, and on a surface of the cabin what it would add is what it holds between the eye and that
+    // surface - the cabin's air. None there; through the windows, where the surface is the world, the gas as it is.
+    if (vfx.misc.z > 0.0) {
+      v *= smoothstep(vfx.misc.z, vfx.misc.z + ${VFX_CABIN_FADE.toFixed(1)}, viewZFromDepth(d) * rayLen);
     }
   }
   return vec4f(writeHdr(v.rgb), saturate(v.a));

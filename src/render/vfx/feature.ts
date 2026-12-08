@@ -29,7 +29,7 @@ import { SceneClock } from './scene';
 import { SmokeSystem } from './smoke';
 import { FoamRenderer } from './splash';
 import { TrailSystem } from './trail';
-import { VolumePass, type EmitterHint, type VolumeItem } from './volumes';
+import { VFX_CABIN_REACH, VolumePass, type EmitterHint, type VolumeItem } from './volumes';
 
 export const VFX_FEATURE_ID = 'vfx';
 
@@ -661,6 +661,8 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
       if (simDt > 0) stepCount = (stepCount + 1) % 4096;
       g[G.misc] = stepCount;
       g[G.misc + 1] = depthUsable ? 1 : 0;
+      // (The eye in a cabin: no volume on the cabin's own surfaces; volumes.ts VFX_CABIN_REACH, round picture-stability 4.)
+      g[G.misc + 2] = frame.camera.kind === 'interior' ? VFX_CABIN_REACH : 0;
       const focusPose = focus ? frame.vesselPose(focus.id) : undefined;
       common.setProbe(PROBE_FOCUS, focusPose ? focusPose.originRelCam : v3.zero());
       common.upload();

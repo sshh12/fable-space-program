@@ -59,7 +59,7 @@ struct VfxGlobals {
   domPrevZ: vec4f,
   sunDom: vec4f,        // xyz = unit direction to the sun in domain axes
   windDom: vec4f,       // xyz = velocity of the air in domain axes (m/s)
-  misc: vec4f,          // x = count of frames in which simulated time advanced (staggered work), y = 1 when the scene depth copy holds a usable previous frame
+  misc: vec4f,          // x = count of frames in which simulated time advanced (staggered work), y = 1 when the scene depth copy holds a usable previous frame, z = the cabin's reach in an interior view (m; 0 = an exterior view: volumes.ts VFX_CABIN_REACH)
   domVel: vec4f,        // xyz = velocity of the domain origin relative to the eye (ROOT axes, m per simulated second; held while the clock stands still)
   reserved1: vec4f,
 }
