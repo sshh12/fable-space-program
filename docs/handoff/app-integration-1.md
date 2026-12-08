@@ -72,7 +72,14 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   (F) THE WARM-UP BEFORE THE FIRST FRAME (7b5994cb) TAKES THE 183 TO 200 ms AWAY: q5's three cold starts have 50,
   50 / 66.7, 33.5 / 33.2 / 50 ms at 2.67 to 3.03 s after the first frame where b6c3 had 183.3 / 200 / 183.3; 33 to
   83 ms at 0.05 to 0.2 s after the first frame remain; the 4 s after the key 0 in all three. The boot trace that
-  confirms it was that raster: queued (COLDSTART_TRACE=boot).
+  confirms it was that raster: RUN b6bt (COLDSTART_TRACE=boot, class gpu, "THE PAGE: the build of commit
+  422bb164f095"; trace traces/coldstart-boot-b6bt.json, read with out/scratch/app-integration-1/b6-boottrace.mjs; a
+  traced run: its first frame at 8.00 s is no line's): ALL 85 OF CHROME'S GRAPHITE PIPELINE COMPILES FALL BEFORE
+  THE FIRST FRAME (from -8.0 to -3.3 s: the shell's screens and its warm roots, the longest 91.8 ms at -3.42 s with
+  a raster flush of 99.9 ms, while the title stands and the scene is not yet drawn), NONE AFTER IT; the GPU
+  process's tasks of 40 ms or more after the first frame are WebGPU's (0.14 s: 150 ms; 2.21 to 2.29 s: 41, 40, 58
+  ms - the scene's starts behind the first frame), no raster. CONFIRMED: the 183 to 200 ms was the warm-up's raster,
+  and 7b5994cb moved it before the first frame.
   (C) The Pathfinder's legs on e5cc421e: 0 intervals of 33 ms in every leg, the first map included (l4's 33.4 ms
   did not recur, so it is not named; the read-out by texture is in the legs from a7886783).
   (D) THE MISSION'S INTERVALS (run m9: the mission through the menu to LUNAR_LIFTOFF with MISSION_TRACE_PHASES=
