@@ -324,7 +324,9 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     stackHeights.set(vehicle.id, caps.height);
     return caps;
   };
-  const presentable = new Set(presentableVehicles(defs).map((v) => v.id));
+  /** The vehicles the menu can show (src/core/access/presentable.ts), by id. */
+  const shown = new Map(presentableVehicles(defs).map((v) => [v.id, v]));
+  const presentable = new Set(shown.keys());
   /**
    * THE ANALYSES MADE AHEAD, A PIECE A FRAME (request app-integration-21): the hub's first screen asks for the
    * craft's capabilities in the title's own key handler, and the first analysis is the reach ladder over every
@@ -889,7 +891,8 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
           return isMissionScenario(s) && s.site === site.id && presentable.has(s.vehicle);
         });
       const mission = id !== undefined ? defs.scenarios[id]! : null;
-      const vehicle = mission ? defs.vehicles[mission.vehicle] : undefined;
+      // (The mission's craft is one the menu shows: its name from the menu's own list, not from the definitions' table.)
+      const vehicle = mission ? shown.get(mission.vehicle) : undefined;
       if (!mission || !vehicle) return null;
       return { vehicleId: vehicle.id, site: site.id, pad: mission.pad ?? homePad.id, slot: { kind: 'live' }, name: vehicle.name, mission: mission.id };
     },
