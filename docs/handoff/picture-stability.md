@@ -12,6 +12,11 @@ gone (the ocean's 07c7074e / 254be65b, "the flat white shapes are the swash's ed
 EVs are the references' to 1e-4 (j1). Crops (reference | actual | diff): out/screens/picture-stability-3/gate-crops/
 pad-noon-x541-y189.png, sweep-app-pad-x250-y185.png, shoreline-x779-y266.png. Logs j3a-gate.log, j3b-gate.log.
 Queued: j4 the low-limb lunar sunrise, j5 the perf A/B (class gpu, three runs), j6 the night lift-off with the clock.
+THE LEAD'S WORD SINCE: the four coast references were re-recorded (789b6cd6, pages of 47b959d7) - j7 compares those
+four again. j4 DONE (pages of 83bbce51; log j4-sunrise-low.log): f-sunrise-moon-low 0 FRAMES OVER MEAN LUMA 40 (no
+white frame), the second after the disc comes out +14.81 EV (the fast law; round 2 +14.55), blinks of 16 px+ 56.3 a
+100 frames, largest 539 px (round 2 on the same scene: 54.7, 460 px) - item 1 changes nothing there (the sunlit share
+is the lighting's; the limb's ground is regolith, lit by the deferred lighting).
 Step 5 - j2b FLOWN (pages of ebceab87, which hold items 1-3; log
 out/scratch/picture-stability-3/logs/j2b-liftoff-entry-sunrise.log; pictures out/screens/picture-stability/r3-j2/):
 - ITEM 3: B11 REPRODUCED, AND THE CAP OF 16 LIGHTS IS NOT ITS CAUSE. Old choice of lights (e-plume-night-oldlights):
