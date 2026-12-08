@@ -8,12 +8,24 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 14, LAST (section 19; the table 18.1 rows G and G2): **BOTH ITEMS BUILT, COMMITTED AND PROVEN ON THEIR
+  EXPORTS. 27d08111 THE CANONICAL CUT'S GRID SCALES WITH THE ISLAND'S RATE** (4 x floor(rate) ticks of its own rate - state in
+  its bytes; 30 landings a real second at any warp; requests universe-directory-40 and netcode-client-9 told, 66fd5962).
+  **c4a1810e A CRAFT WHOSE LEGS HAVE COLLAPSED MEETS THE GROUND** (request contact-docking-7 resolved; no byte layout
+  changes). Golden flights on both exports 38 of 39 at d534fd6218d2189d. The eight-directory gate on 27d08111: the known 6
+  red, and 13 more that are red on c9b6ff59 without my commits (the island fixtures V1..V5 and two kestrel fleet flights -
+  c9b6ff59's definitions; the client's slots hard landing) - 19.3. The client's landing line: request netcode-client-10.
+  FOR THE LEAD: on a 10 degree slope a touchdown between about 4.1 and 6 m/s now topples the lander downhill (it rests on
+  its side, every part, crew alive); an Armed pair at rate 10,000,000 does not land within 200 s (the tier's cost, 19.2).
+
 - 2026-12-08, builder 14, RUNNING: **27d08111 - WHERE AN ISLAND LANDS UNDER THE CANONICAL CUT CHANGES (THE GRID SCALES WITH
   THE RATE)** (19.2): under `Island.canonicalCut` an island on rails lands at the multiples of `cutStride(rate)` = 4 x
   floor(rate) ticks (the island's own rate: state in its bytes, changed only by the `rate` input), at its steps, its log's
   records and its rate changes: 30 landings a second of real time at any whole rate. canonicalCut.test.ts 19 passed; red
   before on 0563925c 13 of 19 (every rate flight by the count). Requests universe-directory-40 and netcode-client-9 have a
-  dated section saying what changed. Its golden flight on its export: RUNNING. FOR THE LEAD: an Armed pair at 10,000,000
+  dated section saying what changed (66fd5962). ITS GOLDEN FLIGHT ON ITS EXPORT: 38 of 39, 596,915 steps and d534fd6218d2189d
+  held (:524, :525), the tile identity (:526) the one red (b14/mission-27d08111.log) - as c4a1810e's. The eight-directory gate
+  on 27d08111's export: RUNNING. FOR THE LEAD: an Armed pair at 10,000,000
   (a 4e7-tick landing) does not end in 200 s - the tier's cost under rails warp, not the grid's (19.2). AND: contact-docking's
   island fixtures (fixtureV1..V5, 10 rows) are red on the shared tree since c9b6ff59 (fleet-pads: the definitions' hash
   moves; the fixtures' `visitor` vessel hash with it) - not of either of my items; being checked on an export.
@@ -3200,6 +3212,8 @@ directories of the gate on its own export: `b13/mission-<sha>.log`, `b13/gate-<s
 
 | line | finding | state | commit | the reviewer's probe | the package's case |
 |---|---|---|---|---|---|
+| G2 | the lead's correction of the canonical cut (E): its grid of every control tick is 30 x the rate landings a real second | CURED (builder 14, 19.2): THE GRID SCALES WITH THE ISLAND'S OWN RATE, `4 x floor(rate)` ticks; 30 landings a real second at any whole rate; requests universe-directory-40 and netcode-client-9 told (66fd5962) | 27d08111 (golden flight on its export: 38 of 39, d534fd6218d2189d) | - | `canonicalCut.test.ts` (19): rates 1, 50, 1,000, 10,000,000, a rate change queued off the grid, passes of 1, 5, 37 real ticks, the replica every pass and every fifth: one hash at every landing, 30.0 landings a real second. Red before on 0563925c 13 of 19 by the count. The Armed pair not flown at 10,000,000 (the tier's cost, 19.2) |
+| G | request contact-docking-7: the craft that falls on through the ground at a hard landing | CURED (builder 14, 19.1): what is left of a collapsed leg is a rigid structural contact at its crushed length; RESOLVED in the request; the client's line: request netcode-client-10 | c4a1810e (golden flight on its export: 38 of 39, d534fd6218d2189d) | `n-landing` (b14/n-landing.test.ts at the island on 27d08111: deepest 9.4 cm, was 1.12 m) | `crushedGear.test.ts` (13): the law at every tick of every piece (0.25 m), rests or destroyed, soft touchdowns the same to the bit; red before on 1a7b0afa 9 of 9 hard flights. debris.test.ts restated (2) |
 | F-v5 | the version-5 fixture (the lead's word: from an export when the round's last change of the bytes is in) | WRITTEN by the export of 2ae6d958 (19,057 bytes; the stack's pilot's seat states her control point "alpha/capsule") | (the fixture's commit) | - | `fixtureV5.test.ts` (3); the five fixture files over 2ae6d958's sources: 17 passed (b13/fixtures-on-2ae6d958.log) |
 | F-t | the tests: the fixtures' continuations skip themselves when the library's hash moves; island-v3.bin written from a dirty tree | CURED: island-v3.bin written again BY THE EXPORT OF e3c6f58b (the same bytes but the definitions label: 68b82b43970510c7 was the dirty tree's, 9cb0e3f572d39847 is the commit's); island-v4.bin NEW, by the export of b4b5bd3a (the last of version 4); fixtureV1 to V4 hold the continuation in the record's own label whatever the day's definitions (no skip), V3 and V4 the blob written again in its version byte for byte (`relabelDefs`) | 0514d546 | `n-bytes` | fixtureV1..V4 (16): over b4b5bd3a's sources 13 passed before the version-5 cases were added |
 | E | 5 (MAJOR for the law): the schedule's law not met by what the log tells | CURED IN THE ISLAND (18.5): THE CANONICAL CUT - `landingsBetween`, `Island.canonicalCut`, `followSchedule(..., { cut: 'canonical' })`; THE HOST'S AND THE CLIENT'S SWITCH ARE REQUESTS (universe-directory, netcode-client of this date): until both switch, nothing lands otherwise | (E's commit) | `n-schedule` T1, T1b, T1c, T3: their scenes, verbatim, are the case's (the probe as written flies without the cut, which is opt-in) | `canonicalCut.test.ts` (7): in the reviewer's four scenes the server advanced by the cut in host passes of 1, 5 and 37 ticks is ONE island (the same replicated hash at every control tick), and its replica following the log by the cut after every pass and after every fifth is that island at every control tick (240 control ticks each); a member added and removed by the host (T3); 20 refused levers queued on rails: no landing, no step, every member to the bit; `landingsBetween` itself |
@@ -3394,6 +3408,12 @@ THE TABLE (`crushedGear.test.ts`; ticks from the touchdown; 150 s flights, every
 | Earth 3.5 (struts past their stroke) | 4 legs +21; stage +59; gear piece 2.68 m in | 4 legs +21 at 0.680 m; SETTLES ON THEM, 9 parts, asleep from +277; 4.4 cm (the bottomed struts before they gave way) |
 
 Red before on 1a7b0afa (`b14/red-before.log`): 9 failed (every hard flight, by the law), 4 passed (the soft digests).
+AT THE ISLAND, the reviewer's own scene through the session (`b14/n-landing.test.ts` on the export of 27d08111, every member
+of the island at every tick, 120 s after the touchdown): 2.50 and 3.83 m/s the legs hold as before; 4.97 m/s (burn 0.9 s)
+four legs +0, RESTS ON ITS CRUSHED GEAR, 9 parts, crew alive, deepest 9.4 cm (a collapsed pad, +4); 6.60 and 7.99 m/s the gear
+destroyed +0, the descent stage +19 / +15 (explosion), the six-part remnant asleep on its stage separator, crew alive, deepest
+3.0 / 4.0 cm; 12.84 and 26.78 m/s the gear +0, the stage +10 / +4, the capsule thrown up and destroyed when it comes down
+(+7448 / +5412), deepest 3.6 / 0.0 cm. (Before: the gear 1.0 to 1.12 m in the ground for 4 to 23 ticks.)
 On the 10 degree slope every touchdown between 4.1 and 6 m/s (the uphill pads past 4 m/s, their remains under 6) now
 topples the lander downhill (`b14/slope.test.ts`): the rigid remains stop the uphill side before the downhill legs touch.
 RESTATED (they stated the old rule): debris.test.ts "a gear assembly with all legs broken rests on its hinge fittings" -> it
@@ -3431,3 +3451,23 @@ landing spans 4e7 ticks (3.9 days) and the Armed tier's look-ahead over a landin
 landing with the tumbling piece 2 km off did not end in 200 s (`b14/warp.test.ts`; the lone capsule's take 1 ms). That is the
 tier's cost under rails warp whatever the grid - a host without the cut lands every 1e7 ticks at that warp and pays the same
 - and the universe's encounter screen (10 m) does not keep a pair 2 km apart out of that warp.
+
+### 19.3 The proofs, and what was not run
+
+- GOLDEN FLIGHTS on the exports of c4a1810e and 27d08111: 38 of 39 each, 596,915 steps and d534fd6218d2189d held (:524,
+  :525), the tile identity (:526) the one red (b14/mission-c4a1810e.log, b14/mission-27d08111.log).
+- THE EIGHT-DIRECTORY GATE on the export of 27d08111 (it holds both commits; tests/unit/docking, sim-island, sim-vessel,
+  session, tests/universe, tests/unit/server, net, client; b14/gate-27d08111.log): 2,169 passed, 19 failed, 7 skipped. THE
+  KNOWN 6: transport's stand-alone proxy (:288), wreckStream (4 rows: the server's builder's lines), headSnapshot. AND 13 THAT
+  ARE RED WITHOUT MY COMMITS, on the export of c9b6ff59 the same rows and messages (b14/attrib-c9b6ff59.log): the island
+  fixtures fixtureV1..V5 (10 rows: the `visitor` vessel's hash - c9b6ff59, fleet-pads, "THE DEFINITIONS' HASH MOVES" by the
+  lead's word, moved the definitions under them), fleetFlights.test.ts fleet-solstice-kestrel and fleet-kestrel-entry ("THE
+  FLIGHT MOVED", the same commit), and tests/unit/client/slots.test.ts's hard landing at 30 m (no piece's slot is ever made
+  there: the same message on c9b6ff59). The fixtures and the fleet flights are this package's to record again from an export
+  once the lead says the definitions stand; not done by builder 14 (not asked, and the lead's to order).
+- THE CLIENT'S LANDING LINE (tests/net/client/landings.test.ts, NET=1, on 27d08111): 5 of 7; seeds 1052 and 1070 at rtt300
+  red ONLY at `below.length > 0` (the lowest point drawn 0.08 / 0.09 m ABOVE the ground, was 0.96 to 1.07 m below): request
+  netcode-client-10; the client's tests not touched.
+- NOT RUN: the browser (the picture of a broken leg is the render's: it draws the kinked strut down to `legPose`'s foot, which
+  is where the crushed pad now stands); tests/net beyond the landing line; a hard landing on real terrain tiles (the cases'
+  ground is analytic: flat and a 10 degree plane).

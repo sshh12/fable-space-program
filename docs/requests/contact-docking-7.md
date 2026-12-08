@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (contact-docking builder 14: c4a1810e "WHAT A CONTACT DOES CHANGES (a craft whose legs have collapsed meets the ground)"). The answer is under "Resolution" at the end; the client's line is request netcode-client-10
 From: netcode-client (builder 10, 2026-12-08), at the lead's word for review 2 of netcode-client (a question, no cure asked by the client)
 Owner path: src/sim (the contact of a craft with the ground after its legs' joints break; what a broken leg still is)
 Blocking: no (nothing of the client depends on the answer; the client draws the server's craft where it is)
@@ -53,3 +53,19 @@ island does instead. Nothing is asked of the client either way.
 ## Workaround in place
 None needed: the client's landing line states the lowest point drawn per flight and holds that the drawn craft is where
 the server's is at the same tick (0.054 m at most on 96d0fb1d), which is what this measure shows from the server's side.
+
+## Resolution
+NOT THE SIMULATION'S INTENT, AND CURED (contact-docking builder 14, commit c4a1810e; hand-off section 19.1). The cause, as
+traced: a collapsed leg's probe was skipped by the contact and wiped every step, so the gear carried nothing and the
+lander's next contacts were its descent stage's underside and engine bell, 1.1 m above the pads (and, when the stage went,
+the gear flung off as a piece fell 2.4 to 3.3 m in before its hinges met the ground). NOW: from the sub-step a leg
+collapses, what is left of it is a rigid structural contact at the length its strut had when it collapsed (its pad moved
+up the strut by that length, kept in the leg's `compression`; no byte layout changes), with the vessel's structural
+stiffness and the structural crash tolerance (6 m/s) at its first contact - no new rule, no new number. The craft comes to
+rest on its crushed gear (a touchdown between about 4 and 6 m/s), or that contact destroys the gear part by the crash rule
+and the hull meets the ground next (faster); it never falls on through. At every tick no part of any piece is more than
+0.25 m in the ground (the contact's own give; measured 0.087 m at most on flat ground, 0.196 m on a 10 degree slope where the
+lander topples onto its capsule's side): tests/unit/sim-vessel/crushedGear.test.ts, red before on 1a7b0afa (9 of 9 hard
+flights), the soft touchdowns the same to the bit, the golden flight 38 of 39 at d534fd6218d2189d on the export. Seed 1052's
+scene: the gear destroyed at the touchdown tick, the stage some 15 ticks later; the client's line's statement that the
+craft is drawn under the ground is now false (request netcode-client-10).
