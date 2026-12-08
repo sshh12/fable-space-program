@@ -13,7 +13,7 @@ import type { QuatTuple, Vec3Tuple } from '@/core/math';
 import { decalSheetOf } from '../decals';
 import { MeshBuilder, add3, norm3, polar, scale3, xf } from '../geom/builder';
 import { DEG, Profile, TAU, arcPath, beam, bolt, boltRing, bottle, box, extrude, frustum, lathe, phisWith, pipe, radialFrame, rectPoly, ringSolid, rod, tube, type LatheRegion, type MaskOut } from '../geom/prims';
-import { isMatId, type MatId } from '../materials';
+import { decalMatKind, isMatId, type MatId } from '../materials';
 import { accessDoor, band, bandRegion, buildModel, decalRegion, parseList, regionBounds, regionHeights, scaleModel, stringers, surfaceFrame, thruster, umbilicalPlate, type Surface } from './common';
 import { mouldLine, shieldY } from './mouldline';
 import { Params, staticPose, type PartGenerator, type PoseInput, type PoseSink } from './types';
@@ -69,7 +69,7 @@ export const stageInterstage: PartGenerator = ({ def, params, defs }) => {
 
   const body = buildModel(`${def.id}.body`, (b) => {
     const segs = b.pick(144, 64, 20);
-    const use = b.lod < 2 ? regions : regions.filter((r) => r.mat !== 'decal');
+    const use = b.lod < 2 ? regions : regions.filter((r) => decalMatKind(r.mat)?.kind !== 'decal');
     const p = Profile.at(Rb - wall, 0).mat('alu-machined');
     p.corner(Rb, 0).mark('skin0').mat(skin);
     const n = b.pick(6, 3, 1);
@@ -192,7 +192,7 @@ export const stageRing: PartGenerator = ({ def, params, defs }) => {
 
   /** The painted cone with its livery and its fairing seat (a ring without a capsule seat). */
   const paintedShell = (b: MeshBuilder, segs: number): void => {
-    const use = b.lod < 2 ? regions : regions.filter((r) => r.mat !== 'decal');
+    const use = b.lod < 2 ? regions : regions.filter((r) => decalMatKind(r.mat)?.kind !== 'decal');
     const p = Profile.at(Rb - flange, 0).mat('alu-machined');
     p.corner(Rb, 0).mark('skin0').mat(skin);
     const n = b.pick(6, 3, 1);
@@ -501,7 +501,7 @@ export const padClamp: PartGenerator = ({ def, params, defs }) => {
         const hgt = 0.15;
         const len = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]);
         const rep = Math.max(1, Math.round(len / (hgt * sheet.aspect(hazard))));
-        b.mat('decal').masks(0.3, 1, 0.9, 0);
+        b.mat(sheet.mat(hazard, 'decal')).masks(0.3, 1, 0.9, 0);
         b.begin(false, 'placard');
         for (const sx of [-1, 1]) {
           for (let i = 0; i < rep; i++) {

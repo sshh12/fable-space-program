@@ -1,10 +1,11 @@
 /**
- * Bakes the decal atlas public/assets/vehicle/decals.png (and its ORM map decals_orm.png, which marks the
- * bare metal film round markings painted on foil) from the decal sheet of the definition library
- * (section DECAL_SECTION of src/render/vehicle/decals.ts, i.e. data/defs/visuals/parts/livery.json): the
- * list of markings, their texts and colours are data; this tool only knows how each STYLE is drawn.
+ * Bakes pages of the decal atlas, public/assets/vehicle/decals<p>.png (page 0: decals.png; and each page's
+ * ORM map decals<p>_orm.png, which marks the bare metal film round markings painted on foil) from the decal
+ * sheet of the definition library (section DECAL_SECTION of src/render/vehicle/decals.ts, i.e.
+ * data/defs/visuals/parts/livery.json): the list of markings, their texts and colours are data; this tool
+ * only knows how each STYLE is drawn. Only the pages named are drawn (`pagesToDraw`).
  *
- *   node tools/dev/heavy.mjs --class=gpu -- npx tsx tools/vehicle/bake-decals.ts
+ *   node tools/dev/heavy.mjs --class=gpu -- npx tsx tools/vehicle/bake-decals.ts --pages=<p,...>
  *
  * The atlas is drawn on a 2D canvas in the installed Chrome (headless, via Playwright) so that the
  * lettering is properly anti-aliased type; no network, no API key. Every decal is opaque: its background
@@ -17,22 +18,20 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { fsDefSource } from '../../src/core/defs/fsSource';
 import { loadDefs } from '../../src/core/defs/loader';
-import { decalSheetOf, type DecalRect, type DecalSpec } from '../../src/render/vehicle/decals';
+import { decalPageCount, decalPageFile, decalPageSize, decalSheetOf, decalsOnPage, type DecalRect, type DecalSpec } from '../../src/render/vehicle/decals';
 import { writeCoarse } from './coarse';
 
 const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public', 'assets', 'vehicle');
-const out = path.join(outDir, 'decals.png');
-const outOrm = path.join(outDir, 'decals_orm.png');
 
 /** Runs in the page: draws every decal into the canvas. */
-function paint(args: { size: number; decals: DecalSpec[]; layout: Record<string, DecalRect> }): { atlas: string; orm: string } {
-  const { size, decals, layout } = args;
+function paint(args: { width: number; height: number; decals: DecalSpec[]; layout: Record<string, DecalRect> }): { atlas: string; orm: string } {
+  const { width, height, decals, layout } = args;
   const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = width;
+  canvas.height = height;
   const g = canvas.getContext('2d')!;
   g.fillStyle = '#808080';
-  g.fillRect(0, 0, size, size);
+  g.fillRect(0, 0, width, height);
   const font = (px: number, weight = 700, stretch = 'condensed'): string => `${weight} ${stretch} ${px}px Bahnschrift, "DIN Alternate", "Arial Narrow", Arial, sans-serif`;
 
   /** Text fitted into a box, optionally with stencil bridges cut through every glyph. */
@@ -285,11 +284,11 @@ function paint(args: { size: number; decals: DecalSpec[]; layout: Record<string,
   // film round the ink of a marking that is painted on foil: there the metallic factor is 1, and it falls
   // to 0 across the anti-aliased edge of the ink.
   const ormCanvas = document.createElement('canvas');
-  ormCanvas.width = size;
-  ormCanvas.height = size;
+  ormCanvas.width = width;
+  ormCanvas.height = height;
   const o = ormCanvas.getContext('2d')!;
   o.fillStyle = '#ffff00';
-  o.fillRect(0, 0, size, size);
+  o.fillRect(0, 0, width, height);
   const channel = (css: string): [number, number, number] => {
     g.fillStyle = css;
     const v = g.fillStyle as string;
@@ -300,8 +299,8 @@ function paint(args: { size: number; decals: DecalSpec[]; layout: Record<string,
     const r = layout[d.name]!;
     const x0 = Math.max(0, r.x - 6);
     const y0 = Math.max(0, r.y - 6);
-    const w = Math.min(size - x0, r.w + 12);
-    const h = Math.min(size - y0, r.h + 12);
+    const w = Math.min(width - x0, r.w + 12);
+    const h = Math.min(height - y0, r.h + 12);
     const src = g.getImageData(x0, y0, w, h);
     const dst = o.createImageData(w, h);
     const bg = channel(d.bg);
@@ -317,8 +316,24 @@ function paint(args: { size: number; decals: DecalSpec[]; layout: Record<string,
   return { atlas: canvas.toDataURL('image/png'), orm: ormCanvas.toDataURL('image/png') };
 }
 
+/**
+ * The pages to draw, from `--pages=<p,...>` (required). A page is drawn only when it is named: a page that the
+ * reference images show is never drawn again (./decals.ts, the note on pages) - Chrome's rasterisation of
+ * type, arcs and strokes moves between its versions (page 0 as 4444148d drew it again differs from the first
+ * bake in 12,999 texels of 25 of its markings, up to 104 levels), and every page's pixels are
+ * pinned by tests/unit/vehicle/decalPages.test.ts.
+ */
+function pagesToDraw(count: number): number[] {
+  const arg = process.argv.find((a) => a.startsWith('--pages='));
+  if (!arg) throw new Error(`bake-decals: name the pages to draw, --pages=<p,...> (the sheet has ${count}; a page the reference images show is not drawn again)`);
+  const pages = arg.slice('--pages='.length).split(',').map(Number);
+  for (const p of pages) if (!(Number.isInteger(p) && p >= 0 && p < count)) throw new Error(`bake-decals: no page ${p} (the sheet has ${count})`);
+  return pages;
+}
+
 async function main(): Promise<void> {
   const sheet = decalSheetOf(await loadDefs(fsDefSource()));
+  const pages = pagesToDraw(decalPageCount(sheet.def));
   const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL ?? 'chrome', headless: true });
   try {
     const page = await browser.newPage();
@@ -326,15 +341,20 @@ async function main(): Promise<void> {
     // tsx keeps function names with a helper that does not exist in the page.
     await page.addScriptTag({ content: 'globalThis.__name = (f) => f;' });
     await page.evaluate(() => document.fonts.ready);
-    const urls = await page.evaluate(paint, { size: sheet.def.size, decals: sheet.def.decals, layout: { ...sheet.layout } });
     fs.mkdirSync(outDir, { recursive: true });
-    for (const [file, url] of [[out, urls.atlas], [outOrm, urls.orm]] as const) {
-      const png = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
-      fs.writeFileSync(file, png);
-      console.log(`${path.basename(file)} ${sheet.def.size}x${sheet.def.size} ${(png.length / 1024).toFixed(0)} KiB, ${sheet.def.decals.length} decals -> ${file}`);
-      // Its reduced copy, from the file just written (./coarse.ts).
-      const small = writeCoarse(`vehicle/${path.basename(file)}`);
-      console.log(`coarse/${path.basename(file)} ${small.width}x${small.height} ${(small.bytes / 1024).toFixed(0)} KiB`);
+    for (const p of pages) {
+      const [width, height] = decalPageSize(sheet.def, p);
+      const decals = decalsOnPage(sheet.def, p);
+      const urls = await page.evaluate(paint, { width, height, decals, layout: { ...sheet.layout } });
+      const base = decalPageFile(p);
+      for (const [file, url] of [[path.join(outDir, `${base}.png`), urls.atlas], [path.join(outDir, `${base}_orm.png`), urls.orm]] as const) {
+        const png = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
+        fs.writeFileSync(file, png);
+        console.log(`page ${p}: ${path.basename(file)} ${width}x${height} ${(png.length / 1024).toFixed(0)} KiB, ${decals.length} decals -> ${file}`);
+        // Its reduced copy, from the file just written (./coarse.ts).
+        const small = writeCoarse(`vehicle/${path.basename(file)}`);
+        console.log(`coarse/${path.basename(file)} ${small.width}x${small.height} ${(small.bytes / 1024).toFixed(0)} KiB`);
+      }
     }
   } finally {
     await browser.close();

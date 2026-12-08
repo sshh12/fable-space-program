@@ -166,9 +166,30 @@ const SPECS = {
   'decal-cut': { color: [1, 1, 1], metallic: 0, roughness: 0.5, tile: [0, 0], tex: { a: 'decals_cut' }, alphaCutoff: 0.5 },
   /** Markings painted on concrete (same atlas, matte, lit like the ground around them). */
   'decal-ground': { color: [1, 1, 1], metallic: 0, roughness: 0.88, tile: [0, 0], tex: { a: 'decals' }, shading: 'terrain' },
+  // The same four on page 1 of the decal sheet (decals1.png: ./decals.ts, the note on pages).
+  'decal-p1': { color: [1, 1, 1], metallic: 0, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.14, tile: [0, 0], tex: { a: 'decals1' } },
+  'decal-foil-p1': { color: [1, 1, 1], metallic: 0.82, roughness: 0.4, tile: [0, 0], tex: { a: 'decals1', o: 'decals1_orm' } },
+  'decal-cut-p1': { color: [1, 1, 1], metallic: 0, roughness: 0.5, tile: [0, 0], tex: { a: 'decals1_cut' }, alphaCutoff: 0.5 },
+  'decal-ground-p1': { color: [1, 1, 1], metallic: 0, roughness: 0.88, tile: [0, 0], tex: { a: 'decals1' }, shading: 'terrain' },
 } satisfies Record<string, Spec>;
 
 export type MatId = keyof typeof SPECS;
+
+/** The four ways of drawing a marking (./decals.ts): plate, plate on metal film, cut-out ink, on the ground. */
+export type DecalMatKind = 'decal' | 'decal-foil' | 'decal-cut' | 'decal-ground';
+
+/** The material of a kind that samples a page of the decal sheet: the kind itself on page 0, `<kind>-p<page>` after it. */
+export function decalMat(kind: DecalMatKind, page: number): MatId {
+  const id = page === 0 ? kind : `${kind}-p${page}`;
+  if (!isMatId(id)) throw new Error(`vehicle materials: no material "${id}" for page ${page} of the decal sheet`);
+  return id;
+}
+
+/** The kind of a decal material and its page (null: not a decal material). */
+export function decalMatKind(id: MatId): { kind: DecalMatKind; page: number } | null {
+  const m = /^(decal|decal-foil|decal-cut|decal-ground)(?:-p(\d+))?$/.exec(id);
+  return m ? { kind: m[1] as DecalMatKind, page: m[2] === undefined ? 0 : Number(m[2]) } : null;
+}
 
 /** Luminance of a lit lamp lens, cd/m^2 (PbrMaterialDef.emissive is scaled by MeshInstance.emissiveScale). */
 export const LAMP_LUMINANCE = 6.0e5;

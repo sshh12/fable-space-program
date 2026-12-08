@@ -68,7 +68,7 @@ export function decalRegion(sheet: DecalSheet, name: string, r: number, phiDeg: 
   const around = rot ? height / aspect : height * aspect;
   const half = around / (2 * r);
   const phi = phiDeg * DEG;
-  return { phi0: phi - half, phi1: phi + half, y0: y - alongAxis / 2, y1: y + alongAxis / 2, mat: 'decal', uv: sheet.uv(name), rot, ...(span ? { span } : {}) };
+  return { phi0: phi - half, phi1: phi + half, y0: y - alongAxis / 2, y1: y + alongAxis / 2, mat: sheet.mat(name, 'decal'), uv: sheet.uv(name), rot, ...(span ? { span } : {}) };
 }
 
 /** Painted band (plain material) over an azimuth range. */

@@ -609,7 +609,7 @@ export const capsuleMouldline: PartGenerator = ({ def, params, defs }) => {
     const width = height * sheet.aspect(name);
     const [u0, v0, u1, v1] = sheet.uv(name);
     const nu = Math.max(2, Math.round(width / 0.09));
-    b.mat('decal-cut').masks(0, 1, 0, 0);
+    b.mat(sheet.mat(name, 'decal-cut')).masks(0, 1, 0, 0);
     b.begin(false, 'placard');
     const rows: number[][] = [];
     for (let j = 0; j <= 2; j++) {

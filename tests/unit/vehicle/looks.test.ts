@@ -16,7 +16,7 @@ import { fsDefSource } from '@/core/defs/fsSource';
 import { loadDefs } from '@/core/defs/loader';
 import { padsOf } from '@/core/defs/sites';
 import type { QuatTuple, Vec3Tuple } from '@/core/math';
-import { DECAL_SECTION, decalSheetOf } from '@/render/vehicle/decals';
+import { DECAL_SECTION, decalPageSize, decalSheetOf } from '@/render/vehicle/decals';
 import { generatePart, type PartVisual, type PoseOpts } from '@/render/vehicle/parts';
 import { brokenLegPose, legPose } from '@/render/vehicle/parts/lander';
 import { NEUTRAL_ANIM } from '@/render/vehicle/parts/types';
@@ -64,16 +64,17 @@ describe('content lives in the definition library', () => {
     expect(sheet.def.decals.length).toBeGreaterThanOrEqual(10);
     const rects = Object.values(sheet.layout);
     for (const r of rects) {
+      const [width, height] = decalPageSize(sheet.def, r.page);
       expect(r.x).toBeGreaterThanOrEqual(sheet.def.padding);
-      expect(r.x + r.w).toBeLessThanOrEqual(sheet.def.size - sheet.def.padding);
-      expect(r.y + r.h).toBeLessThanOrEqual(sheet.def.size - sheet.def.padding);
+      expect(r.x + r.w).toBeLessThanOrEqual(width - sheet.def.padding);
+      expect(r.y + r.h).toBeLessThanOrEqual(height - sheet.def.padding);
     }
-    // No two decals overlap.
+    // No two decals of a page overlap.
     for (let i = 0; i < rects.length; i++) {
       for (let j = i + 1; j < rects.length; j++) {
         const a = rects[i]!;
         const c = rects[j]!;
-        expect(a.x + a.w <= c.x || c.x + c.w <= a.x || a.y + a.h <= c.y || c.y + c.h <= a.y, `decals ${i} and ${j} overlap`).toBe(true);
+        expect(a.page !== c.page || a.x + a.w <= c.x || c.x + c.w <= a.x || a.y + a.h <= c.y || c.y + c.h <= a.y, `decals ${i} and ${j} overlap`).toBe(true);
       }
     }
     for (const d of sheet.def.decals) {

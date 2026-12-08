@@ -1,5 +1,59 @@
 # Hand-off: fleet-pads (the launch hardware of every pad; running state)
 
+## Builder 3 (from 2026-12-08; the lead's items 1 to 5)
+
+STATE (builder 3, always true): ITEM 1 COMMITTED, ITS IMAGE GATE NOT YET FLOWN: the decal sheet has pages; page 0
+(decals.png, decals_cut.png, decals_orm.png and their coarse copies) is again the image of 4444148d^ byte for byte,
+the Solstice's and the Azimuth's four marks are on page 1 (decals1*.png, 1024 x 256). Items 2 to 5 not begun.
+
+| Item | State | Commit |
+|---|---|---|
+| 1 The atlas moved the lunar stack's pixels | pages: the old page restored to the references' image, the new families on a page of their own | (this commit) |
+
+### Item 1: the decal atlas moved the lunar stack's pixels
+
+WHAT MOVED THEM (measured on the files, out/scratch/fleet-pads/b3/cmpAtlas.ts and cmpRects.ts): two things, not
+one. (a) The coarse mips, as builder 2 said: the render core makes a texture's whole mip chain from the whole
+texture (src/render/core/mesh/textures.ts, `mips.generate`), so a level-L texel is the mean of a 2^L square, and
+an old marking's footprint at the coarse levels took in the new marks and their bleed (2x2 box chains of the two
+files: 25 to 30 of the 30 old rectangles differ at every level from 1 up). (b) LEVEL 0 TOO: 4444148d's bake drew
+every marking again, and the Chrome of 2026-12-08 rasterises type, arcs and strokes differently from the one of
+the first bake - 12,999 texels inside 25 of the 30 old rectangles differ (the MERIDIAN wordmark 739 texels by up
+to 101 levels, the roundel 1,523 by up to 104, the KA LAE sign 3,024 by up to 20, the stencils by 1); the ORM map
+111 texels. The views move only by 1 to 8 levels in at most 93 px because the markings are small there.
+
+THE CURE, AND WHY IT IS THE ONE THAT HOLDS BY CONSTRUCTION. A gutter cannot: the coarsest level a marking samples
+is the 1 x 1 level of its texture, the mean of everything on it (a 2,000-texel wordmark on a stage seen from 40 km
+covers a fraction of a pixel; the sampler clamps at the last level), and no gutter keeps a rectangle out of the
+mean. Mips built rectangle by rectangle are the render core's (it builds every chain; src/render/core is not
+this package's) and would themselves move the references. A PAGE OF ITS OWN does: a page is a texture of its own,
+its chain is made from it alone, so every texel of every level of page 0 is a function of page 0's file - and
+page 0's file is restored to the bytes of 4444148d^, the image the references of e2935d37 were drawn with (they
+were recorded on the pages of 72ee29c1, before 4444148d). The new families' marks are page 1. The rule, in
+src/render/vehicle/decals.ts's note: a page that the reference images show is never drawn again or added to; a
+new family's marks go on a page of their own.
+- Data: livery.json `pages: [{ width: 1024, height: 256 }]` (the pages after the first) and `page: 1` on
+  wordmark-solstice, roundel-solstice, wordmark-azimuth, roundel-azimuth (listed in that order: one shelf a family).
+- Code: `DecalSpec.page`, `DecalRect.page`, `layoutDecals` packs each page on its own, `DecalSheet.uv` in its
+  page's texels, `DecalSheet.mat(name, kind)` the material that samples the decal's page (`decalMat`,
+  `decalMatKind` in materials.ts; page 1's four materials `decal-p1`, `decal-foil-p1`, `decal-cut-p1`,
+  `decal-ground-p1`). Every place a marking's material is chosen asks the sheet (common.ts `decalRegion`, the
+  stage's and the capsule's cut-out lettering, the launch clamp's hazard stripes, `groundDecal`, `boardDecal`).
+- Tools: `bake-decals.ts --pages=<p,...>` draws only the pages named (required: page 0 drawn again on this
+  Chrome would be 4444148d's fault again); `decal-coverage.ts [--pages=...]` makes each page's cut-out (page 0's
+  from the restored file: decals_cut.png and its coarse copy byte for byte as committed in 4444148d^).
+- The models: of the 119 models of the eight vehicles, the five that carry the new marks change (azimuth-fairing
+  panel0/1, azimuth-s1.markings, kestrel-sm-fairing.panel0, solstice-s1.markings: their UVs and material);
+  every other one, the lunar stack's 56 included, hashes as before; LC-1's 34 structures hash as before
+  (out/scratch/fleet-pads/b3/hash-models-*.txt, hash-lc1-*.txt).
+- tests/unit/vehicle/decalPages.test.ts: page 1 holds the four and nothing else; every page file's decoded texels
+  are pinned (page 0's pins are 4444148d^'s image); page 0's layout with and without the families is the same;
+  THE PROPERTY - a stand-in bake (each rectangle's texels a function of its decal alone, its background bled as the
+  bake bleeds) built with and without the families, page 0's 2x2 mip chain byte-identical inside every old
+  rectangle and its one-texel ring AT EVERY ONE OF ITS 12 LEVELS; ITS TWIN (4444148d's one page, the families in the
+  free corner): level 0 the same, and every old rectangle differs at the 1 x 1 level; every decal's every material
+  samples its own page's file.
+
 ## Builder 2 (from 2026-12-08; the lead's items 1 to 6)
 
 STATE (builder 2, always true; stopped 2026-12-08 on context): THE IMAGE GATE ON HEAD (pages of b217ab55, which

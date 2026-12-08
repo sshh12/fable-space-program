@@ -26,6 +26,8 @@ export function extrudeXY(b: MeshBuilder, poly: [number, number][], z0: number, 
 
 /** Flat marking on the ground from the decal atlas: a quad with corners a -> b -> c -> d counter-clockwise seen from above. */
 export function groundDecal(b: MeshBuilder, sheet: DecalSheet, name: string, centre: Vec3Tuple, width: number, depth: number, yawDeg = 0, repeat = 1): void {
+  // (Its page's material; the caller's masks stay.)
+  b.mat(sheet.mat(name, 'decal-ground'));
   const [u0, v0, u1, v1] = sheet.uv(name);
   const c = Math.cos(yawDeg * DEG);
   const s = Math.sin(yawDeg * DEG);

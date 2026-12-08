@@ -15,7 +15,7 @@ import type { Vec3Tuple } from '@/core/math';
 import { decalSheetOf } from '../decals';
 import { MeshBuilder, add3, polar, scale3, xf } from '../geom/builder';
 import { DEG, Profile, TAU, ball, beam, bolt, boltCircle, boltRing, box, frustum, lathe, phisWith, pipe, radialFrame, ringSolid, rod, torus, uniformPhis, type LatheRegion, type MaskOut } from '../geom/prims';
-import { isMatId, type MatId } from '../materials';
+import { decalMat, decalMatKind, isMatId, type MatId } from '../materials';
 import { accessDoor, band, bandRegion, blister, buildModel, decalRegion, flatAnnulus, noise2, parseList, raceway, regionBounds, regionHeights, seams, stringers, thruster, umbilicalPlate, ventPort } from './common';
 import { Params, staticPose, type PartGenerator, type PartModel } from './types';
 
@@ -628,7 +628,7 @@ export const stageTank: PartGenerator = ({ def, params, defs }) => {
       p.mark('m1');
       lathe(b, p, {
         phis: uniformPhis(n, r.phi0, r.phi1),
-        regions: [{ ...r, mat: 'decal-cut', span: ['m0', 'm1'] }],
+        regions: [{ ...r, mat: decalMat('decal-cut', decalMatKind(r.mat)!.page), span: ['m0', 'm1'] }],
         closed: false,
         tag: 'placard',
         mask: (y: number, phi: number, _r: number, m: MaskOut) => {

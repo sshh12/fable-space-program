@@ -23,6 +23,8 @@ import { numParam, strParam, type SiteGenerator } from './types';
 
 /** Marking on a vertical board: centre, width along `right`, height along +Y, facing `right x up`. */
 export function boardDecal(b: MeshBuilder, sheet: DecalSheet, name: string, centre: Vec3Tuple, right: Vec3Tuple, width: number, height: number): void {
+  // (Its page's material; the caller's masks stay.)
+  b.mat(sheet.mat(name, 'decal'));
   const [u0, v0, u1, v1] = sheet.uv(name);
   const n: Vec3Tuple = [-right[2], 0, right[0]];
   b.begin(false, 'sign');
