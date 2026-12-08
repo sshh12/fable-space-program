@@ -329,6 +329,14 @@ function releaseHold(v: Vessel, held: Vessel['hold']): void {
   }
 }
 
+/** A twin that does not take an operation as the server's member did (`followOps`): its joint, part or issued ids are not the twin's. */
+class TwinRefusal extends Error {
+  constructor(what: 'joint' | 'part' | 'ids') {
+    super(`the twin does not take the operation: ${what}`);
+    this.name = 'TwinRefusal';
+  }
+}
+
 function emptyReport(): AdvanceReport {
   return { events: [], ops: [], commands: [], departures: [], arrivals: [], replan: [], incompleteTerrain: false, held: false, frameChange: null };
 }
@@ -1951,20 +1959,20 @@ export class IslandImpl implements Island {
         if (b.op === 'split') {
           // The replica's own copy (a separation on its timer, made by its own step: `applyReported` does not make it again).
           if (s.own !== null && s.own.some((r) => r.op === 'split' && r.vesselId === op.vesselId && sameNumbers(r.cut, b.cutJoints) && sameStrings(r.newVesselIds, b.newVesselIds))) continue;
-          for (const i of b.cutJoints) if (!(i >= 0 && i < twin.parts.length) || twin.parts[i]!.parent < 0) throw new Error('joint');
+          for (const i of b.cutJoints) if (!(i >= 0 && i < twin.parts.length) || twin.parts[i]!.parent < 0) throw new TwinRefusal('joint');
           const ctx: StepContext = { ut: this.ut, env: this.envAt(s.rec, this.ut), instant: false, events: [], spawned: [] };
           const created = separateVessel(twin, b.cutJoints, [], ctx);
           // (A replica issues the ids of its pieces as the server issued them, from the same members and the same retired ids.)
-          if (!takeIssuedIds(created, b.newVesselIds)) throw new Error('ids');
+          if (!takeIssuedIds(created, b.newVesselIds)) throw new TwinRefusal('ids');
           for (const piece of created) cut(piece, s, source);
           structureOf(twin);
         } else {
-          for (const i of b.parts) if (!(i >= 0 && i < twin.parts.length)) throw new Error('part');
+          for (const i of b.parts) if (!(i >= 0 && i < twin.parts.length)) throw new TwinRefusal('part');
           const ctx: StepContext = { ut: this.ut, env: this.envAt(s.rec, this.ut), instant: false, events: [], spawned: [] };
           destroyParts(twin, b.parts, b.cause, ctx);
           // (The ids of the pieces as the server issued them, where the step's record of the operation states them.)
           const stated = this.opBorn.get(op);
-          if (stated !== undefined && !takeIssuedIds(ctx.spawned, stated)) throw new Error('ids');
+          if (stated !== undefined && !takeIssuedIds(ctx.spawned, stated)) throw new TwinRefusal('ids');
           for (const piece of ctx.spawned) cut(piece, s, source);
           // The replica's blast, from the state its copy was destroyed in: on every other vessel it holds.
           for (const ev of ctx.events) {
@@ -1999,8 +2007,11 @@ export class IslandImpl implements Island {
         }
         s.parts = twin.parts.length;
         s.moved = true;
-      } catch {
-        // The twin does not take the operation as the server's member did: what a replica made of it is not known, nor of what it pushed.
+      } catch (e) {
+        // The twin does not take the operation as the server's member did (its joint, its part or the ids the server issued
+        // are not the twin's: `TwinRefusal`): what a replica made of it is not known, nor of what it pushed. ANY OTHER
+        // EXCEPTION is a fault of the vessel code and is not taken for that (review 1's note: it showed nowhere).
+        if (!(e instanceof TwinRefusal)) throw e;
         s.ok = false;
         if (source !== null) for (const other of this.pushedBy.get(source) ?? []) this.voidShadow(other);
       }

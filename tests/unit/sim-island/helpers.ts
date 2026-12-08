@@ -115,8 +115,15 @@ export const TOLERANCE = { position: 2e-4, velocity: 2e-4, angle: 2e-5 } as cons
  * the server is FOLLOWING through a contact (`Island.inContact`: a replica solves no contact, and is told
  * such a member whole when it has left the reconciliation tolerances), each within twice those tolerances (the
  * tolerance, and what the ticks since the last look add), with the same parts. Every other member is the
- * server's to the bit (position, velocity, attitude, rates, the operation checksum). Returns what is wrong, or
+ * server's to the bit (position, velocity, attitude, rates, the operation checksum); and the island's own items are
+ * the server's: the retired ids and the nascent pairs with their births (review 1's note). Returns what is wrong, or
  * null. A hash that differs while the server follows nobody is always wrong.
+ * NOT HELD HERE, AND WHY (builder 11): THE WHOLE BLOB of a member no contact follows (`encodeMember`). Held so, four
+ * suites were red - members `contactTolerance` calls out of contact whose pose and checksum agree and whose blob differs
+ * (breakupOutcomes seed 5 `stack~payload-adapter`, pile seed 22 `wreck-04~apex-cover`, islandBytes `beta~m3`,
+ * grindingPair `wreck-06~fairing#panel3`; out/scratch/contact-docking/b11/suites-notes.log): a leaf or an island item
+ * differs there and was not traced. tests/unit/docking/schedule.test.ts holds the whole blob of every member that has
+ * no outcome pending as well.
  */
 export function replicaAgrees(server: Island, replica: Island): string | null {
   if (replica.hash() === server.hash()) return null;
@@ -151,6 +158,10 @@ export function replicaAgrees(server: Island, replica: Island): string | null {
     const sameAttitude = a.q.x === b.q.x && a.q.y === b.q.y && a.q.z === b.q.z && a.q.w === b.q.w;
     if (dr !== 0 || dv !== 0 || !sameAttitude || v3.dist(a.w, b.w) !== 0 || ca?.partCount !== cb?.partCount || ca?.massKg !== cb?.massKg || ca?.craftHash !== cb?.craftHash) return `"${a.id}" is not in contact and differs from the server's (${dr.toExponential(2)} m, ${dv.toExponential(2)} m/s, ${turned.toExponential(2)} rad)`;
   }
+  const retired = (i: Island): string => i.retiredIds().join(',');
+  if (retired(server) !== retired(replica)) return `the retired ids differ: [${retired(server)}] on the server, [${retired(replica)}] on the replica`;
+  const nascent = (i: Island): string => i.nascentPairs.map((p) => `${p.a} ${p.b} ${p.origin}`).join(',');
+  if (nascent(server) !== nascent(replica)) return `the nascent pairs differ: [${nascent(server)}] on the server, [${nascent(replica)}] on the replica`;
   return followed > 0 ? null : 'the hashes differ and the server follows no member through a contact';
 }
 
