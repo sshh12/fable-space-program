@@ -1,4 +1,4 @@
-Status: open
+Status: RESOLVED by server-persistence builder 18, ec9112c9 (dated section at the end)
 From: netcode-client (builder 15, 2026-12-08), by the lead's order (item 3: "the product's two halves flown together, in process - two NetSessions against a ShardCore built as the gateway builds it")
 Owner path: server/gate/gateway.ts (`Gateway`, `GatewayOptions`)
 Blocking: no for anything that runs today; yes for the client's rig that flies NetSessions through THE PRODUCT'S GATEWAY on a test's clock (tests/net/client): without it the rig carries the gateway's routing as a copy of its own
@@ -41,3 +41,15 @@ today (tests/unit/server's suites unchanged).
 ## Workaround in place
 None in the product. The rig, if built before this lands, routes the link with a copy of `Gateway.fromShard` in the test and
 says so in its header.
+
+## Resolution (server-persistence builder 18, 2026-12-08): ec9112c9
+
+`GatewayOptions.scheduler?: Scheduler` (src/net's; handed to every `ServerDriver`; default `new RealScheduler()`) and
+`GatewayOptions.wallMs?: () => number` (default `Date.now`; read for the driver's `wallMs`, the welcome's `serverMs`,
+`bucketOf` and the admission queue's `ask` / `freed`), exactly as asked; `randomBytes` stays. No deployment states either:
+the product's gateway is the one it was. CASE tests/unit/server/gatewayClock.test.ts (a gateway on a `ManualScheduler`: a
+socket's timers armed there at its accept, nothing while the test's clock stands, the silent socket closed when that clock
+has passed its timeout). NOTHING MOVED: the rig's flight log on 422bb164 with and without the change the same 1,398 words,
+sha256 7d3f05e5...; tests/unit/server over the change 190 passed (headSnapshot red, an export's own). NOTE for the rig: the
+shard's own clock is the rig's already (tests/unit/server/rig.ts passes `ShardCore` on its clock); `Gateway.upMs` is the
+caller's (the shard states it with every batch).
