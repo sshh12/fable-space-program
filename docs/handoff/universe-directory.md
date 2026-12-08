@@ -20,6 +20,18 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F17 (2026-12-08): THE STEP BOUND'S NUMBER, THE MOVED COUNT, 'committed' AFTER A RESTORE, THE PROOFS OWED. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **FOR THE LEAD AT ONCE (11:10Z): A JOB OF MINE MAY BE HUNG IN cpu[2]: pid 9652, `npx vitest run
+  tests/universe/canonical-cut.test.ts` in out/scratch/universe-directory/f17/tree-b217ab55-k6 (since 10:52:14Z; the
+  uncommitted request -40 work laid over b217ab55). A synchronous loop cannot be timed out by vitest. MY `taskkill` OF IT
+  WAS REFUSED BY THE PERMISSION SYSTEM** (not retried). If it still runs, it is to be stopped; nothing of it is
+  committed. Request -40 is NOT committed: the working tree holds it (src/universe/host.ts, ruleSwitch.ts,
+  tests/universe/replica.ts, canonical-cut.test.ts, protect-cap.test.ts, step-bound.test.ts).
+- **REQUEST -36's BUCKET IS IN: b217ab55** (below). Its gate at-head (`g3-b217ab55.log`): 1,939 passed, 7 skipped,
+  red the known five AND tests/unit/session/commands.test.ts:283 "staging leaves debris vessels" TIMED OUT at 30 s
+  beside three cpu jobs; ALONE on the same export 9 of 9 pass in 19.7 s (`s1-b217ab55.log`): load, not the commit.
+- **ITEM 2 FOUND: THE TWO VESSELS ARE ONE SEED, 1696** (seed logs of 4b1bd168 and 4b6a0833, 3,000 each: every other
+  seed's counts equal): vessels 15 -> 13, and the same seed carries the first-touch commit's changes (commit asked
+  1 -> 3, reservation committed 2 -> 4, released 2 -> 1). The commit that changed its vessels: NOT YET BISECTED.
 - **THE SERVER'S ONE CALL IS REQUEST server-persistence-17** (open): every `UniverseHost` the shard makes gets
   `shared: true` (server/shard/core.ts's two `options`, kept as `hostOptions`; seam.ts `IslandIsolate.start`'s
   options). UNTIL IT IS IN, NO ISLAND OF THE SERVER IS BOUNDED (the lanes' `runAwaited({ upMs })` pass nothing, and
