@@ -398,13 +398,17 @@ export class VolumePass {
     return this.groups;
   }
 
+  /** The composite reads the filtered image (the game) or, false, the image before the filter (VfxDebug.setVolumeDenoise: the A/B of B11). */
+  denoised = true;
+
   /** drawTransparent: blend the half-resolution image into the HDR target. */
   draw(pass: GPURenderPassEncoder): void {
     if (this.result === 'none') return;
     const groups = this.bindGroups();
     pass.setPipeline(this.composite.get());
     pass.setBindGroup(1, this.common.bindGroup());
-    pass.setBindGroup(2, this.result === 'emit' ? groups.filteredEmit : groups.filteredCombined);
+    if (this.denoised) pass.setBindGroup(2, this.result === 'emit' ? groups.filteredEmit : groups.filteredCombined);
+    else pass.setBindGroup(2, this.result === 'emit' ? groups.emit : groups.combined);
     pass.draw(3);
   }
 

@@ -69,6 +69,12 @@ export interface VfxDebug {
    * (off: the strongest by power afresh every frame), from the next frame on: the measure's A/B of B11 at night.
    */
   setLightMemory(on: boolean): void;
+  /**
+   * The depth-aware filter over the half-resolution volume image before its composite (on, the game) or the image as
+   * the volumes and the smoke march left it (off), from the next frame on: the A/B of B11 at night (round
+   * picture-stability 4, item 5).
+   */
+  setVolumeDenoise(on: boolean): void;
   /** Density slice of a drawn cluster (see PlumeRenderer.slice). */
   plumeSlice(instance: number, nozzle: number, x0: number, x1: number, rMax: number, width?: number, height?: number): Promise<PlumeSlice>;
   /** The whole particle pool (PARTICLE_FLOATS floats per particle). */
@@ -760,6 +766,9 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
       setLightMemory: (on) => {
         lightMemory = on;
         lightChoice.clear();
+      },
+      setVolumeDenoise: (on) => {
+        volumes.denoised = on;
       },
       plumeSlice: (instance, nozzle, x0, x1, rMax, width, height) => {
         if (!lastFrame) throw new Error('vfx: nothing has been rendered yet');
