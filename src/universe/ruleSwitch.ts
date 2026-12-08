@@ -38,6 +38,8 @@ export const RULE_SWITCHES = {
   'U4.reserve.headStays': ['U4', 'the grant moves the head to the island tick (claims.requestReservation)'],
   'U4.commit.reservation': ['U4', 'a commit without the reservation is accepted (claims.commit)'],
   'U4.commit.head': ['U4', 'the commit leaves the head where it was (claims.commit)'],
+  'U4.firstTouch': ['U4', 'the host does not commit a reserved copy an advance touched (a collision, an operation a touch makes, a contact): it stays a copy of a passive vessel in the island, reserved, and is never welded (host.firstTouch)'],
+  'U4.firstTouch.together': ['U4/U5', 'the copies one advance touched, committed one by one, are clearing pairs of each other (U5): their contact is off until they are clear, and they pass through each other (claims.commit)'],
   'U4.commit.told': ['U4', 'the island is not told that the reservation of a copy it commits is over: the member stays reserved in the island\'s bytes for as long as it lives, and the island\'s weld rule never takes it (claims.commit)'],
   'U4.release.delay': ['U4', 'a reservation is not released after reservationReleaseDelay outside the armed margin (claims.tickClaims)'],
   'U4.release.dissolve': ['U4', 'a dissolved island keeps its reservations (islands.dissolveIsland)'],

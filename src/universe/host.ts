@@ -193,6 +193,9 @@ export interface RunOptions {
   workPerTick?: number;
 }
 
+/** The operations of an island a touch makes (`UniverseHost.firstTouch`): what names a copy among them commits it. */
+const TOUCH_OPS: ReadonlySet<string> = new Set(['split', 'destroy', 'merge', 'capture', 'release', 'outcome']);
+
 /** The work an island has done (its counters, cumulative): vessel steps integrated on the free, the probe and the pair-sub-stepped paths. */
 export const workOf = (island: Island): number => island.counters.freeSteps + island.counters.probeSubsteps + island.counters.pairSubsteps;
 
@@ -2916,6 +2919,8 @@ export class UniverseHost {
   private absorb(h: HostedIsland, report: AdvanceReport): void {
     const island = h.island;
     this.touched(h);
+    // (Before the dock and the welds are followed: a copy the advance touched is the island's vessel from here.)
+    this.firstTouch(h, report);
     // THE DIRECTORY'S ROWS FOLLOW A DOCK AND AN UNDOCK BEFORE ANYBODY IS TOLD OF IT (7.5: "the directory makes that
     // change ... before the `docked` event is released"; request universe-directory-28): `docked`, `undocked`.
     let parted: Set<string> | null = null;
@@ -2961,6 +2966,40 @@ export class UniverseHost {
     if (report.frameChange) {
       if (this.u.islandRec(h.id)) this.u.islandBody(h.id, island.bodyId);
       for (const m of island.members) h.replan.add(m.vessel.id);
+    }
+  }
+
+  /**
+   * THE FIRST TOUCH COMMITS A RESERVED COPY (U4: "the first force, contact, capture, transfer or command on the
+   * reserved vessel" makes it the island's; group B (i) of the hand-off, F12's wiring in 0.000000000000000.E). A
+   * copy of a passive vessel that an advance TOUCHED is committed (`holder.commit`, with the island's epoch): one a
+   * `collision` event of the report names (either side), one an operation a touch makes names (`split`, `destroy`,
+   * `merge`, `capture`, `release`, `outcome`; not `add`, `remove`, `pose`, `rebase`, `replace`: formation's, the
+   * range's and the welds' own), and one that is free and in contact at the advance's end (a touch that broke
+   * nothing makes no event). Only a copy the directory has granted (an ungranted one inside the armed margin holds
+   * the island, U4). THE COPIES OF ONE ADVANCE ARE COMMITTED TOGETHER (`together`): none becomes a clearing pair of
+   * another (U5 is for ships parked inside each other; F16 found two touching covers committed one by one made a
+   * pair whose contact was off, and nothing welded). The commits' effects are carried out at once (`drain`): the
+   * island is told 'committed' and the member is the vessel itself. Until this, nothing at the host committed a
+   * copy: debris that entered by value and touched stayed a reserved copy, and was never welded. Switch
+   * `U4.firstTouch`.
+   */
+  private firstTouch(h: HostedIsland, report: AdvanceReport): void {
+    if (ruleOff('U4.firstTouch')) return;
+    const rec = this.u.islands.get(h.id);
+    if (!rec || rec.copies.size === 0) return;
+    const touched = new Set<string>();
+    for (const e of report.events) {
+      if (e.type !== 'collision') continue;
+      touched.add(e.vesselId);
+      touched.add(e.otherVesselId);
+    }
+    for (const o of report.ops) if (TOUCH_OPS.has(o.body.op)) touched.add(o.vesselId);
+    for (const m of h.island.members) if (m.admittedFromHead !== null && m.vessel.hold === null && m.vessel.contact.anyContact) touched.add(m.vessel.id);
+    const commits = [...touched].filter((id) => h.island.member(id)?.admittedFromHead != null && rec.copies.get(id)?.reservation === 'granted').sort(byId);
+    for (const id of commits) {
+      this.u.holder.commit(h.id, this.epochOf(h.id), id, commits);
+      this.drain();
     }
   }
 

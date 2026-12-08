@@ -121,7 +121,17 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 - THE LANES ON 4b1bd168 (F14's item 1: the island gate over the mirror, the restore lane in process and over the
   mirror; through at-head, `l4b-*`, `l4br-*`, `l4brm-*` in out/scratch/universe-directory/f16): flying in that order
   when this was written; their counts are to be held to the regression table of F14's section.
-- GROUP B (i), THE FIRST-TOUCH COMMIT: BUILT, FOUND NOT TO HOLD, AND TAKEN BACK OUT OF THE TREE (diff kept:
+- GROUP B (i), THE FIRST-TOUCH COMMIT, WITH ITS CURE: BUILT, commit "universe-directory: (F16) THE FIRST TOUCH COMMITS
+  A RESERVED COPY ...": `UniverseHost.firstTouch` as below, AND THE COPIES ONE ADVANCE TOUCHED ARE COMMITTED TOGETHER
+  (`holder.commit(islandId, epoch, vesselId, together)`; `claims.commit`'s U5 loop skips them; switches
+  `U4.firstTouch`, `U4.firstTouch.together`); the port has 69 members (`holder.commit`), both sides of the mirror
+  carry it; the strict proxy's "beyond" example is now `holder.weld`. CASE: commit-weld's fourth case (the covers
+  committed by nobody but the host: each once, each told 'committed', no clearing pair among them, the pile welds by
+  'contact'); its two twins red. Proof on an export of c795a246 with the files laid over (`b2-after.log`):
+  commit-weld, port, mutation, adversarial-claims, carry-replan, weld-rows 56 passed; typecheck of src/universe,
+  tests/universe, server and src/session OK. ITS GATE AT-HEAD, THE GOLDEN FLIGHT ON ITS EXPORT AND THE ISLAND GATE
+  ON IT (in runs under twenty minutes): to fly. THE FIRST FORM, FOR THE RECORD: BUILT, FOUND NOT TO HOLD, AND TAKEN
+  BACK OUT OF THE TREE (diff kept:
   `out/scratch/universe-directory/f16/groupB-i-firstTouch.diff`; run `b1-after.log`). THE WIRING: `UniverseHost.
   firstTouch(h, report)` at the head of `absorb`: a copy the advance touched (a `collision` event names it, an
   operation a touch makes names it, `split destroy merge capture release outcome`, or it is free and in contact) and

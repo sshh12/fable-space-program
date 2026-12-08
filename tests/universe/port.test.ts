@@ -11,9 +11,10 @@
  *   as it runs      a host over a proxy that throws at any other member (`strictPort`) flies two pilots under
  *                   thrust beside parked ships with the range's duties on, is killed and restored, and ends in
  *                   the state of the host that was handed the `Universe` itself;
- *   by its size     68 members: the 64 a host reaches (four of them a holder's `docked`, `undocked`, `welded` and
- *                   `restored`: requests universe-directory-28, -26 and -25 item 3, the first report of a host
- *                   that restored the islands of one that was gone), and the four the island's stream asks of the one writer and
+ *   by its size     69 members: the 65 a host reaches (five of them a holder's `docked`, `undocked`, `welded`,
+ *                   `restored` and `commit`: requests universe-directory-28, -26 and -25 item 3, the first report of a
+ *                   host that restored the islands of one that was gone, and the first touch of a reserved copy,
+ *                   group B (i)), and the four the island's stream asks of the one writer and
  *                   of its time where the host stands (`DIRECTORY_PORT_STREAM`: request universe-directory-25).
  *                   A member more or less changes the number in this file.
  *
@@ -48,12 +49,12 @@ const HANDED_TO: Record<string, readonly string[]> = {
 };
 
 describe('the directory port: what a host reaches of its directory (the seam, stages 1 and 2)', () => {
-  it('has 68 members: 30 calls, 20 tables and fields (four of them the stream\'s), 18 calls of a holder', () => {
+  it('has 69 members: 30 calls, 20 tables and fields (four of them the stream\'s), 19 calls of a holder', () => {
     expect(DIRECTORY_PORT_CALLS.length).toBe(30);
     expect(DIRECTORY_PORT_FIELDS.length).toBe(20);
-    expect(DIRECTORY_PORT_HOLDER_CALLS.length).toBe(18);
-    expect(DIRECTORY_PORT_MEMBERS.length).toBe(68);
-    expect(new Set(DIRECTORY_PORT_MEMBERS).size).toBe(68);
+    expect(DIRECTORY_PORT_HOLDER_CALLS.length).toBe(19);
+    expect(DIRECTORY_PORT_MEMBERS.length).toBe(69);
+    expect(new Set(DIRECTORY_PORT_MEMBERS).size).toBe(69);
     expect([...DIRECTORY_PORT_STREAM]).toEqual(['durableSeq', 'up', 'wall', 'writeSeq']);
     for (const member of DIRECTORY_PORT_STREAM) expect(DIRECTORY_PORT_FIELDS).toContain(member);
   });
@@ -150,9 +151,10 @@ describe('the directory port: what a host reaches of its directory (the seam, st
 
   it('the proxy throws where a host would reach beyond the port', async () => {
     const rg = await hostRig(undefined, { port: 'strict' });
-    const beyond = rg.host.u as unknown as { connect(accountId: string): unknown; holder: { commit(...args: unknown[]): unknown }; rules: unknown };
+    // (Every call of `HolderCalls` is on the port since the host says the first touch, `holder.commit`: the call beyond it is one no holder has.)
+    const beyond = rg.host.u as unknown as { connect(accountId: string): unknown; holder: { weld(...args: unknown[]): unknown }; rules: unknown };
     expect(() => beyond.connect('ann')).toThrow(/reached "connect", which is not a member of DirectoryPort/);
-    expect(() => beyond.holder.commit('i', 0, 'v')).toThrow(/reached "holder\.commit"/);
+    expect(() => beyond.holder.weld('i', 0, 'v')).toThrow(/reached "holder\.weld"/);
     expect(() => void (beyond.rules = {})).toThrow(/set "rules"/);
     rg.host.dispose();
   });

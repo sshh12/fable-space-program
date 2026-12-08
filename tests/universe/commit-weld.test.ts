@@ -164,4 +164,47 @@ describe('a committed copy is the island\'s in its bytes too (request universe-d
     expect(island.member(middle)?.protected).toBe(false);
     rg.host.dispose();
   }, 120_000);
+
+  // GROUP B (i): THE FIRST TOUCH COMMITS A RESERVED COPY (`UniverseHost.firstTouch`). The same three covers, NOT
+  // committed by the case: the host commits each when the island's advance touches it, the copies of one advance
+  // together (none a clearing pair of another), and the pile welds. Until this nothing at the host called `commit`,
+  // and debris that entered by value and touched stayed a reserved copy.
+  rule(['U4.firstTouch', 'U4.firstTouch.together'], 'THE FIRST TOUCH COMMITS: three covers entered by value, granted and never committed by anybody but the host, meet; the host commits each one the advance touched (its row the island\'s, the island told it is committed), none a clearing pair of another, and the pile welds by the rule `contact`', async () => {
+    const rg = await hostRig(rulesWith({ contact: { contactPairBudget: 1 } }), { recordOps: true, padDuties: false });
+    const cover = shedPieces(setup(rg.defs))[0]!;
+    rg.ship('alpha', 'ann', v3.zero(), v3.zero(), CAPSULE);
+    const ids = {} as Ids;
+    for (let k = 0; k < COVERS.length; k++) {
+      const v = coverAt(rg, cover, COVERS[k]!, ALONG[k]!, CLOSING[k]!);
+      ids[COVERS[k]!] = v.id;
+      rg.host.enter(v, rg.earth, rg.u.liveTick());
+    }
+    const pieces = Object.values(ids);
+    const { islandId, island } = rg.seat('ann', 'alpha');
+    const welds: MergedFragment[] = [];
+    rg.host.listener = {
+      ...rg.host.listener,
+      advanced: (id: string, report: AdvanceReport) => {
+        if (id === islandId && report.merged) welds.push(...report.merged);
+      },
+    };
+    await rg.fly(1);
+    const record = rg.u.islands.get(islandId)!;
+    for (const id of pieces) expect(record.copies.get(id)?.reservation, id).toBe('granted');
+    // NOTHING TOUCHED YET: nothing is committed.
+    for (const id of pieces) expect(rg.u.vessels.get(id)!.status, id).toBe('passive');
+    await rg.fly(10);
+    const committed = (rg.storage.batches.flatMap((b) => b.writes) as { kind: string; vesselId?: string; result?: string }[]).filter((w) => w.kind === 'reservation' && w.result === 'committed').map((w) => w.vesselId!);
+    // THE THREE WERE TOUCHED AND COMMITTED BY THE HOST, each once; the island was told each time; no clearing pair among them.
+    expect([...committed].sort()).toEqual([...pieces].sort());
+    const told = rg.journal(islandId).filter((r) => r.kind === 'input' && (r.input as { kind: string; state?: string }).kind === 'reservation' && (r.input as { state: string }).state === 'committed');
+    expect(told.length).toBe(pieces.length);
+    expect([...record.clearing.keys()].filter((key) => pieces.some((id) => key.includes(id)))).toEqual([]);
+    // AND THE PILE WELDS.
+    expect(welds.length, 'welds of the covers').toBeGreaterThan(0);
+    for (const w of welds) expect(w.rule).toBe('contact');
+    for (const id of pieces) expect(rg.u.vessels.get(id)!.status === 'unattended' || rg.u.vessels.get(id)!.status === 'tombstone', id).toBe(true);
+    expect(island.member('alpha')).not.toBeNull();
+    rg.host.dispose();
+  }, 120_000);
 });

@@ -540,8 +540,11 @@ export function requestReservation(u: UniverseCore, islandId: string, epoch: num
 /**
  * COMMIT. The first force, contact, capture, transfer or command on the reserved vessel: its head becomes
  * the island's tick and the island holds it from now on. Unconditional for the reservation holder.
+ * `together`: the copies committed for the same touch (`UniverseHost.firstTouch`: one advance touched them): none
+ * of them is a clearing pair of this one (U5 is for ships PARKED inside each other; copies the island holds in
+ * contact met there, and turning their contact off would let them pass through each other).
  */
-export function commit(u: UniverseCore, islandId: string, epoch: number, vesselId: string): ClaimAnswer {
+export function commit(u: UniverseCore, islandId: string, epoch: number, vesselId: string, together: ReadonlySet<string> | null = null): ClaimAnswer {
   const island = u.islandRec(islandId);
   const rec = u.vessels.get(vesselId);
   if (!island || !rec) return { ok: false, reason: 'No such island or vessel' };
@@ -598,6 +601,7 @@ export function commit(u: UniverseCore, islandId: string, epoch: number, vesselI
   // contact between the two is off until they are clear. The later arrival is the one that was parked second.
   if (!ruleOff('U5.claimed')) {
     for (const copyId of [...island.copies.keys()].sort()) {
+      if (together !== null && together.has(copyId) && !ruleOff('U4.firstTouch.together')) continue;
       const other = u.vessels.get(copyId);
       const sep = other ? u.separation(rec, other, island.tick) : null;
       if (other && sep && sep.distance < rec.radius + other.radius) beginClearing(u, island, rec, other);

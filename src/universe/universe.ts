@@ -66,7 +66,8 @@ export interface HolderCalls {
   report(islandId: string, epoch: number, tick: number, reports: readonly VesselReport[], thresholdWatch?: boolean): boolean;
   acceptInput(islandId: string, epoch: number, stampTick: number, islandTick: number, budget?: StepBudget): InputAcceptance;
   reserve(islandId: string, epoch: number, vesselId: string): ClaimAnswer;
-  commit(islandId: string, epoch: number, vesselId: string): ClaimAnswer;
+  /** `together`: the copies the holder commits for the same touch (`claims.commit`: none is a clearing pair of another). */
+  commit(islandId: string, epoch: number, vesselId: string, together?: readonly string[]): ClaimAnswer;
   /** `measured`: the gap and the closing speed to the nearest member as the island's host measured them (`Island.reach`); null: the directory's rows give them. */
   admit(islandId: string, vesselId: string, measured: { gap: number; closingSpeed: number } | null, epoch: number): ClaimAnswer;
   release(islandId: string, vesselId: string, epoch: number): boolean;
@@ -342,7 +343,7 @@ export class Universe extends UniverseCore {
     report: (islandId, epoch, tick, reports, thresholdWatch = false) => this.report(islandId, epoch, tick, reports, thresholdWatch),
     acceptInput: (islandId, epoch, stampTick, islandTick, budget) => this.acceptInput(islandId, epoch, stampTick, islandTick, budget),
     reserve: (islandId, epoch, vesselId) => this.reserve(islandId, epoch, vesselId),
-    commit: (islandId, epoch, vesselId) => this.commit(islandId, epoch, vesselId),
+    commit: (islandId, epoch, vesselId, together) => this.commit(islandId, epoch, vesselId, together),
     admit: (islandId, vesselId, measured, epoch) => (this.holds(islandId, epoch, 'admit') ? this.admit(islandId, vesselId, measured) : { ok: false, reason: 'Fenced' }),
     release: (islandId, vesselId, epoch) => this.holds(islandId, epoch, 'release') && this.release(islandId, vesselId),
     toReduced: (vesselId, measuredDebris, epoch) => this.holds(this.vessels.get(vesselId)?.islandId ?? null, epoch, 'toReduced') && this.toReduced(vesselId, measuredDebris),
@@ -480,8 +481,8 @@ export class Universe extends UniverseCore {
     return this.done(requestReservation(this, islandId, epoch, vesselId));
   }
 
-  commit(islandId: string, epoch: number, vesselId: string): ClaimAnswer {
-    return this.done(commit(this, islandId, epoch, vesselId));
+  commit(islandId: string, epoch: number, vesselId: string, together?: readonly string[]): ClaimAnswer {
+    return this.done(commit(this, islandId, epoch, vesselId, together ? new Set(together) : null));
   }
 
   toPassive(vesselId: string): boolean {
