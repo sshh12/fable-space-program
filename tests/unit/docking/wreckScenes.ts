@@ -2,13 +2,31 @@
  * Scenes of wreckage for the weld rules (tests/unit/docking/pile.test.ts, tools/sim/pileCost.ts): the pieces the
  * mission stack sheds when it is staged, as pieces of other wrecks; a stack of apex covers that touch; the cloud
  * of 200 pieces beside a piloted craft.
+ *
+ * AND TWO SHARED SCENES FOR OTHER PACKAGES (contact-docking's builder 10, the lead's item 2; their guarantees are held by
+ * tests/unit/docking/wreckScenes.test.ts on an island flown as a server flies one, `recordOps` and `compactOutcomes`
+ * on). Each is a `SharedScene`: its members (the vessel and, for the piloted craft, `PILOT` at the helm, attended), the
+ * rules it is flown under and its length; `islandOf` makes the island.
+ *  - `wreckOfTens`, "A WRECK OF TENS OF OUTCOMES": a piloted craft and 34 pieces of wreckage THAT START APART (every two
+ *    at least `TENS_START_GAP` m apart) AND MEET A FEW AT A TIME - GUARANTEED: MORE THAN 50 OUTCOMES AND FEWER THAN 200,
+ *    of at least 20 members and of the piloted craft too; no second of the flight with more outcome bytes than HALF
+ *    THE RULES' `limits.downstreamBytesPerSecond` (a pilot's link at the rules' rate carries it with room); nothing
+ *    destroyed, broken or welded; no member added or taken away by the flight.
+ *  - `pileTheWeldRuleTakes`, "A PILE THE WELD RULE TAKES": with the pair budget stated (`PILE_PAIR_BUDGET`, 1) -
+ *    GUARANTEED: IT WELDS AT LEAST ONCE (at the first control tick: the panel into the tower, the panel's id retired), AND
+ *    A WELDED PIECE IS RE-BROKEN (within the first second, by a collision: the panel again, as `pile~fairing#panel0~2`).
+ * HOW THE MEMBERS ENTER, EXACTLY: by `Island.add` (or the island's `add` input), which leaves a member's reservation
+ * 'none'. A member entered through `UniverseHost.enter` is an admitted copy the island is told is reserved ('granted'),
+ * and nothing tells it the reservation is over (request universe-directory-35): the weld rule never takes it, so the
+ * pile does not weld that way until that request is answered. The wreck of tens of outcomes needs no weld.
  */
 import { DEFAULT_UNIVERSE_RULES, type UniverseRules } from '@/core/contracts/net';
 import { Prng } from '@/core/math/hash';
+import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import type { ContactTuning } from '@/sim/contact/tuning';
 import { createIsland, isDebris, type Island, type IslandDeps } from '@/sim/island';
-import { cloneVessel, computeMassProps, type Vessel } from '@/sim/vessel';
+import { cloneVessel, computeMassProps, vesselClearance, type Vessel } from '@/sim/vessel';
 import { singleCraftVesselId } from '@/sim/vessel/ids';
 import { input, islandAt, orbiter, PILOT, TICK0, type Setup } from '../sim-island/helpers';
 
@@ -74,4 +92,113 @@ export function cloud(deps: IslandDeps, pieces: readonly Vessel[], spacing: numb
     island.add(debrisOf(light[k % light.length]!, `wreck-${String(k).padStart(3, '0')}`, at, { x: 0.6 * (rng.next() - 0.5), y: 0.6 * (rng.next() - 0.5), z: 0.6 * (rng.next() - 0.5) }, { x: 0.2 * (rng.next() - 0.5), y: 0, z: 0.2 * (rng.next() - 0.5) }));
   }
   return island;
+}
+
+// ------------------------------------------------------------------------------------ the shared scenes
+
+/** A member of a shared scene: the vessel as it enters, and the pilot at its helm (attended) when it has one. */
+export interface SceneMember {
+  vessel: Vessel;
+  pilot?: string;
+}
+
+/** A shared scene: its members, the rules it is flown under, and how long it is flown, ticks. */
+export interface SharedScene {
+  members: SceneMember[];
+  rules: UniverseRules;
+  ticks: number;
+}
+
+/**
+ * An island of a shared scene: every member put in by `Island.add` (no reservation), the pilot seated and attended;
+ * nothing else set. The island takes THE SCENE'S OWN VESSELS and steps them: a scene is flown once (make it again for
+ * another flight).
+ */
+export function islandOf(deps: IslandDeps, scene: SharedScene): Island {
+  const island = createIsland({ ...deps, rules: scene.rules }, { id: 'i-1', tick: TICK0 - 5, bodyId: 'earth' });
+  for (const m of scene.members) island.add(m.vessel, m.pilot ? { pilot: m.pilot, attended: true } : {});
+  return island;
+}
+
+/** Put `b` along +x from `a` so that their colliders are `gap` apart, to a micrometre (the two as they are otherwise). */
+function apartAlongX(a: Vessel, b: Vessel, gap: number): void {
+  for (let i = 0; i < 40 && Math.abs(vesselClearance(a, b) - gap) > 1e-6; i++) b.r.x += gap - vesselClearance(a, b);
+}
+
+/**
+ * THE WRECK OF TENS OF OUTCOMES (`wreckOfTens`): a piloted capsule (`alpha`, `PILOT` at its helm, at the orbit's point)
+ * and 34 pieces of wreckage of other wrecks (apex covers of 60 kg, fairing panels of 1.5 t, escape towers of 3.8 t:
+ * `shedPieces`, level) THAT START APART - every piece at least `TENS_START_GAP` from every other and from the capsule -
+ * AND MEET A FEW AT A TIME: `TENS_PAIRS` pairs of pieces, each pair 40 m from the next and from the capsule, closing at
+ * `TENS_CLOSING` m/s, the k-th pair touching about (1 + `TENS_EVERY` k) s in; and two covers drifting onto the capsule at
+ * 0.3 m/s, touching it at about 3 s and 9 s. Nothing is moved by value after the start; nothing is broken (every
+ * meeting is slower than the parts' crash tolerances). Flown `ticks` (15 s).
+ */
+export const TENS_CLOSING = 0.5;
+export const TENS_START_GAP = 0.4;
+/** The pairs of pieces of the wreck of tens of outcomes, and the seconds between two meetings. */
+export const TENS_PAIRS = 16;
+export const TENS_EVERY = 0.6;
+export function wreckOfTens(s: Setup, pieces: readonly Vessel[]): SharedScene {
+  const light = pieces.filter((p) => p.mp.mass <= 5000);
+  const members: SceneMember[] = [];
+  const capsule = orbiter(s.defs, 'alpha', 7, EARTH_MU, LEO);
+  members.push({ vessel: capsule, pilot: PILOT });
+  const level = (v: Vessel): Vessel => {
+    v.q = quat.identity();
+    return v;
+  };
+  for (let k = 0; k < TENS_PAIRS; k++) {
+    const meets = 1 + TENS_EVERY * k;
+    const at = { x: 40 * (1 + (k % 4)), y: 40 * Math.floor(k / 4), z: 0 };
+    const a = level(debrisOf(light[(2 * k) % light.length]!, `wreck-a${String(k).padStart(2, '0')}`, at, { x: TENS_CLOSING / 2, y: 0, z: 0 }));
+    const b = level(debrisOf(light[(2 * k + 1) % light.length]!, `wreck-b${String(k).padStart(2, '0')}`, v3.add(at, { x: 15, y: 0, z: 0 }), { x: -TENS_CLOSING / 2, y: 0, z: 0 }));
+    apartAlongX(a, b, TENS_CLOSING * meets);
+    members.push({ vessel: a }, { vessel: b });
+  }
+  // Two covers onto the capsule: from below along y, and from the side along z.
+  const cover = light[0]!;
+  const below = debrisOf(cover, 'wreck-c0', { x: 0, y: -20, z: 0 }, { x: 0, y: 0.3, z: 0 });
+  for (let i = 0; i < 4; i++) below.r.y += -0.3 * 3 + vesselClearance(capsule, below);
+  const side = debrisOf(cover, 'wreck-c1', { x: 0, y: 0, z: 20 }, { x: 0, y: 0, z: -0.3 });
+  for (let i = 0; i < 4; i++) side.r.z += 0.3 * 9 - vesselClearance(capsule, side);
+  members.push({ vessel: below }, { vessel: side });
+  return { members, rules: DEFAULT_UNIVERSE_RULES, ticks: 15 * 120 };
+}
+
+/**
+ * THE PILE THE WELD RULE TAKES (`pileTheWeldRuleTakes`): a piloted capsule (`alpha`, `PILOT`) 60 m off; three pieces of
+ * ONE wreck ('pile') that touch - an escape tower of 3.8 t, a fairing panel of 1.5 t against its side and an apex cover
+ * of 60 kg against another side, each 2 mm in it (TWO PAIRS IN CONTACT from the first step); and the capsule adapter of
+ * 12 t of another wreck coming at the tower's far side at `PILE_STRIKE` m/s, a metre short of it at the start. Under the
+ * rules' `contactPairBudget` stated at `PILE_PAIR_BUDGET` THE PANEL IS WELDED INTO THE TOWER at the first control tick
+ * (the slower pair; the heavier stays); the adapter then strikes the tower and the g rule CUTS THE JOINT THE WELD MADE
+ * (the panel's own 12 g): the panel BREAKS OFF AGAIN as a new craft under the id of its generation, `pile~fairing#panel0~2`
+ * (its derived id is the retired one: the two are of one wreck). Flown `ticks` (6 s).
+ */
+export const PILE_PAIR_BUDGET = 1;
+export const PILE_STRIKE = 12;
+export function pileTheWeldRuleTakes(s: Setup, pieces: readonly Vessel[], strike = PILE_STRIKE): SharedScene {
+  const cover = pieces[0]!;
+  const panel = pieces.find((p) => p.mp.mass > 1000 && p.mp.mass <= 2000)!;
+  const tower = pieces.find((p) => p.mp.mass > 3000 && p.mp.mass <= 5000)!;
+  const heavy = pieces.find((p) => p.mp.mass > 10000)!;
+  const level = (v: Vessel): Vessel => {
+    v.q = quat.identity();
+    return v;
+  };
+  const members: SceneMember[] = [{ vessel: orbiter(s.defs, 'alpha', 7, EARTH_MU, LEO, { x: 0, y: -60, z: 0 }), pilot: PILOT }];
+  // OF ONE WRECK ('pile'): the tower; a fairing panel against its +x side 2 mm in it, sliding at 1 cm/s (the slower pair:
+  // the panel is welded into the tower, the heavier); a cover against its +z side at 6 cm/s.
+  const base = level(debrisOf(tower, 'pile', v3.zero()));
+  const slab = level(debrisOf(panel, 'pile', { x: 8, y: 0, z: 0 }, { x: 0, y: 0.01, z: 0 }));
+  apartAlongX(base, slab, -0.002);
+  const lid = level(debrisOf(cover, 'pile', { x: 0, y: 0, z: 8 }, { x: 0, y: 0.06, z: 0 }));
+  for (let i = 0; i < 40 && Math.abs(vesselClearance(base, lid) + 0.002) > 1e-6; i++) lid.r.z += -0.002 - vesselClearance(base, lid);
+  members.push({ vessel: base }, { vessel: slab }, { vessel: lid });
+  // The capsule adapter of 12 t of another wreck, from -x onto the tower's other side, a metre short of it.
+  const striker = level(debrisOf(heavy, 'striker', { x: -20, y: 0, z: 0 }, { x: strike, y: 0, z: 0 }));
+  for (let i = 0; i < 40 && Math.abs(vesselClearance(striker, base) - 1) > 1e-6; i++) striker.r.x -= 1 - vesselClearance(striker, base);
+  members.push({ vessel: striker });
+  return { members, rules: wreckRules({ contactPairBudget: PILE_PAIR_BUDGET }), ticks: 6 * 120 };
 }
