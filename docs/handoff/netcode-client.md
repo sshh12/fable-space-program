@@ -68,6 +68,15 @@ STATE (the newest line is the truth):
   cut's grid, the island given it at its tick) and counts it `rateWords.above`, never asks; held by cutRing.test (the ring at
   1,000x and 10,000,000x within its bound 184) and replica.test's "STAND AT AN EARLIER TICK" (10,000,000x, `landings.guarded` 0).
   warp.test, cruise.test, cutRing.test, carrier.test green on the overlay (`b14/words-*.log`, carrier 31 of 31).
+- COMMITTED **39c19556** (item 4). ITEM 2b TRACED - NOT THE STREAM'S, NOT THE REPLICA'S, NOT THE TWO PILOTS' FAULT: THE ISLAND'S
+  STEP IS NOT A FUNCTION OF ITS BYTES in the pile's ground contact. Reproduced on HEAD 39c19556 (`b14/pile-h22-*.log`;
+  builder 17's probe run with `PILE_TAG` - MY FIRST TWO RUNS LEFT IT UNSET AND OVERWROTE builder 17's scratch
+  `b17/pileTrace-head.txt`): 22 m compact 61 of 1,504, stated 92 of 1,478 unexplained. First `i1@..36471`, the pilot's lander
+  in ground contact (contact.maxForce 18,823 N), no pair contact, state forms at every control tick: the last bits of v, q, w,
+  aero, gLoad, properAccel, contact.maxForce. THE SERVER'S OWN BYTES of ..467 to ..470, decoded (client deps or the host
+  island's own, predict or authoritative) and stepped to ..471, are not the server's ..471 (`b14/pile-probe-3.txt`; the probe
+  is `b14/probes/dockProbe.test.ts` with `PROBE_IMPORT`, `PROBE_BOT`, run by `b14/vitest.config.ts`). REQUEST contact-docking-13
+  FILED.
 - FOR THE UNIVERSE'S BUILDER (seen, not mine): the working tree's src/universe/messages.ts (uncommitted) gives `IslandStream` a
   member `carry`: the harness's `CarrierStream` (its private `carry`) and its constructor call (server.ts:483) do not typecheck
   against it (TS2416, TS4114, TS2769). When the universe's stream carries the inputs itself, the harness flies it and
