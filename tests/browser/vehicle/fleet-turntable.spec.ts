@@ -14,6 +14,10 @@ import { heroSettled, hooks, key } from '../app/menuDriver';
 
 test.skip(process.env.FLEET_TURNTABLE !== '1', 'set FLEET_TURNTABLE=1');
 
+/** `FLEET_TURNTABLE_ONLY=<vehicle,...>`: a picture of these crafts only; `FLEET_TURNTABLE_DIR=<dir>`: under out/screens/<dir>/<vehicle>/ instead. */
+const ONLY = (process.env.FLEET_TURNTABLE_ONLY ?? '').split(',').filter((s) => s.length > 0);
+const DIR = process.env.FLEET_TURNTABLE_DIR ?? '';
+
 test('every craft of the menu on its turntable', async ({ page }) => {
   test.setTimeout(900_000);
   await openPage(page, '/?mute=1&calibrate=0', { timeoutMs: 300_000 });
@@ -30,7 +34,11 @@ test('every craft of the menu on its turntable', async ({ page }) => {
     const vehicle = h.display!.vehicleId;
     if (seen.includes(vehicle)) break;
     seen.push(vehicle);
-    const s = await saveScreenshot(page, `fleet-models/${vehicle}`, 'menu-turntable');
+    if (ONLY.length > 0 && !ONLY.includes(vehicle)) {
+      await key(page, 'ArrowDown');
+      continue;
+    }
+    const s = await saveScreenshot(page, DIR ? `${DIR}/${vehicle}` : `fleet-models/${vehicle}`, 'menu-turntable');
     console.log(`[turntable] ${vehicle} on ${h.display!.padId}: ${s.file} mean ${s.stats.meanLuma.toFixed(1)} (focus ${h.focus})`);
     await key(page, 'ArrowDown');
   }

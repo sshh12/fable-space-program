@@ -610,13 +610,21 @@ export const stageTank: PartGenerator = ({ def, params, defs }) => {
   // casts no shadow.
   const models: Record<string, PartModel> = { body };
   if (decalRegions.length === 0) return { models, pose: staticPose };
+  // A patch's columns are chords of its arc, 4 mm over the skin: a chord of c metres dips c^2 / (8 r) under the
+  // arc between its ends, and where it dips under the skin the skin covers the ink (a column of 0.25 m dips 6.5
+  // mm on a stage of 1.1 m radius: the lettering breaks into dashes, one at each column's edge). `markingsSag`
+  // (m) is the most a column may dip, at every LOD; absent, the columns are 0.25, 0.5 and 1.5 m long by LOD.
+  const markingsSag = P.num('markingsSag', 0);
+  const markR = R + 0.004;
+  const columnMax = markingsSag > 0 ? Math.sqrt(8 * markR * markingsSag) : Infinity;
   const markings = buildModel(`${def.id}.markings`, (b) => {
     b.mat('decal-cut').masks(0, 1, 0, 0);
     for (const r of decalRegions) {
-      const n = Math.max(2, Math.round(((r.phi1 - r.phi0) * R) / b.pick(0.25, 0.5, 1.5)));
+      const arc = (r.phi1 - r.phi0) * R;
+      const n = Math.max(2, Math.round(arc / b.pick(0.25, 0.5, 1.5)), Math.ceil(arc / columnMax));
       const rows = Math.max(1, Math.round((r.y1 - r.y0) / b.pick(1, 2, 8)));
-      const p = Profile.at(R + 0.004, r.y0).mark('m0');
-      for (let j = 1; j <= rows; j++) p.to(R + 0.004, r.y0 + ((r.y1 - r.y0) * j) / rows);
+      const p = Profile.at(markR, r.y0).mark('m0');
+      for (let j = 1; j <= rows; j++) p.to(markR, r.y0 + ((r.y1 - r.y0) * j) / rows);
       p.mark('m1');
       lathe(b, p, {
         phis: uniformPhis(n, r.phi0, r.phi1),
