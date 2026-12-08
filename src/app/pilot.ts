@@ -21,6 +21,13 @@ export interface PilotDriver {
    * enters no craft and the mission is the one the launched craft carries: the caller names it.
    */
   start(mission?: ScenarioDef): void;
+  /**
+   * `start` for the frame loop, which must not throw (B28 of docs/qa/v2/trailer-platform-feedback.md): where the
+   * pilot cannot fly the mission (`createMissionPilot` refuses it: a scenario without a target body, a launch site
+   * the library does not have) it stays disengaged and `onRefused` is told why, ONCE PER MISSION: a caller that
+   * asks every frame hears of a refusal once. The test API's `start` still throws to its caller.
+   */
+  startOrReport(mission: ScenarioDef | undefined, onRefused: (message: string) => void): void;
   stop(): void;
   /** The control-tick callback for `Sim.advance` while engaged, else undefined. */
   readonly onControlTick: (() => void) | undefined;
@@ -39,6 +46,8 @@ export function createPilotDriver(defs: DefLibrary, sim: LocalSession): PilotDri
   let engaged = false;
   let prevUt = 0;
   let spentMs = 0;
+  /** The missions the pilot refused (by scenario id), each reported once. */
+  const refused = new Set<string>();
 
   const tick = (): void => {
     if (!engaged || !pilot) return;
@@ -47,6 +56,14 @@ export function createPilotDriver(defs: DefLibrary, sim: LocalSession): PilotDri
     sim.setControls(pilot.update(s, sim.commands, s.simUt - prevUt));
     prevUt = s.simUt;
     spentMs += performance.now() - t0;
+  };
+
+  const start = (mission?: ScenarioDef): void => {
+    if (engaged) return;
+    // The pilot starts in the phase that fits the state it finds, so a fresh one is made for every start.
+    pilot = createMissionPilot(defs, mission ?? sim.scenario);
+    prevUt = sim.peek().simUt;
+    engaged = true;
   };
 
   return {
@@ -59,12 +76,16 @@ export function createPilotDriver(defs: DefLibrary, sim: LocalSession): PilotDri
     get onControlTick() {
       return engaged ? tick : undefined;
     },
-    start(mission) {
-      if (engaged) return;
-      // The pilot starts in the phase that fits the state it finds, so a fresh one is made for every start.
-      pilot = createMissionPilot(defs, mission ?? sim.scenario);
-      prevUt = sim.peek().simUt;
-      engaged = true;
+    start,
+    startOrReport(mission, onRefused) {
+      const scenario = mission ?? sim.scenario;
+      if (engaged || refused.has(scenario.id)) return;
+      try {
+        start(scenario);
+      } catch (e) {
+        refused.add(scenario.id);
+        onRefused(`pilot: the scripted pilot cannot fly "${scenario.id}": ${e instanceof Error ? e.message : String(e)}`);
+      }
     },
     stop() {
       engaged = false;

@@ -1,6 +1,6 @@
 # trailer-upstream: the trailer effort's bundle merged into main (running state)
 
-STATE (always true): started 2026-12-07; step 1 (bugfixes) under way: B01, B02, B36 committed; B28 not yet.
+STATE (always true): started 2026-12-07; step 1 (bugfixes) committed (B01, B02, B36, B28); step 2 (assets) next.
 Bundle: C:\dev\fable-trailer\out\trailer\upstream\ as of 2026-12-06 15:13 (report.json: no worktree file is newer;
 not regenerated). Decisions: docs/qa/v2/trailer-platform-feedback.routing.md.
 
@@ -40,6 +40,13 @@ not regenerated). Decisions: docs/qa/v2/trailer-platform-feedback.routing.md.
   countdowns while the time warp ...' (the limit exactly: shown; 0.1 % faster: both '—', the rest unchanged; the
   15-day orbit at x1e6 / x1e7 '—', at x1e5 shown; no period: no rule) and 'keeps the orbit panel's countdown slot
   one fixed width in both layouts' (both red before).
+- B28 (not in the bundle; written here): `PilotDriver.startOrReport(mission, onRefused)` in src/app/pilot.ts - the
+  frame loop's start: a mission `createMissionPilot` refuses (no target body) leaves the pilot disengaged and is
+  reported ONCE per mission; src/app/game.ts calls it at both places (`&pilot=1` on the direct path, about line
+  1215, and the menu path's hand-over) with `refusePilot`: `reportError` (= `__test.errors`) and a HUD note. The
+  test API's `__test.pilot.start()` still throws to its caller (a test asked; it hears why). Test:
+  tests/unit/app/pilot.test.ts (a target-less pad scenario: start throws, startOrReport three frames = one report,
+  disengaged; then lunar-direct engages). The bundle's own suggestion of a target-less ascent pilot is not built.
 - Pre-existing red seen at the first at-head run (f2c3ee13, tests/unit/session + tests/unit/fakes: 363 of 364):
   tests/unit/fakes/deprecated.test.ts 'no file looks a vehicle definition up by a value' - `src/app/menu.ts:894:
   const vehicle = mission ? defs.vehicles[mission.vehicle] : undefined;`. Not of this merge (the feedback's 3.1

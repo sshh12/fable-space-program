@@ -565,7 +565,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
         // `&pilot=1` on the menu path: the scripted pilot flies the mission the launch carried from here (the
         // session's scenario is the universe's, which enters no craft and has no pilot's plan).
         const mission = missionId !== null ? defs.scenarios[missionId] : undefined;
-        if (settings.pilot && mission) pilot.start(mission);
+        if (settings.pilot && mission) pilot.startOrReport(mission, refusePilot);
       },
       leaveFlight() {
         hand = null;
@@ -783,6 +783,15 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
 
   // ------------------------------------------------------------------------------------------ frame state
   const pilot = createPilotDriver(defs, sim);
+  /**
+   * `&pilot=1` for a mission the scripted pilot cannot fly (a scenario without a target body): never a throw inside
+   * the frame loop (B28 of docs/qa/v2/trailer-platform-feedback.md). The refusal is an error of the page
+   * (`__test.errors`) and a note on the HUD, once; the craft stays the player's.
+   */
+  const refusePilot = (message: string): void => {
+    reportError(message);
+    hud.notify('Test pilot cannot fly this mission');
+  };
   let snapshot = sim.snapshot();
   let view: ViewFrame = views.update(snapshot, { yaw: 0, pitch: 0, zoom: 1 }, 0);
   // `?deterministic=1` / `?paused=1`: from the first frame (settings.ts). The simulation then never leaves the
@@ -1202,7 +1211,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       else whileLoading(realDt);
       // The game begins with the first frame after the screen has gone (on the menu path: the title; the
       // scripted pilot then takes the craft where the transit hands it over).
-      if (!loading.active && settings.pilot && !menu) pilot.start();
+      if (!loading.active && settings.pilot && !menu) pilot.startOrReport(undefined, refusePilot);
     }
     if (frames === 0) {
       bootTimeline.firstFrame = performance.now();
