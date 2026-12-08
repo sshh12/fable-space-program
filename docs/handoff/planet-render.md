@@ -11,9 +11,15 @@ hour; the STATE section is always true.
   data (data/defs/render/<giant>.atmosphere.json, <giant>.deck.json; the giants' `render.atmosphere`; six credit
   entries) and the giants feature (src/render/giants: the deck in the G-buffer, the rings) with unit tests;
   1c6eeb91 the giants lab (labs/giants), the specs (tests/browser/giants), the registration in labs/integration.
-- **Proven:** unit tests only so far (tests/unit/giants, tests/unit/atmosphere, the library's credits: green). No
-  picture yet; the golden flight not yet flown on 5f76e91a (it touches data/defs/bodies: next heavy job after the
-  image gate's before-run, which is flying on 37b2af9b, before any page change of mine).
+- **Proven:** unit tests (tests/unit/giants, tests/unit/atmosphere, the library's credits: green). THE GOLDEN
+  FLIGHT on the export of 9af70500 (HEAD, with 5f76e91a's body files): 38 of 39, the one red the tile-identity
+  line that waits for the user (out/scratch/planet-render/mission-cc0d30a5.log). THE IMAGE GATE BEFORE any page
+  change of mine (on 37b2af9b, out/scratch/planet-render/gate-before-beea31b0.log, pictures in
+  out/screens/planet-render/baselines-before-37b2af9b/): **29 of 33 the same; NOT leo-night / leo-nadir-night
+  (both the same there) but pad-noon (8,185 px, max 162 levels, mean 0.0704, p99.9 17), pad-sunset (5,945 px,
+  max 106, mean 0.0238, p99.9 7), shoreline (16,498 px, max 163, mean 0.1534, p99.9 47) and sweep-app-pad (mean
+  0.0431 against 0.02, p99.9 11, max 116, 0.5 % of pixels) differ**: other builders' work in progress on that
+  HEAD. The after-run is compared with these. No picture of mine yet.
 - **Found so far (each has its request):**
   1. **core-14 (blocking for a right deck):** the render core's lighting measures every pixel against the SPHERE
      of `BodyDef.radius`; on an oblate deck that puts Jupiter's equator 1,581 km above the shell's ground (outside
