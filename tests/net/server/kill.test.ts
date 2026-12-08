@@ -30,6 +30,13 @@
  *     AND EACH ISLAND'S STATE IS THE STORE'S (review 1, finding 8): while the process is down the store is read and
  *     replayed in the suite's own process (./replay.ts), and the new process's islands are held to that replay by
  *     tick and hash; no vessel is in two islands' checkpoints, or in a checkpoint and by value outside every island;
+ *     1c. AND THE ISLAND IS THE ONE THAT WAS KILLED (builder 18, the lead's item 2: the universe found that a restored
+ *     island of a shared host can differ from the island that was lost; check 1b holds a restore to a restore - the
+ *     replay outside runs the same restore - and cannot see that): from half a second before the point's target to the
+ *     kill the suite reads the flight's island as the process that is about to die states it (`/ops.json`, every
+ *     `TWIN_EVERY_MS`: its tick and hash between two passes), and where a read fell on the restore's tick the restored
+ *     island's hash must be that one. (A twin a second of flight LATER is not to be had here: the island that was
+ *     killed does not fly on, and what flies on is a restore; the universe's restore lane flies one in process.)
  *  2. AT MOST 250 ms ARE RE-RUN: the restored tick of the ascending island is no more than 250 ms (and the commit
  *     that was under way) behind the last frame its client was sent, and never before a tick the client was
  *     told is durable;
@@ -88,6 +95,51 @@ function seeded(seed: number): () => number {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/** How often the never-killed twin reads the process's island, ms (a pass is a control tick, 33 ms: most passes' ends are read). */
+const TWIN_EVERY_MS = 20;
+
+/** THE NEVER-KILLED TWIN (check 1c): the flight's island as the process that is about to die states it, by tick. */
+interface Twin {
+  /** The island's hash at each pass end read (`/ops.json`: the island between two passes), by its tick. */
+  at: Map<number, string>;
+  reads: number;
+  /** A read in flight when the process died (it fails with the process). */
+  cut: number;
+  /** A read that failed while the process was alive (the reads end there). */
+  error: string | null;
+  stop(): void;
+}
+
+function startTwin(vesselId: string): Twin {
+  let on = true;
+  const t: Twin = {
+    at: new Map(),
+    reads: 0,
+    cut: 0,
+    error: null,
+    stop: () => {
+      on = false;
+    },
+  };
+  void (async () => {
+    while (on) {
+      try {
+        const o = await ops();
+        const i = o.islands?.find((x) => x.members.includes(vesselId));
+        if (i) t.at.set(i.tick, i.hash);
+        t.reads++;
+      } catch (e) {
+        // (After `stop`, the read the kill cut; before it, a fault of the read, which the point fails on.)
+        if (on) t.error = (e as Error).message;
+        else t.cut++;
+        return;
+      }
+      await sleep(TWIN_EVERY_MS);
+    }
+  })();
+  return t;
 }
 
 interface StoreView {
@@ -208,6 +260,7 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
         const method = Math.floor(seed / 3) % 2 === 0 ? 'kill' : 'exit';
         const awayS = seed === SEEDS[0] ? AWAY_S : 0;
         const point: Record<string, unknown> = { seed, kind, method };
+        let twin: Twin | null = null;
         const fail = (what: string): void => {
           failures.push(`seed ${seed} (${kind}, ${method}): ${what}`);
         };
@@ -222,6 +275,11 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
           const f: Flight = flight;
           // (A claim is of a craft that has left its pad: the point is flown past the pad's clearing first.)
           const target = Math.max(kind === 'claim' ? CLEAR_S * TICKS_PER_SECOND : 0, Math.round(f.at + (f.at === 0 ? 6 + 6 * rnd() : 4 + 8 * rnd()) * TICKS_PER_SECOND));
+          // THE NEVER-KILLED TWIN (check 1c): from half a second before the target to the kill, the island of the flight
+          // as the process that is about to die states it (its tick and hash at a pass's end), every `TWIN_EVERY_MS`.
+          await until(`seed ${seed}: the flight at T+${(Math.max(0, target - TICKS_PER_SECOND / 2) / TICKS_PER_SECOND).toFixed(1)} s`, () => f.player.at(Math.max(0, target - TICKS_PER_SECOND / 2)), 120_000, 5);
+          const tw = startTwin(f.vesselId);
+          twin = tw;
           await until(`seed ${seed}: the flight at T+${(target / TICKS_PER_SECOND).toFixed(1)} s`, () => f.player.at(target), 120_000, 5);
           f.at = target;
           point.flightAtS = target / TICKS_PER_SECOND;
@@ -258,6 +316,8 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
           if (kind === 'reservation') reqId = actor!.sendSpawn({ vehicleId: scenario.vehicle, site: actorPad!.site, pad: actorPad!.pad, slot: { kind: 'live' }, name: `Res ${seed}` });
           if (kind === 'claim') reqId = actor!.sendAttach(f.vesselId);
           if (delayMs > 0) await sleep(delayMs);
+          // (The twin's reads end here; one in flight fails with the process: counted as `cut`.)
+          tw.stop();
           const tKill = performance.now();
           if (method === 'kill') await control('kill', 'game');
           else {
@@ -314,6 +374,15 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
             if (!point.replayAgrees) fail(`the new process restored ${theirs.join(', ')}; the store replayed outside it gives ${ours.join(', ')}`);
           }
           const mine = after.ready?.islands.find((i) => islandOf(after, f.vesselId)?.islandId === i.islandId);
+          // 1c. THE NEVER-KILLED TWIN: the restored island at the restore's tick against the island the process that
+          // died stated at that tick (a pass's end it was read at, check 1c above), by hash. Where no read fell on the
+          // restore's tick the point has no twin, said in its line.
+          if (mine) {
+            const live = tw.at.get(mine.tick);
+            point.twin = { reads: tw.reads, ticksRead: tw.at.size, cut: tw.cut, error: tw.error, readFrom: tw.at.size ? Math.min(...tw.at.keys()) : null, readTo: tw.at.size ? Math.max(...tw.at.keys()) : null, atRestoreTick: live !== undefined, same: live === undefined ? null : live === mine.hash };
+            if (tw.error !== null) fail(`the twin's read of /ops.json failed while the process was alive: ${tw.error}`);
+            if (live !== undefined && live !== mine.hash) fail(`THE RESTORE IS NOT THE ISLAND THAT WAS KILLED: at the restore's tick ${mine.tick} the process that died stated the island's hash ${live}, the restored island's is ${mine.hash}`);
+          }
           if (!mine) fail('the ascending island was not restored');
           else if (!seatedAtKill) {
             point.restoredTick = mine.tick;
@@ -443,6 +512,7 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
           point.steppingAfterMs = performance.now() - tStep;
           point.destroyed = f.client.of('event').filter((m) => m.event.type === 'partDestroyed').length;
         } catch (e) {
+          twin?.stop();
           fail(`the point did not finish: ${(e as Error).message}`);
           // A point that broke leaves the process in an unknown state: bring it up for the next one.
           const status = (await control('status')).processes as { name: string; running: boolean }[];
@@ -469,6 +539,11 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
       const w = points.map((p) => p.writer as { uptimeS?: number; transactions: number; commitP50: number | null; commitP99: number | null } | undefined).filter((x): x is NonNullable<typeof x> => x !== undefined && (x.uptimeS ?? 0) > 5);
       const med = (v: number[]): number | null => (v.length ? [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)]! : null);
       summary.writer = { transactionsPerS: med(w.map((x) => x.transactions / x.uptimeS!)), commitP50Ms: med(w.map((x) => x.commitP50 ?? 0)), commitP99Ms: med(w.map((x) => x.commitP99 ?? 0)), points: w.length };
+    }
+    // THE NEVER-KILLED TWIN (check 1c): the points whose restore's tick was read before the kill, and how many of those differ.
+    {
+      const t = points.map((p) => p.twin as { atRestoreTick: boolean; same: boolean | null } | undefined).filter((x): x is NonNullable<typeof x> => x !== undefined);
+      summary.twin = { points: t.length, atRestoreTick: t.filter((x) => x.atRestoreTick).length, same: t.filter((x) => x.same === true).length, differ: t.filter((x) => x.same === false).length };
     }
     summary.outcomes = points.reduce<Record<string, number>>((acc, p) => {
       const k = `${String(p.kind)}:${String(p.outcome ?? '-')}`;
