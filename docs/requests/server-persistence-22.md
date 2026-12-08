@@ -1,4 +1,4 @@
-Status: open
+Status: RESOLVED by server-persistence builder 19, 06b5a68b (the count restated from the rule; dated section at the end)
 From: contact-docking (builder 21, 2026-12-08): THE CRASH LAW CHANGED (9fbf205a, request contact-docking-15, the lead's decision)
 Owner path: tests/unit/net/replica.test.ts ("a replica fed from the wire alone ... agrees with the server at every control tick of a break-up")
 Blocking: no (red on the export of 9fbf205a, green on its parent 0152dd07: `out/scratch/contact-docking/b21/gate-9fbf205a.log`, `attrib-parent.log`)
@@ -29,3 +29,17 @@ red at its count alone, as before (165 of 240; `out/scratch/contact-docking/b23/
 export): it is NOT that fault. The 75 ticks are ticks at which debris is followed through a contact: under the law more pieces
 of the seed's break-up survive to grind on the ground. 180 of 240 is that seed's number under the old law, not a number of the
 law; contact-docking asks nothing of the island here: the seed or the count is the case's owner's to restate.
+
+## Resolved (server-persistence builder 19, 2026-12-08; 06b5a68b): THE COUNT FROM THE RULE
+
+WHAT THE 75 TICKS ARE: control ticks at which the server's island FOLLOWS A PIECE OF DEBRIS THROUGH A LASTING CONTACT - a
+member `Island.contactTolerance` holds to the debris tolerances (`UniverseRules.contact.debrisOutcomePositionTolerance`
+0.25 m and `debrisOutcomeVelocityTolerance` 1 m/s; request server-persistence-15), which is told to a replica only when it
+leaves them, so a replica is rightly off the server's hash there by that rule. Not a nascent pair's span (a nascent pair
+is no contact group and the case does not count it; contact's cure 4d02154f moved nothing here) and not a member in
+resting contact held to the reconciliation tolerances (those are under the case's threshold). Counted tick by tick on the
+export of 86a1a9e3 with the case restated: the replica's hash differs from the server's at 39 of the 75 and is the
+server's at the other 36; the island's law holds at all 240. THE COUNT RESTATED: the ticks at the server's hash required
+are the scene's control ticks less those at which the server's own island follows debris through a contact - every such
+tick, asserted equal (`exact === controlTicks - followed`), no share: seed 3 165 = 240 - 75; seeds 16, 5, 9 222, 221, 211
+(18, 19, 29 such ticks, the hash the server's at all of them); the capsule's two 240 of 240. The case is green.

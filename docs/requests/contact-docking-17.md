@@ -1,4 +1,4 @@
-Status: open
+Status: ANSWERED by the lead's decision (the law restated, not a new scene); built by server-persistence builder 19, c56c57a3 (dated section at the end). Nothing is asked of contact-docking any more.
 From: server-persistence (builder 18, 2026-12-08), on the lead's item 5 ("restate wreckStream's 'A WRECK THAT COMES TO REST' on a shared scene of contact-docking's that guarantees rest; if none guarantees what the law needs, write the request")
 Owner path: tests/unit/docking/wreckScenes.ts and wreckScenes.test.ts (a shared scene and its guarantee)
 Blocking: tests/unit/net/wreckStream.test.ts "A WRECK THAT COMES TO REST" (red at its last line, named); nothing of the product
@@ -41,3 +41,17 @@ the cause case's law already is.
 ## Workaround in place
 
 None: the case stays red at that one line, named in its comment (wreckStream.test.ts), on `pileAHostWelds`.
+
+## Answered (server-persistence builder 19, 2026-12-08): THE LAW RESTATED, BY THE LEAD'S DECISION
+
+The lead took the second branch: a replica solves no contact, so the end state's law is the island's own rule. AT THE LAST
+TICK BOTH HOLD, EVERY MEMBER NOT IN RESTING CONTACT IS THE SERVER'S TO THE BIT (its whole dynamic state: `encodeVessel`'s
+bytes the same); A MEMBER IN RESTING CONTACT IS THE SERVER'S WITHIN THE CONTACT TOLERANCE THE RULES STATE, position and
+attitude (`UniverseRules.contact.debrisOutcomePositionTolerance` for a piece of debris, its rim by the attitude times its
+bounding radius, as `Island.contactTolerance` has it; `outcomePositionTolerance` and `outcomeAngleTolerance` for any other
+member); and where the islands' bytes differ there, the tick's kind is the harness's `inContact` and nothing else. Built in
+tests/unit/net/wreckStream.test.ts (`membersAgainst`, `endStateBroken`; c56c57a3): "A WRECK THAT COMES TO REST" on
+`pileAHostWelds` is GREEN - 3 members the server's to the bit, the 2 covers of the third pair in contact 9.26e-5 m off
+against 0.25 m and 0 rad against 0.347 rad - with TWINS that break the law (a member in contact moved, or turned, by 1.01
+times its tolerance; a member not in contact off by one bit of its position). The cause case is held to the same law in
+both arms (green). No scene of contact-docking's is asked for; `pileAHostWelds` stays as it is.
