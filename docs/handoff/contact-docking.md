@@ -2562,7 +2562,7 @@ is run on every commit that changes the island; its logs are `out/scratch/contac
 | 5n-a | `followOps`' bare catch | CURED (builder 11): only `TwinRefusal` is taken for "the twin did not take it" | 796d1fde | the suites (no case reaches another exception) |
 | 5n-b | `replicaAgrees` weaker than its law | CURED (builder 12, the lead's way (1), 17.3a): the four reds were the record's `thresholdWatch` (authoritative-only: derived from members the server follows) and the names a whole outcome took from the vehicle. The island's REPLICATED FORM (`AUTHORITATIVE_ONLY`, `replicatedHash`, `replicatedMember`; no byte of its own encoding moves); an outcome changes no name; `replicaAgrees` holds every member no contact follows whole and every name. The wire's session stream carries no island hash: no request | 796d1fde (retired ids, nascent pairs), the STATE line's commit of the lead's word | the four suites green with it; islandBytes (`beta~m3` "Meridian M-3 third stage") and pile seed 22 (`wreck-04~apex-cover` "Kestrel apex cover") at the replica's level |
 | 5n-c | the `outcomeLost` fuzz delivers every operation | CURED (builder 12, 17.3b): it drops three in ten outcome operations and tells the sender; the next is whole and comes by the next control tick, and the replica that missed one is the server by the law | the STATE line's fuzz commit | pile.test.ts's seeded wrecks: 77 dropped, 536 whole outcomes, no state form, 0 differences |
-| 5n-d | `retired` grows by one id a weld for the island's life | NOT DONE (builder 11): bounding it lets an id be issued again unless ids carry a generation the bytes state; a design, not a fix | - | - |
+| 5n-d | `retired` grows by one id a weld for the island's life | DESIGNED, NOT BUILT (builder 12, 17.3c; the lead decides): no bound by age can be proven (a welded part breaks off at any tick and derives the ended id again); (1) the tick in every id a division issues - nothing retired, ~8 bytes more an id, the ids and the flight's hash move; (2) the ended ids kept by the vessel that can derive them - bounded by the members alive, 6 to 20 bytes a weld in that vessel, ids unchanged | - | - |
 | 5n-e | request server-persistence-15's leftovers | CURED (builder 11): the two names in `CONTACT_TUNING_FIELDS`, `DEBRIS_OUTCOME_TOLERANCE_DEFAULT` out, the island reads the rules' fields alone, rules.test.ts states the values | bc35132b | rules.test.ts, grindingPair.test.ts |
 
 ### 15.2 Finding [4]: how it is cured, and when a followed member is Armed
@@ -3052,4 +3052,30 @@ that tick and no other: its new parameter `excused`). Outcomes are written at co
 Run: 77 operations dropped, the word 343 times on followed members and 212 on others, 536 whole outcomes, no state form,
 0 differences (b12/fuzz-2.log).
 
-**(c) `retired` bounded, the design**: below.
+**(c) `retired` BOUNDED: THE DESIGN (not built; the lead decides).**
+WHAT IT GUARDS: a division derives a piece's id from its parent's and its root part's (`<S>~<r>`; an assembly's piece
+`a~<craft>~<tick>` holds its tick and is never derived twice). A weld ENDS such an id E; when E's root part r later breaks
+off a vessel whose id is S, the same E is derived again (islandBytes: `alpha~m3` welded into `alpha` and broken off again).
+`IslandImpl.issuedId` then issues `E~2`, `~3`, ... by looking in `retired`, which grows by one id per weld for the island's
+life (in its bytes and its hash; carried between islands by the host's `Island.retire`). Today's cost: one string a weld, 10
+to 30 bytes (`wreck-123`, `alpha~payload-adapter`): 337 welds in the first control tick of the review's 400 pieces are
+about 4 kB in every blob and every hash of that island from then on.
+
+A BOUND BY THE ISLAND'S AGE CANNOT BE PROVEN: a part welded at tick T may break off at any later tick (a strike, a cut, a
+destroyed neighbour), and what it roots then is derived as E again; nothing about age makes E safe to forget. (Nor is E
+tied to one part: another part named `r` welded into S later derives E as well.) So the only bounds are by construction:
+
+1. THE TICK IN EVERY ID A DIVISION ISSUES (recommended if the ids may change): a single-craft piece is `<S>~<r>~<tick of
+   birth>` as an assembly's piece already is. One part roots at most one piece at a tick, S is unique, ticks only grow: NO
+   ID IS EVER DERIVED TWICE, `retired` and `Island.retire` go (the island keeps nothing; the host carries nothing between
+   islands). Cost: about 8 bytes more per piece id (the tick in base 36) wherever an id is written (members, nascent and
+   capture pairs, operations, events), nothing that grows. THE IDS, THE GOLDEN FLIGHT'S HASH AND EVERY CASE THAT NAMES A
+   PIECE MOVE (`beta~m3`, `wreck-04~apex-cover`): an island codec version (a reader of 4 keeps its retired set as now) and
+   the directory's, the client's and the wire's ids alike.
+2. THE ENDED IDS MOVE FROM THE ISLAND INTO THE VESSEL THAT CAN DERIVE THEM AGAIN: E = `<S>~<r>` can only be derived from a
+   vessel S, so the record of its end is kept BY S (a list in S's vessel bytes: `r` and its count), and goes wherever S goes
+   (another island, a checkpoint: `Island.retire` goes) and away with S (a vessel that has ended or been destroyed derives
+   nothing). Bounded by the members alive, not by the island's life; per vessel it still grows by one root a weld of its
+   pieces (6 to 20 bytes each). And the case of another part named `r` welded into S is covered (the rule is by the name,
+   as now). A vessel codec version and an island codec version; ids do not change; the flight does not move.
+Neither is built.
