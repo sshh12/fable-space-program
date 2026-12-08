@@ -2,11 +2,29 @@
 
 ## ROUND 4 (builder of round 4, 2026-12-08; the lead's decision: the display curve gets a shoulder, nothing under the knee moves)
 
-ITEM 1, FOR THE LEAD'S EYES (the newest line is the truth): THE SHEETS OF THE FIRST 17 CHECKPOINTS ARE MADE
-(j1a, pages of dfb1823b): out/screens/picture-stability-4/curve-sheets/sheet-look4-1..3.png (REFERENCE | NEW, six a
-sheet; on each the count against the reference and THE CURVE ALONE - look 4 against look 3 on the same load - with
-the pixels under the knee that changed: 0 on all 17); the other 16 (j1b) are being flown. Crops of the largest
-change: out/screens/picture-stability-4/curve-crops/. The ramps are made:
+ITEM 1, FOR THE LEAD'S EYES (the newest line is the truth): THE SHEETS OF ALL 33 CHECKPOINTS ARE MADE (j1a, j1b;
+pages of dfb1823b and of the commit after it, both with every commit of mine): out/screens/picture-stability-4/
+curve-sheets/sheet-look4-1..6.png (REFERENCE | NEW, six a sheet; on each: against the reference, and THE CURVE ALONE -
+look 4 against look 3 on the same load - with its pixels under the knee that changed); the alternatives on six
+checkpoints: sheet-look5-1.png (shorter) and sheet-look6-1.png (longer). N = 31 OF 33 WOULD DIFFER BY DESIGN (the
+curve alone; px changed, largest change in levels): pad-sunset 257,638/44, sweep-cockpit-leo 114,008/56, ocean-
+climb-2m 78,934/23, ocean-climb-200m 73,992/23, sweep-app-cockpit 52,572/59, lunar-surface-cockpit 39,703/19,
+ocean-climb-400km 39,014/9, sweep-separation-debris 33,899/48, leo-nadir-day 23,740/14, leo-terminator 15,146/60,
+leo-day 12,332/44, sweep-hud-leo 11,547/50, sweep-app-pad 8,730/24, lunar-orbit-low-sun 6,196/44, leo-night 5,878/46,
+reentry-peak-heating 5,369/23, ascent-40km 5,193/27, translunar-earth 4,196/17, lunar-touchdown 2,885/58, ascent-10km
+2,297/26, parachute-descent 2,250/67, splashdown 2,113/67, leo-nadir-night 1,624/24, lunar-terminator-5000km
+1,431/22, sweep-rails-warp 231/48, sweep-lunar-orbit 652/48, pad-noon 639/21, ascent-cloud-deck 280/31,
+ocean-climb-20km 200/1, shoreline 55/21; unchanged: lunar-terminator-20000km, translunar-moon, sweep-map-translunar.
+NOTHING UNDER THE KNEE MOVES IN THE CANVAS: on 29 checkpoints 0 px whose look-3 level is under 215 (or 217) changed;
+on the four with the flight HUD, sweep-app-pad 2,813, sweep-separation-debris 1,482, sweep-hud-leo 577 and
+sweep-app-cockpit 1 px did, by up to 15 levels, ALL INSIDE THE HUD's TRANSLUCENT PANELS (DOM over a canvas pixel
+that is over the knee: curve-crops/<name>-under-knee.png). MY EYE: pad-sunset is the change - its sky, a cream
+blank under look 3, shows blue overhead and gold toward the sun with its clouds; everywhere else the highlights
+(cloud tops, the sea's glints, the plume's core, city lights, the hull's sunlit white) come down a few levels with
+their gradation and colour; A CAUTION: the cabin displays are emitters over the knee in the cabin's exposure and
+their saturated colours pale on their own hue - the ADI's ground orange goes peach-salmon where look 3 made it a
+pale yellow (curve-crops/sweep-cockpit-leo-look4.png). Crops of the largest change: out/screens/picture-stability-4/
+curve-crops/. The ramps are made:
 out/screens/picture-stability-4/ramps/ (grey-levels.png, grey-levels-top.png, colour-ramps.png). PROPOSAL (look 4,
 `corelook=4&coredebug=1` or `__core.setLook(4)`): knee 0.7 pre-exposed (217 of 255), above it a C1 shoulder on the
 brightest inset channel, 1 / 2 / 4 / 8 / 16 x sunlit white at 233 / 242 / 246 / 248 / 250, the colour lifted on its
