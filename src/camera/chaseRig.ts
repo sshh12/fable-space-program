@@ -34,8 +34,10 @@
  * centre of the sphere that holds the craft and its canopies as they are drawn, and the default distance grows by
  * that sphere's radius over the craft's own (chaseSubject.ts), both eased by a critically damped spring (about
  * 1.5 s: in as the canopies open, across from the drogues to the mains, back at the splash when they collapse);
- * the farthest distance grows by the same factor. The player's zoom stays a factor on the default distance and
- * her turn the angles about the look point.
+ * the farthest distance grows by the same factor, and the picture's axis is set up to CHASE_SUBJECT_LIFT of the
+ * half-height higher (CameraState.lensShift, `chaseSubjectLift`; none for the craft alone) so the capsule stands
+ * clear of the HUD's bottom housing. The player's zoom stays a factor on the default distance and her turn the
+ * angles about the look point.
  *
  * The player's input always wins and persists: yaw, pitch and zoom are kept as the azimuth, the offset from
  * the reference elevation and the factor on the default distance, through view switches (cockpit, map and
@@ -64,7 +66,7 @@ import { DEG } from '@/core/math/scalar';
 import { craftsOf } from '@/core/access/snapshotAccess';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { approach, bodyById, bodyDef, enuAt, followedVessel, lookRotation, slerpDir, smoothBlend, vesselComRoot, type FlightCameraRig } from './cameraMath';
-import { chaseSubject, SubjectSpring } from './chaseSubject';
+import { chaseSubject, chaseSubjectLift, SubjectSpring } from './chaseSubject';
 
 export interface ChaseRigOptions {
   defs: DefLibrary;
@@ -716,7 +718,10 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
       const level = lookRotation(v3.sub(target, eye), up);
       // Footage: a ground camera in place of the orbit (absent: nothing here runs).
       const anchored = anchor ? anchoredView(s, v, anchor, realDt) : null;
+      // A subject larger than the craft (its canopies out) stands higher in the picture, clear of the HUD's bottom housing.
+      const lift = anchored ? 0 : chaseSubjectLift(subject.factor);
       return {
+        ...(lift > 1e-6 ? { lensShift: [0, lift] as [number, number] } : {}),
         mode: 'chase',
         kind: 'external',
         positionRoot: anchored ? anchored.eye : eye,

@@ -28,7 +28,7 @@ export {
   type ChaseRig,
   type ChaseRigOptions,
 } from './chaseRig';
-export { CHASE_SUBJECT_OMEGA, chaseSubject, SubjectSpring, type ChaseSubject } from './chaseSubject';
+export { CHASE_SUBJECT_LIFT, CHASE_SUBJECT_OMEGA, chaseSubject, chaseSubjectLift, SubjectSpring, type ChaseSubject } from './chaseSubject';
 export { createMapRig, MAP_FILL_LIGHT, MAP_FOCUS_SECONDS, MAP_MAX_DISTANCE, MAP_MIN_DISTANCE, MAP_MIN_EV100, sphereKey, type MapCinema, type MapFocus, type MapOwnChoice, type MapRigOptions } from './mapRig';
 export { FRAME_FACTOR, mapFraming, MIN_REACH_RADII, ORBIT_VIEW_ELEVATION, type MapFraming } from './mapFraming';
 export { createViewManager, VIEW_BLEND_SECONDS, type ViewFrame, type ViewManager, type ViewManagerOptions } from './viewManager';

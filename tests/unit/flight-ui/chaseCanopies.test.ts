@@ -47,13 +47,20 @@ function capsule(chutes: Chutes, t = 0, situation: VesselSnapshot['situation'] =
   return { ...base, vessels: [v, ...base.vessels.filter((x) => x.id !== v0.id)] };
 }
 
+/** Normalised picture coordinates (y up, -1..1), the lens shift included (the frame point the view axis passes through). */
 function project(c: CameraState, p: Vec3): { x: number; y: number } | null {
   const q = quat.rotateInv(c.qViewToRoot, v3.sub(p, c.positionRoot));
   if (q.z >= 0) return null;
   const t = Math.tan(c.fovY / 2);
-  return { x: q.x / (-q.z * t * ASPECT), y: q.y / (-q.z * t) };
+  const shift = c.lensShift ?? [0, 0];
+  return { x: q.x / (-q.z * t * ASPECT) + shift[0], y: q.y / (-q.z * t) + shift[1] };
 }
 const inFrame = (q: { x: number; y: number } | null): boolean => q !== null && Math.abs(q.x) < 1 && Math.abs(q.y) < 1;
+/**
+ * Clear of the HUD in the middle of a 2560 x 1440 picture: above its bottom housing (the speed readout's top at
+ * 1030 px: y > -0.43) and below the altitude panel (its foot at 155 px: y < 0.78).
+ */
+const clearOfHud = (q: { x: number; y: number } | null): boolean => q !== null && q.y > -0.43 && q.y < 0.78;
 
 /** The top of a canopy cluster's dome, ROOT (the skirt at the lines' end, the dome a radius above it). */
 function domeTop(s: SimSnapshot, mode: 'drogue' | 'main'): Vec3 {
@@ -112,6 +119,8 @@ describe('the chase view frames the craft and its canopies', () => {
     const underDrogues = seq[seq.length - 1]!;
     expect(inFrame(project(underDrogues.c, domeTop(underDrogues.s, 'drogue'))), 'the drogues in the picture').toBe(true);
     expect(inFrame(project(underDrogues.c, vesselComRoot(underDrogues.s.vessels[0]!))), 'the capsule in the picture').toBe(true);
+    expect(clearOfHud(project(underDrogues.c, domeTop(underDrogues.s, 'drogue'))), `the drogues clear of the HUD ${JSON.stringify(project(underDrogues.c, domeTop(underDrogues.s, 'drogue')))}`).toBe(true);
+    expect(clearOfHud(project(underDrogues.c, vesselComRoot(underDrogues.s.vessels[0]!))), `the capsule clear of the HUD ${JSON.stringify(project(underDrogues.c, vesselComRoot(underDrogues.s.vessels[0]!)))}`).toBe(true);
     expect(rig.offsets.zoom).toBeCloseTo(zoom, 9);
     // Mains: the drogues cut, the mains reefed then open.
     const t1 = t;
@@ -120,12 +129,17 @@ describe('the chase view frames the craft and its canopies', () => {
     const underMains = seq[seq.length - 1]!;
     expect(inFrame(project(underMains.c, domeTop(underMains.s, 'main'))), 'the mains in the picture').toBe(true);
     expect(inFrame(project(underMains.c, vesselComRoot(underMains.s.vessels[0]!))), 'the capsule in the picture').toBe(true);
+    expect(clearOfHud(project(underMains.c, domeTop(underMains.s, 'main'))), `the mains clear of the HUD ${JSON.stringify(project(underMains.c, domeTop(underMains.s, 'main')))}`).toBe(true);
+    expect(clearOfHud(project(underMains.c, vesselComRoot(underMains.s.vessels[0]!))), `the capsule clear of the HUD ${JSON.stringify(project(underMains.c, vesselComRoot(underMains.s.vessels[0]!)))}`).toBe(true);
     expect(rig.subject.factor).toBeGreaterThan(8);
     expect(rig.offsets.zoom).toBeCloseTo(zoom, 9);
     // The splash: the canopies collapse; the view eases back to the capsule within three seconds.
     run(3, (t) => capsule({ main: { state: 'full', inflation: 1 } }, t, 'splashed'));
     expect(rig.subject.factor).toBeLessThan(1.1);
     expect(v3.len(rig.subject.offset)).toBeLessThan(1);
+    expect(seq[seq.length - 1]!.c.lensShift?.[1] ?? 0, 'the lens shift back to (nearly) none').toBeLessThan(0.03);
+    // ...and none at all for the craft alone before the canopies (the default framing, unchanged).
+    expect(alone.c.lensShift).toBeUndefined();
     // No jump anywhere: the eye relative to the capsule moves smoothly (no frame's step beyond twice its
     // neighbours' plus a centimetre), and the first frame after each change barely moves.
     const rel = (i: number): Vec3 => v3.sub(seq[i]!.c.positionRoot, vesselComRoot(seq[i]!.s.vessels[0]!));

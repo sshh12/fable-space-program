@@ -24,6 +24,21 @@ import { v3, type Vec3 } from '@/core/math/vec3';
 /** Natural frequency of the subject's spring, 1/s (critically damped: 94 % of a change in 1.5 s). */
 export const CHASE_SUBJECT_OMEGA = 3.2;
 
+/**
+ * How far up the picture a large subject is set, as a share of the half-height (the lens shift, CameraState.lensShift),
+ * for a subject much larger than the craft: CHASE_SUBJECT_LIFT x (1 - 1 / factor), 0 for the craft alone. The HUD's
+ * bottom housing (the navball, the speed readout) covers the lower 28 % of the picture's middle; framed about its
+ * centre, a capsule under its canopies stood behind it (the flight-view round's first pictures,
+ * out/screens/flight-view/chase-3-mains-plus-12s.png of commit 0c217bce): set this much higher, the capsule stands
+ * clear of it and the canopies' tops below the altitude panel.
+ */
+export const CHASE_SUBJECT_LIFT = 0.26;
+
+/** The lens shift (y, a share of the half-height) for a subject `factor` times the craft's radius. */
+export function chaseSubjectLift(factor: number): number {
+  return factor > 1 ? CHASE_SUBJECT_LIFT * (1 - 1 / factor) : 0;
+}
+
 export interface ChaseSubject {
   /** Offset of the subject's centre from the vessel's centre of mass, ROOT axes, m. */
   offset: Vec3;
