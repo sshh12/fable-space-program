@@ -2,7 +2,14 @@
 
 ## ROUND 3 (builder of round 3, 2026-12-08; the lead takes back part of rule 8 (b): its weight is for geometry the Sun lights)
 
-STATE (the newest line is the truth): step 1 - ITEM 1 BUILT, UNFLOWN: 4b47f7f6 (rule 8 (b)'s log weight takes the
+STATE (the newest line is the truth): step 2 - j1 (the checkpoint meter, pages of 5f50fcde which hold 4b47f7f6; running
+over its twenty minutes, ~1.4 min a checkpoint on a loaded machine: my miss, not cancelled) so far: LEO-NADIR-NIGHT EV
+-0.7255 = THE REFERENCE'S (sunlit share 0); every day checkpoint so far the reference's EV to 1e-4; LEO-NIGHT -1.8571
+(reference -5.0595) and LEO-TERMINATOR 10.7734 (10.6484) - NOT THE RULES: the reference's own rules (e2935d37) give
+the same EVs on this load's inputs; leo-night's input holds a new group of lit geometry, not sunlit, 8 to 3,000 cd/m^2
+on ~1 % of the frame, that round 2's capture of the same checkpoint did not have (cause to be seen in the gate's
+picture). Item 3 committed (85eeb623), item 4's switches (fbbe3415), request ocean-25 (the sea's sunlit share).
+Step 1 - ITEM 1 BUILT, UNFLOWN: 4b47f7f6 (rule 8 (b)'s log weight takes the
 share of the frame the LIGHTING says the sun's beam lights: 'scene.sunLit', written by the lighting, counted by the
 histogram pass, MeterInput.sunLitFraction; every other lit area keeps the weight before round 2). Replayed on round
 2's 33 recorded checkpoint inputs: the references' EVs to 0 EV. Item 5's two deviations said in rule 8's text (same
