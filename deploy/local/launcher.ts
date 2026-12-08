@@ -14,7 +14,8 @@
  *                                   and pub, sim-1, sim-2, shell) or stage 3 (two gates, dir, sim-1, sim-2,
  *                                   api, pub, shell, packs), each process on its own port. Default combined
  *   --page=dev|build                the page: the Vite dev server (default; it also serves the plain-file
- *                                   tiles) or the shell role serving `npm run stack:client`'s build
+ *                                   tiles) or the shell role serving the production build OF THE COMMIT THE
+ *                                   SERVER PROCESSES RUN (the working tree's with STACK_SERVE=worktree)
  *   --profile=acceptance|load       load: refuses to start with less than 16 GB of physical memory free
  *   --rules=<name>                  the rule set the server roles load (passed as RULES)
  *   --fresh                         a new database (the data directory is deleted first)
@@ -459,18 +460,35 @@ function buildServerBundle(root: string): string {
   return path.join(out, 'main.mjs');
 }
 
-function buildClient(): string {
-  const r = spawnSync('npm run --silent stack:client', { cwd: REPO, encoding: 'utf8', shell: true });
-  if (r.status !== 0) throw new Error(`npm run stack:client failed: ${r.stderr || r.stdout}`);
+/**
+ * The page of `--page=build`: THE BUILD OF THE COMMIT THE SERVER PROCESSES RUN, not of the working tree (the
+ * lead, 2026-12-07: until then `npm run stack:client` built whatever a dozen builders had saved and not
+ * committed at that minute, so a cold start's number carried another package's half-made edit). The build runs
+ * on tools/dev/at-head.mjs's export of that commit (every tracked file; the git-ignored data directories are
+ * junctions to the repository's, `data/stack` among them, so the build lands in data/stack/client/<source
+ * hash> as before, the hash being that of the commit's sources). With the escape (STACK_SERVE=worktree) the
+ * page is the working tree's, like the server bundle.
+ */
+function buildClient(served: { mode: 'head' | 'worktree'; commit: string }): string {
+  const build = 'node tools/dev/build-client.mjs --target=stack';
+  const command = served.mode === 'head' ? `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs --commit=${served.commit} -- ${build}` : 'npm run --silent stack:client';
+  const r = spawnSync(command, { cwd: REPO, encoding: 'utf8', shell: true, maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0) throw new Error(`the client build failed (${command}): ${r.stderr || r.stdout}`);
   const last = r.stdout
     .trim()
     .split(/\r?\n/)
     .reverse()
     .find((l) => l.startsWith('{'));
-  if (!last) throw new Error(`npm run stack:client printed no result: ${r.stdout}`);
+  if (!last) throw new Error(`the client build printed no result (${command}): ${r.stdout}`);
   const j = JSON.parse(last) as { dir: string; built: boolean; seconds: number };
-  say(`client build ${j.dir} (${j.built ? `built in ${j.seconds} s` : 'unchanged'})`);
-  return path.resolve(REPO, j.dir);
+  const dir = path.resolve(REPO, j.dir);
+  if (!fs.existsSync(path.join(dir, 'index.html'))) throw new Error(`the client build ${j.dir} is not in the repository's data/stack/client (${command})`);
+  say(
+    served.mode === 'head'
+      ? `THE PAGE: the build of commit ${served.commit.slice(0, 12)}, ${j.dir} (${j.built ? `built in ${j.seconds} s` : 'unchanged'})`
+      : `THE PAGE: THE BUILD OF THE WORKING TREE, UNCOMMITTED WORK AND ALL (${SERVE_SWITCH}=worktree), ${j.dir} (${j.built ? `built in ${j.seconds} s` : 'unchanged'})`,
+  );
+  return dir;
 }
 
 async function run(opts: Options, command: string[]): Promise<number> {
@@ -607,7 +625,7 @@ async function run(opts: Options, command: string[]): Promise<number> {
     const boot = chooseBootManifest();
     state.bootPack = boot;
     if (!boot) throw new Error('no boot pack in data/packs/boot: build one first (npx tsx tools/pack/cli.ts boot --build=<client build>)');
-    const clientDir = opts.page === 'build' ? buildClient() : null;
+    const clientDir = opts.page === 'build' ? buildClient(served) : null;
     if (clientDir) {
       // npm run stack:client never prunes a build that has a live use file beside it (lead-baseline-v2 section 12).
       useFile = `${clientDir}.use-${process.pid}`;
