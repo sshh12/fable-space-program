@@ -68,6 +68,20 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   confirms it was that raster: queued (COLDSTART_TRACE=boot).
   (C) The Pathfinder's legs on e5cc421e: 0 intervals of 33 ms in every leg, the first map included (l4's 33.4 ms
   did not recur, so it is not named; the read-out by texture is in the legs from a7886783).
+  (D) THE MISSION'S INTERVALS (run m9: the mission through the menu to LUNAR_LIFTOFF with MISSION_TRACE_PHASES=
+  tli:align,deorbit:coast,lunarLiftoff, class gpu, dev server, pages of 578610c8; log
+  b6-m9-mission-traced-phases.log; every milestone to the lunar lift-off green; the spec now prints each phase's
+  intervals as the page noted them): TLI:ALIGN RECURS AND IS NAMED - 50.0 ms at 7.25 s into its second entry, nothing
+  of the page; the trace (traces/mission-tli-align-2.json): Chrome's raster (`DoEndRasterCHROMIUM::Flush` 62.3 ms)
+  waiting for a Dawn worker's D3D11 compile of the Graphite pipeline "AnalyticRRectRenderStep + ...HardwareImage(0)...
+  AnalyticClip" (FXC 34.5 + 17.7 ms) - an image in a rounded clipped box of the DOM first painted there, by its
+  moment the HUD's maneuver hold: REQUEST flight-ui-12 (raster the HUD's later looks ahead, as shell-menu-12).
+  DEORBIT:COAST traced whole: no interval this time. LUNARLIFTOFF: m9's three intervals (150, 83.3, 233.3 ms at 8.9
+  to 13.3 s into it) are its own picture stop's frames (the LUNAR_LIFTOFF pictures were taken then; the phase's
+  frame line is not red); m8's one there did not recur (its 683 MB trace is past what the reader parses). The frame
+  lines of m9: red in 18 phases on the main thread's p99 - measured under load again (class gpu; the gate showed
+  other holders throughout): provisional. A QUIET WHOLE-MISSION FLIGHT was not flown: the gate never showed no
+  other holder while this list ran.
   (E) THE WHOLE MISSION'S PICTURES LOOKED AT (run m8, pages of beea31b0: 78 pictures, not 60, in seven contact
   sheets out/screens/mission-menu/sheets/sheet-01..07.png, 12 a sheet at 640 px with their names; tool
   out/scratch/app-integration-1/b6-sheets.mjs, pngjs; every sheet looked at). WRONG OR DOUBTFUL, WITH THE OWNER:
