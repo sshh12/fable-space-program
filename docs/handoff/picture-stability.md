@@ -2,7 +2,11 @@
 
 ## ROUND 3 (builder of round 3, 2026-12-08; the lead takes back part of rule 8 (b): its weight is for geometry the Sun lights)
 
-STATE (the newest line is the truth): step 3 - j1 DONE (the test 9.5 min after 25 min waiting for the slot; pages of
+STATE (the newest line is the truth): step 4 - ITEM 2 BUILT, UNFLOWN: 848cb65c (the meter measures what the effects
+draw in the told emitter's region, after the transparent pass against the histogram pass; rules 4 and 7 take the
+drawn share and level where the drawing covers more than the hint; switch meterDrawn for the A/B). j2 was lost: HEAD
+held a broken ocean module from 07c7074e (05:05) to its fix 254be65b - every page failed to load. j2b queued (both
+night lift-offs, entry-day with the drawn A/B, the lunar sunrise). Context: about 45 % left. Step 3 - j1 DONE (the test 9.5 min after 25 min waiting for the slot; pages of
 5f50fcde, which hold item 1): THE EV OF 29 OF 33 CHECKPOINTS IS THE REFERENCE'S TO 1e-4, leo-nadir-night (-0.7255) among
 them; FOUR DIFFER BY THEIR INPUTS, NOT BY THE RULES (the references' own rules, e2935d37, give the page's EV on each of
 these inputs): leo-night -1.8571 (ref -5.0595), leo-terminator 10.7734 (10.6484), parachute-descent 13.0523
