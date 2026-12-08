@@ -67,8 +67,30 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   `i3-after.log`). THE SAME COMMIT adds `'input protect'` to `UNCARRIED` (messages.ts): contact-docking's builder 10
   is making `protect` an island input (uncommitted in src/sim/island/api.ts), and with it src/universe did not
   typecheck on the working tree (`messages.ts`: "input protect" not assignable to `Uncarried`); at HEAD the line is
-  a wider union and changes nothing. Its gate at-head: flying.
-- ITEM 4 (F14's order): not begun.
+  a wider union and changes nothing. THE GATE ON 67bb83ac (at-head, `g3-67bb83ac.log`): 1,843 passed, 7 skipped; red
+  ONLY the known (wreckStream :375 :506 :537, the stand-alone proxy, `headSnapshot`) and the client's :406 (the
+  wire's enters, above); the server's tellAll and flight-log cases green.
+- ITEM 4, IN F14's ORDER: (a) THE LANES ON 4b1bd168 (the island gate over the mirror, the restore lane both ways):
+  to fly, after the island gate of items 1-3. (b) D3: NOT BEGUN, AND NOT BEGUN BY F16 ON PURPOSE: its seven cases over
+  two hosts and the changes to `moveOut`/`load`/`restoreHost`/the port are more than F16 can prove in the context it
+  has left (the rule: begin nothing that cannot be proven); the design and its cases stand in F14's section.
+  Contact-docking's request "an island's step bounded in time by its host" did not exist when F16 looked
+  (`ls docs/requests`). (c) `Island.protect` IN THE DIRECTORY (request -26 item 1), now that contact-docking's
+  42c12e25 made it an island input: BUILT, commit "universe-directory: (F16) WHAT A PILOT TARGETS IS NEVER WELDED
+  ..." (`UniverseHost.protectMembers`: at the control tick's upkeep, for every member that is a piece of debris, the
+  flag set where a pilot targets or sits in it or the host's hook names it, taken back where not, one journaled input
+  each in vessel-id order; nothing kept beside the island: the flag is island state, so replay, restore and
+  migration have it; switch `host.protect`). CASE: the second case of `tests/universe/commit-weld.test.ts`, Ann
+  targets the middle cover: on 67bb83ac's src it is welded ("wreck-02~apex-cover > wreck-00~apex-cover", its line
+  146: `p-before.log`); with the rule nothing welds, one `protect` input, taken back by one more when she lets the
+  target go (`p-after.log`, with weld-rows and the mutation check: 13 passed). DONE OUT OF F14's ORDER (before the
+  lanes and D3): it was small, unblocked by 42c12e25 that hour, and proven inside a gate stall. A PROTECT INPUT
+  COSTS THE SESSIONS ABOARD THE ISLAND AGAIN (`UNCARRIED`): the island gives the flag to a replica in the member's
+  outcome too, so the stream may later carry it there instead (not done: a replica's hash between the input and
+  the outcome is the question).
+- REQUEST -36 (contact-docking: an island's step bounded by its host, from counts; the lead: before D3, after item
+  3's proofs): not begun; F16's design is in the scratchpad of its session, restated here when begun.
+- ITEM 4 (F14's order), the rest: not begun.
 - ONE PROCESS MISS (item 2): the signature line of `seatInput` in `src/universe/sessions.ts` was changed once with
   `sed -i` (the type of its first parameter widened), not with the Edit tool; the line was read back and is what the
   commit holds.

@@ -111,4 +111,54 @@ describe('a committed copy is the island\'s in its bytes too (request universe-d
     expect(island.member('alpha')).not.toBeNull();
     rg.host.dispose();
   }, 120_000);
+
+  // REQUEST universe-directory-26, ITEM 1: WHAT THE HOST KEEPS APART FROM EVERY WELD (`UniverseHost.protectMembers`;
+  // the island's `protect` input since contact-docking's 42c12e25, the member's flag in its bytes). The same three
+  // covers, committed; Ann targets the middle one, which both pairs touch: a protected member is never welded away
+  // and takes no weld, so nothing welds.
+  rule('host.protect', 'A PIECE OF DEBRIS A PILOT TARGETS IS KEPT APART FROM EVERY WELD: the host gives the island one `protect` input for it at a control tick (journaled), the member is protected in the island\'s bytes, and the covers that meet it two pairs at once over a pair budget of one weld nothing; when she lets the target go the protection is taken back', async () => {
+    const rg = await hostRig(rulesWith({ contact: { contactPairBudget: 1 } }), { recordOps: true, padDuties: false });
+    const cover = shedPieces(setup(rg.defs))[0]!;
+    rg.ship('alpha', 'ann', v3.zero(), v3.zero(), CAPSULE);
+    const ids = {} as Ids;
+    for (let k = 0; k < COVERS.length; k++) {
+      const v = coverAt(rg, cover, COVERS[k]!, ALONG[k]!, CLOSING[k]!);
+      ids[COVERS[k]!] = v.id;
+      rg.host.enter(v, rg.earth, rg.u.liveTick());
+    }
+    const middle = ids['wreck-00'];
+    const { islandId, island } = rg.seat('ann', 'alpha');
+    const welds: MergedFragment[] = [];
+    rg.host.listener = {
+      ...rg.host.listener,
+      advanced: (id: string, report: AdvanceReport) => {
+        if (id === islandId && report.merged) welds.push(...report.merged);
+      },
+    };
+    rg.u.setTarget('ann', middle);
+    await rg.fly(1);
+    const record = rg.u.islands.get(islandId)!;
+    for (const id of Object.values(ids)) expect(rg.u.commit(islandId, record.epoch, id), id).toMatchObject({ ok: true });
+    rg.host.settle();
+    await rg.fly(10);
+    const protects = (): { vesselId: string; on: boolean }[] => rg.journal(islandId).filter((r) => r.kind === 'input' && (r.input as { kind: string }).kind === 'protect').map((r) => {
+        const input = r.input as { vesselId: string; on: boolean };
+        return { vesselId: input.vesselId, on: input.on };
+      });
+    // NOTHING WELDS: the middle cover, which both pairs touch, is protected.
+    expect(welds.map((w) => `${w.vesselId} > ${w.intoVesselId}`)).toEqual([]);
+    expect(island.member(middle)?.protected).toBe(true);
+    // ONE INPUT, for the target and for nothing else (the other covers and Ann's capsule are no target).
+    expect(protects()).toEqual([{ vesselId: middle, on: true }]);
+    for (const id of [ids['wreck-01'], ids['wreck-02'], 'alpha']) expect(island.member(id)?.protected, id).toBe(false);
+    // SHE LETS IT GO: the protection is taken back at the next control tick, by one input.
+    rg.u.setTarget('ann', null);
+    await rg.fly(0.5);
+    expect(protects()).toEqual([
+      { vesselId: middle, on: true },
+      { vesselId: middle, on: false },
+    ]);
+    expect(island.member(middle)?.protected).toBe(false);
+    rg.host.dispose();
+  }, 120_000);
 });

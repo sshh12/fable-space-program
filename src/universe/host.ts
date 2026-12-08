@@ -59,6 +59,7 @@ import {
   createIsland,
   decodeIsland,
   FarSet,
+  isDebris,
   orbitOf,
   railsStateAt,
   reachTime,
@@ -89,7 +90,7 @@ import type { VesselReport } from './islands';
 import type { BornVessel, Piece } from './lineage';
 import { clearOfPad, threatensPad } from './pads';
 import { bandOf } from './screening';
-import { TPS, type Craft, type Effect, type VesselRec } from './records';
+import { DIRECTORY_ACCOUNT, TPS, type Craft, type Effect, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
 import { dilationOf } from './scheduler';
 import type { DirectoryPort, PortVessel } from './port';
@@ -3279,6 +3280,46 @@ export class UniverseHost {
     return [...out].sort();
   }
 
+  /**
+   * WHAT THE HOST KEEPS APART FROM EVERY WELD (request universe-directory-26, item 1). Since contact-docking's
+   * 42c12e25 the island's `protect` input sets the member's flag, which is ISLAND STATE (its bytes, its hash, the
+   * member's outcome): a replay of the journal, a restored host and a migrated island have it from the journal and
+   * the bytes, and nothing of it is kept beside the island. What the island cannot read off a member and the host
+   * can: a vessel some pilot targets or sits in, or that the host's own hook names (`protects`: what a far set is
+   * told today). At the control tick's upkeep, for every member that is a piece of debris (one craft that came off
+   * another, without command authority: the only kind a weld takes), the flag is set where it is wanted and taken
+   * back where it is not (a member of another kind that holds it is let go), by one input each, journaled and
+   * applied at the island's tick, in vessel-id order. Switch `host.protect`.
+   */
+  private protectMembers(h: HostedIsland): void {
+    if (ruleOff('host.protect')) return;
+    const island = h.island;
+    let wanted: Set<string> | null = null;
+    const changes: { vesselId: string; on: boolean }[] = [];
+    for (const m of island.members) {
+      const v = m.vessel;
+      const piece = v.crafts.length === 1 && v.crafts[0]!.parent !== null && isDebris(v);
+      if (!piece && !m.protected) continue;
+      if (piece && wanted === null) {
+        wanted = new Set<string>();
+        for (const p of this.u.pilots.values()) {
+          if (p.target !== null) wanted.add(p.target);
+          if (p.vesselId !== null) wanted.add(p.vesselId);
+        }
+      }
+      const want = piece && (wanted!.has(v.id) || this.protect(v));
+      if (want !== m.protected) changes.push({ vesselId: v.id, on: want });
+    }
+    if (changes.length === 0) return;
+    for (const c of changes.sort((a, b) => byId(a.vesselId, b.vesselId))) {
+      const input: IslandInput = { tick: island.tick, accountId: DIRECTORY_ACCOUNT, seq: this.u.nextInputSeq(h.id) ?? 0, kind: 'protect', vesselId: c.vesselId, on: c.on };
+      this.row(h, 'input', island.tick, input);
+      const receipt = island.applyInput(input);
+      if (receipt.report) this.absorb(h, receipt.report);
+    }
+    this.touched(h);
+  }
+
   /** Control-tick cadence: the report, the reservations, formation, the Reduced pieces of the clock, the range. */
   private upkeep(h: HostedIsland): void {
     const before = h.upkeepTick;
@@ -3295,6 +3336,7 @@ export class UniverseHost {
     this.drain();
     if (!this.islands.has(h.id)) return;
     this.reconcile(h);
+    this.protectMembers(h);
     this.reserve(h, this.u.islands.get(h.id)?.heldFor.has('reservation') ?? false);
     this.form(h);
     this.reportFar(h.clockId, h.island.tick);
