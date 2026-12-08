@@ -21,7 +21,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
-import { assertDiscreteGpu, captureReference, expect, openPage, readBaselineManifest, runBaselineSteps, test } from '../harness';
+import { assertDiscreteGpu, captureDeterministic, captureReference, expect, openPage, readBaselineManifest, runBaselineSteps, test } from '../harness';
 import { repoRoot } from '../integration/helpers';
 
 const manifest = readBaselineManifest();
@@ -84,10 +84,13 @@ for (const name of names) {
     const out: Record<string, unknown> = { name, exact: entry.exact === true };
     for (const look of looks) {
       await setLook(look);
-      const { image, leadIn } = await captureReference(page, entry.frames, `checkpoint "${name}" under look ${look}`);
+      // (The first-capture rule for the load's first look; each later capture restarts every temporal sequence and the
+      // exposure from their origin as the first did, so one frame-exact capture each is that frame.)
+      const taken = look === 3 ? await captureReference(page, entry.frames, `checkpoint "${name}" under look ${look}`) : { image: await captureDeterministic(page, entry.frames), leadIn: null };
+      const image = taken.image;
       fs.writeFileSync(path.join(OUT, `${name}-look${look}.png`), image);
       const s = compare(reference, image);
-      out[`look${look}`] = { ...s, leadInDiffering: leadIn.identical ? 0 : leadIn.differingPixels };
+      out[`look${look}`] = { ...s, leadInDiffering: taken.leadIn ? (taken.leadIn.identical ? 0 : taken.leadIn.differingPixels) : null };
       console.log(`[curve] ${name} look ${look}: against the reference ${s.changed} px changed, by up to ${s.maxLevels} levels; under the knee changed ${JSON.stringify(s.underKneeChanged)}; reference pixels at 217+ ${s.overKnee}`);
     }
     await setLook(3);
