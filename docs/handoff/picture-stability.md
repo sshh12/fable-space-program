@@ -1,5 +1,11 @@
 # picture-stability: the picture strobes on single frames, the exposure at sunrise and at entry - hand-off, a RUNNING STATE
 
+## ROUND 3 (builder of round 3, 2026-12-08; the lead takes back part of rule 8 (b): its weight is for geometry the Sun lights)
+
+STATE (the newest line is the truth): step 0 - read; nothing built yet. Plan: item 1 first (rule 8 (b)'s share is the
+share of the frame the LIGHTING says the Sun lights: a target the lighting pass writes, counted by the histogram pass),
+then items 3, 2, 4, 5. Context: about 85 % left.
+
 ## ROUND 2 (builder of round 2, 2026-12-08; the lead's decisions on round 1's open questions)
 
 STATE (the newest line is the truth): step 7 (the round ends here) - THE POST CHAIN'S COST, A/B ON ONE PAGE (class gpu,
