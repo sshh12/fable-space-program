@@ -21,13 +21,14 @@ import type { FrameContext, RenderContext, RenderFeature, ShadowCascadeView } fr
 import type { SimSnapshot } from '@/core/contracts/sim';
 import { padLocationOf, padsOf } from '@/core/defs/sites';
 import { latLonToDir } from '@/core/geo/cubeSphere';
-import { DEG, quat, v3, type Quat, type Vec3 } from '@/core/math';
+import { DEG, quat, v3, type Quat, type Vec3, type Vec3Tuple } from '@/core/math';
 import { coreOf, type MeshBatch, type MeshInstance, type ModelHandle, type TemporalFeature } from '@/render/core';
 import { DEFAULT_LOD_PIXELS, LodSelector, newLodState, type LodState } from './lod';
 import { registerCoarseTextures } from './materials';
 import { hollowStructure, type BuiltModels, type ModelRequest } from './modelBuild';
 import { sharedModelSource, type ModelSource } from './modelSource';
 import { armFit } from './site/armFit';
+import { inGroundTone, regionGravelAlbedo, type MaterialSetRegions } from './site/groundTone';
 import { FINE_SHADOW_TEXEL, NEAR_SHADOW_TEXEL, type ArmFit, type SiteState, type SiteVisual } from './site/types';
 import { ViewCull } from './viewCull';
 
@@ -59,6 +60,11 @@ export interface SiteFeatureOptions {
    * vessel feature (`sharedModelSource`); a unit test or a headless count passes `directModelSource(defs)`.
    */
   models?: ModelSource;
+  /**
+   * The region tables of a terrain material set (its set.json, as the terrain reads it: ./site/groundTone.ts).
+   * Default: the client build's file `<assetsUrl>/terrain/<set>/set.json`; a unit test passes a reader of its own.
+   */
+  materialSet?: (setId: string) => Promise<MaterialSetRegions>;
   /**
    * The pads this feature has (default every pad of every site). The vehicle lab draws a pad alone with it, to
    * measure what its neighbours cost (vehicle.perf.spec.ts).
@@ -325,6 +331,43 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
    * GENERATED ON THE SPOT - the arrays are the worker's (modelBuild.ts), each structure's functions come from
    * its generator run without its geometry, a step of a later frame (`stepPads`).
    */
+  /**
+   * The ground's tone of each site (./site/groundTone.ts): its region's gravel albedo by the region tables of its
+   * body's terrain material set (the set's set.json, the file the terrain reads), or null (the body's own ground,
+   * or a body without terrain). Undefined until read; nothing of a site is written before.
+   */
+  let tones: Map<string, Vec3Tuple | null> | undefined;
+  const readTones = async (): Promise<Map<string, Vec3Tuple | null>> => {
+    const manifests = new Map<string, Promise<MaterialSetRegions>>();
+    const read =
+      options.materialSet ??
+      (async (setId: string): Promise<MaterialSetRegions> => {
+        const r = await fetch(`${ctx.assetsUrl}/terrain/${setId}/set.json`);
+        if (!r.ok) throw new Error(`terrain material set "${setId}": set.json HTTP ${r.status}`);
+        return (await r.json()) as MaterialSetRegions;
+      });
+    const manifestOf = (setId: string): Promise<MaterialSetRegions> => {
+      let m = manifests.get(setId);
+      if (!m) {
+        m = read(setId);
+        manifests.set(setId, m);
+      }
+      return m;
+    };
+    const out = new Map<string, Vec3Tuple | null>();
+    for (const site of new Set(sites.map((rt) => rt.site))) {
+      const setId = defs.bodies[site.bodyId]?.render.surface?.materialSet;
+      const pad = padsOf(site)[0];
+      if (!setId || !pad) {
+        out.set(site.id, null);
+        continue;
+      }
+      const where = padLocationOf(site, pad.id);
+      out.set(site.id, regionGravelAlbedo(await manifestOf(setId), where.latDeg, where.lonDeg));
+    }
+    return out;
+  };
+
   const askStructures = (rt: SiteRuntime): void => {
     if (rt.structures !== 'none') return;
     rt.structures = 'building';
@@ -385,7 +428,13 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
     /** Is there room this frame for `bytes` more? (The first write of a frame always goes.) */
     const room = (bytes: number): boolean => written === 0 || written + bytes <= UPLOAD_BYTES_PER_FRAME;
     const meshes = coreOf(ctx).meshes;
-    const write = (model: BuiltModels[string], lod: number): ModelHandle => meshes.createModel({ name: `${model.name}.lod${lod}`, lods: [model.lods[lod]!], materials: model.materials });
+    // (Nothing is written before the ground's tone of every site is known: a pad is drawn in its region's tone
+    // from its first frame.)
+    if (tones === undefined) return;
+    const write = (model: BuiltModels[string], lod: number, rt: SiteRuntime): ModelHandle => {
+      const tone = tones!.get(rt.site.id) ?? null;
+      return meshes.createModel({ name: `${model.name}.lod${lod}`, lods: [model.lods[lod]!], materials: model.materials.map((m) => inGroundTone(m, tone)) });
+    };
     for (const rt of sites.filter(wanted).sort((a, b) => a.distance - b.distance)) {
       if (rt.structures === 'ready') {
         // The finer LODs its frames picked, one mesh at a time.
@@ -397,7 +446,7 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
             const bytes = meshBytes(model.lods[lod]!);
             if (!room(bytes)) return;
             if (!source.step(frameIndex, () => {
-              const h = write(model, lod);
+              const h = write(model, lod, rt);
               if (rt.texturesAsked) h.requestTextures();
               m.lods[name]![lod] = h;
               m.pending.delete(key);
@@ -439,7 +488,7 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
           for (const [name, model] of Object.entries(built)) {
             const n = model.lods.length;
             // The coarsest LOD now, the finer ones when a frame picks them.
-            lods[name] = model.lods.map((_, i) => (i === n - 1 ? write(model, i) : null));
+            lods[name] = model.lods.map((_, i) => (i === n - 1 ? write(model, i, rt) : null));
             lodPixels[name] = model.lodPixels ?? DEFAULT_LOD_PIXELS;
             const b = model.lods[0]!.bounds;
             bounds[name] = { center: [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2], radius: Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) / 2 };
@@ -579,6 +628,16 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       // for when it is in the scene, or ahead (`askTextures`).
       source = options.models ?? sharedModelSource(defs);
       for (const site of Object.values(defs.sites)) for (const pad of padsOf(site)) if (!options.pads || options.pads(site, pad)) sites.push(buildPad(site, pad));
+      readTones().then(
+        (t) => {
+          tones = t;
+        },
+        (e: unknown) => {
+          // (Reported, and the sites drawn in the materials as they are.)
+          tones = new Map();
+          coreOf(c).reportError(`site: the ground's tone of the sites' regions: ${e instanceof Error ? e.message : String(e)}`);
+        },
+      );
     },
 
     prepare(frame: FrameContext) {

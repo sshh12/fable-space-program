@@ -21,11 +21,14 @@ import { registerCore, type CoreApi } from '@/render/core/coreApi';
 import { buildBodyPoses, buildProjection, buildVesselPoses } from '@/render/core/frame/math';
 import { COARSE_TEXTURE_DIVISOR, coarseTextureFile, materialTextureColour, materialTextureFiles } from '@/render/vehicle/materials';
 import { createSiteFeature } from '@/render/vehicle/siteFeature';
+import type { MaterialSetRegions } from '@/render/vehicle/site/groundTone';
 import { directModelSource } from '@/render/vehicle/modelSource';
 import { createVesselVisualFeature } from '@/render/vehicle/vesselFeature';
 import { assembleVessel, vesselPartSnapshots } from '@/sim/vessel/public';
 
 const ASSETS = path.resolve(__dirname, '..', '..', '..', 'public', 'assets');
+/** A terrain material set's region tables, read from the client build's file on disk (the site feature's `materialSet`). */
+const materialSet = async (setId: string): Promise<MaterialSetRegions> => JSON.parse(fs.readFileSync(path.join(ASSETS, 'terrain', setId, 'set.json'), 'utf8')) as MaterialSetRegions;
 const mb = (files: Iterable<string>, of: (f: string) => string = (f) => f): number => {
   let bytes = 0;
   for (const f of files) bytes += fs.statSync(path.join(ASSETS, of(f))).size;
@@ -249,7 +252,7 @@ describe('when the vehicle feature asks for textures', () => {
 describe('when the site feature asks for textures', () => {
   it('NOTHING at its start and nothing from the menu orbit - no model, no map; a pad asks for its structures and their maps when the camera or a vessel is within its draw distance, and is drawn when all of them are in', async () => {
     const store = recordingStore();
-    const feature = createSiteFeature({ padElevation: () => 0, models: directModelSource(defs) });
+    const feature = createSiteFeature({ padElevation: () => 0, models: directModelSource(defs), materialSet });
     feature.init!(contextFor(store));
     // No geometry at the start (it generated every structure of every pad there: a quarter of a second).
     expect([store.models(), store.asked.size]).toEqual([0, 0]);
@@ -293,7 +296,7 @@ describe('when the site feature asks for textures', () => {
     // neighbours within the draw distance - come in each at its own time.)
     const site = Object.values(defs.sites)[0]!;
     const onePad: DefLibrary = { ...defs, sites: { [site.id]: { ...site, pads: [padsOf(site)[0]!] } } };
-    const feature = createSiteFeature({ padElevation: () => 0, models: directModelSource(onePad) });
+    const feature = createSiteFeature({ padElevation: () => 0, models: directModelSource(onePad), materialSet });
     feature.init!(contextFor(store, onePad));
     const snapshot = { ...pad, vessels: [] };
     const near = overPad(pad, site.id, padsOf(site)[0]!.id, 300);
@@ -320,7 +323,7 @@ describe('when the site feature asks for textures', () => {
 
   it('askTextures asks ahead for a site: its structures and their maps', async () => {
     const store = recordingStore();
-    const feature = createSiteFeature({ padElevation: () => 0, models: directModelSource(defs) });
+    const feature = createSiteFeature({ padElevation: () => 0, models: directModelSource(defs), materialSet });
     feature.init!(contextFor(store));
     feature.askTextures(Object.keys(defs.sites)[0]!);
     expect([store.models(), feature.isIdle!()]).toEqual([0, false]);

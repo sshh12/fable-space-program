@@ -191,6 +191,19 @@ export function decalMatKind(id: MatId): { kind: DecalMatKind; page: number } | 
   return m ? { kind: m[1] as DecalMatKind, page: m[2] === undefined ? 0 : Number(m[2]) } : null;
 }
 
+/**
+ * The materials of a launch site's STONE (its earthworks: ./site/groundTone.ts), drawn from the gravel texture
+ * under a tint: in a region whose ground has a tone of its own the tint is that region's.
+ */
+export const STONE_MATERIALS = ['gravel', 'gravel-fill'] as const satisfies readonly MatId[];
+
+/**
+ * The mean linear albedo of the gravel texture (public/assets/vehicle/gravel_albedo.png, every texel decoded from
+ * sRGB; tests/unit/vehicle/groundTone.test.ts holds it to the file): a stone material's average albedo is its tint
+ * times this.
+ */
+export const GRAVEL_ALBEDO_MEAN: Vec3Tuple = [0.2352, 0.1937, 0.1435];
+
 /** Luminance of a lit lamp lens, cd/m^2 (PbrMaterialDef.emissive is scaled by MeshInstance.emissiveScale). */
 export const LAMP_LUMINANCE = 6.0e5;
 export const OBSTRUCTION_LUMINANCE = 2.0e4;

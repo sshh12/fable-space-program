@@ -22,7 +22,25 @@ Items 4 and 5 not begun.
 | 1 The atlas moved the lunar stack's pixels | pages: the old page restored to the references' image, the new families on a page of their own | 1532c140 |
 | 2 fleet-data-9 (a), the Kestrel LF's tower | `kestrel-les-lf` (builder 2's files), the corpus's two solstice-kestrel blobs re-recorded and re-pinned; golden flight 38 of 39, d534fd6218d2189d | c9b6ff59 |
 | 3 fleet-data-9 (b), the Atoll's aft port | `module.hab` param `alcoves`: a faired docking alcove round the port; the pin in seats.test.ts dropped | 039edf34 |
-| 4 The wordmarks from the menu's turntable | at the azimuth the turntable opens on (306 degrees) and half a turn from it, longer, under a thin veil (`markingsFrost` 0.1) | (this commit) |
+| 4 The wordmarks from the menu's turntable | at the azimuth the turntable opens on (306 degrees) and half a turn from it, longer, under a thin veil (`markingsFrost` 0.1) | da133ae3 |
+| 3b (the lead's added item) Madrakah's earthworks in its ground's tone | the site's stone takes the region table's gravel albedo, read from the terrain's set.json at run time | (this commit) |
+
+### Item 3b (added by the lead): the second site's earthworks in its ground's tone
+
+Madrakah's pads stood on a dark grey stone field ~80 m across, with dark road shoulders and berms, on the region's
+pale desert (the terrain's 94f2621e; out/screens/second-site/after-9fddc0b6/madrakah-noon-pad-100m.png): the site's
+STONE materials (`STONE_MATERIALS`: 'gravel-fill' - the stone field, the pads' stone, the roads' shoulders, the
+berms, the tracks - and 'gravel' - the crawlerway, the farms' stone pads) are the gravel texture under a tint chosen
+for Ka Lae's basalt. THE TONE IS READ, NOT WRITTEN INTO THE SITE: src/render/vehicle/site/groundTone.ts - a site
+takes the region table of its body's terrain material set (set.json `regions`, the file the terrain reads; the
+body's `render.surface.materialSet`) whose point lies within 150 km of it (the table's point is its region's centre,
+the bake's regions are discs of 100 km), and draws its stone at that table's `gravelAlbedo` on average (Madrakah:
+0.30, 0.27, 0.22 linear; the tint is that over the texture's mean, `GRAVEL_ALBEDO_MEAN`, held to the file by
+tests/unit/vehicle/groundTone.test.ts). A site on the body's own ground (Ka Lae: no table within reach) keeps its
+materials as the same objects: not a value of LC-1 moves. Concrete, asphalt, refractory and steel as they are. The
+site feature reads each body's set once at its start (`SiteFeatureOptions.materialSet`, default the client build's
+`<assetsUrl>/terrain/<set>/set.json`) and writes nothing of any pad before (`stepPads`); a failed read is reported
+and the pads drawn as before. No site data changes: the definitions' hash does not move.
 
 ### Item 4: the wordmarks from the menu's turntable
 
