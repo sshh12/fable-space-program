@@ -78,6 +78,16 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
     ms of raster) and the navball's two pipelines made synchronously (`ui.navball.ball`, `ui.navball.marker`).
   THE FIRST VIEWS (B24) WERE NOT TAKEN: the legs fly the first craft "Choose a craft" offers, which has no cabin
   seat (the switch is refused); the spec now says so and goes on to the map (unflown).
+  THE LEAD'S WORD ON THE THREE (2026-12-08): site.prepare is with the fleet-pads builder (its f60c17d6 gave the
+  other 24 pads their hardware: the next legs on HEAD may show the interval larger - say the site's number by
+  itself); shell-menu-12 was offered to this package if small - NOT TAKEN: it needs the shell's screens built and
+  really rastered unseen while the title idles, with no side effect on focus, scrims or hooks, a trace to show the
+  compiles moved, the shell's specs and the gate (more than this round); the 33 ms is the cabin's upload, beside
+  the menu's budget: request cockpit-24 (the atlas's copy by bands of rows). A MISTAKE OF THIS BUILDER, UNDONE: the
+  text of cockpit-24 was first written over picture-stability's cockpit-23.md (listed, then overwritten); restored
+  from HEAD's text with Write within minutes (git diff empty), nothing committed over it; told to the lead.
+  QUEUED: the mission through the menu to MAX_Q on the dev server (class gpu; the changed spec's short flight: the
+  legs not judged there); log b5-m6-mission-menu-maxq.log. THE IMAGE GATE waits for the lead's manifest commit.
   ITEM 1 (request -38) BUILT, NOT FLOWN YET: on the menu path `features.ocean.beginNearSea()` before the starts
   (the near sea compiles beside the core's lighting from the first moment) and `renderer.warm({ first:
   titlePicturePipeline })` (startStages.ts `TITLE_PICTURE_PIPELINES`: `terrain.`, `sky.`, `atmosphere.`; the
