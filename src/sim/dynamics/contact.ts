@@ -11,16 +11,18 @@
  * stroke and `LEG_OVERSTROKE`) STILL MEETS THE GROUND (request contact-docking-7): from the sub-step of its collapse, what
  * is left of it is a rigid structural contact at the length its strut had when it collapsed - its pad moved up the strut
  * by that length (kept in the leg's `compression`), with the vessel's structural stiffness and damping and, at its first
- * contact, the structural crash tolerance of the probes the engine synthesises. A craft whose legs give way comes to rest
- * on its crushed gear, or that contact crushes the gear part by the crash rule every probe has; it never falls on through
- * the ground with its legs.
+ * contact, ITS PAD'S OWN CRASH TOLERANCE (the definitions'). A COLLAPSED LEG CARRIES LOAD, IT DOES NOT SHIELD WHAT IS ABOVE IT
+ * (contact-docking builder 18): a leg whose pad met the ground faster than its tolerance gives way, and what is left of it
+ * meets the ground at that speed in the same sub-step - the gear part is destroyed and the craft meets the ground with what
+ * is above it at the speed it arrives at, each part judged by its own tolerance. A leg that gives way slower (its strut past
+ * its stroke, or its pad's lateral limit) carries the craft on what is left of it. It never falls on through the ground.
  */
 import type { SimEvent } from '@/core/contracts/sim';
 import type { VesselEnvironment } from '@/core/contracts/simInternal';
 import type { Quat } from '@/core/math/quat';
 import { LEG_BOTTOM_STIFFNESS, LEG_LATERAL_TOLERANCE_RATIO, LEG_LOCKED, LEG_OVERSTROKE, LEG_REBOUND_DAMPING_FACTOR } from '../vessel/modules/legs';
 import { eventPartId } from '../vessel/ids';
-import { STRUCTURAL_CRASH_TOLERANCE, type Probe, type Structure } from '../vessel/structure';
+import type { Probe, Structure } from '../vessel/structure';
 import type { Vessel } from '../vessel/types';
 
 /** Default stiffness of a structural probe for a 20 t vessel, N/m (scaled with vessel mass). */
@@ -269,7 +271,7 @@ export function evalContact(vessel: Vessel, st: Structure, env: VesselEnvironmen
   /**
    * The contact of one probe. `crushed` < 0: the probe as it is (a structural probe, or the pad of a leg that stands).
    * `crushed` >= 0: WHAT IS LEFT OF A COLLAPSED LEG - a rigid structural contact, its pad moved up the strut by `crushed`
-   * (the vessel's structural stiffness and damping; the structural crash tolerance at its first contact).
+   * (the vessel's structural stiffness and damping; its pad's own crash tolerance at its first contact).
    */
   const doProbe = (pr: Probe, crushed: number): void => {
     if (!pr.near) return;
@@ -310,7 +312,7 @@ export function evalContact(vessel: Vessel, st: Structure, env: VesselEnvironmen
       const wet = pl - env.radius - st.waterHeight < 0;
       if (wet && !pr.s.wet) {
         const closing = -(vx * upx + vy * upy + vz * upz);
-        if (closing > (crushed < 0 ? pr.crashWater : STRUCTURAL_CRASH_TOLERANCE)) addCrash(pr, out);
+        if (closing > pr.crashWater) addCrash(pr, out);
       }
       pr.s.wet = wet;
     }
@@ -364,7 +366,9 @@ export function evalContact(vessel: Vessel, st: Structure, env: VesselEnvironmen
           collapse(pr, Math.max(0, strutCompression(pr, dn, nx, ny, nz)));
           return;
         }
-      } else if (closing > (crushed < 0 ? pr.crash : STRUCTURAL_CRASH_TOLERANCE)) {
+      } else if (closing > pr.crash) {
+        // (What is left of a collapsed leg is judged by its pad's own tolerance: a leg that gave way because its pad met
+        // the ground faster than that meets it at the same speed in the same sub-step, and the gear part is destroyed.)
         addCrash(pr, out);
         return;
       }

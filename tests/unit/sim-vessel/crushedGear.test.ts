@@ -3,8 +3,9 @@
  * collapsed leg carried nothing and nothing else of the lander was a contact until its descent stage met the ground: it
  * fell on under gravity alone, its gear up to 1.05 m in the ground, until that stage's impact destroyed it; and the gear,
  * flung off as a piece of its own, fell 2.4 to 3.3 m in before its hinges met the ground. Now what is left of a collapsed
- * leg is a rigid structural contact at the length its strut had when it collapsed (dynamics/contact.ts), judged by the crash
- * rule every probe has.
+ * leg is a rigid structural contact at the length its strut had when it collapsed (dynamics/contact.ts), judged at its first
+ * contact by its pad's own crash tolerance (builder 18; builder 14 judged it by the structural 6 m/s, and a touchdown between
+ * 4 and 6 m/s left the craft whole on its rigid crushed gear: tests/unit/docking/hardFall.test.ts).
  *
  * THE FLIGHTS (crushedGear.ts): the lander of the landing cases dropped upright at 2.5, 3.8, 5.2, 8, 13 and 27 m/s onto flat
  * ground and onto a 10 degree slope of the Moon, and set down at 3.5 m/s under Earth's gravity (its struts pushed past their
@@ -77,7 +78,7 @@ describe('a craft whose legs give way meets the ground', () => {
     }
     for (const speed of [5.2, 8, 13, 27]) {
       const label = `${slope} deg ${speed} m/s`;
-      it(`${label}: the legs collapse at the touchdown, and the craft rests on what is left or breaks by the crash rules - it never falls through`, () => {
+      it(`${label}: the legs collapse at the touchdown, the gear is destroyed, and the craft breaks by the crash rules - it never falls through`, () => {
         const env = moonSlope(slope);
         const f = fly(env, dropUpright(defs, env, slope, 0.02, speed), HARD_SECONDS, false);
         lawHolds(f, label);
@@ -86,18 +87,10 @@ describe('a craft whose legs give way meets the ground', () => {
         const collapsed = gearEvents(f, 'jointBroken', v);
         expect(collapsed.length, label).toBe(slope === 0 ? 4 : 2);
         expect(collapsed.every((t) => t === f.touchdown), label).toBe(true);
-        const gearLost = gearEvents(f, 'partDestroyed', v);
-        if (speed < 6) {
-          // What is left of the gear meets the ground slower than the structural crash tolerance (6 m/s): it holds, and the
-          // craft comes to rest with every part (on its crushed gear; on the slope, toppled downhill onto its side).
-          expect(gearLost, label).toEqual([]);
-          expect(v.destroyed).toBe(false);
-          expect(v.parts).toHaveLength(9);
-          expect(v.crewAlive).toBe(true);
-        } else {
-          // Faster: the crushed gear is destroyed by its impact in the touchdown tick; the hull meets the ground next.
-          expect(gearLost, label).toEqual([f.touchdown]);
-        }
+        // What is left of a leg that gave way at its pad's first touch meets the ground at the same speed, over the pad's own
+        // tolerance (4 m/s): the gear is destroyed in the touchdown tick and the hull meets the ground next (builder 18: until
+        // then it was judged by the structural 6 m/s, and at 5.2 m/s the craft rested whole on its rigid crushed gear).
+        expect(gearEvents(f, 'partDestroyed', v), label).toEqual([f.touchdown]);
       });
     }
   }

@@ -267,8 +267,8 @@ export function panelCentroid(def: PartDef, index: number, count: number): Vec3 
 }
 
 /**
- * Crash tolerance of probes the engine synthesises (bounds-derived probes, leg hinges, fairing panels, and what is left
- * of a collapsed leg: dynamics/contact.ts), m/s.
+ * Crash tolerance of probes the engine synthesises (bounds-derived probes, leg hinges, fairing panels), m/s. (What is left
+ * of a collapsed leg is judged by its pad's own tolerance: dynamics/contact.ts.)
  */
 export const STRUCTURAL_CRASH_TOLERANCE = 6;
 const DEFAULT_PROBE_RADIUS = 0.05;

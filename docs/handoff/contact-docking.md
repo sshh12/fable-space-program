@@ -11,9 +11,11 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 - 2026-12-08, builder 18, RUNNING (section 23; context: about 190k tokens used): THE LEAD'S FIRST ITEM DONE, request
   contact-docking-11 RESOLVED: ecf3e1ac `opOfWire`'s default arm takes an `input` body out as null (`'input' in body ? null :
   body`), right before and after protocol 10's variant; on its export sim-island 176 passed, both tsc configurations clean in
-  src/sim (23.1). THE QUESTION
-  (does a craft that falls hard still break after c4a1810e?): the table is built (tests/unit/docking/hardFall.ts, uncommitted),
-  before (116deefd) and after (HEAD) flown; the slots case is GREEN on 116deefd and RED on c4a1810e (`b18/slots-*.log`).
+  src/sim (23.1). THE QUESTION (does a craft that falls hard still break after c4a1810e?): **A FAULT, IN A BAND: a touchdown
+  whose pads meet the ground between their tolerance (4 m/s) and 6 m/s (the Moon, drops of about 5 to 11 m) left the gear
+  whole on its rigid "crushed" legs and the craft unharmed (9 parts, crew alive) - what was left of a collapsed leg was judged
+  by the structural 6 m/s.** From 30 m up the law held (every part over its tolerance destroyed). CURE COMMITTED (contact.ts:
+  what is left of a collapsed leg is judged by its pad's own tolerance); its gates: RUNNING. Section 23.2.
 - 2026-12-08, builder 17, LAST (section 22; context: about 230k tokens used): **BOTH ITEMS DONE; NO COMMIT TOUCHES src/sim,
   NO BYTE CHANGED.** ITEM 1: 9074a58a A PILE A HOST WELDS (request contact-docking-10 resolved, 9618f156), held on a bare
   island and through a host of both forms (the server's shared host; the client's harness's) - at least 2 welds within 5,833
