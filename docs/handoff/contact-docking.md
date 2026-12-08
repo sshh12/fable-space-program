@@ -8,6 +8,13 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 22, RUNNING (section 27; context: about 300k tokens used): **REQUEST contact-docking-14 (vessel and craft
+  ids unique by construction, the design approved). ITEM 0 DONE (tests and fixtures only, no byte changed): island-v7b.bin
+  written by 9fbf205a's export, fixtureV7b.test.ts 4 green.** STOPPING POINTS PLANNED (where the tree is whole and green in my
+  suites): A item 0 (this); B THE CHANGE + BOTH CODECS IN ONE COMMIT (items 1 and 2: never one without the other), with every
+  case of the package restated, known red only the corpus row; C the corpus in vessel codec 6 + guard pins; D island-v8.bin;
+  E the acceptance cases (the reviewer's probes, the fuzz); F the requests. Next: B.
+
 - 2026-12-08, builder 21, RUNNING (section 26; context: about 230k tokens used): **ITEM 1 (request contact-docking-15) BEGUN:
   26.1 is what the code judged before this round, in the three places and the crew's, written before a line changed.** Nothing
   of src/ changed yet. Next: the law in contact.ts and damage.ts, the crew's blow, the table.
@@ -4256,3 +4263,25 @@ IMPULSE IS NO G: an explosion's push (`applyImpulse`, up to 60 m/s a blast, `EXP
 change the velocity without passing the filter, so a capsule braked from 60 m/s to rest by two blasts of its own stages takes no
 dose and meets the ground under its tolerance: the reviewer's crew ALIVE at 60 m/s and lost at 8 to 40 (thrown up by a
 blast, destroyed coming back). A dose cannot stand in for a blow: one tick of 60 m/s is 6 g s of dose, under the 15.
+
+## 27. BUILDER 22 (2026-12-08): REQUEST contact-docking-14 - VESSEL AND CRAFT IDS UNIQUE BY CONSTRUCTION (VESSEL CODEC 6, ISLAND CODEC 8)
+
+Logs and scratch: `out/scratch/contact-docking/b22/` (git-ignored; each file names its command). The design is
+docs/requests/contact-docking-14.design.md (its rules S0 to S8, the readings R1 to R5); the lead's decisions are the request.
+
+### 27.0 Item 0: what version 7 can hold that the step reads anew, in a fixture, before any byte changes (tests and fixtures only)
+
+`fixtures/island-v7b.bin` (9,830 B, body hash cf79befaa6042544) written BY THE EXPORT OF 9fbf205a (a commit that writes island
+7 / vessel 5) by `b22/write-v7b.test.ts`, of the fixtures' frozen vehicles; every weld made by an island under a vessel budget
+of one, every cut by the island's own break, the vessels moved in by value. Its seven members: `w~les` and `w~apex-cover~2` (a
+counted generation alive; both keep the record (w, apex-cover, through 1), the tower without the part); `t~les` (its own cover
+welded, lost as `t~apex-cover~2`, welded again: the record through 2, the part aboard); `t~fairing#panel0` (a sibling of lineage
+t: the record without the part); `u~les` (wreck x's cover as `apex-cover`, wreck y's as `apex-cover+2`); `z~apex-cover` (THE
+PIECE OF REVIEW 3's FINDING 1: wreck q's cover issued under wreck z's name) and `z~les` (holding wreck r's cover as `apex-cover`
+again); QUEUED, wreck z's OWN cover `z~apex-cover` as an `add` (refused at its tick: Already a member). THE RECORD STATES THE
+IDS THE WRITING COMMIT ISSUED for eight divisions (each part of each tower cut off, a decoded copy each): `t~les-jettison-motor`,
+`t~apex-cover~3`, `u~les-jettison-motor`, `u~apex-cover`, `u~apex-cover+2`, `w~les-jettison-motor`, `z~les-jettison-motor`, and
+`z~apex-cover~2` - the one where the old island's membership answered (a member bore `z~apex-cover`). fixtureV7b.test.ts (4):
+the record; decoded to the island and written again byte for byte; every division issues the writer's ids (and craft ids);
+240 ticks on as the island encoded anew, to the writer's record. On the working tree (src/sim = HEAD 9fbf205a): 4 passed
+(`b22/v7b-wt.log`); typecheck:paths OK (`b22/tc-0.log`).
