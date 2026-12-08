@@ -7,6 +7,22 @@ src/render/core/index.ts, tests/unit/render-core/textureLoads.test.ts, tests/bro
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-08, step 6: THE STALL, ON THE DEV SERVER, TRACED: GONE IN THIS RUN. GPU job 5 (class gpu, `LEGS_TRACE=1
+  LEGS_RUN=core-textures`, tests/browser/app/legs.perf.spec.ts --project=perf; pages of eae17411, which hold every
+  commit of this round; the Pathfinder to lc-4; log out/scratch/core-textures/logs/j5-legs-traced.log, record
+  out/app-integration-1/legs-dev-core-textures.json, traces out/scratch/app-integration-1/traces/
+  legs-core-textures-<n>.json read with out/scratch/core-textures/trace-batches.mjs).
+  | | before (fleet-pads legs1, pages of bcfe10ad; the lead's line) | now (eae17411) |
+  |---|---|---|
+  | the interval about 1.4 s after the key | 433.4 ms at 1.42 s; tile_orm 2048 CREATED in it, 43 writes, 5.4 megapixels (~21 MiB) | NONE: no interval of 33 ms or more in the leg after 1.04 s |
+  | the GPU process's longest WebGPU batch, 0 to 3 s after the key | 511 ms (l2t, before the site's geometry cure) | 9.8 ms (at 1.76 s); 5.6 to 7.9 ms at 1.2 to 1.6 s |
+  | texture writes a frame | a whole 2048 map and more | at most 2 MiB: in the 33.3 ms interval at 1.04 s two frames' writes, each 2048 x 64, 64, 64, 63 rows (the fourth band cut to the room a mip level left) |
+  | the leg title to "Choose a craft" | 7 of 33 ms or more, one of them 433 ms | 7 of 33 ms or more, ALL 33.3 / 33.4 ms (0.09 to 1.04 s; in six of them the heights arrived, the intake 88 to 414 waiting) |
+  Other legs (not this round's): "Choose a craft" to "Choose a pad" 83.3 ms at 0.14 s (16 ms of `game.ts loop`),
+  33.4 at the pad screen's first frame; the transit 50 ms at the flight screen's first frame; the map 50 ms (its
+  glyph atlas). A TRACED DEV-SERVER RUN IS NO NUMBER OF THE LINE: the production page in gpu-quiet is the app's
+  builder's to fly (section 3).
+
 - 2026-12-08, step 5: THE IMAGE GATE MOVES NO PIXEL OF MINE. GPU job 4 (gpu-shared, compare only, never recorded;
   pages of feb34dd3, which hold every commit of this round to 30e3f62d; log
   out/scratch/core-textures/logs/j4-image-gate.log, pictures out/screens/core-textures/baselines): 31 OF 33 CLEAN
@@ -78,3 +94,42 @@ src/render/core/index.ts, tests/unit/render-core/textureLoads.test.ts, tests/bro
 ## 2. How to run
 
 - `npx vitest run tests/unit/render-core/textureLoads.test.ts`
+- The budget's measurement (class gpu): `node tools/dev/heavy.mjs --class=gpu -- npx playwright test
+  tests/browser/render-core/textureBands.perf.spec.ts --project=perf` (`BANDS_BUDGETS=<bytes,...>`).
+- The bytes at rest: `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test
+  tests/browser/cold-start/textureProof.spec.ts --project=functional`.
+
+## 3. For the app's builder: the production page in gpu-quiet
+
+`STACK_NAME=fsp-app-integration-1 LEGS_LINK_MBIT=50 LEGS_QUERY=packcache=1 LEGS_RUN=<run> npm run stack --
+--page=build --shape=split -- node tools/dev/heavy.mjs --class=gpu-quiet -- npx playwright test
+tests/browser/app/legs.perf.spec.ts --project=perf` on a build that holds 49f5a2bd. WHAT IT SHOULD SEE: in "title
+to Choose a craft" no interval of hundreds of ms at 1.4 to 1.6 s (l3: 400 / 333 ms there); NO interval that
+prints "N texture writes, X megapixels" (the line needs 4 megapixels; the store now writes at most 2 MiB, half a
+megapixel, a frame - a 33 ms interval spanning two frames holds 1 megapixel); a texture created in an interval
+is created at its decode's end, outside the frames. If an interval of hundreds of ms remains there with no writes
+named, the store is not its cause: trace it (LEGS_TRACE=1, class gpu). Once fleet-pads-2 is built, each late
+frame's `uploads` names what the store wrote by texture.
+
+## 4. What a material shows while its map arrives (unchanged)
+
+The store's neutral (the material's factor alone: white base colour, flat normal, ORM 1, white emissive) until its
+reduced copy, when one is registered, is whole at every level; that copy until the full map is whole at every
+level; each switch in one frame (the reference's version, then the material's bind group). No level is ever
+sampled while it is written: a texture is bound only after its last mip level is made
+(textureLoads.test.ts "A LEVEL IS SAMPLED ONLY WHEN IT IS WHOLE": after every frame the bound texture's every
+level is read and equals the file's). WHAT CHANGES IS THE TIME TO WHOLE: a 2048 map at 2 MiB a frame is 19 frames
+after its decode (level 0 in 8, level 1 alone, levels 2 to 11 a frame each), where it was one frame; a 512 copy
+10 frames. At rest nothing changes (job 3, and the image gate, job 4).
+
+## 5. Limits and what is not done
+
+- A mip level is counted at its texels' bytes, five to ten times its measured cost in the GPU process: a 2048
+  map's level 1 (4 MiB) has a frame of its own. Conservative by choice (the lead: "under the same budget").
+- THE ORDER WITH THE FEATURES: the store writes at the frame's beginning; a feature that takes from the budget
+  (`takeUploadBytes`) gets what the store left. The site does not take yet: request vehicle-pad-17 (with the
+  order's consequence for its geometry).
+- The legs' read-out by texture is the app's to build: request fleet-pads-2 (the dated section of core-textures
+  has the exact call).
+- docs/RENDER_API.md section 10 (the lead's document) does not list the new calls; their text is section 1 here.
+- Procedural textures (`registerProceduralTexture`) are still written whole when resolved (small, a feature's own).
