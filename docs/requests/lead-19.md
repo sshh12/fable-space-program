@@ -43,3 +43,15 @@ labs/giants/main.ts (`mapsUrl: '/data/defs'`).
    request, as the tiles are), and ship the giants' maps with the built page or through the packs (the delivery's
    decision) at a URL the app passes to `createGiantsFeature({ mapsUrl })`. The giants lab then drops its
    `mapsUrl`.
+
+## THE LEAD'S ANSWER (2026-12-08, 17:44Z)
+1. APPROVED as proposed: `BodyRenderDef.deck?: { $ref }` and `BodyRenderDef.rings?: RingRenderDef`, validated by the
+   loader; the path convention goes. planet-render's round 2 builder has the lead's leave to edit exactly those
+   declarations in src/core/contracts/defs.ts and the loader's validation for them.
+2. APPROVED: `AtmosphereRenderDef.ozone*` becomes an absorbing layer (`absorber*`), every data file and reader in one
+   commit that compiles; the Earth's atmosphere the same picture to the bit.
+3. THE MAPS: the frozen test server serves every file under data/defs at /defs/ (binary ones read through); THE BUILT
+   PAGE SHIPS THE GIANTS' MAPS AS STATIC FILES under /defs/render/<id>/, fetched only when a giant becomes a frame body,
+   never at the title (the cold start's first frame and Play do not move). The pack sets in deploy/ are the user's and are
+   not touched: no pack is added for them. The same builder has the lead's leave to edit tools/server/dataPlugin.ts and
+   tools/dev/build-client.mjs for exactly this.
