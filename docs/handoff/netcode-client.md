@@ -3,7 +3,19 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
-## BUILDER 10 (2026-12-07): THE STEP SCHEDULE ON THE WIRE AND IN THE REPLAY - RUNNING STATE, read this first; it overrides every section below where they differ
+## BUILDER 11 (2026-12-08): BUILDER 10's TWO REDS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
+
+STATE (the newest line is the truth):
+- AT THE START (HEAD b4b5bd3a): `git status --short` of the package's paths, src/net, server and src/sim: EMPTY (nothing of
+  builder 10 uncommitted). Under the client since builder 10's lines (95576446): the universe's f0facc0f, 368842d1,
+  3d0088c7 (a rule field, the host's work bound - off unless `shared` - and a restore's 'committed') and contact-docking's
+  b4b5bd3a (A SEAT GOES WITH ITS CRAFT AT EVERY DIVISION: the island's bytes of a flight that divides a vessel with a seat
+  in it change), so every line is flown again on a commit after them. Probes and logs: `out/scratch/netcode-client/b11/`.
+- ITEM 1 (lostWord seed 171 on the compact stream, a part fewer): BEING TRACED.
+- ITEM 2 (the solo flights' one unexplained tick, rtt300-stalls; 400,366 settled ticks): NOT STARTED.
+- THE CANONICAL CUT (contact-docking builder 13; the lead names its commit): NOT YET NAMED.
+
+## BUILDER 10 (2026-12-07): THE STEP SCHEDULE ON THE WIRE AND IN THE REPLAY - superseded by builder 11's section above where they differ
 
 STATE (the newest line is the truth):
 - AT THE START (HEAD 469deaf7): `git status --short` of the package's paths and of src/net, server, src/core, src/sim:
