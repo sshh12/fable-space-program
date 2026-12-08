@@ -27,7 +27,7 @@ import path from 'node:path';
 import type { LongInterval } from '../../../src/app/game';
 import type { LaunchRehearsalReport } from '../../../src/app/launchRehearsal';
 import { assertDiscreteGpu, expect, measureHarnessClock, openPage, saveScreenshot, test, withGpuLock } from '../harness';
-import { gpuMadeBetween, heroSettled, hooks, key, longFrameLine, mainThreadSince, recordGpuMade, slowFrameLine, waitMain, watchMainThread, type LongFrame } from './menuDriver';
+import { focusCraft, gpuMadeBetween, heroSettled, hooks, key, longFrameLine, mainThreadSince, recordGpuMade, slowFrameLine, waitMain, watchMainThread, type LongFrame } from './menuDriver';
 
 test.use({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 });
 test.setTimeout(20 * 60_000);
@@ -43,6 +43,13 @@ const LINK_MBIT = Number(process.env.LEGS_LINK_MBIT ?? 0);
  * run's intervals are not the line's (the lead: a trace runs in class gpu, the numbers in gpu-quiet).
  */
 const TRACE = process.env.LEGS_TRACE === '1';
+/**
+ * `LEGS_CRAFT=<vehicle id>`: the craft chosen on "Choose a craft" by name (menuDriver.ts `focusCraft`). Without it
+ * the legs fly the craft the list opens on - the beginner's, since 864e750b offers the whole fleet (the lead's
+ * word of 2026-12-08: fly both ends once, the lunar stack `meridian-lunar` on lc-1 and the default the player
+ * meets first). The record and the log say which craft and which pad were flown.
+ */
+const CRAFT = process.env.LEGS_CRAFT ?? '';
 const TRACE_CATEGORIES = ['toplevel', 'gpu', 'gpu.dawn', 'disabled-by-default-gpu.dawn', 'gpu.service', 'viz', 'devtools.timeline', 'blink.user_timing', 'v8.gc'];
 
 interface Leg {
@@ -122,6 +129,8 @@ test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more f
   let intakeAtEnd: unknown = null;
   let rehearsalAtEnd: LaunchRehearsalReport | null = null;
   let delivery: unknown = null;
+  let flownCraft = '';
+  let flownPad = '';
 
   await withGpuLock(async () => {
     // `ready` resolves when the title offers its key.
@@ -203,6 +212,8 @@ test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more f
     await end('title to "Choose a craft" (the turntable)', from);
     await saveScreenshot(page, 'app-integration-1', `legs${RUN ? `-${RUN}` : ''}-${PRODUCTION ? 'production' : 'dev'}-1-craft`);
 
+    if (CRAFT) await focusCraft(page, CRAFT);
+    flownCraft = ((await hooks(page)).focus ?? '').replace(/^vehicle-/, '');
     from = await begin();
     await key(page, 'Enter', 'deploy/pad');
     await heroSettled(page);
@@ -221,6 +232,8 @@ test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more f
     await end('the launch key, the transit, the hand-over (control on the pad)', from);
     await saveScreenshot(page, 'app-integration-1', `legs${RUN ? `-${RUN}` : ''}-${PRODUCTION ? 'production' : 'dev'}-4-pad`);
     expect((await hooks(page)).flown, 'the shell named the craft that is flown').not.toBeNull();
+    flownPad = (await hooks(page)).lastTransit?.pad ?? '';
+    console.log(`legs: THE CRAFT FLOWN: ${flownCraft || '(unknown)'}${CRAFT ? ' (named by LEGS_CRAFT)' : ' (the one the list opens on)'}, to the pad ${flownPad || '(unknown)'}`);
 
     // THE FIRST VIEWS OF THE FLIGHT (B24 of docs/qa/v2/trailer-platform-feedback.md: first-use hitches of 450 to
     // 550 ms at the first exterior view; request app-integration-37): from the chase view the transit ended in, C
@@ -278,6 +291,7 @@ test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more f
     // its slices and their time by phase, the longest frame function and slice together.
     rehearsal: rehearsalAtEnd,
     delivery,
+    craft: { flown: flownCraft, pad: flownPad, named: CRAFT !== '' },
     legs,
     errors,
   };

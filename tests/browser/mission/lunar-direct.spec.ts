@@ -54,7 +54,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { judgeIntervals, type IntervalVerdict } from '../../../src/app/frameIntervals';
-import { gpuMadeSince, heroSettled, hooks, key, longFrameLine, mainThreadSince, recordGpuMade, slowFrameLine, waitMain, watchMainThread, type LongFrame } from '../app/menuDriver';
+import { focusCraft, gpuMadeSince, heroSettled, hooks, key, longFrameLine, mainThreadSince, recordGpuMade, slowFrameLine, waitMain, watchMainThread, type LongFrame } from '../app/menuDriver';
 import type { PictureStop, PictureStopHit } from '../../../src/app/pictureStops';
 import type { AppBrief } from '../../../src/app/testHooks';
 import type { FrameBreakdown } from '../../../src/app/timing';
@@ -63,6 +63,8 @@ import { assertDiscreteGpu, assertRealImage, expect, expectNoErrors, expectNomin
 
 const repoRoot = process.cwd();
 const SCENARIO = 'lunar-direct';
+/** The craft the menu path chooses by name on "Choose a craft": the scenario's own vehicle (data/defs/scenarios/lunar-direct.json). */
+const MISSION_CRAFT = 'meridian-lunar';
 /**
  * HOW THE FLIGHT IS STARTED. `url` (the default): the direct path, `/?scenario=lunar-direct&pilot=1`. `menu`
  * (MISSION_VIA=menu): THROUGH THE MENU BY KEYBOARD on the page's local universe - the title, the hub, "Choose a
@@ -545,6 +547,10 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
       const toHangar = await mainThreadSince(page);
       console.log(`menu: at "Choose a craft", the camera arrived: ${await loads()}`);
       await saveScreenshot(page, SHOTS, 'menu-1-craft');
+      // THE SPEC NAMES ITS CRAFT: the list opens on the beginner's craft (easiest first; every vehicle is offered
+      // since 864e750b), and this flight is the lunar stack's - "the original flight still works" (the lead's word
+      // of 2026-12-08: a spec that took the first craft flew the Pathfinder to lc-4). The mission's own vehicle.
+      await focusCraft(page, MISSION_CRAFT);
       await watchMainThread(page);
       await key(page, 'Enter', 'deploy/pad');
       await heroSettled(page);
@@ -564,7 +570,7 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
       const h = await hooks(page);
       expect(h.flown, 'the shell named the craft that is flown').not.toBeNull();
       expect(h.lastTransit?.site, 'the launch went to the home site').toBe(h.homeSite);
-      expect(h.lastTransit?.pad, 'the launch went to the home pad').toBe(h.homePad);
+      expect(h.lastTransit?.pad, 'the launch went to the pad the shell recommends for the lunar stack (lc-1, the home pad)').toBe(h.homePad);
       // (A screenshot stops the page's frames for its own time: each segment above ends before its picture.)
       // THE LEGS ARE JUDGED ONLY ON THE PRODUCTION BUILD (the lead's decision of 2026-12-07): the dev server's page
       // is unbundled modules with the heights fetched on the main thread, which no player gets - the product's line

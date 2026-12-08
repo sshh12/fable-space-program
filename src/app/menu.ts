@@ -166,6 +166,13 @@ export interface MenuDeps {
    * ahead of the camera (the destination's material set, the pad's structures and maps, the craft's).
    */
   transitBegins?(request: SpawnRequest, bodyId: string): void;
+  /**
+   * THE SHELL'S FOCUS MOVED (every `frame` intent: the craft, the site and the pad its screen is about - the craft
+   * "Choose a craft" opens on or the player moves to, the pad "Choose a pad" recommends or the player picks): their
+   * data is asked for now, so that a launch of them finds it on its way (the lead's word of 2026-12-08: the ask at
+   * the key aimed at the home pad lc-1 while the list opens on the beginner's craft, whose pad is another).
+   */
+  focusMoved?(vehicleId: string | null, siteId: string | null, padId: string | null): void;
   /** The camera the flight's rigs presented last (a leave rises from it); null before the first flight. */
   flightCamera(): CameraState | null;
   /**
@@ -718,6 +725,7 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       switch (i.kind) {
         case 'frame': {
           if (transit || !owns) return;
+          deps.focusMoved?.(i.vehicleId !== null && presentable.has(i.vehicleId) ? i.vehicleId : null, i.siteId, i.padId);
           // The turntable shows the display craft of the vehicle on a pad of the home site that nobody has, or the
           // craft the view follows when it is of that vehicle; a vehicle with neither is listed over the planet.
           const wanted = i.subject === 'turntable' && i.vehicleId !== null && presentable.has(i.vehicleId) ? i.vehicleId : null;

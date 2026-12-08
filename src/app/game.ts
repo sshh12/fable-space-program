@@ -553,6 +553,12 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
         features.site.askTextures(request.site, request.pad);
         features.vessels.askTextures(request.vehicleId);
       },
+      // The craft and the pad the shell's screen is about, asked for when its focus is on them (menu.ts
+      // `focusMoved`): a later launch of them finds their data on its way, whatever the shell offered first.
+      focusMoved(vehicleId, siteId, padId) {
+        if (vehicleId !== null) features.vessels.askTextures(vehicleId);
+        if (siteId !== null && padId !== null) features.site.askTextures(siteId, padId);
+      },
       flightCamera: () => views.camera,
       handOver(from, seconds, arrived, missionId) {
         // (Where the view goes is the vessel it follows: the seat's craft from the frame the seat is taken.)

@@ -49,6 +49,23 @@ export async function heroSettled(page: Page): Promise<void> {
   await settle(page, 30);
 }
 
+/**
+ * On "Choose a craft": move the focus to the craft `vehicleId` with the arrow keys (the list's row `vehicle-<id>`),
+ * as a player would. The list opens on the beginner's craft (easiest first, since 864e750b every vehicle of the
+ * fleet is offered): a spec that means a given craft names it here. Throws when the row is not reached.
+ */
+export async function focusCraft(page: Page, vehicleId: string): Promise<void> {
+  const want = `vehicle-${vehicleId}`;
+  for (const dir of ['ArrowDown', 'ArrowUp']) {
+    for (let i = 0; i < 16; i++) {
+      if ((await hooks(page)).focus === want) return;
+      await page.keyboard.press(dir);
+      await settle(page, 4);
+    }
+  }
+  if ((await hooks(page)).focus !== want) throw new Error(`"Choose a craft": the row ${want} was not reached with the arrow keys (focus ${(await hooks(page)).focus})`);
+}
+
 /** Press a key and say where the menu stands afterwards (a flow is read from the log when it goes another way). */
 export async function key(page: Page, code: string, expectState?: string): Promise<MenuHooks> {
   await page.keyboard.press(code);
