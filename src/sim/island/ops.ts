@@ -102,6 +102,9 @@ export function opOfWire(body: IslandOpBody, stamp: number): IslandOp | null {
     case 'rebase':
       if (body.tick !== stamp) throw new IslandOpError('tick', `the rebase states the epoch ${body.tick}, its message is stamped ${stamp}`, stamp);
       return body;
+    case 'stepped':
+      // (Protocol 9: the schedule's record is no operation of the island; a replica follows it, ./schedule.ts.)
+      return null;
     default:
       return body;
   }

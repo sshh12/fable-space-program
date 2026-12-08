@@ -346,6 +346,14 @@ const POSE_W_MAX_STEPS = 2 ** 40;
 
 type PoseBody = Extract<import('@/core/contracts/net').IslandOpBody, { op: 'pose' }>;
 
+/**
+ * THE LONGEST RUN ONE `stepped` RECORD CARRIES, ticks (protocol 9; about 9 minutes at 120 Hz). A run is sent no later
+ * than the stream's next send, so a record is a pass or a few of them; a sender that ever holds a longer run cuts it
+ * into adjacent records, which a receiver joins (src/sim/island/schedule.ts `joinRuns`). The bound costs no byte: the
+ * count is a varint (three bytes at most here).
+ */
+export const MAX_STEPPED_RUN_TICKS = 2 ** 16;
+
 const sameBits = (a: number, b: number): boolean => Object.is(a, b);
 
 /** The first index of the component largest by magnitude. */
@@ -529,6 +537,8 @@ const islandOpBody = union<import('@/core/contracts/net').IslandOpBody, 'op'>('o
   replace: { slot: uint, vessel: wireBlob },
   outcome: { slot: uint, outcomes: array(enumOf(THRESHOLD_OUTCOMES), THRESHOLD_OUTCOMES.length), member: blob(MAX_OUTCOME_MEMBER_BYTES) },
   pose: { slot: uint, r: vec3, v: vec3, q: poseQuat, w: poseRate },
+  // Protocol 9 (appended: every older variant keeps its index and its bytes).
+  stepped: { first: tick, count: varUint(MAX_STEPPED_RUN_TICKS) },
 });
 
 const checksum = struct<import('@/core/contracts/net').IslandOpChecksum>({ partCount: uint, craftHash: uint, massKg: f64 });
@@ -543,8 +553,18 @@ const islandOpFields = struct<IslandOpFields>({ island: uint, epoch: uint, tick,
  * epoch of a `rebase`. (The `newVesselIds` of a split are no such statement: the piece of an assembly that
  * keeps the assembly's id is a new vessel when the root's piece is a single craft, so the split's own
  * `vesselId` can be among them. Blobs are opaque here: the island checks the id inside one.)
+ * A `stepped` record (protocol 9) is the island's, not a member's: its `vesselId` is '' (the one kind with an empty
+ * id), it is stamped at `first + count`, its count is at least 1 (the bound is the count's codec), and it carries no
+ * checksum.
  */
 function islandOpFault(m: IslandOpFields): string | null {
+  if (m.body.op === 'stepped') {
+    if (m.vesselId.length !== 0) return `a stepped record names the vessel "${m.vesselId}": it is the island's, its vesselId is ''`;
+    if (m.body.count < 1) return `a stepped record of ${m.body.count} ticks: a run is at least one`;
+    if (m.body.first + m.body.count !== m.tick) return `a stepped record of ${m.body.count} ticks from ${m.body.first} is stamped ${m.tick}: its stamp is ${m.body.first + m.body.count}`;
+    if (m.checksum !== null) return 'a stepped record carries a checksum: it names no vessel';
+    return null;
+  }
   if (m.vesselId.length === 0) return 'vesselId is empty';
   if (m.body.op === 'add' && m.body.vesselId !== m.vesselId) return `the body adds "${m.body.vesselId}", vesselId names "${m.vesselId}"`;
   if (m.body.op === 'rebase' && m.body.tick !== m.tick) return `the orbit of the rebase is of tick ${m.body.tick}, the stamp is ${m.tick}`;
@@ -569,6 +589,13 @@ const islandOp: Codec<IslandOpFields> = {
     if (m.vesselId.length === 0) m.vesselId = `v${g.int(0, 9999)}`;
     if (m.body.op === 'add') m.body.vesselId = m.vesselId;
     if (m.body.op === 'rebase') m.body.tick = m.tick;
+    if (m.body.op === 'stepped') {
+      m.vesselId = '';
+      m.checksum = null;
+      m.body.count = Math.max(1, m.body.count);
+      m.body.first = Math.min(m.body.first, Number.MAX_SAFE_INTEGER - m.body.count);
+      m.tick = m.body.first + m.body.count;
+    }
     return m;
   },
 };
@@ -829,6 +856,8 @@ export function isStateOutcome(member: Uint8Array): boolean {
 /** The role of an island operation in a sender's queue; null for every other message. */
 export function operationRole(m: WireMessage): OperationRole | null {
   if (m.type !== 'islandOp') return null;
+  // (A `stepped` record names no member: nothing waits for it and it waits for nothing of a member's.)
+  if (m.body.op === 'stepped') return { outcomeOf: null, names: [] };
   const member = (vesselId: string): string => `${m.island}:${vesselId}`;
   if (m.body.op === 'outcome') return { outcomeOf: member(m.vesselId), names: [member(m.vesselId)] };
   const names = [member(m.vesselId)];

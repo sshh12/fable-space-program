@@ -29,7 +29,7 @@ import { CONTROL_TICK_STEPS, type SimEvent } from '@/core/contracts/sim';
 import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { quatAngle } from '@/net';
-import { checksumsAgree, decodeIsland, IslandOpError, IslandStateError, opOfWire, sameIslandShape, sameOperation, underThresholdWatch, type AdvanceReport, type AppliedOp, type Departure, type InputReceipt, type Island, type IslandDeps, type IslandInput, type IslandOp, type IslandShape, type IslandState } from '@/sim/island';
+import { checksumsAgree, decodeIsland, IslandOpError, IslandStateError, joinRuns, opOfWire, sameIslandShape, sameOperation, underThresholdWatch, type AdvanceReport, type AppliedOp, type Departure, type InputReceipt, type Island, type IslandDeps, type IslandInput, type IslandOp, type IslandShape, type IslandState, type SteppedRun } from '@/sim/island';
 import { anyPending, legsDeployed, type Vessel } from '@/sim/vessel';
 import { slotGuard, type SlotGuard } from './slots';
 import { inputOfCommandEvent, inputsOfControlState } from './wire';
@@ -85,6 +85,8 @@ export interface ReplicaStats {
   ownOpsConfirmed: number;
   /** Operations stamped before the tick of the island that was sent, arriving after it: they are in that island and are left out (`op`). */
   opsBeforeEnter: number;
+  /** `stepped` records of the server's schedule received (protocol 9). */
+  runsHeard: number;
   /** Operations after which the replica's vessel was not the one the server's checksum states (each asks for the island). */
   checksumMismatches: number;
   /** `islandSlow` messages compared with the replica's state at their tick, values that differed beyond the wire's grid, and the times that asked for the island. */
@@ -406,7 +408,7 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0 };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0 };
 
   /**
    * THE FORESEEN OUTCOME (`standsBefore`). `foresee`: the caller's switch (the session: on while the link is up
@@ -444,6 +446,11 @@ export class PredictingReplica {
   private nowMs = NaN;
   private readonly poses = new Map<number, PoseTable>();
   private ops: IslandOpMessage[] = [];
+  /**
+   * THE SERVER'S SCHEDULE (protocol 9; request contact-docking-6): the runs of ticks at which the server's island
+   * integrated, as its `stepped` records state them (joined: `joinRuns`), from the island that was sent on.
+   */
+  private runs: SteppedRun[] = [];
   private own: OwnEntry[] = [];
   private states: { tick: number; order: number; slot: number; controls: WireControlState; after: number }[] = [];
   /**
@@ -730,6 +737,7 @@ export class PredictingReplica {
     this.made.clear();
     this.reported.clear();
     this.ops = [];
+    this.runs = [];
     this.states = [];
     this.told = [];
     this.samples.clear();
@@ -777,10 +785,19 @@ export class PredictingReplica {
     return this.correctionAgainst(before, from, ['enter']);
   }
 
-  /** A structural operation of the server (`islandOp`). */
+  /** A structural operation of the server (`islandOp`), or a record of its schedule (`stepped`, protocol 9). */
   op(m: IslandOpMessage): void {
     const island = this.island;
     if (!island || m.island !== this.islandNumber) return;
+    if (m.body.op === 'stepped') {
+      // THE SERVER'S SCHEDULE: kept (`runs`). It names no member and changes none; stamped by the operations' rule, it
+      // says that the stream has come to its stamp as an operation does. A run that ends at or before the island that
+      // was sent is in that island.
+      this.streamed(m.tick);
+      this.stats.runsHeard++;
+      if (m.tick > this.enteredTick) this.runs = joinRuns([...this.runs, { first: m.body.first, count: m.body.count }]);
+      return;
+    }
     // AN OPERATION STAMPED BEFORE THE ISLAND THAT WAS SENT IS IN THAT ISLAND: the server's island at the tick of
     // an `islandEnter` has executed every operation of an earlier stamp. One that arrives after the island all
     // the same (an `outcome` that waited its turn under the downstream budget while the island was sent again:
@@ -1551,6 +1568,7 @@ export class PredictingReplica {
     const horizon = Math.min(keep === -Infinity ? oldest : keep, first);
     for (const t of this.made.keys()) if (t < Math.min(oldest, horizon)) this.made.delete(t);
     if (this.ops.length > 0 && this.ops[0]!.tick < horizon) this.ops = this.ops.filter((m) => m.tick >= horizon);
+    if (this.runs.length > 0 && this.runs[0]!.first + this.runs[0]!.count <= horizon) this.runs = this.runs.filter((r) => r.first + r.count > horizon);
     if (this.states.length > 0 && this.states[0]!.tick < horizon) this.states = this.states.filter((s) => s.tick >= horizon);
     if (this.told.length > 0 && this.told[0]!.tick < horizon) this.told = this.told.filter((t) => t.tick >= horizon);
     for (const t of this.samples.keys()) if (t < horizon) this.samples.delete(t);
@@ -1653,8 +1671,8 @@ export class PredictingReplica {
   }
 
   /** HOW MUCH THE REPLICA KEEPS, by what (the proof that nothing of it grows with the length of a flight: every one is bounded by `trim`, by a count, or by the island's members). */
-  held(): Record<'ring' | 'poses' | 'ops' | 'own' | 'states' | 'told' | 'samples' | 'made' | 'reported' | 'correctionSizes' | 'replaced', number> {
-    return { ring: this.ring.size, poses: this.poses.size, ops: this.ops.length, own: this.own.length, states: this.states.length, told: this.told.length, samples: this.samples.size, made: this.made.size, reported: this.reported.size, correctionSizes: this.stats.correctionSizes.length, replaced: this.replaced.size };
+  held(): Record<'ring' | 'poses' | 'ops' | 'runs' | 'own' | 'states' | 'told' | 'samples' | 'made' | 'reported' | 'correctionSizes' | 'replaced', number> {
+    return { ring: this.ring.size, poses: this.poses.size, ops: this.ops.length, runs: this.runs.length, own: this.own.length, states: this.states.length, told: this.told.length, samples: this.samples.size, made: this.made.size, reported: this.reported.size, correctionSizes: this.stats.correctionSizes.length, replaced: this.replaced.size };
   }
 
   takeDepartures(): Departure[] {

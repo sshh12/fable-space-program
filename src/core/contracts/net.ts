@@ -1392,8 +1392,11 @@ export interface CapabilityReport {
  * 8 (2026-12-03, server-persistence; the lead's decision on request lead-15, item 3): the `limits` of the
  * rules document, and so of the `rules` message, end with six numbers of interest management (the near
  * tier's reach, band, two rates and warm reach time, and the relevant set's default distance). Nothing else moved.
+ * 9 (2026-12-07, netcode-client; the lead's decision on request contact-docking-6): `IslandOpBody` gains `stepped`,
+ * a run of ticks at which the authoritative island integrated (a body of a kind a decoder of 8 cannot read, so the two
+ * ends refuse each other at the hello). Nothing else moved.
  */
-export const WIRE_PROTOCOL_VERSION = 8;
+export const WIRE_PROTOCOL_VERSION = 9;
 
 /**
  * The wire layer's limits as the DEFAULT rules document states them (`DEFAULT_UNIVERSE_RULES.limits`: one
@@ -1929,7 +1932,19 @@ export type IslandOpBody =
    * body rates on the delta's grid (1 urad/s). The receiver holds `canonicalPoseOp(op)`, which is what the
    * sender's island applies too. Beyond the island's correction bounds the server sends `replace`.
    */
-  | { op: 'pose'; slot: number; r: import('../math/vec3').Vec3; v: import('../math/vec3').Vec3; q: import('../math/quat').Quat; w: import('../math/vec3').Vec3 };
+  | { op: 'pose'; slot: number; r: import('../math/vec3').Vec3; v: import('../math/vec3').Vec3; q: import('../math/quat').Quat; w: import('../math/vec3').Vec3 }
+  /**
+   * THE SCHEDULE (protocol 9; request contact-docking-6 and the lead's decision of 2026-12-07: WHERE AN AUTHORITATIVE
+   * ISLAND INTEGRATES IS PART OF WHAT ITS REPLICAS ARE TOLD): a run of `count` ticks from `first` at which the
+   * authoritative island INTEGRATED (a step from each of `first` ... `first + count - 1`; island-core
+   * `AdvanceReport.stepped`); at every other tick it advanced on rails. `first` is a whole tick, `count` at least 1 and
+   * at most the codec's bound (src/net/codec/messages.ts `MAX_STEPPED_RUN_TICKS`: a sender cuts a longer run into
+   * adjacent records, which a receiver joins: src/sim/island/schedule.ts `joinRuns`). The message is STAMPED at
+   * `first + count` (the tick the island stood at when the run was complete; an encoder and a decoder refuse any
+   * other), its `vesselId` is '' (the record is the island's, not a member's: no receiver looks a member up for it;
+   * the one kind with an empty id) and its `checksum` null. A replica follows it: src/sim/island/schedule.ts.
+   */
+  | { op: 'stepped'; first: number; count: number };
 
 /** A threshold outcome of a member, as the island names them (island-core `ThresholdOutcome`; a type test keeps the two equal). */
 export type WireThresholdOutcome = 'partDestroyed' | 'jointBroken' | 'crewLost' | 'chuteFailed' | 'touchdown' | 'splash' | 'splashed' | 'asleep' | 'awake';
@@ -1966,11 +1981,13 @@ export interface IslandOpMessage {
   /**
    * The vessel the operation names, by the id it had BEFORE the operation (the member at the body's slot; the
    * anchor of a rebase; the vessel added). `AppliedOp.vesselId` of the island. The receiver finds its member
-   * by this, never by the body's slot. Never empty; an encoder and a decoder refuse an `add` of another id.
+   * by this, never by the body's slot. Never empty but for a `stepped` record, whose id is always '' (protocol 9); an
+   * encoder and a decoder refuse an empty id of any other kind, a `stepped` record that names one, and an `add` of
+   * another id.
    */
   vesselId: string;
   body: IslandOpBody;
-  /** The result for the vessel the operation leaves at `body`'s first slot (the base for a merge); null for `remove`. */
+  /** The result for the vessel the operation leaves at `body`'s first slot (the base for a merge); null for `remove` and `stepped`. */
   checksum: IslandOpChecksum | null;
 }
 
