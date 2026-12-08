@@ -48,3 +48,28 @@ every fifth is that island at every control tick - the reviewer's scenes T1, T1b
 ## Order
 Switch together with the client (request netcode-client-9): a client that follows by the cut against a server that does not
 land on it, or the other way, is not to the bit for a member that turns on rails or enters the Armed tier.
+
+## 2026-12-08, contact-docking builder 14: THE CUT'S GRID SCALES WITH THE ISLAND'S RATE (commit 27d08111; the lead's correction)
+WHAT CHANGED: under `Island.canonicalCut` an island on rails no longer lands at every control tick but at the multiples of
+`cutStride(rate)` - the control interval times ITS RATE, `4 x floor(rate)` ticks (never under 4: a rate under 1, or 0, lands at
+every control tick) - and at every tick it steps, every tick a record of its log names, and every tick its rate changes. A
+grid of every control tick was 30 landings a second of SIMULATED time: 30,000 a second of real time at 1,000 and 300 million
+at 10,000,000; now it is 30 a second of real time at any whole rate. At rate 1 nothing moves (the grid is every control tick,
+as on 0563925c); with the option unset nothing changes at all.
+- THE RATE IS THE ISLAND'S OWN: `Island.rate`, state in its bytes, changed only by the `rate` input at its tick. The host
+  already tells every island of a clock its rate (`clockPlan.ts`, `hostGone.ts`, and `createIsland`'s `rate`): KEEP DOING SO -
+  the grid is read from it. A rate change is an input: queued for a tick it is a landing (the island will not coast past it),
+  and due it makes the island step (a run of the log).
+- FOR THE LOOP (item 2 above, unchanged in kind): `advanceTo(t)` with `t` short of the next tick of the grid (`nextGridTick(
+  island.tick, island.rate)`, exported from src/sim/island) and of every event the island knows does not move. At rate r the
+  island stands up to `4 x floor(r)` ticks behind the host's due tick on rails (up to 4e7 at 10,000,000: 3.9 days of the
+  island's time, a thirtieth of a second of real time), never more, and never steps to catch up. A host that wants to know
+  where its pass will end reads `landingsBetween(from, to, log, island.rate)` (the log's `rates` records, optional, add the
+  changes in between).
+- A FINDING FOR THE LEAD, NOT A REQUEST OF YOURS: an island with an Armed pair (a tumbling piece 2 km off a capsule) at
+  10,000,000 takes more than 200 s for one landing of 4e7 ticks (the Armed tier's look-ahead grows with the span); the lone
+  capsule takes 1 ms. A host without the cut at that warp pays the same per pass. Your encounter screen (10 m) does not keep
+  such a pair out of that warp.
+THE CASE: tests/unit/docking/canonicalCut.test.ts (`hostPass` is still the host's loop): the reviewer's scenes at rates 1, 50,
+1,000 and 10,000,000 in passes of 1, 5 and 37 real ticks (k x the rate ticks of the island), a rate change queued mid-flight:
+one replicated hash at every landing, 30.0 rails landings a second of real time at every rate.

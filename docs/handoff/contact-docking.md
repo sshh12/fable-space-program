@@ -8,6 +8,16 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 14, RUNNING: **27d08111 - WHERE AN ISLAND LANDS UNDER THE CANONICAL CUT CHANGES (THE GRID SCALES WITH
+  THE RATE)** (19.2): under `Island.canonicalCut` an island on rails lands at the multiples of `cutStride(rate)` = 4 x
+  floor(rate) ticks (the island's own rate: state in its bytes, changed only by the `rate` input), at its steps, its log's
+  records and its rate changes: 30 landings a second of real time at any whole rate. canonicalCut.test.ts 19 passed; red
+  before on 0563925c 13 of 19 (every rate flight by the count). Requests universe-directory-40 and netcode-client-9 have a
+  dated section saying what changed. Its golden flight on its export: RUNNING. FOR THE LEAD: an Armed pair at 10,000,000
+  (a 4e7-tick landing) does not end in 200 s - the tier's cost under rails warp, not the grid's (19.2). AND: contact-docking's
+  island fixtures (fixtureV1..V5, 10 rows) are red on the shared tree since c9b6ff59 (fleet-pads: the definitions' hash
+  moves; the fixtures' `visitor` vessel hash with it) - not of either of my items; being checked on an export.
+
 - 2026-12-08, builder 14, RUNNING: **c4a1810e (ITEM 1, THE HARD LANDING) PROVEN BY ITS GOLDEN FLIGHT: on its export 38 of 39,
   596,915 steps and d534fd6218d2189d held (:524, :525), the tile identity the one red (b14/mission-c4a1810e.log).** ITEM 2
   (THE CUT'S GRID SCALES WITH THE RATE) BUILT IN THE WORKING TREE (schedule.ts `cutStride`, `nextGridTick`; island.ts's cut;
