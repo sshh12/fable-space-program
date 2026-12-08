@@ -1,4 +1,53 @@
-# server-persistence: hand-off (RUNNING STATE; builder 17 of several; a successor continues from the list below, then section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 18 of several; a successor continues from the list below, then section 6)
+
+**BUILDER 18's STATE LINE (kept true at every commit): ITEM 1 IN - request server-persistence-20 RESOLVED (464df77e the
+sender's class: a carried input is a control record never held for the cap; c9a3a855 the shard states
+`carryInputs: true`); request -19 marked resolved by a3a91553. ITEMS 2 TO 5 UNDER WAY (below). Nothing of this
+builder's runs but what the item lines name.**
+
+**BUILDER 18's RUNNING STATE (2026-12-08 from 17:20Z machine time; builder 17's list below it stands where this one does
+not say otherwise). THE LEAD'S ORDER TO BUILDER 18, IN ORDER: (1) request -20: `carryInputs: true` and the sender's
+control-record class, with the flight log and five pilots on the stack each shape; (2) a server's restore on shared
+hosts: what the kill suite sees (seeds 0 to 59), make it see a restore that differs from the never-killed island, fly it
+again when F20 says cured; (3) the writer's reserve covers the window's LARGEST commit; `tail` once each shape; (4) a
+pad's surface warmed at the reservation, not at the spawn; the kill row's reservation points; (5) wreckStream's rest case
+on a shared scene of contact-docking's that guarantees rest. Scratch: `out/scratch/server-persistence/b18/` (`step.sh
+<name> [in-overlay] -- <command>` one gated step, a line in `b18/cpu.log`; `runs.sh <label> <suite>[+w]` one stack run,
+a line in `b18/runs.log`; `record.test.ts` the flight log with each session's islandEnter and carried inputs; overlays
+by `b15/overlay.mjs`).**
+
+ITEMS (builder 18):
+- **ITEM 1 IN (464df77e, c9a3a855).** THE CLASS: `OfferInfo.carried` (src/net/session/budget.ts "CARRIED INPUTS", set by
+  `ServerSession.offer` for every `islandOp` 'input'): the operations' lane as before (bucket, structure reserve, the
+  structural loan: it leaves in the flush of its offer), never replaced, and NEVER HELD FOR THE LOAN'S CAP -
+  `forceCarried` lets the first carried input that waits out with what must precede it whatever the loan stands at (the
+  own craft's rule for its structural operation). NOTE FOR THE LEAD: a `stepped` record has no such claim - it is the
+  ordinary lane, and under the cap it waits like a `remove` (3cd29c85's case never reached the cap); the carried input
+  now has the claim. CASES: tests/unit/net/outcomeOrder.test.ts (forty state forms beyond the cap, ten more a control
+  tick; a seat, a protect, another pilot's lights, a rate each leave in the flush of their offer; a `destroy` of another
+  member waits a pump - the twin - and leaves ahead of the next input; carried forced 6, 401 B); tests/unit/server/
+  carriedInputs.test.ts (Ann and Bob in one island: Bob's seat off/on, SAS, socket lost and back, lights reach Ann as 10
+  `input` operations of 40 to 46 B, once each, Bob not his own; ONE `islandEnter`, the re-admission of Bob's ship after
+  its `remove` - the host's `add`, which the universe does not carry; THE TWIN on the commit before: 8 `islandEnter`, no
+  input). A `protect` is not in the server case: it is the host's for a debris piece, and the seeding step puts none
+  in an island. THE FLIGHT LOG (b18/record.test.ts; HEAD 7c4ba8bd before, the overlay of the five files after): 1,330
+  WORDS BOTH, sha256 7c67c47e9827b2c4bf0408770056360d3b1ebe192f446b7cf0341aba03159b5e -> ad6ae00822b6f9fe412b4dda7210e28203bb6abd4a0974cb3b3e1c0c93b4c128,
+  one isolate and two threads the same each time; what moved: session 0/3 is sent one `input` remove (38 B); islandEnter
+  per session 3, 2, 1, 1, 0 before and after (each of the log's two pilots is alone in its island: the entries alone
+  already). (The log was 1,471 words and 491 batches at builder 17; the universe's 9148220d - implied landings not
+  written - took it to 1,330 and 350 before this item.) A flight with a DOCKING: NOT FLOWN (the rig has no docked pair
+  to undock). THE STACK, FIVE PILOTS UNDER THRUST (`b18/runs.sh A1 five[+w]`, `b18/five-five*-A1.json`): ONE ISOLATE,
+  served c9a3a855 (2 of 3 cpu slots held by others, one gpu): sockets 20,131 B/s (builder 17's before: 20,335 / 20,345),
+  vCPU 0.152 AGAINST THE ROW's 0.15 (builder 17: 0.124 / 0.129), main thread 5.0 %, store 25,133 B/s, 32.0 batches/s,
+  commit p99 8.5 ms; the five are in five islands (the suite's pads; `seated.islands` 5), so no session is aboard
+  another's island and THE CARRIER HAS NOTHING TO SAVE THERE (the universe's 14,734 -> 6,893 B/s is five in ONE
+  island). WORKER SHAPE, served c9a3a855 (0 to 2 cpu slots held): sockets 20,294 B/s (builder 17: 20,318 / 20,044),
+  vCPU 0.202 - THE ROW's 0.15 NOT MET in this shape, as before (0.214 / 0.210), main thread 7.6 %, store 25,084 B/s,
+  commit p99 9.4 ms; four islands (two of the five share one: the carrier would carry their commands to each other,
+  and none is sent in the suite).
+- **ITEM 3 BUILT (7058bfce): the reserve = control tick + THE LARGEST of the last 128 commits + the turns' lateness
+  p99; floor and cap as before.** Unit cases green (writerReserve.test.ts, "THE WORST COMMIT OF THE WINDOW"). `tail`
+  each shape on the stack: under way (`b18/runs.sh T1 tail[+w]`).
 
 **BUILDER 17's STATE LINE: ITEM 1's VERDICT - NOT A FAULT OF THE PRODUCT'S STREAM, A FAULT OF THE CASE'S PROOF. The 6
 state-form outcomes of wreckStream's weld scene are each stamped 2 ticks BEFORE an `islandEnter` that the host's stream

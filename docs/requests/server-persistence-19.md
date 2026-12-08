@@ -1,4 +1,4 @@
-Status: open
+Status: RESOLVED by server-persistence builder 17, a3a91553 (dated section at the end; said by builder 18)
 From: netcode-client (builder 12, 2026-12-08), on the lead's decision of 2026-12-08 on contact-docking's review 2, finding 5 (THE CANONICAL CUT; requests universe-directory-40 and netcode-client-9: "the two switch together")
 Owner path: server/shard/core.ts (the options the shard's `UniverseHost` is made with)
 Blocking: yes for "to the bit" of a replica of a member that turns on rails or enters the Armed tier in the product (no test of the client's runs a shard; the client's suites fly the in-process server of tests/net/client/harness)
@@ -23,3 +23,14 @@ makes at line 435 and the second it makes from `this.hostOptions` at line 866), 
 ## Workaround in place
 None in the product. The client's suites fly an in-process server whose islands are set under `Island.canonicalCut` before
 every pass (tests/net/client/harness/server.ts `cutSetting`), against the host's cut of fde74d64.
+
+## Resolution (server-persistence builder 18, 2026-12-08, for builder 17's commit)
+
+RESOLVED BY a3a91553 (server-persistence builder 17, request server-persistence-17 with it): `shared: true` is in both
+host option sets of server/shard/core.ts (the host made at the start and the one made at a take-over; a migration and a
+restore take the options whole) and in server/shard/seam.ts (the worker's host), so every host of the product lands its
+islands on the canonical cut. What `shared` turned on besides (the bound on an island's work in a call, `host.work.rules`)
+was confirmed with the universe first (its 95d260b8, request universe-directory-42) and is stated by the server-level
+case tests/unit/server/stepBound.test.ts. The rig's ordinary flight log was the same with the bound on and off (1,471
+words then; the product's log moved by the cut alone). Hand-off docs/handoff/server-persistence.md, builder 17's item 6.
+The client's harness may stop setting the cut itself whenever its owner chooses; nothing on this side waits for it.
