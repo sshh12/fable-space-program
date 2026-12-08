@@ -154,7 +154,9 @@ describe('request contact-docking-6: a replica fed its server\'s log holds every
   it('A REFUSED INPUT FORCES NO STEP: a seat aboard the capsule, not at its helm, sends the reference every 150 ms - refused each time; the server is the server without them, to the hash, steps no more, and the replica holds every member', () => {
     // The capsule alone, its pilot at the helm; a second account seated aboard at the start (in both flights).
     const lone = (): SharedScene => ({ members: [{ vessel: orbiter(s.defs, 'alpha', 7, EARTH_MU, LEO), pilot: PILOT }], rules: DEFAULT_UNIVERSE_RULES, ticks: 6 * 120 });
-    const aboard = (server: Island): IslandInput[] => (server.seatOf('pilot-b') === null ? [input(server.tick, { kind: 'seat', vesselId: 'alpha', aboard: true, craftId: 'alpha' }, 'pilot-b')] : []);
+    // (Seated in the helm's craft by naming none, as the directory seats an account that owns no craft of the vessel: naming
+    // 'alpha', the craft the pilot sits in, is refused since request contact-docking-16 - a craft another account sits in is hers.)
+    const aboard = (server: Island): IslandInput[] => (server.seatOf('pilot-b') === null ? [input(server.tick, { kind: 'seat', vesselId: 'alpha', aboard: true }, 'pilot-b')] : []);
     const plain = fly(lone(), 6 * 120, 3 * 120, aboard);
     const references: number[] = [];
     const f = fly(lone(), 6 * 120, 3 * 120, (server) => {

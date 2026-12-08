@@ -231,6 +231,15 @@ function seatPart(pieces: readonly Rec[], craftId: string): { rec: Rec; craftId:
   return any;
 }
 
+/**
+ * A seat's craft LIVES in `v`: a command part of the craft `craftId` is aboard - the part she sits in (request
+ * contact-docking-16: the helm follows life; a seat whose craft has none is not at the helm and is passed no helm).
+ */
+function craftCommandsIn(v: Vessel, craftId: string): boolean {
+  for (const p of v.parts) if (p.command !== null && v.crafts[p.craft]!.craftId === craftId) return true;
+  return false;
+}
+
 /** The order of `ThresholdOutcome` (an operation lists them in it). */
 const OUTCOME_ORDER: readonly ThresholdOutcome[] = ['partDestroyed', 'jointBroken', 'crewLost', 'chuteFailed', 'touchdown', 'splash', 'splashed', 'asleep', 'awake'];
 
@@ -2331,6 +2340,8 @@ export class IslandImpl implements Island {
     }
     // Command authority goes with the command parts and with their crew.
     if (v.parts.length !== pre.parts || v.crewAlive !== pre.crewAlive) rec.controllable = isControllable(v);
+    // The helm follows life (`helmFollowsLife`): a part the step destroyed may be her craft's last command part.
+    if (v.parts.length !== pre.parts && !v.destroyed && v.parts.length > 0) this.helmFollowsLife(rec);
     if (this.captures.length > 0 && v.parts.length !== pre.parts && !v.destroyed && v.parts.length > 0) dockingStructureChanged(this, v.id);
     // (A stage action that undocked on its timer: the two ports cool down against each other.)
     if (res.spawned.length > 0) for (const ev of res.events) if (ev.type === 'undocked') afterUndocked(this, ev.partId, ev.otherPartId);
@@ -3744,8 +3755,11 @@ export class IslandImpl implements Island {
 
   /**
    * An input of a kind that steps only when it will be applied (`INPUT_REPLICATION`'s 'accepted': the levers and the
-   * navball's reference) will be refused when applied now - the conditions of `applyNow`, read without applying. Throws for
-   * an input of any other kind: no rule here judges one ahead.
+   * navball's reference) will CHANGE NOTHING THE STEP READS when applied now - the conditions of `applyNow`, read without
+   * applying: refused (a reference off the helm, a vessel she is not aboard, the levers at a helm without authority), or
+   * the levers of a seat that is not at the helm, which are RECORDED for her seat and steer nothing (request
+   * contact-docking-16: what a refused lever meant for the schedule holds for a recorded one - it forces no step, and under
+   * the canonical cut it is applied at the next landing). Throws for an input of any other kind: no rule here judges one ahead.
    */
   private refusedAtTheHelm(input: IslandInput): boolean {
     if (input.kind !== 'controls' && input.kind !== 'reference') throw new Error(`island: an input of kind "${input.kind}" is not judged ahead (INPUT_REPLICATION states it steps ${INPUT_REPLICATION[input.kind].steps})`);
@@ -3797,10 +3811,16 @@ export class IslandImpl implements Island {
     switch (input.kind) {
       case 'controls': {
         const seat = this.seats.get(input.accountId);
-        // Several accounts may sit in one vessel; the helm alone steers it (ARCHITECTURE 7.5, "one helm or none").
-        if (!seat || seat.vesselId !== input.vesselId || this.rec(input.vesselId)?.pilot !== input.accountId) return refuse('Not at the helm');
-        // Without command authority (no living crew in a command part, no remote avionics) the levers stay where they are.
-        if (this.rec(input.vesselId)?.controllable === false) return refuse(NO_AUTHORITY);
+        const rec = this.rec(input.vesselId);
+        if (!seat || !rec || seat.vesselId !== input.vesselId) return refuse('Not aboard this vessel');
+        // A SEAT'S LEVERS ARE HERS AND ARE WHAT SHE LAST SAID, AT THE HELM OR NOT (request contact-docking-16, the lead's
+        // decision on review 3's finding 5): never refused for not being at the helm - recorded for her seat. Several
+        // accounts may sit in one vessel and the helm alone steers it (ARCHITECTURE 7.5, "one helm or none": `controlsOf`
+        // reads the seat at the helm), so a lever of a seat off the helm changes nothing the step reads (it forces no step:
+        // `refusedAtTheHelm`); when her craft is her own again (an undock, the helm passed to her by rule) the vessel takes
+        // the levers her seat holds then - a neutral said while docked is neutral at the undock.
+        // At the helm without command authority (no living crew in a command part, no remote avionics) the levers stay where they are.
+        if (rec.pilot === input.accountId && rec.controllable === false) return refuse(NO_AUTHORITY);
         seat.controls = clampControls(input.controls);
         seat.sasHold = input.sasHold ? v3.clone(input.sasHold) : null;
         return ok;
@@ -3849,6 +3869,10 @@ export class IslandImpl implements Island {
           // The craft she sits in: the one the input names (a craft of this vessel), else the craft of the vessel's helm.
           const craftId = input.craftId ?? null;
           if (craftId !== null && !rec.vessel.crafts.some((c) => c.craftId === craftId)) return refuse('No such craft');
+          // THE ISLAND'S OWN RULE FOR A CRAFT NAMED (request contact-docking-16, O6): A CRAFT ANOTHER ACCOUNT SITS IN IS HERS -
+          // a seat in it for this account is refused. The directory seats an account in her own craft (by ownership, the
+          // universe's to choose) and never two accounts in one craft, so this refuses nothing the directory would ask.
+          if (craftId !== null) for (const other of this.seats.values()) if (other.accountId !== input.accountId && other.craftId === craftId) return refuse("Another pilot's craft");
           const old = this.seats.get(input.accountId);
           if (old) {
             const prev = this.rec(old.vesselId);
@@ -3861,6 +3885,7 @@ export class IslandImpl implements Island {
               if (prev.pilot === input.accountId) {
                 prev.pilot = null;
                 this.passHelm(prev);
+                this.helmRecord(prev);
               }
             } else if (craftId !== null && craftId !== old.craftId) {
               old.craftId = craftId;
@@ -3879,6 +3904,7 @@ export class IslandImpl implements Island {
           if (rec.pilot === input.accountId) {
             rec.pilot = null;
             this.passHelm(rec);
+            this.helmRecord(rec);
           }
         }
         return ok;
@@ -3893,14 +3919,23 @@ export class IslandImpl implements Island {
         if (rec.pilot === null || rec.pilot !== input.accountId) return refuse('Not at the helm');
         const seat = input.pilot === null ? undefined : this.seats.get(input.pilot);
         if (!seat || seat.vesselId !== v.id) return refuse('The helm is handed to a pilot aboard');
-        // Her craft (or the craft named) and her control point (or the part named).
+        // THE HELM IS TAKEN AT A SEAT'S OWN CONTROL PART (request contact-docking-16, the lead's decision on review 3's
+        // finding 6, O5): HER craft (the one her seat sits in; the craft named must be it) and a part of it she may fly
+        // from - her control point, or the part named, which must be a command part or a docking port of her craft (as
+        // the `controlPoint` command's). A seat whose craft is destroyed takes no helm. Who may ask and when is the host's
+        // (ARCHITECTURE 7.5's grants): the island's side is this.
+        if (seat.craftId !== null && input.craftId !== null && input.craftId !== seat.craftId) return refuse('Not her craft');
         const craft = v.crafts.findIndex((c) => c.craftId === (input.craftId ?? seat.craftId));
         if (craft < 0) return refuse('No such craft');
+        if (!craftCommandsIn(v, v.crafts[craft]!.craftId)) return refuse('Her craft is gone');
         let part = this.controlIndex(rec, seat, craft);
         if (input.controlPartKey !== null) {
           part = v.parts.findIndex((p) => `${v.crafts[p.craft]!.craftId}/${p.instanceId}` === input.controlPartKey);
           if (part < 0) return refuse('No such part');
+          if (v.parts[part]!.craft !== craft) return refuse('Not a part of her craft');
+          if (v.parts[part]!.command === null && dockFace(v.parts[part]!) === null) return refuse('Not a part to control from');
         }
+        // (The vessel's record of its helm's account names the grantee, and is kept true at every later change: `helmRecord`.)
         v.helm = { accountId: input.pilot, craft, controlPart: part };
         rec.pilot = seat.accountId;
         this.wake(rec);
@@ -4003,6 +4038,7 @@ export class IslandImpl implements Island {
             if (rec.pilot === input.accountId) {
               rec.pilot = null;
               this.passHelm(rec);
+              this.helmRecord(rec);
             }
             break;
         }
@@ -4228,6 +4264,7 @@ export class IslandImpl implements Island {
     // state that is ordered like it (`Vessel.carried`) starts here on every holder of the island alike.
     structureOf(rec.vessel);
     rec.controllable = isControllable(rec.vessel);
+    this.helmFollowsLife(rec);
     // What stands between its ports and another vessel's names parts by their place in the part list (./docking.ts).
     if (this.captures.length > 0) dockingStructureChanged(this, rec.vessel.id);
     // The conic was that of the centre of mass before the change: a member on one (on rails, or Armed) is integrated from here.
@@ -4289,6 +4326,7 @@ export class IslandImpl implements Island {
       const wasAnchor = this.reference !== null && this.anchor() === other;
       for (const seat of this.seats.values()) if (seat.vesselId === absorbedId) seat.vesselId = idBefore;
       if (base.pilot === null && other.pilot !== null) base.pilot = other.pilot;
+      this.helmRecord(base);
       base.attended = base.attended || other.attended;
       this.detach(other);
       if (base.vessel.id !== idBefore) this.renamed(base, idBefore);
@@ -4373,8 +4411,11 @@ export class IslandImpl implements Island {
     }
     const moved = aboard.some((s) => s.vesselId !== id);
     for (const p of all) {
-      // A helm the division left vacant passes by rule (`passHelm`), told.
+      // A helm the division left vacant passes by rule (`passHelm`), told; one whose pilot's craft the division destroyed
+      // passes too (`helmFollowsLife`).
       if (p.pilot === null && (p !== rec || left)) this.passHelm(p);
+      else this.helmFollowsLife(p);
+      this.helmRecord(p);
       if (p !== rec || moved) p.attended = this.seated(p);
     }
   }
@@ -4396,6 +4437,8 @@ export class IslandImpl implements Island {
     let owner: Seat | null = null;
     for (const s of this.seats.values()) {
       if (s.vesselId !== v.id) continue;
+      // (A seat whose craft is destroyed - no command part of it aboard - is passed no helm: `helmFollowsLife`.)
+      if (s.craftId !== null && !craftCommandsIn(v, s.craftId)) continue;
       if (first === null || byId(s.accountId, first.accountId) < 0) first = s;
       if (s.craftId !== null && s.craftId === root && (owner === null || byId(s.accountId, owner.accountId) < 0)) owner = s;
     }
@@ -4412,8 +4455,39 @@ export class IslandImpl implements Island {
     rec.pilot = seat.accountId;
     const craft = seat.craftId === null ? -1 : v.crafts.findIndex((c) => c.craftId === seat.craftId);
     if (craft >= 0) v.helm = { accountId: v.helm.accountId, craft, controlPart: this.controlIndex(rec, seat, craft) };
+    this.helmRecord(rec);
     this.wake(rec);
     if (told) this.report.events.push({ type: 'helmChanged', ut: this.ut, vesselId: v.id, accountId: seat.accountId, callsign: null, craftId: v.crafts[v.helm.craft]!.craftId });
+  }
+
+  /**
+   * THE VESSEL'S RECORD OF ITS HELM'S ACCOUNT IS NEVER A STALE COPY (request contact-docking-16, O6: the `helm` input wrote it
+   * and every helm the rule passed after left it naming the old pilot). It is NULL - not stated: every vessel the island
+   * makes, the golden flight's included - or THE PILOT AT THE HELM: a stated record follows the helm at every change of it
+   * (`giveHelm`, `reseat`, `helmFollowsLife`, a seat that leaves, a dock); a null one stays null, so no state the island made
+   * without a `helm` input changes by a byte. The account at a helm is the island's seat at it, `Island.member(..).pilot`.
+   */
+  private helmRecord(rec: Rec): void {
+    const h = rec.vessel.helm;
+    if (h.accountId !== null && h.accountId !== rec.pilot) rec.vessel.helm = { accountId: rec.pilot, craft: h.craft, controlPart: h.controlPart };
+  }
+
+  /**
+   * THE HELM FOLLOWS LIFE (request contact-docking-16, the lead's decision on review 3's finding 6, O3): when the parts of a
+   * member change, a pilot at its helm whose craft is destroyed - no command part of her craft is aboard any more (a
+   * collision's destroy, an impact, a blast) - leaves the helm IN THAT TICK, by the rule that passes a helm (`passHelm`), to
+   * the next seat the rule names or to none (told by `helmChanged` either way). Her seat stays where it is; her levers are
+   * still recorded for it, and steer nothing. Every holder of the island derives it from the same parts.
+   */
+  private helmFollowsLife(rec: Rec): void {
+    if (rec.pilot === null || rec.removed) return;
+    const seat = this.seats.get(rec.pilot);
+    if (seat === undefined || seat.vesselId !== rec.vessel.id || seat.craftId === null || craftCommandsIn(rec.vessel, seat.craftId)) return;
+    const v = rec.vessel;
+    rec.pilot = null;
+    this.passHelm(rec);
+    this.helmRecord(rec);
+    if (rec.pilot === null && v.parts.length > 0) this.report.events.push({ type: 'helmChanged', ut: this.ut, vesselId: v.id, accountId: null, callsign: null, craftId: v.crafts[v.helm.craft]!.craftId });
   }
 
   /** The operations module's way in: the pieces of `applyOp` that touch the island's own lists. */

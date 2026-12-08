@@ -61,7 +61,10 @@ function scene(): Island {
   island.add(orbiter(s.defs, 'alpha', 7, mu, leo), { pilot: PILOT, attended: true });
   island.add(orbiter(s.defs, 'beta', 7, mu, leo, { x: 0, y: 0, z: 5000 }));
   island.add(orbiter(s.defs, 'gamma', 7, mu, leo, { x: 0, y: 0, z: -5000 }), { admittedFromHead: 41 });
-  expect(island.applyInput(input(island.tick, { kind: 'seat', vesselId: 'alpha', aboard: true, craftId: 'alpha' }, PILOT_B)).accepted).toBe(true);
+  // (Seated in the helm's craft as the directory seats an account that owns no craft of the vessel: no craft named. Naming
+  // 'alpha', which pilot-a sits in, is refused since request contact-docking-16: a craft another account sits in is hers.)
+  expect(island.applyInput(input(island.tick, { kind: 'seat', vesselId: 'alpha', aboard: true }, PILOT_B)).accepted).toBe(true);
+  expect(island.seatOf(PILOT_B)!.craftId).toBe('alpha');
   for (const id of ['alpha', 'beta', 'gamma']) island.settle(id);
   island.recordOps = true;
   island.canonicalCut = true;
@@ -305,23 +308,30 @@ describe('INPUT_REPLICATION: what a replica does with each kind', () => {
     });
   }
 
-  it("the levers of a pilot not at the helm, queued: refused by the server when due WITHOUT A STEP AND WITHOUT A LANDING at their tick ('accepted'); a replica that follows the log without them is the server's, and refuses them alike where it stands", () => {
+  it("the levers of a pilot not at the helm, queued: RECORDED for her seat by the server when due, WITHOUT A STEP AND WITHOUT A LANDING at their tick ('accepted': they change nothing the step reads); a replica given their bytes records them alike and is the server's, one not given them is not", () => {
+    // (Request contact-docking-16, the lead's decision: a seat's levers are hers, at the helm or not - recorded, never
+    // refused for not being at the helm. Until it this case held them refused alike by server and replica, and a replica
+    // that followed the log without them the server's: a recorded lever is state, in the seat's bytes and the hash.)
     const server = scene();
-    const replica = decodeIsland(s.deps, server.encode(), { mode: 'predict' });
-    replica.canonicalCut = true;
+    const given = decodeIsland(s.deps, server.encode(), { mode: 'predict' });
+    const without = decodeIsland(s.deps, server.encode(), { mode: 'predict' });
+    for (const r of [given, without]) r.canonicalCut = true;
     const T = nextControlTick(TICK0 + 20) + 1;
     const lever = input(T, { kind: 'controls', vesselId: 'alpha', controls: controls({ throttle: 1 }), sasHold: null }, PILOT_B);
     expect(server.applyInput(lever).accepted).toBe(true);
+    expect(given.applyInput(decodeIslandInput(encodeIslandInput(lever))).accepted).toBe(true);
     const log = { ops: [] as AppliedOp[], runs: [] as SteppedRun[] };
     const at = new Map<number, string>();
     const E = nextControlTick(T);
     hostPass(server, E + 120, log, at);
     expect(steppedAt(log.runs, T)).toBe(false);
     expect(at.has(T)).toBe(false);
-    followSchedule(replica, { ops: log.ops.slice(), runs: log.runs.slice() }, E, { cut: 'canonical' });
-    expect(replica.applyInput(decodeIslandInput(encodeIslandInput(lever)))).toMatchObject({ accepted: false, reason: 'Not at the helm' });
-    followSchedule(replica, { ops: log.ops.filter((o) => o.tick > E), runs: log.runs.slice() }, E + 120, { cut: 'canonical' });
-    expect([at.get(E), at.get(E + 120)]).toEqual([expect.any(String), replica.replicatedHash()]);
+    expect(server.seatOf(PILOT_B)!.controls).toEqual(controls({ throttle: 1 }));
+    expect(server.member('alpha')!.pilot).not.toBe(PILOT_B);
+    for (const r of [given, without]) followSchedule(r, { ops: log.ops.slice(), runs: log.runs.slice() }, E + 120, { cut: 'canonical' });
+    expect(given.seatOf(PILOT_B)!.controls).toEqual(controls({ throttle: 1 }));
+    expect([at.get(E), at.get(E + 120)]).toEqual([expect.any(String), given.replicatedHash()]);
+    expect(without.replicatedHash()).not.toBe(given.replicatedHash());
   });
 });
 

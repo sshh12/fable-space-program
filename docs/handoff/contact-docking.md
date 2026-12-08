@@ -20,6 +20,12 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
   NOT TAKEN - it does not fall out of the IDENT writer (the carried block is another block); a successor's. Next: the golden
   flight and the gate on B's export, then C.
 
+- 2026-12-08, builder 23, RUNNING (section 28; context: about 640k tokens used): **ITEM 4 BUILT (28.5, the helm's edges,
+  island.ts; no layout change): levers recorded off the helm, the helm follows life, the `helm` input at a seat's own control
+  part, the helm record never stale (null or the pilot), a seat refused in a craft another account sits in. helmEdges O3-O6
+  red before / green after; five cases of the package restated; requests universe-directory-47 (the senders) and
+  netcode-client-15 (one client case names another's craft).** Items 1-3 as below; the gate of 7fa29e6c (28.4): only the
+  three of mine cured against the parent. Next: the golden flight and the gate on this commit's export.
 - 2026-12-08, builder 23, RUNNING (section 28; context: about 400k tokens used): **ITEM 1 CURED (4d02154f, settleNascent; the
   golden flight on its export unmoved: 38 of 39, d534fd6218d2189d at 596,915 steps). ITEM 2 DONE (ced3c100): sample 127 is the
   crew lost to the blast of the ascent stage the session test's own drive crashes (the law's crew rule 3), not a placement;
@@ -4550,3 +4556,26 @@ every one (`trace-lostword2.test.ts`, `lostword2.txt`). Held now: every word of 
 follow time but the one that ends it, the replica at the server's hash; with any one outcome dropped (46 runs) the same.
 FOR THE LEAD: the twin of a followed member that goes Armed could go on its conic as the member does (no word until its follow
 time ends); it costs one state form a control tick for at most a second, exact - not built (a change of what the server sends).
+
+### 28.4 The gate on the export of 7fa29e6c (items 1 to 3; `gate-7fa29e6c.log`)
+2,504 passed, 22 red, 7 skipped. Against the parent 7ba4d2f0 (builder 22's `b22/gate-7ba4d2f0.log`: 25 red): THE THREE CURED ARE
+MINE (breakupOutcomes x1, lostWord x2); every other red is the parent's, file for file and count for count - the known four
+(transport's proxy, wreckStream x2, headSnapshot); builder 22's (codec.test's corpus rows x2, tests/universe attach-copy x4 and
+refused-birth x2, tests/unit/client pile.test's two weld scenes); and the eight the law moved, each its owner's request
+(pad-launch, weld-rows: universe-directory-46; crash seed 6, pile seed 171: netcode-client-13; viewReference x3:
+session-switch-13, now traced; replica.test seed 3: server-persistence-22, its agreement holding - 28.1). productPlaces 8 green.
+
+### 28.5 Item 4: THE HELM'S EDGES (request contact-docking-16), island.ts only; no byte layout changed
+| the decision | built (`IslandImpl`) |
+|---|---|
+| A seat's levers are hers, recorded off the helm, taken when her craft is her own again | `applyNow` 'controls': a seat aboard the vessel named is recorded at the helm or not (refused: 'Not aboard this vessel'; at a helm without authority, as before). The helm alone steers (`controlsOf`), so a recorded lever changes nothing the step reads and forces no step (`refusedAtTheHelm` unchanged in logic, its words restated); at an undock or a helm passed to her the vessel reads her seat's levers then. The navball's `reference` is unchanged (refused off the helm: the client's netSession predicts that refusal). |
+| The helm follows life | `helmFollowsLife` (after every change of a member's parts: `afterStructureChange`, a step that destroyed parts, every division in `reseat`): a pilot at the helm whose craft has no command part aboard (`craftCommandsIn`) leaves it in that tick by `passHelm`, which passes no helm to such a seat; `helmChanged` told, `accountId: null` when nobody. |
+| The `helm` input names a seat's own control part | refused 'Not her craft' (a craft not her seat's), 'Not a part of her craft', 'Not a part to control from' (a command part or a docking port, the `controlPoint` command's rule), 'Her craft is gone'. |
+| `vessel.helm.accountId` never stale | KEPT TRUE AT EVERY CHANGE (`helmRecord`, at `giveHelm`, `reseat`, `helmFollowsLife`, a seat that leaves or moves, the grace's end, a dock): the record is NULL (not stated: every vessel the island makes, the golden flight's included) or THE PILOT AT THE HELM; the `helm` input states it (the grantee). A null record stays null, so no state made without a `helm` input changes by a byte (nothing in src or server sends one; fixture v5b's hand-over to herself is unchanged). The account at a helm is `Island.member().pilot` wherever read. No layout change. |
+| A `seat` input for another's craft | THE ISLAND'S RULE: a craft another account sits in is hers - a seat naming it is refused ("Another pilot's craft"); naming no craft seats her in the helm's craft (a passenger), as before. NOT OWNERSHIP: the test scenes' crafts are owned by `owner-of-<id>`, not their pilots, so `ownerId` cannot be the island's rule without restating every scene; the directory names only an owned craft (request universe-directory-47 says what its senders must check). |
+CASES (tests/unit/docking/helmEdges.test.ts, the reviewer's O3 to O6): RED BEFORE on HEAD's src, 4 of 4 for the right reasons
+(`helm-before.log`: the helm stayed with the dead capsule's pilot; her neutral 'Not at the helm'; the hand-over at Bob's craft
+accepted; the seat in Sam's craft accepted); GREEN on HEAD's src with this island.ts (`helm-after2.log`). RESTATED (they stated
+the old rule; each says why): sim-island/inputs.test.ts (a passenger's lever recorded, x2 accounts), inputCarrier.test.ts (the
+queued lever off the helm RECORDED without a step or a landing; a replica given its bytes is the server's, one not given them is
+not; its scene seats pilot-b in the helm's craft by naming none). src/sim/view/seat.ts: one comment made true.

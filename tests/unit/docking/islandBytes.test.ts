@@ -101,7 +101,8 @@ describe('every pilot leaves an undock in her own craft', () => {
       expect(island.member(assemblyId)!.pilot).toBe(PILOT);
       expect(island.seatOf(PILOT)).toMatchObject({ vesselId: assemblyId, craftId: 'a-ferry' });
       expect(island.seatOf(OTHER)).toMatchObject({ vesselId: assemblyId, craftId: 'b-ferry' });
-      expect(island.applyInput(input(island.tick, levers(assemblyId), OTHER)).accepted).toBe(false);
+      // Her levers aboard are RECORDED for her seat and steer nothing (request contact-docking-16; until it, refused).
+      expect(island.applyInput(input(island.tick, levers(assemblyId), OTHER)).accepted).toBe(true);
     }
     for (let i = 0; i < 16; i++) stepBoth(server, replica, pending);
     expect(replica.hash()).toBe(server.hash());

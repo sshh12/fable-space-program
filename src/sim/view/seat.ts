@@ -139,7 +139,8 @@ export class PilotSeat {
   private sendHold(): void {
     const h = this.h;
     const seat = h.view.present ? h.island.seatOf(this.accountId) : null;
-    // (Not at the helm of its craft: the island would refuse the levers; nothing is resent - request contact-docking-6.)
+    // (Not at the helm of its craft: a hold steers nothing there - the island records a seat's levers off the helm and the
+    // helm alone steers, request contact-docking-16 - so nothing is resent for it; request contact-docking-6.)
     if (!seat || seat.vesselId !== this.craft.id || h.island.member(this.craft.id)?.pilot !== this.accountId) return;
     const mode = this.craft.sas.mode;
     const hold = mode === 'maneuver' ? h.plan.maneuverHold() : (SAS_TARGET_MODES as readonly SasMode[]).includes(mode) ? h.view.targetHold(mode) : null;
