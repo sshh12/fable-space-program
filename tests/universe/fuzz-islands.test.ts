@@ -966,11 +966,13 @@ describe('the sessions\' stream as two objects, each on its side (request univer
   const RULES = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
 
   /** One sequence with a gateway's pass after every operation: what every session was handed, a line an entry, and what the pass counted. */
-  async function handed(seed: number, port: PortKind): Promise<{ lines: string[]; messages: number; decided: number; failure: string }> {
+  async function handed(seed: number, port: PortKind): Promise<{ lines: string[]; messages: number; decided: number; inputs: number; failure: string }> {
     const rg = await hostRig(RULES, { port, recordOps: true });
-    const feed = messagesOver(rg.host, rg.u);
+    // (PROTOCOL 10's CARRIER ON, request universe-directory-43: the island's inputs are handed as `input` operations, made
+    // where the host stands - the host's answer to each, `inputTaken`, is a tap of the host on both sides.)
+    const feed = messagesOver(rg.host, rg.u, { carryInputs: true });
     const keys = new Map<string, SessionKey>();
-    const out = { lines: [] as string[], messages: 0, decided: 0, failure: '' };
+    const out = { lines: [] as string[], messages: 0, decided: 0, inputs: 0, failure: '' };
     const pass = (i: number): void => {
       for (const accountId of PILOTS) {
         if (!rg.u.pilots.has(accountId)) continue;
@@ -979,6 +981,7 @@ describe('the sessions\' stream as two objects, each on its side (request univer
         out.messages += messages.length;
         for (const m of messages) {
           if (m.type === 'notice' || m.type === 'seatResult' || m.type === 'spawnQueued' || m.type === 'clock' || m.type === 'prompts' || (m.type === 'event' && (m.event.type === 'claimLost' || m.event.type === 'padReleased'))) out.decided++;
+          if (m.type === 'islandOp' && m.body.op === 'input') out.inputs++;
           out.lines.push(`${i} ${accountId} take ${text(m)}`);
         }
         // (A key when the members a key states changed or none is held, else a delta: the frames are the stream's too.)
@@ -1007,18 +1010,20 @@ describe('the sessions\' stream as two objects, each on its side (request univer
     let entries = 0;
     let messages = 0;
     let decided = 0;
+    let inputs = 0;
     for (let seed = FROM; seed < FROM + SPLITS; seed++) {
       const one = await handed(seed, 'direct');
       const two = await handed(seed, 'mirror-split');
       entries += one.lines.length;
       messages += one.messages;
       decided += one.decided;
+      inputs += one.inputs;
       const at = one.lines.findIndex((l, i) => l !== two.lines[i]);
       if (at >= 0) differences.push(`island fuzz seed ${seed}, entry ${at}:\n each on its side: ${(two.lines[at] ?? '(none)').slice(0, 2000)}\n  in one isolate: ${one.lines[at]!.slice(0, 2000)}`);
       else if (two.lines.length !== one.lines.length) differences.push(`island fuzz seed ${seed}: ${two.lines.length} entries each on its side against ${one.lines.length} in one isolate`);
       else if (one.failure !== two.failure) differences.push(`island fuzz seed ${seed}: each on its side ended with "${two.failure}", in one isolate with "${one.failure}"`);
     }
-    const line = `island fuzz, the stream as two objects: ${SPLITS} sequences from ${FROM}, ${entries} entries compared entry for entry (${messages} messages of takes, ${decided} of them what the directory decided, clocks and prompts), ${differences.length} sequences differ${differences.length > 0 ? `: ${differences.map((d) => d.split('\n')[0]).join('; ')}` : ''}`;
+    const line = `island fuzz, the stream as two objects: ${SPLITS} sequences from ${FROM}, ${entries} entries compared entry for entry (${messages} messages of takes, ${decided} of them what the directory decided, clocks and prompts, ${inputs} carried island inputs), ${differences.length} sequences differ${differences.length > 0 ? `: ${differences.map((d) => d.split('\n')[0]).join('; ')}` : ''}`;
     console.log(line);
     if (process.env.FUZZ_SPLIT_REPORT) appendFileSync(process.env.FUZZ_SPLIT_REPORT, `${line}\n`);
     expect(differences.slice(0, 3).join('\n\n')).toBe('');

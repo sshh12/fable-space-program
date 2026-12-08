@@ -171,6 +171,15 @@ export interface HostListener {
   ops?(islandId: string, ops: readonly AppliedOp[]): void;
   /** A row of an island's journal as the host writes it: every call that changes the island, in order. */
   journal?(islandId: string, row: JournalRow): void;
+  /**
+   * THE ISLAND'S ANSWER TO AN INPUT THE HOST JOURNALED (request universe-directory-43: a stream carries what the island
+   * TOOK, as it took it): told right after the island's call on the input of the 'input' row told just before, and BEFORE
+   * anything that call made is told (its operations, its events). `receipt.appliedTick` after the island's tick: queued
+   * for that tick (or refused, `accepted` false); else the call was made where the island stands, and it applied, with
+   * the input or before it, every input that was queued for that tick (`Island.applyInput`: due inputs are applied
+   * together with the given one, in the canonical order) - whether the given one was accepted or refused.
+   */
+  inputTaken?(islandId: string, input: IslandInput, receipt: InputReceipt): void;
 }
 
 /**
@@ -1220,8 +1229,7 @@ export class UniverseHost {
       const told = h.island.members.filter((m) => m.admittedFromHead !== null && m.reservation !== 'committed' && rec.vessels.has(m.vessel.id)).map((m) => m.vessel.id).sort(byId);
       for (const vesselId of told) {
         const input: IslandInput = { tick: h.island.tick, accountId: DIRECTORY_ACCOUNT, seq: this.u.nextInputSeq(h.id) ?? 0, kind: 'reservation', vesselId, state: 'committed' };
-        this.row(h, 'input', h.island.tick, input);
-        const receipt = h.island.applyInput(input);
+        const receipt = this.giveInput(h, input);
         if (receipt.report) this.absorb(h, receipt.report);
       }
       if (told.length > 0) this.touched(h);
@@ -1708,6 +1716,19 @@ export class UniverseHost {
     if (this.taps.length > 0) this.tell('journal', h.id, row);
   }
 
+  /**
+   * AN INPUT THE HOST GIVES AN ISLAND: its journal row (holding `kept`, the caller's own copy where the caller may
+   * change the input afterwards), the island's call, and THE ISLAND'S ANSWER TOLD to the taps before anything the call
+   * made is (`HostListener.inputTaken`: what a stream carries is what the island took, request universe-directory-43).
+   * Every input the host journals is given here; the caller absorbs the receipt's report.
+   */
+  giveInput(h: HostedIsland, input: IslandInput, kept: IslandInput = input): InputReceipt {
+    this.row(h, 'input', h.island.tick, kept);
+    const receipt = h.island.applyInput(input);
+    this.tell('inputTaken', h.id, input, receipt);
+    return receipt;
+  }
+
   /** A row of an island's journal for a call its caller makes on the island itself (the debug mutators of an in-process session, ./sessionSupport.ts): written as the host writes its own. */
   journalRow(h: HostedIsland, kind: Exclude<JournalRow['kind'], 'add'>, input: unknown): void {
     this.row(h, kind, h.island.tick, input);
@@ -1814,15 +1835,13 @@ export class UniverseHost {
     journaled.set('applyInput', (input: IslandInput): InputReceipt => {
       // (The row keeps the controls as they were given: the caller's object is its own to change afterwards.)
       const kept = input.kind === 'controls' && this.retainJournal ? { ...input, controls: { ...input.controls, translate: { ...input.controls.translate } }, sasHold: input.sasHold ? { ...input.sasHold } : null } : input;
-      this.row(h, 'input', h.island.tick, kept);
-      return h.island.applyInput(input);
+      return this.giveInput(h, input, kept);
     });
     journaled.set('settle', (vesselId: string): void => {
       // AN ISLAND INPUT SINCE ISLAND CODEC VERSION 6 (request universe-directory-41): stamped as the host's other inputs,
       // journaled as an 'input' row and replayed as every input (a stored row 'settle' still replays: `replayRow`).
       const input: IslandInput = { tick: h.island.tick, accountId: DIRECTORY_ACCOUNT, seq: this.u.nextInputSeq(h.id) ?? 0, kind: 'settle', vesselId };
-      this.row(h, 'input', h.island.tick, input);
-      const receipt = h.island.applyInput(input);
+      const receipt = this.giveInput(h, input);
       if (receipt.report) this.absorb(h, receipt.report);
     });
     journaled.set('refreshMargins', (): void => {
@@ -2079,8 +2098,7 @@ export class UniverseHost {
             return;
           }
           const left = { vessel: m.vessel, bornTick: m.bornTick, revision: m.revision, orbit: m.orbit, railsEvent: m.railsEvent, pilot: m.pilot, attended: m.attended, seats: this.seatsOf(h.island, input.vesselId) };
-          this.row(h, 'input', h.island.tick, input);
-          const receipt = h.island.applyInput(input);
+          const receipt = this.giveInput(h, input);
           if (receipt.report) this.absorb(h, receipt.report);
           h.replan.delete(input.vesselId);
           this.cloneOf(h.id, input.vesselId, false);
@@ -2139,8 +2157,7 @@ export class UniverseHost {
             return;
           }
         }
-        this.row(h, 'input', h.island.tick, input);
-        const receipt = h.island.applyInput(input);
+        const receipt = this.giveInput(h, input);
         if (receipt.report) this.absorb(h, receipt.report);
         // (A helm that changes hands: what its pilot was told is queued for later is never applied, `dropUnhelmed`.)
         if ((input.kind === 'seat' || input.kind === 'helm') && this.queuedInputs.size > 0) this.dropUnhelmed(h, input);
@@ -2151,8 +2168,7 @@ export class UniverseHost {
         if (!h || !h.island.member(e.a) || !h.island.member(e.b)) return;
         // (An island input since island codec version 6, request universe-directory-41, as `settle`: an 'input' row.)
         const input: IslandInput = { tick: h.island.tick, accountId: DIRECTORY_ACCOUNT, seq: this.u.nextInputSeq(h.id) ?? 0, kind: 'clearing', a: e.a, b: e.b, on: e.on, sinceTick: e.tick };
-        this.row(h, 'input', h.island.tick, input);
-        const receipt = h.island.applyInput(input);
+        const receipt = this.giveInput(h, input);
         if (receipt.report) this.absorb(h, receipt.report);
         this.tell('effect', e);
         return;
@@ -2423,8 +2439,7 @@ export class UniverseHost {
       }
       this.putMovingIn(vesselId);
       for (const input of w.inputs) {
-        this.row(h, 'input', h.island.tick, input);
-        const receipt = h.island.applyInput(input);
+        const receipt = this.giveInput(h, input);
         if (receipt.report) this.absorb(h, receipt.report);
       }
       h.island.refreshMargins();
@@ -2487,8 +2502,7 @@ export class UniverseHost {
     const rec = this.u.islandRec(h.id);
     if (seats.length === 0) return;
     const give = (input: IslandInput): void => {
-      this.row(h, 'input', h.island.tick, input);
-      const receipt = h.island.applyInput(input);
+      const receipt = this.giveInput(h, input);
       if (receipt.report) this.absorb(h, receipt.report);
     };
     // (An island the directory opened and dissolved within one request, a fork that goes on above the physics
@@ -3497,8 +3511,7 @@ export class UniverseHost {
     if (asked.length === 0) return;
     for (const c of asked.sort((a, b) => byId(a.vesselId, b.vesselId))) {
       const input: IslandInput = { tick: island.tick, accountId: DIRECTORY_ACCOUNT, seq: this.u.nextInputSeq(h.id) ?? 0, kind: 'protect', vesselId: c.vesselId, on: c.on };
-      this.row(h, 'input', island.tick, input);
-      const receipt = island.applyInput(input);
+      const receipt = this.giveInput(h, input);
       if (receipt.report) this.absorb(h, receipt.report);
       if (c.on && island.member(c.vesselId)?.protected !== true) {
         h.protectRefused ??= { ids: new Set(), protectedCount: 0 };
@@ -4048,12 +4061,11 @@ export class UniverseHost {
     // (The number is written with the batch of the input it names, ONCE PER BATCH with the newest: `writeAhead`. A restart does not issue it again.)
     this.seqUnwritten.add(accountId);
     const full = { ...input, tick: acceptance.appliedTick, accountId, seq } as IslandInput;
-    this.row(h, 'input', h.island.tick, full);
     // THE ROUTE (request universe-directory-17, item 2; the island's own rule, `Island.applyInput`): stamped for a
     // later tick than the island stands at it is QUEUED and applied at its stamp by a step made there; otherwise
     // it is applied AT ONCE, with whatever is still queued for this tick, and no step is made for it.
     const queued = full.tick > h.island.tick;
-    const receipt = h.island.applyInput(full);
+    const receipt = this.giveInput(h, full);
     const fate: InputFate = !receipt.accepted ? 'refused' : queued ? 'queued' : 'atOnce';
     if (fate === 'queued') {
       const list = this.queuedInputs.get(h.id);

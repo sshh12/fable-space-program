@@ -26,21 +26,62 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   NOT IN (`git log -- src/sim/island`: ecf3e1ac is the newest; no dated section of its builder 19 in the request).
   Request universe-directory-43 as filed (no amendment yet). Scratch: out/scratch/universe-directory/f19/ (gate.mjs is
   F18's). Context: about 80 % left.
-- **tests/net TYPE-CHECKS AGAIN ON THE WORKING TREE (16:5xZ): the 4 errors the lead saw were MY working tree's** - two
-  private members of `IslandStream` I had named `carry` and `queueings`, the names the client harness's `CarrierStream`
-  (a subclass) uses for its own: renamed `pushCarried` and `carriedQueueings` before any commit (typecheck:paths
-  src/universe tests/net tests/universe tests/unit/client server: OK). THE HARNESS NEEDS NO CHANGE TO COMPILE. What
-  `IslandStream` gains, exactly: public `inputTaken(islandId: string, input: IslandInput, receipt: InputReceipt): void`
-  (a `HostListener` tap); private `carriesInputs`, `carriedQueueings`, `carriedOps`, `applied`, `pushCarried`, `handed`;
-  `MessagesOptions.carryInputs?: boolean` (DEFAULT FALSE: with it off the stream is protocol 9's to the byte, so the
-  harness's own carrier laid over it does not carry twice); exported `carriedByInput(input)`, `UNCARRIED` =
-  ['add', 'input unplaced'], `UNCARRIED_BEFORE_PROTOCOL_10`.
+- **tests/net TYPE-CHECKS (16:5xZ): the 4 errors the lead saw were MY working tree's** - two private members of
+  `IslandStream` I had named `carry` and `queueings`, the names the client harness's `CarrierStream` (a subclass) uses:
+  renamed before any commit. THE HARNESS NEEDS NO CHANGE TO COMPILE. What `IslandStream` gains, exactly (as committed):
+  public `inputTaken(islandId: string, input: IslandInput, receipt: InputReceipt): void` (a `HostListener` tap); private
+  `carriesInputs`, `commandAuthors`, `handed`; `MessagesOptions.carryInputs?: boolean` (DEFAULT FALSE); exported
+  `carriedByInput(input)`, `UNCARRIED` = ['add', 'input unplaced'], `UNCARRIED_BEFORE_PROTOCOL_10`;
+  `UniverseHost.giveInput(h, input, kept?)`.
 - THE JUMP's ISLAND SIDE IS IN (66b3bf75, codec version 7; builder 19's section in contact-docking-9 is for me): item 5
   can be built when reached.
-- ITEM 1 (protocol 10, the product's stream): IN THE WORKING TREE, NOT COMMITTED (src/universe/host.ts `giveInput` +
-  `HostListener.inputTaken`; messages.ts `carriedByInput`, `MessagesOptions.carryInputs`, `IslandStream.inputTaken`;
-  sessionSupport.ts; tests/universe/replica.ts applies `input` operations). Request -43 AMENDED by the client's builder 14
-  (b02b56f3, read before building: the helm's four commands carried too; the canonical order within a stamp) - built so.
+- **ITEM 1, PROTOCOL 10's CARRIER IN THE HOST'S STREAM: COMMITTED (the commit "universe-directory: (F19) PROTOCOL 10's
+  CARRIER ..."; its hash in the next STATE line), BEHIND `MessagesOptions.carryInputs`, DEFAULT FALSE** - with it off the
+  stream is protocol 9's TO THE BYTE: the client's harness (`CarrierStream`, a subclass that carries itself) would
+  otherwise carry every input twice; request netcode-client-12 (retire it or state false), request server-persistence-20
+  (the shard states true with the control-record class). WHAT IS BUILT, request -43 AS AMENDED A to D by the client's
+  builder 14 (read before building, twice: b02b56f3 and 39c19556): the host tells its taps the island's answer to every
+  input it journals (`giveInput` -> `inputTaken`, before anything the call made); the stream puts every input the island
+  TOOK of a carried kind (`carriedByInput`: `INPUT_REPLICATION` 'apply' but the levers, the reference, `stage`, `legs`;
+  the helm's four INCLUDED, amendment A) into the island's log as `{ op: 'input' }`: ONE QUEUED FOR A LATER TICK AT THE
+  QUEUEING, stamped at its tick (amendment D and the lead's law: it reaches a replica before its tick; the replica's queue
+  applies it in the canonical order, amendment B); one applied in the call at the island's tick, restamped, before the
+  operations its call made; a refused one never; never to the author of a command; a session sent the island after the
+  queueing has its cursor past it (its bytes hold it). `UNCARRIED` = 'add' (the host's call) and 'input unplaced' only;
+  'settle' and 'clearing' out (request -41 change 3). THE RATE's LEAD (the lead's ruling; -43 C and D): THE TIME MODEL
+  GIVES A RATE CHANGE NONE - `planClock` re-anchors the clock AT THE PLAN'S TICK (`reanchor(clock, u.up, now, ...)`, tick0
+  = now) and stamps every island's `rate` input there (`stamp(island, max(island.tick, now))`): an island that lags its
+  clock (by up to a pass) QUEUES it, and it is carried in the pass that decided it, with the clock's word. A lead would
+  need the clock to run its old rate until a later tick and the new one from it: TWO SEGMENTS of the closed form
+  (`ClockState` of src/core/contracts/net.ts is one: tick0, anchorUpMs, rate, untilTick) - a contract change, the
+  lead's. Where the island stands PAST `now` (-43 C: the clock's word names ..984, the island stood at ..986) the input is
+  applied late at the island's tick: that the island stood past its clock's tick at all is what the lead's fact (3)
+  asks - NOT TRACED YET. A FINDING FOR THE RECEIVERS (netcode-client-12, measured): a queued input and one applied in the
+  call are one operation on protocol 10 and the server applied them differently; with the rule "stamped ahead of where my
+  island stands -> into the queue" the universe's replica was NOT the server in 4 scenes (inputs given in the call at a
+  tick the server reached after the replica's last take: the clearing pair's end, the host's protect, the merge tick, an
+  undock); with "stamped ahead of the server's tick at this take (the pass's frames) -> into the queue, else in place" all
+  40 cases are the server's - exact while the server has not passed a queued input's tick before a session's take.
+  PROOF (working tree = the commit): tests/universe/input-carrier.test.ts - EVERY KIND THE HOST GIVES (18: seat on and
+  off, helm to Dan and back, reservation granted and committed, timer lost and back, rate, mergeAt, protect on and off,
+  settle, clearing on and off, Ann's lights, sas, rcs), AT ONCE AND QUEUED 9 TICKS AHEAD OFF THE GRID, on an island that
+  steps every tick AND on one on rails landing on its grid (a shared host): Ann's, Bob's and Cy's replicas, fed the stream
+  alone, the island's replicated hash at EVERY pass end from the input's tick to a second after it (32 or 33 each; the
+  first at most 4 ticks after it); Bob handed each exactly once, Ann not her own command, Cy (sent the island again right
+  after a queued one) not at all; reasons ann/bob {entered: 1}, cy {entered: 1, asked: 18}. Two inputs of two accounts
+  queued for one tick against the canonical order: the replicas the island. TWIN: carryInputs false -> 'input seat',
+  'input protect', 'command lights'. COUNTS OF islandEnter, protocol 9 -> carried (each scene's replicas the island at
+  every pass end): SEAT AND UNDOCK (seat-craft.test.ts, the mated pair, Bob attaches, Ann undocks) Ann 2 -> 1, Bob 2 -> 1;
+  A COPY ADMITTED AND GRANTED (U4, host.test.ts's held island) 3 -> 2 (the admission is the host's `add` call); MERGE AND
+  SPLIT (replica-rule.test.ts) Ann 3 -> 2, Bob 4 -> 3 (the merge tick carried; `add`, `moved` stay) - each falls to the
+  entries alone. REQUEST -41 CASE (a) (clearing.test.ts): the settle and the pair's end handed as inputs, no enter for
+  them; the pair's beginning is in the island the entry's `add` sent. BYTES, FIVE PILOTS UNDER THRUST in one island for
+  ten seconds, each switching her lights once: 14,734 B/s a session on protocol 9's stream, 6,893 B/s carried (four
+  islands of 18.7 kB said again against four inputs of about 77 B). THE ISLAND FUZZ's SPLIT LANE now flies the carrier
+  (12 sequences on the working tree: 3,837 entries, 75 carried inputs, 0 differ between one isolate and the split).
+  BEFORE THE COMMIT, on the working tree = the commit's files: typecheck:paths src/universe tests/universe tests/net
+  tests/unit/client server OK; tests/universe and boundaries through the gate (f19/w3-universe-wt.log) 983 passed, 3
+  skipped, 0 red. The gates at-head and the golden flight on the commit's export: the next STATE line.
 - THE LEAD'S THREE FACTS OF 16:4xZ (from the server's builder 17), TAKEN INTO THE ITEMS: (1) the server passes `shared:
   true` since a3a91553 (the product's shard on the cut and the work bound). (2) ITEM 2 BEGINS WITH AN ISLAND AT REST ON A
   PAD: one pilot under thrust and four sitting on their pads take the store from 31 to 145 batches a second with the cut

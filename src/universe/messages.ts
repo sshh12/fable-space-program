@@ -95,7 +95,7 @@ import type { InputAcceptance, JournalRow, WorldlineRow } from '@/core/contracts
 import type { Quat } from '@/core/math/quat';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { controlsOfWire, inputOfCommandEvent, inputsOfControlState, wireControlsOf, type AdvanceReport, type AppliedOp, type InputReceipt, type Island, type IslandInput, type IslandMember } from '@/sim/island';
+import { controlsOfWire, encodeIslandInput, INPUT_REPLICATION, inputOfCommandEvent, inputsOfControlState, wireControlsOf, type AdvanceReport, type AppliedOp, type InputReceipt, type Island, type IslandInput, type IslandMember } from '@/sim/island';
 import { makeOrbit, propagate } from '@/sim/orbit';
 import { structureOf, type Vessel } from '@/sim/vessel';
 import { anyEngineBurning } from '@/sim/vessel/modules/engine';
@@ -1454,12 +1454,38 @@ class Trail<T> {
 }
 
 /**
- * THE CALLS ON AN ISLAND THE WIRE HAS NO CARRIER FOR (protocol 4), as `HostMessages.entersOf` names them: each
- * costs the sessions aboard (but the author of a command) the island again. Request universe-directory-6 asks
- * the wire for the carrier that ends the list.
+ * WHAT A STREAM STILL HAS NO CARRIER FOR, as `HostMessages.entersOf` names it: each costs the sessions aboard the
+ * island said again. SINCE PROTOCOL 10 (request universe-directory-43; `MessagesOptions.carryInputs`) every island
+ * input is carried - the levers and the reference by the control frames, `stage` and `legs` by their events, a
+ * destruct by its `destroy` operation, every other kind by the `input` operation (`carriedByInput`) - and two remain:
+ *  - 'add': THE HOST'S `add` CALL, no input (formation, an admitted copy, a merge, a vessel that arrives): the wire's
+ *    `add` operation holds the vessel alone, and the island needs the call's `AddOptions` (`bornTick`, `revision`, its
+ *    conic and next event, `entering`, `admittedFromHead`) and the seats of the pilots aboard;
+ *  - 'input unplaced': A PILOT'S LEVERS THE FRAMES FORETOLD AND THE ISLAND DID NOT DO SO (`IslandStream.seen`): a member
+ *    order that moved between the row and the tick, a refusal that arose in between - the frames told a state the
+ *    island does not hold, and no message takes it back.
+ * With `carryInputs` false (the stream of protocol 9, for a gateway whose receiver does not read the operation) every
+ * input the operation would carry, and a destruct, is one more (`UNCARRIED_BEFORE_PROTOCOL_10`).
  */
-export const UNCARRIED = ['add', 'settle', 'clearing', 'input seat', 'input helm', 'input add', 'input remove', 'input reservation', 'input destruct', 'input timer', 'input rate', 'input mergeAt', 'input protect', 'command abort', 'command lights', 'input unplaced', 'input settle', 'input clearing'] as const;
-export type Uncarried = (typeof UNCARRIED)[number];
+export const UNCARRIED = ['add', 'input unplaced'] as const;
+/** What the stream of protocol 9 had no carrier for besides (`carryInputs` false), each said again in the island: an input of its kind other than the levers, the reference and the helm's four, `stage` and `legs`; every other command as 'command abort' or 'command lights'. */
+export const UNCARRIED_BEFORE_PROTOCOL_10 = ['input seat', 'input helm', 'input add', 'input remove', 'input reservation', 'input destruct', 'input timer', 'input rate', 'input mergeAt', 'input protect', 'input settle', 'input clearing', 'command abort', 'command lights'] as const;
+export type Uncarried = (typeof UNCARRIED)[number] | `input ${IslandInput['kind']}` | 'command abort' | 'command lights';
+
+/**
+ * THE KINDS THE `input` OPERATION CARRIES (protocol 10; request universe-directory-43 item 1 as its amendment A has
+ * it): every input of a kind `INPUT_REPLICATION` marks 'apply' (a replica applies it at its tick as the authoritative
+ * island did) BUT the levers and the navball's reference (`controls`, `reference`: the control frames carry them, and
+ * a refused one is no landing) and the commands `stage` and `legs` (the island's events `stageFired` and
+ * `legsToggled` carry them). The helm's four commands (`sas`, `sasMode`, `rcs`, `fineControl`) ARE carried, besides
+ * the frames that foretell them (amendment A: a division gives the vessel's switches to both pieces, so where one is
+ * applied before a division at one stamp a frame of that stamp, which a replica sets after the operations, cannot
+ * say it). Never an authoritative-only kind (`destruct`: its `destroy` operation tells it).
+ */
+export function carriedByInput(input: IslandInput): boolean {
+  if (INPUT_REPLICATION[input.kind].replica !== 'apply' || input.kind === 'controls' || input.kind === 'reference') return false;
+  return input.kind !== 'command' || (input.command.kind !== 'stage' && input.command.kind !== 'legs');
+}
 
 /** Why a session was sent an island: it entered one, it is in another, the island's epoch changed, it asked, or a call the wire cannot carry. */
 export type EnterReason = 'entered' | 'moved' | 'epoch' | 'asked' | Uncarried;
@@ -1603,6 +1629,20 @@ export interface MessagesOptions {
    * craft is gone, as before.
    */
   followOut?: boolean;
+  /**
+   * PROTOCOL 10's CARRIER (request universe-directory-43 and its amendment; the lead's decision on request
+   * universe-directory-6): EVERY INPUT THE ISLAND TAKES of a kind `carriedByInput` names goes to the sessions of
+   * the island as the `input` operation - one island input in the island's own encoding (`encodeIslandInput`) -
+   * WHEN THE ISLAND TAKES IT: one queued for a later tick when it is queued, stamped at its tick; one applied in the
+   * call at the island's tick - EXACTLY ONCE to each session that holds the island's bytes from before it, never to
+   * the author of a command - IN PLACE OF THE ISLAND SAID AGAIN (`UNCARRIED`). `IslandStream.inputTaken` has the
+   * rule. OFF BY DEFAULT UNTIL
+   * EVERY GATEWAY THAT FEEDS A RECEIVER STATES IT: false is the stream of protocol 9 (the island said again for each,
+   * `UNCARRIED_BEFORE_PROTOCOL_10`), which a receiver that does not read the operation needs, and which the
+   * client's harness server (tests/net/client/harness/server.ts, `CarrierStream`, its own carrier laid over this
+   * stream) needs while it carries the inputs itself: with both on, every input would reach its replicas twice.
+   */
+  carryInputs?: boolean;
 }
 
 /**
@@ -1642,6 +1682,10 @@ export class IslandStream implements HostListener {
   private readonly withholdDuePoses: boolean;
   /** `MessagesOptions.followOut`. */
   private readonly followsOut: boolean;
+  /** `MessagesOptions.carryInputs`. */
+  private readonly carriesInputs: boolean;
+  /** The author of every carried command in a log (`inputTaken`): she is not handed her own (`handed`). */
+  private readonly commandAuthors = new WeakMap<IslandOpMessage, string>();
   /** `StreamOptions.told`. */
   private readonly told: (effect: Effect, at: number) => void;
   /**
@@ -1657,6 +1701,7 @@ export class IslandStream implements HostListener {
   ) {
     this.withholdDuePoses = options.withholdDuePoses ?? true;
     this.followsOut = options.followOut ?? true;
+    this.carriesInputs = options.carryInputs ?? false;
     this.told = options.told;
     host.taps.push(this);
   }
@@ -1771,14 +1816,17 @@ export class IslandStream implements HostListener {
       if (m) l.ops.push(islandOpOf(this.host, islandId, { tick: h.island.tick, vesselId: gone.vesselId, body: { op: 'remove', slot: m.slot, reason: gone.reason ?? 'left' }, checksum: null }, ++h.opSeq));
       return;
     }
+    // (The rows 'settle' and 'clearing' are of journals written before island codec version 6: a host replays them,
+    // `replayRow`, and writes an 'input' row for each since; it tells none.)
     if (row.kind !== 'input') {
-      l.uncarried.push({ what: row.kind === 'add' ? 'add' : row.kind === 'settle' ? 'settle' : 'clearing', author: null });
+      if (row.kind === 'add') l.uncarried.push({ what: 'add', author: null });
       return;
     }
     const input = row.input as IslandInput;
     if (input.kind === 'controls' || input.kind === 'reference' || (input.kind === 'command' && (input.command.kind === 'sas' || input.command.kind === 'sasMode' || input.command.kind === 'rcs' || input.command.kind === 'fineControl'))) {
       // Applied in the call that follows (the island stands at its tick), or queued for a later one. EITHER WAY THE
-      // WATCHERS ARE TOLD NOW what it leaves at the tick it is applied at (`foretell`).
+      // WATCHERS ARE TOLD NOW what it leaves at the tick it is applied at (`foretell`). (The helm's four are carried
+      // besides, as the island applies them: `inputTaken`.)
       const m = h.island.member(input.vesselId);
       if (!m) return;
       const now = input.tick <= h.island.tick;
@@ -1789,8 +1837,41 @@ export class IslandStream implements HostListener {
     }
     // A stage and the legs are told by the island's own events, at the tick they are applied at.
     if (input.kind === 'command' && (input.command.kind === 'stage' || input.command.kind === 'legs')) return;
+    // PROTOCOL 10: the input goes as the `input` operation when the island has taken it (`inputTaken`).
+    if (this.carriesInputs) return;
     if (input.kind === 'command') l.uncarried.push({ what: input.command.kind === 'abort' ? 'command abort' : 'command lights', author: input.accountId });
     else l.uncarried.push({ what: `input ${input.kind}`, author: null });
+  }
+
+  /**
+   * THE `input` OPERATION (protocol 10; request universe-directory-43 with its amendments A to D of 2026-12-08; the
+   * lead's law for builder F19): A SESSION THAT IS GIVEN AN ISLAND'S BYTES AT ONE TICK IS HANDED, FROM THEN ON, EVERY
+   * INPUT THE ISLAND TAKES THAT THOSE BYTES DO NOT HOLD (of a kind `carriedByInput` names), EXACTLY ONCE, WITH ITS
+   * STAMP - in place of the island said again. Told by the host right after the island's call on an input it journaled
+   * (`HostListener.inputTaken`), before anything the call made is told, the input goes into the island's log NOW:
+   *  - TAKEN INTO THE QUEUE (stamped after the island's tick; amendment D): CARRIED WHEN IT IS QUEUED, stamped at its
+   *    own tick, so that it reaches a replica before its tick whenever its lead is longer than the trip. A replica gives
+   *    it to its own island's queue, which applies it at its tick in the canonical order as the server's does
+   *    (amendment B: the island's order within a stamp is the island's own, from the queue both hold).
+   *  - APPLIED IN THE CALL (the input's tick at or before the island's): stamped at the island's tick - the input
+   *    restamped there when it came late (the bytes are the input as applied) - before every operation the call made.
+   *    The island applied with it whatever was queued for its tick; those inputs were carried when they were queued.
+   *    One the island refused changed nothing and is not carried.
+   *  - NOT HANDED (`handed`): to the author of a command (her replica applies her own, acknowledged). A session sent
+   *    the island after the queueing holds the input in the island's queue and its cursor is past the operation.
+   *    A destruct is never carried: its `destroy` operation is.
+   */
+  inputTaken(islandId: string, input: IslandInput, receipt: InputReceipt): void {
+    if (!this.carriesInputs || !receipt.accepted || !carriedByInput(input)) return;
+    const h = this.host.islands.get(islandId);
+    if (!h) return;
+    const l = this.log(islandId);
+    const tick = Math.max(input.tick, h.island.tick);
+    const applied: IslandInput = input.tick === tick ? input : { ...input, tick };
+    const vesselId = 'vesselId' in applied ? applied.vesselId : '';
+    const message: IslandOpMessage = { type: 'islandOp', island: islandNumber(islandId), epoch: this.port.islands.get(islandId)?.epoch ?? 0, tick, seq: ++h.opSeq, vesselId, body: { op: 'input', input: encodeIslandInput(applied) }, checksum: null };
+    l.ops.push(message);
+    if (input.kind === 'command') this.commandAuthors.set(message, input.accountId);
   }
 
   /**
@@ -2063,7 +2144,7 @@ export class IslandStream implements HostListener {
     const islandId = f.islandId;
     const h = this.host.islands.get(islandId) ?? null;
     if (h) this.seen(l, h.island);
-    for (const op of l.ops.from(f.opCursor)) hand(op);
+    for (const op of l.ops.from(f.opCursor)) if (this.handed(accountId, op)) hand(op);
     const number = islandNumber(islandId);
     for (const c of l.controls.from(f.controlCursor)) {
       const frame = c.author === accountId ? null : controlFrameOf(number, c, frames);
@@ -2115,6 +2196,11 @@ export class IslandStream implements HostListener {
   }
 
   // ---------------------------------------------------------------------------------- what a session is sent
+
+  /** Whether an operation of the log goes to this session: every one but a carried command of its own (`inputTaken`). */
+  private handed(accountId: string, op: IslandOpMessage): boolean {
+    return op.body.op !== 'input' || this.commandAuthors.get(op) !== accountId;
+  }
 
   /** The island a session's pilot is in, as the host holds it. */
   private islandOf(accountId: string): string | null {
@@ -2178,7 +2264,7 @@ export class IslandStream implements HostListener {
         // (The slow part state of the island it was sent is what the session holds.)
         f.slowSent = new Map(slowValuesOf(h.island).map((s) => [slowKey(s), s.q]));
       } else {
-        for (const op of l.ops.from(f.opCursor)) island(op);
+        for (const op of l.ops.from(f.opCursor)) if (this.handed(accountId, op)) island(op);
         const number = islandNumber(islandId);
         for (const c of l.controls.from(f.controlCursor)) {
           const frame = c.author === accountId ? null : controlFrameOf(number, c, frames);

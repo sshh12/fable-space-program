@@ -22,7 +22,7 @@ import type { SimEvent } from '@/core/contracts/sim';
 import { decodeFrame, encodeFrame, encodeMessage } from '@/net/codec/framing';
 import { HandleTableIn, HandleTableOut } from '@/net/codec/handles';
 import { quantizePose } from '@/net/codec/quant';
-import { decodeIsland, nextGridTick, opOfWire, type Island, type IslandInput } from '@/sim/island';
+import { decodeIsland, decodeIslandInput, nextGridTick, opOfWire, type Island, type IslandInput } from '@/sim/island';
 import type { SeatInput } from '@/universe/host';
 import { HostMessages, controlsOfWire, inputOfCommandEvent, inputsOfControlState, type EnterReason, type MessagesOptions, type SessionKey } from '@/universe/messages';
 import { TPS } from './fixtures';
@@ -54,6 +54,13 @@ export class Replica {
   island: Island | null = null;
   enters = 0;
   operations = 0;
+  /** Carried island inputs received (protocol 10's `input` operation), and those applied, in the order applied. */
+  inputs = 0;
+  readonly inputsApplied: IslandInput[] = [];
+  /** Carried inputs stamped ahead of the server's tick when they arrived, given to the replica's island's queue then. */
+  queuedOnReceipt = 0;
+  /** The server's tick at the last take (what the frames of the pass state). */
+  private serverTick: number | null = null;
   /** Messages received, and the bytes of their records, by type; control frames (a delta `take` handed out) apart from the gateway's own deltas. */
   kinds = new Map<string, number>();
   bytes = new Map<string, number>();
@@ -124,9 +131,11 @@ export class Replica {
    */
   press(input: SeatInput, ahead = 0): number {
     const h = this.rg.host.islandOfMember(input.vesselId)!;
-    const stampTick = h.island.tick + ahead;
-    const answer = ahead > 0 ? this.rg.host.input(this.accountId, input, stampTick) : this.rg.host.input(this.accountId, input);
+    const asked = h.island.tick + ahead;
+    const answer = ahead > 0 ? this.rg.host.input(this.accountId, input, asked) : this.rg.host.input(this.accountId, input);
     expect(answer.acceptance.accepted).toBe(true);
+    // (Unstamped, it is applied where the island stands when it is given: an island that rested is brought to its clock's tick first.)
+    const stampTick = ahead > 0 ? asked : answer.receipt!.appliedTick;
     this.sent.set(answer.seq, { input, stampTick });
     // THE CLIENT APPLIES ITS OWN INPUT AT THE TICK IT STAMPED IT FOR (it stands there: it has just been brought to
     // the server's tick); it does not wait for the acknowledgement, which is sent only when the batch that holds
@@ -150,6 +159,8 @@ export class Replica {
    */
   sync(frames: 'none' | 'keys' | 'keysAndDeltas' = 'keys'): ServerMessage[] {
     const batch = overTheWire(this.feed.take(this.accountId, this.key ? { key: this.key, quantise: quantizePose } : null), this.out, this.into);
+    // (The server's tick at this take: what the session's frames of this pass state - a key or a delta at it.)
+    this.serverTick = this.hosted()?.island.tick ?? null;
     for (const m of batch) {
       this.count(m, m.type === 'islandDelta' ? 'controlFrame' : m.type);
       this.receive(m);
@@ -198,6 +209,20 @@ export class Replica {
       this.heardRuns.push({ first: m.body.first, count: m.body.count });
       this.scheduled = true;
       this.runsHeard++;
+    } else if (m.type === 'islandOp' && m.body.op === 'input') {
+      this.inputs++;
+      // A CARRIED INPUT STAMPED AFTER THE SERVER'S TICK AT THIS TAKE IS ONE ITS ISLAND QUEUED (request
+      // universe-directory-43 D: carried when it is queued): it goes into this island's queue now, which applies it at
+      // its tick in the canonical order as the server's does. One stamped at or before that tick is applied at its
+      // stamp in its place among the operations (`to`). (Exact while the server has not passed a queued input's tick
+      // before the session's take: hand-off section F19, item 1.)
+      const input = decodeIslandInput(m.body.input);
+      expect(input.tick, 'a carried input stamped at another tick than its own').toBe(m.tick);
+      if (this.island && this.serverTick !== null && input.tick > this.serverTick) {
+        this.island.applyInput(input);
+        this.inputsApplied.push(input);
+        this.queuedOnReceipt++;
+      } else this.ops.push(m);
     } else if (m.type === 'islandOp') {
       this.ops.push(m);
       this.operations++;
@@ -238,10 +263,23 @@ export class Replica {
       if (turns > 2 * Math.max(0, tick - start) + 64) throw new Error(`replica of ${this.accountId}: ${turns} turns from tick ${start} and not at ${tick} (it stands at ${island.tick})`);
       const now = island.tick;
       expect(this.ops.filter((o) => o.tick < now), 'an operation arrived for a tick the replica has left').toEqual([]);
-      for (const m of this.ops.filter((o) => o.tick === now).sort((a, b) => a.seq - b.seq)) island.applyReported({ tick: m.tick, vesselId: m.vesselId, body: opOfWire(m.body, m.tick)!, checksum: m.checksum });
-      this.ops = this.ops.filter((o) => o.tick !== now);
       // (The island at a control tick, as it stands there before any input of that tick: what `ServerHashes` took of the server's.)
-      if (this.hashes && now % 4 === 0 && !this.hashes.has(`${island.id}@${now}`)) this.hashes.set(`${island.id}@${now}`, this.entered === now ? null : this.cut === 'canonical' ? island.replicatedHash() : island.hash());
+      const hashHere = (): void => {
+        if (this.hashes && now % 4 === 0 && !this.hashes.has(`${island.id}@${now}`)) this.hashes.set(`${island.id}@${now}`, this.entered === now ? null : this.cut === 'canonical' ? island.replicatedHash() : island.hash());
+      };
+      // (An island input, carried - protocol 10's `input` operation: applied in its place among the operations of its
+      // stamp, as the server's island applied it, after the hash of the tick; `opOfWire` takes it out of the operations.)
+      for (const m of this.ops.filter((o) => o.tick === now).sort((a, b) => a.seq - b.seq)) {
+        if (m.body.op === 'input') {
+          const input = decodeIslandInput(m.body.input);
+          expect(input.tick, 'a carried input stamped at another tick than its own').toBe(m.tick);
+          hashHere();
+          island.applyInput(input);
+          this.inputsApplied.push(input);
+        } else island.applyReported({ tick: m.tick, vesselId: m.vesselId, body: opOfWire(m.body, m.tick)!, checksum: m.checksum });
+      }
+      this.ops = this.ops.filter((o) => o.tick !== now);
+      hashHere();
       for (const d of this.due.filter((x) => x.tick <= now).sort((a, b) => a.seq - b.seq)) island.applyInput({ ...d.input, tick: now, accountId: this.accountId, seq: d.seq } as IslandInput);
       this.due = this.due.filter((x) => x.tick > now);
       // The other helms: the control state the frames report at this tick, then the commands the events tell of.

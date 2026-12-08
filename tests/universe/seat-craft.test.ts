@@ -13,7 +13,7 @@
  * Atoll station, the vehicle's second craft) on the low orbit, entered by value; the ferry is Ann's, the station
  * Bob's. Ann attaches (the vacant helm is hers), then Bob. Then Ann, at the helm, undocks.
  */
-import { describe, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { quat } from '@/core/math/quat';
 import { v3 } from '@/core/math/vec3';
 import { assembleVessel, seededCraftIds } from '@/sim/vessel';
@@ -21,6 +21,8 @@ import { FERRY_PORT, TANDEM, tandemLibrary } from '../unit/docking/dockSession';
 import { EPOCH, world } from './fixtures';
 import { hostRig } from './hostRig';
 import { rule } from './mutation';
+import { messagesOver } from './portRig';
+import { Replica, flyControlTicks } from './replica';
 
 describe('every pilot sits in her own craft (request universe-directory-34)', () => {
   rule('seat.ownCraft', 'TWO OWNERS ATTACH TO ONE ASSEMBLY: each is seated in her own craft (the second one\'s seat input names his craft; the helm stays with the first), and at the undock each leaves in her own craft, at its helm', async () => {
@@ -73,6 +75,66 @@ describe('every pilot sits in her own craft (request universe-directory-34)', ()
     expect(island.member(bob.vesselId)!.pilot).toBe('bob');
     expect(rg.u.pilots.get('ann')!.vesselId).toBe(ann.vesselId);
     expect(rg.u.pilots.get('bob')!.vesselId).toBe(bob.vesselId);
+    rg.host.dispose();
+  }, 120_000);
+
+  /**
+   * THE SAME SCENE WITH A SESSION EACH, FED THE STREAM ALONE, BEFORE AND AFTER PROTOCOL 10's CARRIER (request
+   * universe-directory-43; the lead's count for F19's item 1: the islandEnter of a docking and seat scene must fall to
+   * the entries alone). Bob's seat is an island input (Ann was sent the island for it), Ann's undock a command (Bob
+   * was); carried, each is an `input` operation, and each replica is the island at every pass end of the flight.
+   */
+  it.each([
+    ['the stream of protocol 9 (carryInputs false)', false],
+    ['protocol 10\'s carrier (carryInputs true)', true],
+  ])('a seat and an undock, %s: the islandEnter of each session, and each replica the island at every pass end', async (_stream, carryInputs) => {
+    const { defs, system } = await world();
+    const { lib } = tandemLibrary(defs, 'station');
+    const rg = await hostRig(undefined, { padDuties: false, recordOps: true }, { defs: lib, system, epochTick: EPOCH });
+    const feed = messagesOver(rg.host, rg.u, { carryInputs });
+    const ids = seededCraftIds();
+    const pair = assembleVessel(lib, TANDEM, { stagesAlreadyFired: 1, craft: { craftId: ids.next(TANDEM), joinedTick: rg.u.liveTick(), ids } });
+    pair.crafts[0]!.ownerId = 'ann';
+    pair.crafts[1]!.ownerId = 'bob';
+    pair.r = { x: rg.leo, y: 0, z: 0 };
+    pair.v = { x: 0, y: Math.sqrt(rg.mu / rg.leo), z: 0 };
+    pair.q = quat.identity();
+    pair.w = v3.zero();
+    pair.hold = null;
+    pair.surface = 'none';
+    pair.anchor = null;
+    rg.u.account('ann');
+    rg.u.account('bob');
+    rg.host.enter(pair, rg.earth, rg.u.liveTick());
+    const { islandId } = rg.seat('ann', pair.id);
+    const ann = new Replica(rg, feed, 'ann');
+    const bob = new Replica(rg, feed, 'bob');
+    ann.sync();
+    rg.seat('bob', pair.id);
+    let compared = 0;
+    const each = (): void => {
+      ann.sync();
+      bob.sync();
+      const h = rg.host.islands.get(islandId)!;
+      for (const r of [ann, bob]) {
+        if (!r.island) continue;
+        expect(r.island.tick).toBe(h.island.tick);
+        expect(r.island.replicatedHash(), `${r.accountId}'s replica at ${h.island.tick}`).toBe(h.island.replicatedHash());
+        compared++;
+      }
+    };
+    await flyControlTicks(rg, 0.5, each);
+    const port = pair.parts.find((p) => p.instanceId === FERRY_PORT)!;
+    // (Ann's session presses it: her replica applies her own command at its stamp, as a client does.)
+    ann.press({ kind: 'command', vesselId: pair.id, command: { kind: 'undock', portId: `${pair.crafts[port.craft]!.craftId}/${port.instanceId}` } });
+    await flyControlTicks(rg, 1.5, each);
+    const h = rg.host.islands.get(islandId)!;
+    expect(h.island.seatOf('ann')!.vesselId).not.toBe(h.island.seatOf('bob')!.vesselId);
+    // BEFORE: Ann is sent the island again for Bob's seat, Bob for Ann's undock. AFTER: each entered once, nothing more.
+    expect(ann.reasons()).toEqual(carryInputs ? [['entered', 1]] : [['entered', 1], ['input seat', 1]]);
+    expect(bob.reasons()).toEqual(carryInputs ? [['entered', 1]] : [['entered', 1], ['command lights', 1]]);
+    expect(compared).toBeGreaterThan(100);
+    console.info(`seat and undock, ${carryInputs ? 'carried' : 'protocol 9'}: islandEnter ann ${JSON.stringify(ann.reasons())}, bob ${JSON.stringify(bob.reasons())}; carried inputs handed ann ${ann.inputs}, bob ${bob.inputs}; ${compared} pass ends compared`);
     rg.host.dispose();
   }, 120_000);
 });

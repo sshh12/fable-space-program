@@ -175,10 +175,8 @@ function remake(host: UniverseHost, h: HostedIsland, tick: number, bodyId: strin
     // Every row of the island is stated again at its next report (an Armed member's too: its conic has a new epoch).
     made.replan.add(m.vessel.id);
   }
-  const apply = (input: IslandInput): void => {
-    journal(host, made, 'input', input);
-    island.applyInput(input);
-  };
+  // (Given as the host gives its own: journaled, and the island's answer told to the host's taps, `giveInput`.)
+  const apply = (input: IslandInput): void => void host.giveInput(made, input);
   for (const s of seats) {
     if (!island.member(s.vesselId)) continue;
     apply(s.craftId !== null ? { ...stamp(rec, tick), accountId: s.accountId, kind: 'seat', vesselId: s.vesselId, aboard: true, craftId: s.craftId } : { ...stamp(rec, tick), accountId: s.accountId, kind: 'seat', vesselId: s.vesselId, aboard: true });

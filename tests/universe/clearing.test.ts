@@ -308,6 +308,47 @@ describe('U5 at the timeout: the move reaches a replica as an operation (lead de
     const theirs = rg.host.islands.get(islandId)!.island.member('victim')!.vessel.r;
     expect(v3.len(v3.sub(mine, theirs))).toBe(0);
   }, 240_000);
+
+  it('REQUEST universe-directory-41 CASE (a), WITH PROTOCOL 10\'s CARRIER (`carryInputs`): the pair made by an entry within the join distance and taken away at the timeout, and a settle of the craft, are journaled as \'input\' rows (no row \'settle\' or \'clearing\'), handed to the session as `input` operations at their ticks, and cost it no islandEnter: its replica, fed nothing but the stream, is the server\'s island (replicated hash) at every control tick from before the pair to after its end', async () => {
+    const rg = await hostRig(undefined, { recordOps: true, padDuties: false, canonicalPose: canonicalPoseOp });
+    const feed = messagesOver(rg.host, rg.u, { carryInputs: true });
+    rg.ship('victim', 'vic');
+    enterIntruder(rg, rg.u.liveTick() + 2 * TPS, 1.2, v3.zero());
+    const islandId = rg.seat('vic', 'victim').islandId;
+    const vic = new Replica(rg, feed, 'vic');
+    vic.sync();
+    let compared = 0;
+    let settledAt = -1;
+    await flyControlTicks(rg, rg.u.rules.claim.clearingTimeout + 6, (k) => {
+      // (A settle of the craft, as a session's seat makes it through the journaled island, a second into the flight.)
+      if (k === 30) {
+        const h = rg.host.islands.get(islandId)!;
+        settledAt = h.island.tick;
+        rg.host.journaled(islandId)!.settle('victim');
+      }
+      vic.sync();
+      const h = rg.host.islands.get(islandId);
+      if (!h || h.island.tick % 4 !== 0) return;
+      expect(vic.island!.tick).toBe(h.island.tick);
+      expect(vic.island!.replicatedHash(), `the replica at ${h.island.tick}`).toBe(h.island.replicatedHash());
+      compared++;
+    });
+    const rows = rg.journal(islandId);
+    const inputs = rows.filter((r) => r.kind === 'input').map((r) => r.input as { kind: string; on?: boolean; tick: number });
+    expect(rows.filter((r) => r.kind === 'settle' || r.kind === 'clearing')).toEqual([]);
+    expect(inputs.filter((i) => i.kind === 'settle').map((i) => i.tick)).toEqual([settledAt]);
+    const pairs = inputs.filter((i) => i.kind === 'clearing');
+    expect(pairs.map((i) => i.on)).toEqual([true, false]);
+    // THE ENTRY ITSELF IS THE HOST'S `add` CALL (no input: `UNCARRIED`), at the tick the pair is made: the island the
+    // session is sent for it holds the pair. The settle and the pair's end are handed as input operations, each once;
+    // no islandEnter is made for any of the three.
+    expect(rows.filter((r) => r.kind === 'add' && r.tick === pairs[0]!.tick).length).toBe(1);
+    const handed = vic.inputsApplied.filter((i) => i.kind === 'settle' || i.kind === 'clearing').map((i) => `${i.kind}@${i.tick}`);
+    expect(handed).toEqual([`settle@${settledAt}`, `clearing@${pairs[1]!.tick}`]);
+    expect(vic.reasons()).toEqual([['entered', 1], ['add', 1]]);
+    expect(relocations(rg).length).toBe(1);
+    expect(compared).toBeGreaterThan(7 * (rg.u.rules.claim.clearingTimeout + 4));
+  }, 240_000);
 });
 
 /**
