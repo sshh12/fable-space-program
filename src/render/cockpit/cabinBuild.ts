@@ -40,8 +40,12 @@ export interface CabinBuild {
   chunks: Chunk[];
 }
 
-/** The worker's answer. */
-export type CabinAnswer = { ok: true; build: CabinBuild } | { ok: false; error: string };
+/**
+ * The worker's answer: the build, and the label atlas painted from its labels in the worker (atlas.ts on the
+ * worker's OffscreenCanvas; request cockpit-24: eight megapixels painted on the page's main thread were one step
+ * of 32 to 33 ms at the title's key), transferred as an ImageBitmap that the upload copies in bands.
+ */
+export type CabinAnswer = { ok: true; build: CabinBuild; atlas: ImageBitmap } | { ok: false; error: string };
 
 export function buildCabin(req: CabinRequest): CabinBuild {
   const m = buildCockpitModelFrom(req.layoutId, req.layout, req.mould);

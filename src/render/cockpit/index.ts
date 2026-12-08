@@ -16,3 +16,5 @@ export { buildBvh, bvhRay, type Bvh, type BvhHit } from './bvh';
 export { bakeVertex, occlusionAt, occlusionSources, unpackOcclusion, OCC_STRIDE, type VertexOcclusion } from './occlusion';
 export { sunEnters, sunMapLayout, sunTileUniform, type SunMapLayout, type SunTile } from './sunmap';
 export { probeDirection, probeFaceMatrix, PROBE_FACES } from './probe';
+export { paintLabelAtlas } from './atlas';
+export { ATLAS_BAND_ROWS, UPLOAD_STEP_BYTES, type UploadStep } from './upload';

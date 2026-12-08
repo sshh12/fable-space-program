@@ -29,7 +29,6 @@ import { cabinOf } from '@/core/access/snapshotAccess';
 import { mat3, mat4, quat, v3, type Quat, type Vec3 } from '@/core/math';
 import { coreOf, createSceneBindings, MAX_BODIES, mipCount, nearestBody, PipelineSet, sunVisibilityAt, type SceneBindings, type TemporalFeature, type Tracked } from '@/render/core';
 import { BALL_RADIUS_FRACTION } from '@/ui';
-import { paintLabelAtlas } from './atlas';
 import { displayVertices, sunRange, type CockpitModel, type LodName } from './build';
 import { cabinModel, type CabinAnswer, type CabinBuild, type CabinRequest } from './cabinBuild';
 import { ATLAS_HEIGHT, ATLAS_WIDTH, seatFrames } from './cabin/context';
@@ -70,6 +69,7 @@ import {
   TUNNEL_WGSL,
 } from './shaders';
 import { boundingRadius, CabinSunMap, sunMapLayout, sunTileUniform, type SunMapLayout } from './sunmap';
+import { atlasBands, PAINTED_TEXEL_BYTES, UploadAccount, writeSliced, type UploadStep } from './upload';
 
 export interface CockpitFeatureOptions {
   /** The shared navball renderer; its view is published as 'ui.navball' when nobody else has. */
@@ -118,6 +118,12 @@ export interface CockpitFrameStats {
   vibration: number;
   displayBrightness: number;
   prepareMs: number;
+  /**
+   * The steps of the last cabin's upload so far, a frame each (request cockpit-24, upload.ts): what each did,
+   * the bytes it handed the GPU process (never over UPLOAD_STEP_BYTES), the label atlas's rows it copied (never
+   * over ATLAS_BAND_ROWS) and its main-thread time.
+   */
+  upload: UploadStep[];
 }
 
 export interface CockpitFeature extends RenderFeature, TemporalFeature {
@@ -138,6 +144,8 @@ export interface CockpitFeature extends RenderFeature, TemporalFeature {
   controlStates(): readonly ControlState[];
   /** The baked occlusion stream of a layout (tests read it back). */
   occlusion(layout: string): GPUBuffer | undefined;
+  /** The label atlas of a layout once its cabin is ready (tests read its first level back). */
+  labelAtlas(layout: string): GPUTexture | undefined;
   /**
    * Diagnostic view of the interior (0 = the picture): 1 material ids, 2 the sun through the window
    * apertures, 3 that times the cabin sun map, 4 probe reflection, 5 direct light of the polygon sources,
@@ -190,6 +198,8 @@ interface Cabin {
   state: 'building' | 'uploading' | 'ready' | 'failed';
   model: CockpitModel | null;
   upload: Generator<void, GpuModel> | null;
+  /** What the upload's step under way has done (upload.ts): read and closed after each step. */
+  acct: UploadAccount;
   gm: GpuModel | null;
   /** What the upload has created so far (given back by a feature disposed before the last step). */
   made: { destroy(): void }[];
@@ -344,7 +354,9 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
   let lastLod: LodName | null = null;
   let lastStates: ControlState[] = [];
   let debugView = 0;
-  const st: CockpitFrameStats = { cabin: 'none', pipelines: false, detailMaps: 'none', active: false, layout: null, vesselId: null, vesselActive: false, lod: null, inside: false, triangles: 0, shadowTriangles: 0, drawnTriangles: 0, polys: 0, patches: 0, sunLit: false, covered: [], tunnel: 0, vibration: 0, displayBrightness: 0, prepareMs: 0 };
+  const st: CockpitFrameStats = { cabin: 'none', pipelines: false, detailMaps: 'none', active: false, layout: null, vesselId: null, vesselActive: false, lod: null, inside: false, triangles: 0, shadowTriangles: 0, drawnTriangles: 0, polys: 0, patches: 0, sunLit: false, covered: [], tunnel: 0, vibration: 0, displayBrightness: 0, prepareMs: 0, upload: [] };
+  /** The layout whose upload `st.upload` records. */
+  let uploadOf: string | null = null;
 
   /**
    * A layout's cabin, asked for once: the page validates the layout, a worker builds the interior from it
@@ -353,14 +365,16 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
   const cabinOfLayout = (layoutId: string): Cabin => {
     const known = cabins.get(layoutId);
     if (known) return known;
-    const cabin: Cabin = { state: 'building', model: null, upload: null, gm: null, made: [], geometry: null as unknown as Promise<CockpitModel> };
+    const cabin: Cabin = { state: 'building', model: null, upload: null, acct: new UploadAccount(), gm: null, made: [], geometry: null as unknown as Promise<CockpitModel> };
     cabins.set(layoutId, cabin);
     cabin.geometry = (async (): Promise<CockpitModel> => {
       const { layout: def, mould } = loadCockpitLayout(defs, layoutId);
-      const build = await requestCabin({ layoutId, layout: def, mould });
+      const { build, atlas } = await requestCabin({ layoutId, layout: def, mould });
+      // (The painted atlas is held until its last band is copied; a feature disposed before that closes it.)
+      cabin.made.push({ destroy: () => atlas.close() });
       const model = cabinModel(build, def, mould);
       cabin.model = model;
-      cabin.upload = uploadModel(ctx, model, build, detail, sunMap, lampMaps, bake, cabin.made);
+      cabin.upload = uploadModel(ctx, model, build, atlas, detail, sunMap, lampMaps, bake, cabin.made, cabin.acct);
       cabin.state = 'uploading';
       return model;
     })();
@@ -372,15 +386,23 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
   };
 
   /**
-   * Once a frame whose pipelines are in: ONE step of the upload of a cabin whose geometry has arrived (the
-   * vertex and index buffers; the occlusion bake; the small buffers; the label atlas; the groups). A cabin is
-   * drawn when its last step is done, never before.
+   * Once a frame whose pipelines are in: ONE step of the upload of a cabin whose geometry has arrived, under
+   * the step's budget (upload.ts: the vertex and index buffers in slices; the occlusion bake a detail level a
+   * step; the small buffers; the label atlas in bands of rows, then its mips; the groups). Each step's account
+   * and main-thread time go to `stats().upload`. A cabin is drawn when its last step is done, never before.
    */
   const stepCabins = (): void => {
     for (const [layoutId, cabin] of cabins) {
       if (cabin.state !== 'uploading' || !cabin.upload) continue;
       try {
+        // (The record is the last cabin's: a cabin of another layout begins a new one.)
+        if (uploadOf !== layoutId) {
+          st.upload = [];
+          uploadOf = layoutId;
+        }
+        const t0 = performance.now();
         const step = cabin.upload.next();
+        st.upload.push(cabin.acct.close(performance.now() - t0));
         if (step.done) {
           cabin.gm = step.value;
           cabin.upload = null;
@@ -471,7 +493,8 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
     model: (id) => cabins.get(id)?.model ?? undefined,
     askCabin: (id) => (layoutIds.includes(id) ? cabinOfLayout(id).geometry : Promise.reject(new Error(`cockpit: the library has no layout "${id}"`))),
     occlusion: (id) => cabins.get(id)?.gm?.occlusion,
-    stats: () => ({ ...st }),
+    labelAtlas: (id) => cabins.get(id)?.gm?.atlas,
+    stats: () => ({ ...st, upload: st.upload.slice() }),
     controlStates: () => lastStates,
     setDebugView(view) {
       debugView = view;
@@ -1167,15 +1190,15 @@ const LABEL_ATLAS_FORMAT: GPUTextureFormat = 'r8unorm';
 const DETAIL_FORMAT: GPUTextureFormat = 'rgba8unorm';
 
 /**
- * A cabin's geometry from a worker of its own (cabinWorker.ts): one request, one answer whose arrays are
- * transferred; the worker is ended with its answer.
+ * A cabin's geometry and its painted label atlas from a worker of its own (cabinWorker.ts): one request, one
+ * answer whose arrays and atlas are transferred; the worker is ended with its answer.
  */
-function requestCabin(request: CabinRequest): Promise<CabinBuild> {
+function requestCabin(request: CabinRequest): Promise<{ build: CabinBuild; atlas: ImageBitmap }> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./cabinWorker.ts', import.meta.url), { type: 'module', name: `cockpit-cabin-${request.layoutId}` });
     worker.onmessage = (ev: MessageEvent<CabinAnswer>): void => {
       worker.terminate();
-      if (ev.data.ok) resolve(ev.data.build);
+      if (ev.data.ok) resolve({ build: ev.data.build, atlas: ev.data.atlas });
       else reject(new Error(`the cabin could not be built: ${ev.data.error}`));
     };
     worker.onerror = (ev): void => {
@@ -1190,12 +1213,6 @@ function requestCabin(request: CabinRequest): Promise<CabinBuild> {
 function toRootPoint(gm: GpuModel, p: Vec3): Vec3 {
   const d = gm.cabinData;
   return { x: d[0]! * p.x + d[1]! * p.y + d[2]! * p.z + d[3]!, y: d[4]! * p.x + d[5]! * p.y + d[6]! * p.z + d[7]!, z: d[8]! * p.x + d[9]! * p.y + d[10]! * p.z + d[11]! };
-}
-
-function writtenBuffer(device: GPUDevice, label: string, data: ArrayBufferView<ArrayBuffer>, usage: GPUBufferUsageFlags): GPUBuffer {
-  const b = device.createBuffer({ label, size: Math.max(16, Math.ceil(data.byteLength / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST });
-  device.queue.writeBuffer(b, 0, data);
-  return b;
 }
 
 /** The detail layers of public/assets/cockpit/detail.json: the side of a layer and each layer's name and tile. */
@@ -1273,33 +1290,36 @@ function packOcclusion(o: VertexOcclusion): Float32Array {
 
 /**
  * A cabin's geometry onto the GPU, A STEP A FRAME (the feature calls `next()` once a frame; each `yield` ends
- * a step): the vertex and index buffers (16 and 5 MB for the Kestrel); the occlusion bake's buffers and its
- * dispatch; the small buffers; the label atlas (painted, copied, its mip chain); the groups. What comes out is
- * what one call made when the feature built every cabin at its start: the same buffers, written from the same
- * arrays in the same order. `extra` is what the worker computed beside the interior (cabinBuild.ts); `made`
- * collects what was created, for a feature disposed before the last step.
+ * a step) UNDER THE STEP'S BUDGET (request cockpit-24, upload.ts: no step hands the GPU process more than
+ * UPLOAD_STEP_BYTES): the vertex and index buffers (16 and 5 MB for the Kestrel) in slices; the occlusion bake,
+ * its BVHs in slices and a detail level's dispatch a step; the small buffers; the label atlas, painted in the
+ * cabin's worker, copied in bands of ATLAS_BAND_ROWS rows, then its mip chain; the groups. What comes out is
+ * what one call made when the feature built every cabin at its start: the same buffers holding the same bytes,
+ * written from the same arrays in the same order, and the same atlas. `extra` is what the worker computed beside
+ * the interior (cabinBuild.ts), `painted` its atlas (closed after the last band); `made` collects what was
+ * created, for a feature disposed before the last step; `acct` is told what each step did. Exported for the
+ * unit test's counts (tests/unit/cockpit/upload.test.ts).
  */
-function* uploadModel(ctx: RenderContext, model: CockpitModel, extra: Pick<CabinBuild, 'bvhLod1' | 'bvhLod2' | 'chunks'>, detail: DetailTextures, sunMap: CabinSunMap, lampMaps: CabinLampMaps, bake: OcclusionBake, made: { destroy(): void }[]): Generator<void, GpuModel> {
+export function* uploadModel(ctx: RenderContext, model: CockpitModel, extra: Pick<CabinBuild, 'bvhLod1' | 'bvhLod2' | 'chunks'>, painted: ImageBitmap, detail: DetailTextures, sunMap: CabinSunMap, lampMaps: CabinLampMaps, bake: OcclusionBake, made: { destroy(): void }[], acct: UploadAccount): Generator<void, GpuModel> {
   const device = ctx.device;
   const core = coreOf(ctx);
   const id = model.layoutId;
   const mesh = model.mesh;
-  const buffer = (dev: GPUDevice, label: string, data: ArrayBufferView<ArrayBuffer>, usage: GPUBufferUsageFlags): GPUBuffer => {
-    const b = writtenBuffer(dev, label, data, usage);
+  /** A buffer holding `data` from its start, written under the step's budget (writeSliced). */
+  const buffer = function* (label: string, data: ArrayBufferView<ArrayBuffer>, usage: GPUBufferUsageFlags): Generator<void, GPUBuffer> {
+    const b = device.createBuffer({ label, size: Math.max(16, Math.ceil(data.byteLength / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST });
     made.push(b);
+    yield* writeSliced(device.queue, b, data, acct, label);
     return b;
   };
   // STORAGE: the occlusion bake reads the vertices.
-  const vertex = buffer(device, `cockpit.${id}.vertices`, new Uint8Array(mesh.vertices), GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE);
-  const index = buffer(device, `cockpit.${id}.indices`, mesh.indices as Uint32Array<ArrayBuffer>, GPUBufferUsage.INDEX);
-  yield;
-  const occlusion = bakeOcclusion(device, bake, model, vertex, { lod0: model.bvh, lod1: extra.bvhLod1, lod2: extra.bvhLod2 });
-  made.push(occlusion);
-  yield;
+  const vertex = yield* buffer(`cockpit.${id}.vertices`, new Uint8Array(mesh.vertices), GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE);
+  const index = yield* buffer(`cockpit.${id}.indices`, mesh.indices as Uint32Array<ArrayBuffer>, GPUBufferUsage.INDEX);
+  const occlusion = yield* bakeOcclusion(device, bake, model, vertex, { lod0: model.bvh, lod1: extra.bvhLod1, lod2: extra.bvhLod2 }, acct, made);
 
   // Display screens: two triangles each, uv (0,0) top-left.
   const dv = displayVertices(model);
-  const display = buffer(device, `cockpit.${id}.displays`, dv, GPUBufferUsage.VERTEX);
+  const display = yield* buffer(`cockpit.${id}.displays`, dv, GPUBufferUsage.VERTEX);
 
   // Attitude ball: the front hemisphere, uv = orthographic projection onto the instrument face.
   const bv: number[] = [];
@@ -1327,7 +1347,7 @@ function* uploadModel(ctx: RenderContext, model: CockpitModel, extra: Pick<Cabin
       bv.push(...a, ...b, ...c, ...a, ...c, ...d);
     }
   }
-  const ball = buffer(device, `cockpit.${id}.ball`, new Float32Array(bv), GPUBufferUsage.VERTEX);
+  const ball = yield* buffer(`cockpit.${id}.ball`, new Float32Array(bv), GPUBufferUsage.VERTEX);
   const sources = occlusionSources(model);
   const ballOcc = packOcclusion(occlusionAt(model, model.bvh, sources, v3.addScaled(nb.frame.o, nb.frame.n, R + 0.003), nb.frame.n, 0));
 
@@ -1359,7 +1379,7 @@ function* uploadModel(ctx: RenderContext, model: CockpitModel, extra: Pick<Cabin
       if (k === w.panes.length - 1) fan(pw, centre, pane.outline, pane.frame.n, pane.frame.x, pane.frame.y, wi, 1);
     });
   });
-  const probeWindows = buffer(device, `cockpit.${id}.probeWindows`, new Float32Array(pw), GPUBufferUsage.VERTEX);
+  const probeWindows = yield* buffer(`cockpit.${id}.probeWindows`, new Float32Array(pw), GPUBufferUsage.VERTEX);
   for (const d of model.displays) {
     const f = d.frame;
     const c = v3.addScaled(f.o, f.n, 0.0025);
@@ -1396,7 +1416,7 @@ function* uploadModel(ctx: RenderContext, model: CockpitModel, extra: Pick<Cabin
     }
     panes.push({ first: firstV, count: gv.length / PANE_FLOATS - firstV, centre: c });
   }
-  const glass = buffer(device, `cockpit.${id}.glass`, new Float32Array(gv), GPUBufferUsage.VERTEX);
+  const glass = yield* buffer(`cockpit.${id}.glass`, new Float32Array(gv), GPUBufferUsage.VERTEX);
 
   // Materials (MATERIAL_FLOATS each; Material in CABIN_CHUNK).
   const mats = new Float32Array(MAX_MATERIALS * MATERIAL_FLOATS);
@@ -1417,12 +1437,14 @@ function* uploadModel(ctx: RenderContext, model: CockpitModel, extra: Pick<Cabin
       i * MATERIAL_FLOATS,
     );
   });
-  const materials = buffer(device, `cockpit.${id}.materials`, mats, GPUBufferUsage.UNIFORM);
+  const materials = yield* buffer(`cockpit.${id}.materials`, mats, GPUBufferUsage.UNIFORM);
+  acct.did('the small buffers');
   yield;
 
-  // Label atlas: painted once (a step of its own: a canvas of eight megapixels), single channel, mip-mapped.
-  const painted = paintLabelAtlas(model.labels);
-  yield;
+  // Label atlas: painted in the cabin's worker (cabinWorker.ts), single channel, mip-mapped. Copied in bands
+  // of rows, a band a step (four bytes a texel of the painted canvas: a band of ATLAS_BAND_ROWS is the step's
+  // budget), the painted image kept until the last band; the mip chain after it.
+  if (painted.width !== ATLAS_WIDTH || painted.height !== ATLAS_HEIGHT) throw new Error(`cockpit ${id}: the painted label atlas is ${painted.width} x ${painted.height}, not ${ATLAS_WIDTH} x ${ATLAS_HEIGHT}`);
   const atlas = core.createTextureChecked({
     label: `cockpit.${id}.labels`,
     format: LABEL_ATLAS_FORMAT,
@@ -1431,8 +1453,18 @@ function* uploadModel(ctx: RenderContext, model: CockpitModel, extra: Pick<Cabin
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
   });
   made.push(atlas);
-  device.queue.copyExternalImageToTexture({ source: painted }, { texture: atlas }, [ATLAS_WIDTH, ATLAS_HEIGHT]);
+  for (const band of atlasBands(ATLAS_HEIGHT)) {
+    const bytes = ATLAS_WIDTH * band.rows * PAINTED_TEXEL_BYTES;
+    if (acct.bytes > 0 && acct.room() < bytes) yield;
+    device.queue.copyExternalImageToTexture({ source: painted, origin: [0, band.y] }, { texture: atlas, origin: [0, band.y] }, [ATLAS_WIDTH, band.rows]);
+    acct.did(`label atlas rows ${band.y}-${band.y + band.rows - 1}`);
+    acct.bytes += bytes;
+    acct.rows += band.rows;
+  }
+  yield;
+  painted.close();
   core.mips.generate(atlas);
+  acct.did('label atlas mips');
   yield;
 
   const cabin = device.createBuffer({ label: `cockpit.${id}.cabin`, size: CABIN_UNIFORM_FLOATS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -1480,6 +1512,7 @@ function* uploadModel(ctx: RenderContext, model: CockpitModel, extra: Pick<Cabin
     const rho = Math.max(0.1, Math.min(0.8, hit ? hit.albedo : 0.4));
     cabinData.set([q.x, q.y, q.z, rho, qn.x, qn.y, qn.z, 0], (CABIN.pools + 2 * i) * 4);
   });
+  acct.did('the uniforms, the groups and the lamps (ready)');
   return {
     model,
     vertex,

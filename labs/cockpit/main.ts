@@ -38,7 +38,7 @@ import { activeVesselOf, cabinOf, type CabinRef } from '@/core/access/snapshotAc
 import { createFakeSim, type FakeScene } from '@/core/fakes/fakeSim';
 import { DEG, quat, v3, type Quat, type Vec3 } from '@/core/math';
 import { createLabApp, createLabPlanetFeature, enuAt, lookRotation } from '@/render/core/lab';
-import { bakeVertex, cockpitDefaultSeat, createCockpitFeature, loadCockpitLayout, occlusionAt, occlusionSources, unpackOcclusion, type CockpitFeature } from '@/render/cockpit';
+import { bakeVertex, cockpitDefaultSeat, createCockpitFeature, loadCockpitLayout, occlusionAt, occlusionSources, paintLabelAtlas, unpackOcclusion, type CockpitFeature } from '@/render/cockpit';
 import { seatFrames } from '@/render/cockpit/cabin/context';
 import { assembleVessel, vesselPartSnapshots } from '@/sim/vessel/public';
 import { createMfdPainter, createNavballRenderer, describeFlight, formatMet } from '@/ui';
@@ -115,6 +115,13 @@ interface CockpitLabApi {
    * over the mesh: per channel (ao, all floods, each window, each display, each flood) the mean and largest absolute difference.
    */
   occlusionCheck(count: number): Promise<{ vertices: number; values: number; mean: number; p995: number; max: number; flips: number; meanAo: number }>;
+  /**
+   * The label atlas the feature holds (painted in the cabin's worker, copied in bands of rows: request
+   * cockpit-24) against the atlas made as the feature made it before: painted on this page's main thread and
+   * copied whole. Texels of the first level that differ (0 = the same atlas), the largest difference, the first
+   * texel that differs, the texels with ink, and how long the main thread's painting took here.
+   */
+  atlasCheck(): Promise<{ width: number; height: number; texels: number; inked: number; differing: number; maxDiff: number; firstAt: [number, number] | null; mainThreadPaintMs: number }>;
   /** Cost attribution: CockpitFeature.setAblation (terms and draws switched off, assembly families left out). */
   setAblation(mask: number, families?: string[]): void;
   /** GPU ballast iterations per pixel (0 = off). */
@@ -507,6 +514,49 @@ async function boot(): Promise<void> {
       }
       diffs.sort((x, y) => x - y);
       return { vertices: count, values: n, mean: sum / n, p995: diffs[Math.min(diffs.length - 1, Math.floor(diffs.length * 0.995))] ?? 0, max, flips: diffs.filter((d) => d > 0.5).length, meanAo: aoSum / count };
+    },
+    async atlasCheck() {
+      const device = app.gpu.device;
+      const held = feature!.labelAtlas(cockpitId);
+      if (!held) throw new Error(`the cabin "${cockpitId}" has no label atlas yet`);
+      const W = held.width;
+      const H = held.height;
+      // The atlas as the feature made it until cockpit-24: painted here, on the page's main thread, and copied whole.
+      const t0 = performance.now();
+      const canvas = paintLabelAtlas(model.labels);
+      const paintMs = performance.now() - t0;
+      const ref = device.createTexture({ label: 'lab.atlasCheck', format: held.format, size: [W, H], usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.RENDER_ATTACHMENT });
+      device.queue.copyExternalImageToTexture({ source: canvas }, { texture: ref }, [W, H]);
+      const level0 = async (tex: GPUTexture): Promise<Uint8Array> => {
+        const bpr = Math.ceil(W / 256) * 256;
+        const buf = device.createBuffer({ size: bpr * H, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        const enc = device.createCommandEncoder();
+        enc.copyTextureToBuffer({ texture: tex, mipLevel: 0 }, { buffer: buf, bytesPerRow: bpr }, [W, H, 1]);
+        device.queue.submit([enc.finish()]);
+        await buf.mapAsync(GPUMapMode.READ);
+        const rows = new Uint8Array(buf.getMappedRange());
+        const out = new Uint8Array(W * H);
+        for (let y = 0; y < H; y++) out.set(rows.subarray(y * bpr, y * bpr + W), y * W);
+        buf.unmap();
+        buf.destroy();
+        return out;
+      };
+      const a = await level0(held);
+      const b = await level0(ref);
+      ref.destroy();
+      let differing = 0;
+      let maxDiff = 0;
+      let firstAt: [number, number] | null = null;
+      let inked = 0;
+      for (let i = 0; i < a.length; i++) {
+        if (a[i]! > 0) inked++;
+        const d = Math.abs(a[i]! - b[i]!);
+        if (d === 0) continue;
+        differing++;
+        maxDiff = Math.max(maxDiff, d);
+        firstAt ??= [i % W, Math.floor(i / W)];
+      }
+      return { width: W, height: H, texels: a.length, inked, differing, maxDiff, firstAt, mainThreadPaintMs: paintMs };
     },
     setAblation(mask, families) {
       feature!.setAblation(mask, families ?? []);
