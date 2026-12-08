@@ -1,4 +1,23 @@
-# server-persistence: hand-off (RUNNING STATE; builder 16 of several; a successor continues from the list below, then section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 17 of several; a successor continues from the list below, then section 6)
+
+**BUILDER 17's STATE LINE: ITEM 1's VERDICT - NOT A FAULT OF THE PRODUCT'S STREAM, A FAULT OF THE CASE'S PROOF. The 6
+state-form outcomes of wreckStream's weld scene are each stamped 2 ticks BEFORE an `islandEnter` that the host's stream
+hands the session in their place (reason `input reservation`: the host commits a pair's two reserved copies at their
+first touch, a call the wire has no carrier for, so the island is sent whole, and by the stream's rule its bytes hold
+every operation stamped before it); the sender never saw them (0 state forms handed, pushed, offered, released; none
+held, superseded or dropped). The proof read the operations from the FIRST `islandEnter` only. The replica's
+difference at the end is the harness's kind `inContact` (the third pair rests in contact: 2.4 um, its spin), the only
+kind of difference in the whole flight. Traced on exports of a7886783, both streams (`b17/weldTrace-*.txt`).**
+
+**BUILDER 17's RUNNING STATE (2026-12-08 from 14:15Z machine time, kept true at every commit; builder 16's list below
+it stands where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 17, IN ORDER: (1) trace wreckStream's
+weld case (:590, six state forms never sent, the replica different at the end); (2) :383 restated by the lead's law
+(the island's operations compared by identity and content, the form normalised; the replica equals the server's at
+the end in both arms) and why the form follows the sender; (3) bisect :495 (at rest compared 54); (4) the spawn's
+pass of 40 to 60 ms on the shard's thread, by its parts, cut where it is this package's; (5) `tail`'s p99 from at
+least 1,000 batches and the largest age as a line against 250 ms; (6) `shared: true` once request
+universe-directory-42 is cured. Scratch: `out/scratch/server-persistence/b17/` (`step.sh <name> -- <command>` one
+gated step, a line in `b17/cpu.log`).**
 
 **BUILDER 16's RUNNING STATE (2026-12-08 from 12:59Z machine time, kept true at every commit; builder 15's list below
 it stands where this one does not say otherwise; this lane is not the project's first priority). THE LEAD'S ORDER TO
