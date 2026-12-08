@@ -29,7 +29,15 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   compared what a session was handed with the island's reported operations, now they leave the records out (24
   passed, `s38-fix.log`). AND A NEW RED IN server-persistence's tests/unit/net/wreckStream.test.ts (:411 :439 :477,
   besides the known :375 :506 :537): its proof meets `stepped` records that are no reported operation; told to the
-  lead (its harness must leave them out or follow them). The gate at-head on bbea09f1: flying.
+  lead (its harness must leave them out or follow them). THE GATE AT-HEAD ON bbea09f1 (`g9-bbea09f1.log`): 1,898
+  passed, 7 skipped; red: the stand-alone proxy, `headSnapshot`, and wreckStream's six (:375 :506 :537 known; :411
+  :439 :477 from the schedule records, told); nothing of this package. THE GOLDEN FLIGHT ON ITS EXPORT
+  (`m9-bbea09f1.log`): 38 of 39, d534fd6218d2189d, 596,915 steps.
+- F16 STOPS HERE (its context). NOT DONE, FOR THE SUCCESSOR, IN THE LEAD'S ORDER: D3 (F14's design and seven cases);
+  the proofs owed (F14's 1b); `AdvanceReport.flushNow`; the restore lane over the mirror on 4b1bd168 (two runs of
+  500); 'committed' said again after a restore from a version-3 checkpoint (-37 (3)); request -36's number (the
+  caller's `workPerTick`, or a rules field: the lead's); THE CLOUD OF THE SERVER (b14's explore) flown again on
+  17933958 (the first touch now commits; not flown by F16).
 - THE ISLAND GATE ON 17933958 (the first-touch commit), two runs of 1,500 (`ft1-*`, `ft2-*`, about 10 min each): 0
   FAILED; summed: every count of 43edfe46's line but reservation committed 4,075 (was 4,073), released 10,103 (was
   10,104), commit asked 6,143 (was 6,141); vessels 28,935.
