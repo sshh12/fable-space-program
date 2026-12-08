@@ -179,24 +179,34 @@ describe('single-part fragments meet the ground', () => {
     expect(altitude(panel, env)).toBeGreaterThan(-structureOf(panel).boundingRadius);
   });
 
-  it('a gear assembly with all legs broken rests on its hinge fittings', () => {
+  it('a gear assembly whose legs all collapsed rests on what is left of them, each at the length it was crushed by (request contact-docking-7)', () => {
     const env = moon();
     const v = fragment(defs.parts['heron-landing-legs']!);
     const legs = v.parts[0]!.modules[0]!;
     if (legs.type !== 'legs') throw new Error('no legs');
     legs.deploy = 1;
     legs.broken = legs.broken.map(() => true);
+    // Crushed as a strut pushed past its stroke gives way: by the stroke (0.6 m) and the over-stroke (0.08 m).
+    legs.compression = legs.compression.map(() => 0.68);
     const rt = v.parts[0]!.rt[0]!;
     if (rt.type === 'legs') rt.target = 1;
     const r = drop(v, env, quat.identity(), 0.5, 0, 60);
     expect(v.destroyed).toBe(false);
     expect(r.rest).toBe(true);
-    // The hinges (0.15 m fittings, 2.25 m below the top of the bounds) carry it, not the broken feet.
-    const def = defs.parts['heron-landing-legs']!.modules[0]!;
-    if (def.type !== 'legs') throw new Error('no legs');
-    expect(altitude(v, env) + def.legs[0]!.hinge[1]).toBeGreaterThan(0.1);
-    expect(altitude(v, env) + def.legs[0]!.hinge[1]).toBeLessThan(0.2);
-    expect(legs.contact).toEqual([false, false, false, false]);
+    // What is left of each leg carries it (once a collapsed leg carried nothing and the hinge fittings, 2.4 m higher, did):
+    // each crushed pad - the deployed foot moved 0.68 m up its strut - stands on the ground, in it by the contact's give.
+    const st = structureOf(v);
+    for (const lg of st.legs) {
+      for (let l = 0; l < lg.probes.length; l++) {
+        const pr = lg.probes[l]!;
+        const sv = lg.strut[l]!;
+        const pad = altitude(v, env) + pr.y + 0.68 * sv.y - pr.radius;
+        expect(pad, `leg ${l}`).toBeGreaterThan(-0.01);
+        expect(pad, `leg ${l}`).toBeLessThan(0.001);
+      }
+    }
+    expect(legs.contact).toEqual([true, true, true, true]);
+    expect(legs.compression).toEqual([0.68, 0.68, 0.68, 0.68]);
   });
 
   it('backstop: a vessel that is entirely below the terrain is destroyed as an impact', () => {
@@ -254,7 +264,9 @@ describe('break-up debris', () => {
     // The crewed ascent stage climbs away; follow the debris for ten minutes.
     fly(600, 1);
     const debris = vessels.slice(1);
-    expect(debris.length).toBeGreaterThanOrEqual(2);
+    // The descent stage left behind, and what its crash flings off. (Its gear, crushed at the impact, is destroyed there:
+    // it is no longer flung off as a piece of its own falling on through the ground - request contact-docking-7.)
+    expect(debris.length).toBeGreaterThanOrEqual(1);
     expect(events.some((e) => e.type === 'explosion')).toBe(true);
     expect(events.filter((e) => e.type === 'partDestroyed' && e.cause === 'impact').length).toBeGreaterThanOrEqual(1);
     const log: string[] = [];

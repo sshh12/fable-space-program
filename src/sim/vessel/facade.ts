@@ -772,7 +772,19 @@ function probeClearance(vessel: Vessel, env: VesselEnvironment): number {
     if (clamped && isGroundFixed(vessel.parts[pr.part]!)) continue;
     consider(pr.x, pr.y, pr.z, pr.radius);
   }
-  for (const lg of st.legs) for (let l = 0; l < lg.probes.length; l++) if (lg.state.deploy >= 0.999 && !lg.state.broken[l]) consider(lg.probes[l]!.x, lg.probes[l]!.y, lg.probes[l]!.z, lg.probes[l]!.radius);
+  for (const lg of st.legs) {
+    for (let l = 0; l < lg.probes.length; l++) {
+      if (lg.state.deploy < 0.999) continue;
+      const pr = lg.probes[l]!;
+      if (!lg.state.broken[l]) consider(pr.x, pr.y, pr.z, pr.radius);
+      else {
+        // What is left of a collapsed leg: its pad moved up the strut by the length it was crushed by (dynamics/contact.ts).
+        const sv = lg.strut[l]!;
+        const c = lg.state.compression[l]!;
+        consider(pr.x + c * sv.x, pr.y + c * sv.y, pr.z + c * sv.z, pr.radius);
+      }
+    }
+  }
   return Math.max(0, lowest - env.radius - surface);
 }
 

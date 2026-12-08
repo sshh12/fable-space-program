@@ -6,13 +6,21 @@
  * Friction is a bristle model: each touching probe keeps an anchor point fixed to the ground; a spring
  * and damper pull the probe toward it, and the anchor slides when the force would exceed mu * Fn. A
  * resting vessel therefore truly stops instead of creeping.
+ *
+ * A LEG THAT COLLAPSES (its pad met the ground faster than the pad's crash tolerance, or its strut was pushed past its
+ * stroke and `LEG_OVERSTROKE`) STILL MEETS THE GROUND (request contact-docking-7): from the sub-step of its collapse, what
+ * is left of it is a rigid structural contact at the length its strut had when it collapsed - its pad moved up the strut
+ * by that length (kept in the leg's `compression`), with the vessel's structural stiffness and damping and, at its first
+ * contact, the structural crash tolerance of the probes the engine synthesises. A craft whose legs give way comes to rest
+ * on its crushed gear, or that contact crushes the gear part by the crash rule every probe has; it never falls on through
+ * the ground with its legs.
  */
 import type { SimEvent } from '@/core/contracts/sim';
 import type { VesselEnvironment } from '@/core/contracts/simInternal';
 import type { Quat } from '@/core/math/quat';
 import { LEG_BOTTOM_STIFFNESS, LEG_LATERAL_TOLERANCE_RATIO, LEG_LOCKED, LEG_OVERSTROKE, LEG_REBOUND_DAMPING_FACTOR } from '../vessel/modules/legs';
 import { eventPartId } from '../vessel/ids';
-import type { Probe, Structure } from '../vessel/structure';
+import { STRUCTURAL_CRASH_TOLERANCE, type Probe, type Structure } from '../vessel/structure';
 import type { Vessel } from '../vessel/types';
 
 /** Default stiffness of a structural probe for a 20 t vessel, N/m (scaled with vessel mass). */
@@ -58,9 +66,13 @@ export interface ContactOut {
   maxForce: number;
   anyContact: boolean;
   submergedVolume: number;
-  /** Parts destroyed by impact and collapsed legs found in this evaluation. */
+  /**
+   * Parts destroyed by impact and legs collapsed in this step (the step applies them when it ends). A collapsed leg
+   * carries the length its strut had when it collapsed, m: what is left of it meets the ground at that length from the
+   * sub-step of its collapse on (`collapseLegs` keeps it in the leg's `compression`).
+   */
   crashedParts: number[];
-  collapsedLegs: { probe: Probe }[];
+  collapsedLegs: { probe: Probe; crushed: number }[];
 }
 
 export const contactOut: ContactOut = { fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0, maxForce: 0, anyContact: false, submergedVolume: 0, crashedParts: [], collapsedLegs: [] };
@@ -90,9 +102,11 @@ function rotQ(q: Quat, x: number, y: number, z: number, out: number[]): void {
 const tmp = [0, 0, 0];
 const dirObj = { x: 0, y: 0, z: 0 };
 
-function legActive(pr: Probe): boolean {
-  const lg = pr.legs;
-  return lg === null || (lg.state.deploy >= LEG_LOCKED && !lg.state.broken[pr.leg]);
+/** The length leg probe `pr` was crushed by in this step (it collapsed in an earlier sub-step), or -1. */
+function crushedInStep(out: ContactOut, pr: Probe): number {
+  const c = out.collapsedLegs;
+  for (let i = 0; i < c.length; i++) if (c[i]!.probe === pr) return c[i]!.crushed;
+  return -1;
 }
 
 /** The broadphase of a vessel that is known to be far from every surface: no probe is in range, nothing is asked of the terrain. */
@@ -153,12 +167,13 @@ export function contactBroadphase(vessel: Vessel, st: Structure, env: VesselEnvi
   const q = vessel.q;
   let minGap = Infinity;
   let any = false;
-  const visit = (pr: Probe): void => {
-    if (!legActive(pr)) {
-      pr.near = false;
-      return;
+  // `crushed` < 0: the probe where it is; >= 0: a collapsed leg's pad, moved up its strut by that length.
+  const visit = (pr: Probe, crushed: number): void => {
+    if (crushed < 0) rotQ(q, pr.x, pr.y, pr.z, tmp);
+    else {
+      const sv = pr.legs!.strut[pr.leg]!;
+      rotQ(q, pr.x + crushed * sv.x, pr.y + crushed * sv.y, pr.z + crushed * sv.z, tmp);
     }
-    rotQ(q, pr.x, pr.y, pr.z, tmp);
     const px = r.x + tmp[0]!;
     const py = r.y + tmp[1]!;
     const pz = r.z + tmp[2]!;
@@ -174,8 +189,15 @@ export function contactBroadphase(vessel: Vessel, st: Structure, env: VesselEnvi
     if (pr.near) any = true;
     if (gap < minGap) minGap = gap;
   };
-  for (let i = 0; i < st.probes.length; i++) visit(st.probes[i]!);
-  for (let i = 0; i < st.legs.length; i++) for (let l = 0; l < st.legs[i]!.probes.length; l++) visit(st.legs[i]!.probes[l]!);
+  for (let i = 0; i < st.probes.length; i++) visit(st.probes[i]!, -1);
+  for (let i = 0; i < st.legs.length; i++) {
+    const lg = st.legs[i]!;
+    for (let l = 0; l < lg.probes.length; l++) {
+      // A pad takes load only on a locked leg; a collapsed leg's at its crushed length.
+      if (lg.state.deploy < LEG_LOCKED) lg.probes[l]!.near = false;
+      else visit(lg.probes[l]!, lg.state.broken[l] ? lg.state.compression[l]! : -1);
+    }
+  }
   if (st.waterHere && env.ocean !== null) {
     for (let i = 0; i < st.buoy.length; i++) {
       const b = st.buoy[i]!;
@@ -217,7 +239,8 @@ function clearNear(st: Structure): void {
       p.s.hasAnchor = false;
       p.s.wet = false;
       lg.state.contact[l] = false;
-      lg.state.compression[l] = 0;
+      // A collapsed leg keeps the length it was crushed by.
+      if (!lg.state.broken[l]) lg.state.compression[l] = 0;
     }
   }
   for (let i = 0; i < st.buoy.length; i++) st.carried.buoyWet[i] = false;
@@ -243,11 +266,26 @@ export function evalContact(vessel: Vessel, st: Structure, env: VesselEnvironmen
   const kDef = PROBE_STIFFNESS * (mass / PROBE_REFERENCE_MASS);
   const cDef = 2 * PROBE_DAMPING_RATIO * Math.sqrt((kDef * mass) / 4);
 
-  const doProbe = (pr: Probe): void => {
+  /**
+   * The contact of one probe. `crushed` < 0: the probe as it is (a structural probe, or the pad of a leg that stands).
+   * `crushed` >= 0: WHAT IS LEFT OF A COLLAPSED LEG - a rigid structural contact, its pad moved up the strut by `crushed`
+   * (the vessel's structural stiffness and damping; the structural crash tolerance at its first contact).
+   */
+  const doProbe = (pr: Probe, crushed: number): void => {
     if (!pr.near) return;
-    const lx = pr.x - com.x;
-    const ly = pr.y - com.y;
-    const lz = pr.z - com.z;
+    let lx: number;
+    let ly: number;
+    let lz: number;
+    if (crushed < 0) {
+      lx = pr.x - com.x;
+      ly = pr.y - com.y;
+      lz = pr.z - com.z;
+    } else {
+      const sv = pr.legs!.strut[pr.leg]!;
+      lx = pr.x + crushed * sv.x - com.x;
+      ly = pr.y + crushed * sv.y - com.y;
+      lz = pr.z + crushed * sv.z - com.z;
+    }
     // Lever and point in BCI.
     const Lx = m[0]! * lx + m[1]! * ly + m[2]! * lz;
     const Ly = m[3]! * lx + m[4]! * ly + m[5]! * lz;
@@ -272,7 +310,7 @@ export function evalContact(vessel: Vessel, st: Structure, env: VesselEnvironmen
       const wet = pl - env.radius - st.waterHeight < 0;
       if (wet && !pr.s.wet) {
         const closing = -(vx * upx + vy * upy + vz * upz);
-        if (closing > pr.crashWater) addCrash(pr, out);
+        if (closing > (crushed < 0 ? pr.crashWater : STRUCTURAL_CRASH_TOLERANCE)) addCrash(pr, out);
       }
       pr.s.wet = wet;
     }
@@ -289,7 +327,8 @@ export function evalContact(vessel: Vessel, st: Structure, env: VesselEnvironmen
         pr.s.hasAnchor = false;
         if (lg) {
           lg.state.contact[pr.leg] = false;
-          lg.state.compression[pr.leg] = 0;
+          // A collapsed leg keeps the length it was crushed by.
+          if (crushed < 0) lg.state.compression[pr.leg] = 0;
         }
       }
       return;
@@ -320,12 +359,12 @@ export function evalContact(vessel: Vessel, st: Structure, env: VesselEnvironmen
         events.push({ type: 'touchdown', ut, vesselId: vessel.id, speed: Math.sqrt(vx * vx + vy * vy + vz * vz), surface: 'land', partId: eventPartId(vessel, vessel.parts[pr.part]!) });
         vessel.airborneTime = 0;
       }
-      if (lg) {
+      if (lg !== null && crushed < 0) {
         if (closing > pr.crash || lateral > LEG_LATERAL_TOLERANCE_RATIO * pr.crash) {
-          out.collapsedLegs.push({ probe: pr });
+          collapse(pr, Math.max(0, strutCompression(pr, dn, nx, ny, nz)));
           return;
         }
-      } else if (closing > pr.crash) {
+      } else if (closing > (crushed < 0 ? pr.crash : STRUCTURAL_CRASH_TOLERANCE)) {
         addCrash(pr, out);
         return;
       }
@@ -336,7 +375,7 @@ export function evalContact(vessel: Vessel, st: Structure, env: VesselEnvironmen
     let fn: number;
     let kt: number;
     let ct: number;
-    if (lg) {
+    if (lg !== null && crushed < 0) {
       const legDef = lg.def.legs[pr.leg]!;
       const sv = lg.strut[pr.leg]!;
       const sx = m[0]! * sv.x + m[1]! * sv.y + m[2]! * sv.z;
@@ -351,7 +390,7 @@ export function evalContact(vessel: Vessel, st: Structure, env: VesselEnvironmen
       if (s > legDef.stroke) {
         fa += LEG_BOTTOM_STIFFNESS * (s - legDef.stroke);
         if (s > legDef.stroke + LEG_OVERSTROKE) {
-          out.collapsedLegs.push({ probe: pr });
+          collapse(pr, s);
           return;
         }
       }
@@ -362,12 +401,14 @@ export function evalContact(vessel: Vessel, st: Structure, env: VesselEnvironmen
       kt = legDef.k * LEG_LATERAL_STIFFNESS_FACTOR;
       ct = legDef.c;
     } else {
-      const k = Number.isNaN(pr.k) ? kDef : pr.k;
-      const c = Number.isNaN(pr.c) ? cDef : pr.c;
+      // A structural probe (its own stiffness, damping, or the vessel's), or what is left of a collapsed leg (the vessel's).
+      const k = crushed >= 0 || Number.isNaN(pr.k) ? kDef : pr.k;
+      const c = crushed >= 0 || Number.isNaN(pr.c) ? cDef : pr.c;
       fn = k * dn - c * vn;
       if (fn < 0) fn = 0;
       kt = k;
       ct = c;
+      if (lg !== null) lg.state.contact[pr.leg] = true;
     }
 
     // Friction toward the anchor.
@@ -425,10 +466,34 @@ export function evalContact(vessel: Vessel, st: Structure, env: VesselEnvironmen
     out.anyContact = true;
   };
 
-  for (let i = 0; i < st.probes.length; i++) doProbe(st.probes[i]!);
+  /** The strut's axial compression that puts leg pad `pr` `dn` into the ground along the normal `n` (the strut law's own). */
+  const strutCompression = (pr: Probe, dn: number, nx: number, ny: number, nz: number): number => {
+    const sv = pr.legs!.strut[pr.leg]!;
+    let un = (m[0]! * sv.x + m[1]! * sv.y + m[2]! * sv.z) * nx + (m[3]! * sv.x + m[4]! * sv.y + m[5]! * sv.z) * ny + (m[6]! * sv.x + m[7]! * sv.y + m[8]! * sv.z) * nz;
+    if (un < 0.3) un = 0.3;
+    return dn / un;
+  };
+
+  /**
+   * Leg pad `pr` gives way with its strut `s` into its stroke: the collapse is the step's to apply when it ends, and what is
+   * left of the leg meets the ground from this same sub-step, at that length (its pad's friction anchor is the pad's no more).
+   */
+  const collapse = (pr: Probe, s: number): void => {
+    out.collapsedLegs.push({ probe: pr, crushed: s });
+    pr.s.hasAnchor = false;
+    doProbe(pr, s);
+  };
+
+  for (let i = 0; i < st.probes.length; i++) doProbe(st.probes[i]!, -1);
   for (let i = 0; i < st.legs.length; i++) {
     const lg = st.legs[i]!;
-    for (let l = 0; l < lg.probes.length; l++) if (legActive(lg.probes[l]!)) doProbe(lg.probes[l]!);
+    // A pad takes load only on a locked leg; a collapsed leg's at its crushed length (in the step of its collapse, the
+    // length it gave way at).
+    if (lg.state.deploy < LEG_LOCKED) continue;
+    for (let l = 0; l < lg.probes.length; l++) {
+      const pr = lg.probes[l]!;
+      doProbe(pr, lg.state.broken[l] ? lg.state.compression[l]! : crushedInStep(out, pr));
+    }
   }
 
   // Buoyancy and slam drag.

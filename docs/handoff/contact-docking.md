@@ -8,6 +8,16 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 14, RUNNING (section 19): **ITEM 1, REQUEST contact-docking-7 (THE HARD LANDING) BUILT AND BEING
+  COMMITTED - WHAT A CONTACT DOES CHANGES**: what is left of a collapsed leg is a rigid structural contact at the length its
+  strut had when it collapsed (kept in the leg's `compression`, already in the bytes: NO LAYOUT, NO CODEC VERSION). Case
+  tests/unit/sim-vessel/crushedGear.test.ts (13): red before on 1a7b0afa 9 of 9 hard flights (the gear 2.4 to 3.3 m in the
+  ground), the 4 soft ones the same to the bit (digests of every tick). Its golden flight on its export: NEXT, in the
+  background. **THE LEAD'S SECOND ITEM GOES FIRST AFTER THIS COMMIT: the canonical cut's grid scales with the island's rate.
+  THE ISLAND KNOWS ITS RATE: `Island.rate` is state in its bytes (codec head f64, the state copy), changed only by the `rate`
+  input (queued in the bytes, applied at its tick; a due `rate` input makes the island step, so it is a run of the log and a
+  landing).**
+
 - 2026-12-08, builder 13, LAST (section 18; the table 18.1 true to its last row): REVIEW 2's FINDINGS 1, 2, 3, 5 AND 6 CURED,
   finding 4 CURED IN ITS ISLAND PART (the protection cap) and NOT CURED HERE in the host's bound; the tests named by the review
   made able to fail; the fixtures written from exports (v3 again, v4, v5). COMMITS: b4b5bd3a (A), 0514d546 (fixtures v3, v4),
@@ -3297,7 +3307,8 @@ receipt; a host that asks again every pass journals a refused input every pass (
 
 ### 18.8 NOT DONE by builder 13, and what was not run
 
-- G, REQUEST contact-docking-7 (the craft that falls on through the ground at a hard landing): NOT BEGUN. Read only: a
+- G, REQUEST contact-docking-7 (the craft that falls on through the ground at a hard landing): BUILT BY BUILDER 14
+  (section 19). Builder 13's reading, kept for the record: a
   collapsed leg's probe carries nothing (`legActive`, src/sim/dynamics/contact.ts:93) and the leg's hinge probes and the hull's
   probes (structure.ts 529, 573) are the next contacts; the lowest is the descent engine, destroyed on its own impact. The
   cure the lead named (the collapsed legs' parts and the hull contacts from the collapse tick: a crushed leg kept as a rigid
@@ -3313,3 +3324,63 @@ receipt; a host that asks again every pass journals a refused input every pass (
   (the table names which).
 - One scratch draft was placed into tests/unit/docking/canonicalCut.test.ts by a copy of a file written with the Write tool
   (out/scratch/contact-docking/b13/canonicalCut.draft.ts), not by the Write tool itself.
+
+## 19. BUILDER 14 (2026-12-08): THE HARD LANDING (request contact-docking-7), AND THE CUT'S GRID UNDER WARP
+
+Logs and scratch: `out/scratch/contact-docking/b14/` (git-ignored; each probe names its command). "Red before" = the new case
+run against an export's sources (`b14/vitest.red.config.ts`).
+
+### 19.1 THE HARD LANDING: A CRAFT WHOSE LEGS GIVE WAY MEETS THE GROUND (src/sim/dynamics/contact.ts, failure.ts; legs.ts)
+
+THE CAUSE AS TRACED (`b14/trace.test.ts`, `trace-head.txt`; the lander of the landing cases dropped at the reviewer's speeds):
+a pad that meets the ground faster than its crash tolerance (4 m/s) collapses its leg (`collapseLegs`), and a collapsed leg's
+probe was skipped by the broad phase and the contact (`legActive`) and wiped every step (`updateLegs`): the leg carried
+nothing, and the next contacts of the lander are its hinges (2.75 m above the pads) and its descent stage's underside and
+engine bell (1.1 m above them, crash tolerance 2 m/s). So it fell on under gravity alone, the gear's pads up to 1.05 m in the
+ground (flat, 5.2 m/s: 23 ticks), until the stage's own impact destroyed it; and THE GEAR, flung off as a piece of its own
+when the stage went, fell on 2.4 to 3.3 m in before its hinges met the ground (a fall-through the reviewer did not name).
+
+THE CURE (the smallest that makes the law true; NO NEW RULE, NO NEW NUMBER): FROM THE SUB-STEP A LEG COLLAPSES, WHAT IS LEFT OF
+IT IS A RIGID STRUCTURAL CONTACT AT THE LENGTH ITS STRUT HAD WHEN IT COLLAPSED - its pad moved up the strut by that length,
+with the vessel's structural stiffness and damping (the probes' defaults) and, at its first contact, the structural crash
+tolerance of the probes the engine synthesises (`STRUCTURAL_CRASH_TOLERANCE`, 6 m/s, now exported). A leg that gives way at
+its pad's first touch gives way at (nearly) its full length; one pushed past its stroke and `LEG_OVERSTROKE` at 0.68 m: in
+both the crushed pad stands where the strut put the pad at that sub-step, so the change is continuous. The collapse is the
+step's to apply when it ends (`collapseLegs`, which now keeps the length in the leg's `compression`); in the sub-steps
+between, the probe is judged as crushed (`ContactOut.collapsedLegs` carries the length). A collapsed leg keeps its length
+and its contact state (`updateLegs`, `clearNear`, leaving contact). The radar read-out and `vesselBaseY` see a collapsed leg
+where it stands. The picture already draws a broken leg reaching down to `legPose`'s foot, which is this pad.
+THE BYTES: a collapsed leg's `broken` and `compression` were in the vessel's bytes already; NO LAYOUT AND NO CODEC VERSION
+CHANGE (the value of `compression` of a broken leg is now its crushed length, not 0). A replica (predict mode) never
+collapses a leg (the server's outcome): within one step a leg that would have is judged crushed, as before it carried nothing.
+
+THE LAW AND ITS BOUND: at every tick no part of any vessel of the flight stands deeper than 0.25 m below the terrain (a part's
+lowest point: its contact geometry as it stands - every structural probe, and every pad where its strut puts it, the rule the
+picture draws by), and every flight ends with each vessel asleep or destroyed. 0.25 m IS THE CONTACT'S OWN TOLERANCE, from two
+causes every probe has: a probe is looked at at each of a tick's four sub-steps, so a probe falling at v may stand v/480 s in
+the ground at a tick's end before its first touch is judged (9.9 cm for the capsule falling back at 47.7 m/s after a blast);
+and a probe that holds gives while it takes the blow, v x 0.0475 s alone, v x 0.0176 s when four share it (the vessel-scaled
+stiffness, 4e6 N/m for 20 t, damping ratio 0.3 alone). (A part's bounds are not its shape: the gear's cylinder reaches 5 cm
+below its pads on the craft's axis, and a strut in its stroke is shorter than they are - at a SOFT touchdown of 3.8 m/s the
+bounds stand 0.38 m in the ground.)
+
+THE TABLE (`crushedGear.test.ts`; ticks from the touchdown; 150 s flights, every piece flown; before = the export of 1a7b0afa):
+
+| touchdown | before (the gear's pads deepest; what breaks) | after (deepest of any part; what breaks; the end) |
+|---|---|---|
+| flat 2.5, 3.8 m/s | legs hold; asleep from +421 / +473; 0.5 / 0.8 cm | THE SAME TO THE BIT (every tick's state hash, 15 s and 150 s) |
+| flat 5.2 | 4 legs +0; the gear 1.05 m in by +23; stage + engine destroyed +24 (explosion); the gear a piece, 2.74 m in, destroyed +27; 6 parts asleep | 4 legs +0; RESTS ON ITS CRUSHED GEAR, 9 parts, crew alive, asleep from +470; 8.7 cm (the crushed pads, four sharing the blow) |
+| flat 8 | 4 legs +0; stage +16; the gear a piece 2.84 m in, destroyed +19 | 4 legs +0 and the gear DESTROYED +0 (its crushed pads meet the ground at 8 > 6 m/s); stage + engine +16 (explosion); separator +88; ascent stage +93; the capsule thrown up, back at +7780, destroyed; 6.8 cm |
+| flat 13 | gear piece 2.40 m in | gear destroyed +0; stage +10; ...; 9.8 cm (the capsule-adapter falling back at 47.7 m/s, one sub-step) |
+| flat 27 | gear piece 2.56 m in | gear destroyed +0; stage +4; ...; 7.0 cm |
+| 10 deg 2.5, 3.8 | legs hold | THE SAME TO THE BIT |
+| 10 deg 5.2 | 2 uphill legs +0; stage +31; 2 more +31; the gear a piece 3.09 m in | 2 uphill legs +0; their rigid remains stop that side and THE LANDER TOPPLES DOWNHILL onto its side, 9 parts, crew alive, asleep from +1648; 19.6 cm (the capsule's side probe as it falls onto it at about 4 m/s) |
+| 10 deg 8, 13, 27 | the gear a piece 3.18, 3.27, 2.94 m in | 2 legs and the gear destroyed +0; stage +21 / +12 / +6; 0.2 / 8.8 / 1.2 cm |
+| Earth 3.5 (struts past their stroke) | 4 legs +21; stage +59; gear piece 2.68 m in | 4 legs +21 at 0.680 m; SETTLES ON THEM, 9 parts, asleep from +277; 4.4 cm (the bottomed struts before they gave way) |
+
+Red before on 1a7b0afa (`b14/red-before.log`): 9 failed (every hard flight, by the law), 4 passed (the soft digests).
+On the 10 degree slope every touchdown between 4.1 and 6 m/s (the uphill pads past 4 m/s, their remains under 6) now
+topples the lander downhill (`b14/slope.test.ts`): the rigid remains stop the uphill side before the downhill legs touch.
+RESTATED (they stated the old rule): debris.test.ts "a gear assembly with all legs broken rests on its hinge fittings" -> it
+rests on what is left of its legs, each crushed pad on the ground; "lander staged in flight": the debris count at least 1
+(the gear is destroyed at the impact, no longer flung off as a piece).

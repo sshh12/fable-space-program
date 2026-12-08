@@ -266,8 +266,11 @@ export function panelCentroid(def: PartDef, index: number, count: number): Vec3 
   return { x: rad.x * rc, y: (def.bounds.yMin + def.bounds.yMax) / 2, z: rad.z * rc };
 }
 
-/** Crash tolerance of probes the engine synthesises (bounds-derived probes, leg hinges, fairing panels), m/s. */
-const STRUCTURAL_CRASH_TOLERANCE = 6;
+/**
+ * Crash tolerance of probes the engine synthesises (bounds-derived probes, leg hinges, fairing panels, and what is left
+ * of a collapsed leg: dynamics/contact.ts), m/s.
+ */
+export const STRUCTURAL_CRASH_TOLERANCE = 6;
 const DEFAULT_PROBE_RADIUS = 0.05;
 const LEG_HINGE_PROBE_RADIUS = 0.15;
 
@@ -769,7 +772,8 @@ export function structureOf(vessel: Vessel): Structure {
 
 /**
  * Lowest point of the vessel along its own Y axis, in VES (m): the base of the launch clamps while they
- * hold it, otherwise the lowest contact probe (deployed leg pads included). The orchestrator stands a
+ * hold it, otherwise the lowest contact probe (deployed leg pads included; a collapsed leg's pad where what
+ * is left of it stands, moved up its strut by the length it was crushed by). The orchestrator stands a
  * vessel on a surface by putting this point on the ground.
  */
 export function vesselBaseY(vessel: Vessel): number {
@@ -777,7 +781,11 @@ export function vesselBaseY(vessel: Vessel): number {
   let base = st.baseY;
   for (const lg of st.legs) {
     if (lg.state.deploy < 0.999) continue;
-    for (let l = 0; l < lg.probes.length; l++) if (!lg.state.broken[l]) base = Math.min(base, lg.probes[l]!.y - lg.probes[l]!.radius);
+    for (let l = 0; l < lg.probes.length; l++) {
+      const pr = lg.probes[l]!;
+      if (!lg.state.broken[l]) base = Math.min(base, pr.y - pr.radius);
+      else base = Math.min(base, pr.y + lg.state.compression[l]! * lg.strut[l]!.y - pr.radius);
+    }
   }
   return base;
 }

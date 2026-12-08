@@ -16,7 +16,10 @@ export const LEG_REBOUND_DAMPING_FACTOR = 4;
 /** Lateral touchdown speed limit of a pad as a fraction of its normal crash tolerance (2.5 of 4.0 m/s). */
 export const LEG_LATERAL_TOLERANCE_RATIO = 0.625;
 
-/** Advance the deploy animation and place the foot probes. */
+/**
+ * Advance the deploy animation and place the foot probes. A collapsed leg (`broken`) keeps in its `compression` the
+ * length its strut was crushed by when it collapsed: what is left of it meets the ground there (dynamics/contact.ts).
+ */
 export function updateLegs(vessel: Vessel, st: Structure, dt: number): void {
   for (let i = 0; i < st.legs.length; i++) {
     const ref = st.legs[i]!;
@@ -30,15 +33,19 @@ export function updateLegs(vessel: Vessel, st: Structure, dt: number): void {
     const locked = s.deploy >= LEG_LOCKED;
     for (let l = 0; l < ref.probes.length; l++) {
       const pr = ref.probes[l]!;
-      if (!locked || s.broken[l]) {
+      if (!locked) {
         if (pr.s.inContact) {
           pr.s.inContact = false;
           pr.s.hasAnchor = false;
         }
         s.contact[l] = false;
-        s.compression[l] = 0;
+        // A collapsed leg keeps the length it was crushed by.
+        if (!s.broken[l]) s.compression[l] = 0;
         continue;
       }
+      // What is left of a collapsed leg is a contact of its own (dynamics/contact.ts): its pad stays at the deployed
+      // foot, its crushed length and its contact state are kept.
+      if (s.broken[l]) continue;
       const p = partPoint(part, legFootLocal(ref.def, l, 1));
       pr.x = p.x;
       pr.y = p.y;

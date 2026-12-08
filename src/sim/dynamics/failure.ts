@@ -212,14 +212,17 @@ export function checkLoads(vessel: Vessel, dt: number, ctx: StepContext): void {
   }
 }
 
-/** Mark collapsed legs (probe list from the contact model) and emit one jointBroken per leg part. */
-export function collapseLegs(vessel: Vessel, legs: readonly { probe: { legs: { part: number; state: { broken: boolean[]; contact: boolean[]; compression: number[] } } | null; leg: number } }[], ctx: StepContext): void {
+/**
+ * Mark collapsed legs (probe list from the contact model) and emit one jointBroken per leg part. A collapsed leg keeps
+ * the length its strut had when it collapsed (`crushed`, in its `compression`): what is left of it is a rigid contact at
+ * that length from then on (dynamics/contact.ts), and its contact flag is the contact's.
+ */
+export function collapseLegs(vessel: Vessel, legs: readonly { probe: { legs: { part: number; state: { broken: boolean[]; compression: number[] } } | null; leg: number }; crushed: number }[], ctx: StepContext): void {
   for (const c of legs) {
     const lg = c.probe.legs;
     if (!lg || lg.state.broken[c.probe.leg]) continue;
     lg.state.broken[c.probe.leg] = true;
-    lg.state.contact[c.probe.leg] = false;
-    lg.state.compression[c.probe.leg] = 0;
+    lg.state.compression[c.probe.leg] = c.crushed;
     ctx.events.push({ type: 'jointBroken', ut: ctx.ut, vesselId: vessel.id, partId: eventPartId(vessel, vessel.parts[lg.part]!) });
   }
 }
