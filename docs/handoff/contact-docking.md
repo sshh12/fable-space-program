@@ -3842,5 +3842,7 @@ call alone. WITHOUT: the same scenes with the method a no-op. The island's code 
   AS THE CLIENT'S HARNESS HOLDS IT (not shared, the island's canonical cut set after the seat): the same welds (5,580,
   5,700), commits, bytes, operation digest and hash as the shared host (`b17/scenes-3.log`, 4 passed). NO COMMIT TOUCHES
   src/sim: no golden flight was owed and none was flown.
+- THE GATE ON f90e1723's EXPORT (that last commit; `b17/gate-f90e1723.log`): 2,244 passed, 7 skipped, 8 red - THE 8 KNOWN
+  (slots 30 m, weldRing, transport, wreckStream x4, headSnapshot), as on 9074a58a. No new red.
 - NOT RUN: tests/net and the browser; tests/unit/fleet; the client's harness itself with the new scene (wreckStream's line is
   the server's builder's to restate on it).
