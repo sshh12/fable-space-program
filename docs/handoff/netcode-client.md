@@ -16,7 +16,35 @@ STATE (the newest line is the truth):
   fall-through), so the harness's server on HEAD's host is the cut's own island stepping at a pass's tail.
 - NOT IN THIS ROUND: request netcode-client-8 (protocol 10, one `input` operation): it waits for contact-docking's exports
   (request contact-docking-8, not built); not begun - THE SUCCESSOR'S.
-- BUILDING (working tree, not committed): `ReplicaOptions.canonicalCut` (default true) in src/client/net/replica.ts - the
+- COMMITTED **a4b47578 - THE REPLICA'S REPLAY AND THE SESSION LAND BY THE CANONICAL CUT** (what the next line says was
+  built), with tests/unit/client/cutRing.test.ts (T1 and T1b predicted 18 ticks ahead at frames off the grid: 238 settled
+  control ticks, 0 differ; the stamps' twin with the frames as they come 228 / 233 of 234 differ; the ring at rates 1,
+  1,000, 10,000,000 at most 107 / 183 / 184 states, bound 184; 30.0 server and 30.2 to 30.4 replica rails landings a second
+  of real time) and the landing line restated (request netcode-client-10). THE UNIT SUITE AT-HEAD ON a4b47578 (`b12/unit-
+  {stated,compact}-a4b47578.log`): stated 37 files, 329 passed, 4 FAILED, 2 skipped; compact 330 passed, 3 FAILED - lostWord
+  GREEN on both; RED: weldCut (both: the welded piece not yet a member for the cut's first 5 frames - the replica, 45 parts,
+  still waited to show the staging that makes it; b11's flight had 41 parts and the piece in), weldRing (both: its seed's
+  welded body no longer breaks again: no piece after the weld), slots.test's hard landing from 30 m (both: nothing broke
+  off - the craft whole), crash.test seed 6 (stated: the stream's known fault not seen). Three of the four are flights of
+  hard contacts and landing legs, which contact-docking's c4a1810e changed under the client. ON THE EXPORT OF ff92dbd6 (HEAD
+  at my start: c4a1810e in, my commit not; `b12/four-stated-ff92dbd6.log`): slots.test's hard landing RED THERE TOO -
+  c4a1810e's (a collapsed leg is a rigid contact: nothing breaks off at 30 m; tried 225 m / 20 s and 1,000 m / 40 s on the
+  working tree, nothing breaks off either: NOT RESTATED, open); weldCut, weldRing and crash seed 6 GREEN there - MINE (the
+  cut moved their flights: HEAD's host then stepped an island wherever the cut refused its rails advance).
+- F18 COMMITTED **fde74d64 "A SHARED HOST LANDS ITS ISLANDS ON THE CANONICAL CUT"** (04:35): the host ends a pass on a
+  landing for an island under `Island.canonicalCut` (its flag, which the harness's server sets; the host sets it itself only
+  when `HostOptions.shared`, which the harness does not pass: shared also turns on the rules' work bound - and server/shard
+  passes no `shared` either, by grep). THE LINES FROM HERE FLY AGAINST F18's HOST (HEAD 907af177 holds fde74d64 and
+  a4b47578). THE UNIT SUITE AT-HEAD ON 907af177: the same four reds as on a4b47578, the same numbers (`unit-*-907af177.log`):
+  the host's cut moves none of them. TRACED: the pilot flies by its picture, and the picture lands by the cut, so the
+  seeded scenes move. RESTATED (the commit after): weldCut cuts at the first weld whose welded piece the replica holds
+  when its `replace` arrives (at seed 1116 the replica, standing at ..792 before the staging that makes the landing legs a
+  piece, did not hold it: 45 parts, the whole craft) and asks the second flight for no more islands than the first (3
+  against 4 on the stated stream); crash.test seed 6 on the stated stream holds the overtaking (8 of 91 outcomes) and
+  states the islands asked for (0 now). NOT RESTATED, RED: weldRing (seed 1116's welded body no longer breaks again; seeds
+  1100-1199 searched, `b12/rev-stated-1100-907af177.jsonl`: only 1149 breaks again, and the session never draws its two
+  pieces) and slots.test's hard landing (c4a1810e's, above). Context: about a third left.
+- BUILT (a4b47578): `ReplicaOptions.canonicalCut` (default true) in src/client/net/replica.ts - the
   islands under `Island.canonicalCut`, the known ticks followed with `{ cut: 'canonical' }` one landing an advance, a frame
   off the cut not carried (`offCut`), the pilot's input queued by the advance that passes the tick it was given at, the
   schedule checked in landings as in steps, the ring's rails states one a landing on the grid of the rate, the clock's rate

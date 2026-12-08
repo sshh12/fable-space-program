@@ -17,6 +17,13 @@
  * THE SERVER FED LATE: the pilot's craft as the last key before the first weld stated it, 5 cm aside, given to
  * the replica once the piece that broke off is on screen. The replica restores the state of that key's tick and
  * replays to where it stood: across the weld and across the break.
+ *
+ * RED SINCE THE CANONICAL CUT (builder 12, a4b47578; on 907af177 with the host's cut, fde74d64): THE SCENE IS GONE - seed
+ * 1116's welded body no longer breaks again (the pilot flies by the picture, and the picture lands by the cut: the
+ * staging comes at other ticks, the pile is another). Searched at 907af177, seeds 1100 to 1199
+ * (`out/scratch/netcode-client/b12/rev-stated-1100-907af177.jsonl`): 1116 and 1149 weld; 1149's welded body breaks again
+ * (two RCS pods at ..900384) and the session never draws those pieces. The case says which (the pieces after the weld, the
+ * ones drawn) and is not given another seed here: the successor's.
  */
 import { describe, expect, it } from 'vitest';
 import type { IslandKeyMessage } from '@/core/contracts/net';
@@ -41,12 +48,15 @@ describe(`the session's ring across a weld and the later break (${contactSetting
     // THE FIRST FLIGHT: where the server's island welds, and where a welded body breaks again.
     const first: RunResult = await reversalRun(defs, SEED);
     const weldAt = Math.min(...first.pile!.weldTicks!);
-    const piece = first.pile!.pieces!.filter((p) => p.tick > weldAt).sort((a, b) => a.tick - b.tick)[0]!;
+    // (The pieces that broke off after the weld, in order: the case takes the first the second flight draws and holds.)
+    const broken = first.pile!.pieces!.filter((p) => p.tick > weldAt).sort((a, b) => a.tick - b.tick);
     expect(first.pile!.retired!.length).toBeGreaterThanOrEqual(1);
-    expect(piece.tick).toBeGreaterThan(weldAt);
+    expect(broken.length, 'a welded body breaks again').toBeGreaterThan(0);
+    let piece = broken[0]!;
 
     // THE SECOND FLIGHT, the same to that point, with the late pose.
     const got: { key: IslandKeyMessage | null; before: Seen | null; after: Seen | null; fedKeyTick: number } = { key: null, before: null, after: null, fedKeyTick: NaN };
+    const seenDrawn = new Set<string>();
     const second = await reversalRun(defs, SEED, {
       watch: (_world, bot) => {
         const replica = bot.session.replica;
@@ -62,7 +72,10 @@ describe(`the session's ring across a weld and the later break (${contactSetting
           const held = replica.heldKey;
           if (got.before === null && held !== null && held.tick < weldAt) got.key = held;
           // (The piece that broke off is on screen, and a few frames have gone: the weld and the break are behind the replica.)
-          if (got.before === null && got.key !== null && bot.drawnIds.has(piece.id) && tick > piece.tick + 12 && replica.island!.member(piece.id) !== null) {
+          for (const p of broken) if (bot.drawnIds.has(p.id)) seenDrawn.add(`${p.id}@${replica.island!.member(p.id) !== null ? 'member' : 'gone'}`);
+          const drawn = got.before === null ? broken.find((p) => bot.drawnIds.has(p.id) && tick > p.tick + 12 && replica.island!.member(p.id) !== null) : undefined;
+          if (got.before === null && got.key !== null && drawn !== undefined) {
+            piece = drawn;
             // (The first member the key stated: its pose at the key's tick, 5 cm aside.)
             const v = got.key.vessels[0]!;
             got.before = seen();
@@ -73,7 +86,7 @@ describe(`the session's ring across a weld and the later break (${contactSetting
       },
     });
     const { before, after, fedKeyTick } = got;
-    expect(before, 'the pose was fed').not.toBeNull();
+    expect(before, `the pose was fed (a key before the weld held: ${got.key !== null}; the first weld ${weldAt}; the pieces after it ${JSON.stringify(broken)}; drawn ${JSON.stringify([...seenDrawn])})`).not.toBeNull();
     expect(after, 'a frame was drawn after it').not.toBeNull();
     console.log(
       `[weld ring] seed ${SEED}: the first weld at tick ${weldAt}, "${piece.id}" broke off "${piece.from}" at ${piece.tick}; the pose of tick ${fedKeyTick} fed with the replica at ${before!.tick} (${before!.tick - fedKeyTick} ticks back, ${weldAt - fedKeyTick} before the weld); rollbacks ${before!.rollbacks} -> ${after!.rollbacks}, the deepest ${before!.deepest} -> ${after!.deepest} ticks; members ${after!.members.length}, retired ${JSON.stringify(after!.retired)}; resyncs asked ${first.resyncsAsked} in the first flight, ${second.resyncsAsked} in the second; faults ${JSON.stringify(faultsOf(second))}`,

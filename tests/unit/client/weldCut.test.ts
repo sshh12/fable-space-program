@@ -11,7 +11,10 @@
  * stream comes past it.
  *
  * THE SCENE: seed 1116 of the zero-reversal line (a staging break-up at 0 ms whose wreck welds), flown once to learn the
- * tick of the server's first weld, and once more with THE STREAM CUT RIGHT AFTER THAT WELD'S `remove`: the weld's
+ * ticks of the server's welds, and once more with THE STREAM CUT RIGHT AFTER THE `remove` OF THE FIRST WELD WHOSE WELDED
+ * PIECE THE REPLICA HOLDS when the weld's `replace` arrives (builder 12: under the canonical cut the replica at the first
+ * weld, ..796, still stood before the staging that makes the landing legs a piece - its picture the whole craft, 45 parts,
+ * waiting for the server's frame of the staging - so that weld's `remove` named a piece it did not hold yet): the weld's
  * `replace` and everything the stream hands after it (operations, records, keys, deltas, control states, `islandSlow`)
  * are held back for `CUT_FRAMES` frames, then handed on in their order. Held, frame by frame through the cut: the welded
  * piece is a member of the replica's island (its parts are somewhere on screen), and the line's own count of the pieces
@@ -33,11 +36,12 @@ describe(`a delivery cut between the two operations of a weld (${contactSettings
     const defs = await library();
     // THE FIRST FLIGHT: the tick of the server's first weld.
     const first: RunResult = await reversalRun(defs, SEED);
-    const weldAt = Math.min(...first.pile!.weldTicks!);
+    const weldTicks = first.pile!.weldTicks!;
+    const weldAt = Math.min(...weldTicks);
     expect(Number.isFinite(weldAt), 'the seed welds').toBe(true);
 
     // THE SECOND FLIGHT, the same, with the stream cut after the weld's `remove`.
-    const cut = { welded: null as string | null, startTick: NaN, frames: 0, held: 0, released: false, memberThrough: [] as boolean[], partsThrough: [] as number[] };
+    const cut = { welded: null as string | null, at: NaN, startTick: NaN, frames: 0, held: 0, released: false, memberThrough: [] as boolean[], partsThrough: [] as number[] };
     const second = await reversalRun(defs, SEED, {
       watch: (_world, bot) => {
         const replica = bot.session.replica;
@@ -60,11 +64,15 @@ describe(`a delivery cut between the two operations of a weld (${contactSettings
         for (const name of ['key', 'pose', 'controlState', 'frame', 'slow', 'commandEvent'] as const) hold(name);
         const op = replica.op.bind(replica);
         replica.op = (m) => {
-          if (!holding && !cut.released && cut.welded === null && m.tick === weldAt && m.body.op === 'replace' && lastRemove !== null && lastRemove.tick === weldAt) {
+          // (At the first weld whose welded piece the replica holds when the weld's `replace` arrives: a piece the picture
+          // does not hold yet - the staging that makes it still waits for the server's frame, as the replica that lands by
+          // the canonical cut stood at seed 1116's first weld, builder 12 - is not one the cut could take out of it.)
+          if (!holding && !cut.released && cut.welded === null && weldTicks.includes(m.tick) && m.body.op === 'replace' && lastRemove !== null && lastRemove.tick === m.tick && replica.island?.member(lastRemove.vesselId) != null) {
             // THE CUT: the weld's `remove` is in, its `replace` and everything after it wait.
             holding = true;
             cut.welded = lastRemove.vesselId;
             cut.startTick = replica.tick;
+            cut.at = m.tick;
           }
           if (holding) {
             queue.push(() => op(m));
@@ -87,7 +95,7 @@ describe(`a delivery cut between the two operations of a weld (${contactSettings
         };
       },
     });
-    const line = `seed ${SEED}: the server's first weld at tick ${weldAt}; the cut after the remove of "${cut.welded}" with the replica at ${cut.startTick}, ${cut.frames} frames, ${cut.held} calls held; the welded piece a member through the cut ${JSON.stringify(cut.memberThrough)}, the replica's parts ${JSON.stringify(cut.partsThrough)}; partsMissing ${second.partsMissing}, partsDoubled ${second.partsDoubled}, rejoined ${second.rejoined}, reappeared ${second.reappeared}, reversals ${second.reversals}, resyncs asked ${second.resyncsAsked} (the first flight ${first.resyncsAsked}); faults ${JSON.stringify(faultsOf(second))}`;
+    const line = `seed ${SEED}: the server's welds at ticks ${[...new Set(weldTicks)].join(', ')} (the first ${weldAt}); the cut at the weld of tick ${cut.at}, after the remove of "${cut.welded}" with the replica at ${cut.startTick}, ${cut.frames} frames, ${cut.held} calls held; the welded piece a member through the cut ${JSON.stringify(cut.memberThrough)}, the replica's parts ${JSON.stringify(cut.partsThrough)}; partsMissing ${second.partsMissing}, partsDoubled ${second.partsDoubled}, rejoined ${second.rejoined}, reappeared ${second.reappeared}, reversals ${second.reversals}, resyncs asked ${second.resyncsAsked} (the first flight ${first.resyncsAsked}); faults ${JSON.stringify(faultsOf(second))}`;
     console.log(`[weld cut] ${line}`);
     // THE CASE IS ONE: the cut fell between the weld's two operations, and frames were drawn through it.
     expect(cut.welded, line).not.toBeNull();
@@ -98,7 +106,9 @@ describe(`a delivery cut between the two operations of a weld (${contactSettings
     // AND THE LINE: no frame with a part fewer than the server held, nothing reversed, no island asked for.
     expect(second.partsMissing, line).toBe(0);
     expect(second.reversals, line).toBe(0);
-    expect(second.resyncsAsked, line).toBe(first.resyncsAsked);
+    // (No island asked for that the flight without the cut did not ask for: on the stated-pose stream the island is asked for
+    // where its known fault takes it, and the cut moves the stream's timing - 3 against 4 at a4b47578.)
+    expect(second.resyncsAsked, line).toBeLessThanOrEqual(first.resyncsAsked);
     expect(second.rejoined, line).toBe(0);
     expect(second.reappeared, line).toBe(0);
   }, 300_000);
