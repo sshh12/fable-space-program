@@ -78,8 +78,16 @@ ITEMS (builder 18):
   them. A twin a SECOND OF FLIGHT LATER cannot be had on the stack (the island that was killed does not fly on; what
   flies on is a restore). F20's CURE IS COMMITTED (f6b0e7be, 17:42Z: `hosted/<island>` gains `stands` and `work`; its
   lanes at length not flown at its STATE line) - BEFORE THIS SUITE COULD FLY: a stack serves HEAD, so the "before the
-  cure" numbers on the stack cannot be had any more; seeds 0 to 59 are flown on HEAD with the cure (three ranges, the
-  next lines).
+  cure" numbers on the stack cannot be had any more; seeds 0 to 59 are flown on HEAD with the cure (three ranges;
+  `b18/runs.sh K1 kill-range-<a>-<b>`, `node b18/kill-sum.cjs b18/kill-*-K1.json`; one isolate):
+  | Seeds | served | flown / failed | re-run ms min / median / max (row 250) | twin at the restore's tick / same / DIFFERENT | load |
+  |---|---|---|---|---|---|
+  | 0-19 | 4a9e22a9 (holds f6b0e7be) | 20 / 0 | 0 / 125 / 200 | 8 of 20 / 8 / **0** | 0 to 1 cpu slots held, 1 to 2 gpu |
+  THE TWIN'S REACH: a read of /ops.json takes some 30 to 50 ms here, so 9 to 82 reads a point catch about two pass
+  ends in three, and the restore's tick in 8 of 20 points. NOTED (item 4): every reservation point of the range ended
+  'absent' (the spawn had not been carried out at the kill) - under 6c12b057 a spawn on a cold pad waits 0.5 to 1 s
+  for its surface, longer than the point's 0 to 500 ms, so the kill row's reservation points now kill mostly BEFORE the
+  transition they were made to catch.
 - **ITEM 4: NOT BUILT - REQUEST universe-directory-45.** THE PRODUCT HAS NO RESERVATION OF A PAD BEFORE ITS CRAFT IS
   BUILT: the briefing's hold (`pads.reservationHold`, phase 'reserved') begins AT THE SEAT, the seat is the spawn's own
   call (src/universe/pads.ts books the interval and calls `takeSeat`), `takeSeat` opens the craft's island at once
