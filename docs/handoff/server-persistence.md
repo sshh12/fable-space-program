@@ -11,8 +11,8 @@ kind of difference in the whole flight. Traced on exports of a7886783, both stre
 10 (netcode-client's a0b3442c, after this verdict) that call travels as an `input` operation and the 6 state forms are
 GIVEN (75e86e23).**
 
-**WHERE IT STANDS (16:10Z): items 1, 2, 4, 6 IN AND GREEN; item 3 red and named (the scene's, the lead's word); item 5
-built, its runs under way. ITEM 6: `shared: true` IS COMMITTED (a3a91553) with the sender's half of the throw
+**WHERE IT STANDS (16:20Z, AT THE STOP): items 1, 2, 4, 6 IN AND GREEN; item 3 red and named (the scene's, the lead's
+word); item 5 built and flown: the p99 green in both shapes, THE LARGEST AGE RED in both (253.2, 259.4 against 250). ITEM 6: `shared: true` IS COMMITTED (a3a91553) with the sender's half of the throw
 (e8728f91: a frame states every list's wire bound); the ordinary flight log's words with the bound on = with it off
 (sha256 50f7a948...); the cut is the product's: 360 -> 491 batches in the rig; on the stack five under thrust +0.3 to
 0.4 kB/s to the store (1.3 to 1.6 %), one under thrust with four standing on pads +0.7 to 0.8 kB/s (31 -> 145 batches a
@@ -31,7 +31,15 @@ universe-directory-42 is cured. Scratch: `out/scratch/server-persistence/b17/` (
 <command>` one gated step, a line in `b17/cpu.log`; `in-overlay` runs in builder 15's `b15/overlay/tree`, made by
 `node out/scratch/server-persistence/b15/overlay.mjs <sha> <files>`).**
 
-MISSES FIRST (builder 17; context about two thirds left at 14:55Z):
+MISSES FIRST (builder 17, AT ITS STOP, 16:20Z; context about a third left):
+- **ITEM 5: THE LARGEST AGE IS RED IN BOTH SHAPES (253.2 and 259.4 ms against 250), the p99 green in both (207.4,
+  207.7 of some 1,300 ages)** - the table under item 5 below; the lead's call on the margin.
+- **ITEM 4's PRICE: A SPAWN ON A COLD PAD IS SEATED LATER.** On the stack the `tail` suite's four reservations were
+  seated in 0.79 to 1.19 s where builder 16's took 0.18 to 0.37 s (the pad's surface warmed in slices first: some 17 to
+  25 passes); in exchange no pass of the shard holds every pilot 40 to 85 ms. The slice (1,024 vertices, about 4.5 ms)
+  is a constant of server/shard/core.ts: larger slices seat sooner and hitch more. The lead's call if the seat matters
+  more.
+- ITEM 3 stays red and named (below); ITEM 6's twin line restated to a stride of the canonical cut (below).
 - RULE THIS BUILDER BROKE, said: at 14:56Z one number of this hand-off (":706" to ":704") was changed by `sed -i` in the
   shell, where the lead's rule is the Edit and Write tools only; a plain digit swap, read back (`grep`), nothing else
   in the file moved. Every other edit of this builder's was made with the Edit and Write tools.
@@ -127,7 +135,24 @@ ITEMS DONE (builder 17):
   this machine two runs minutes apart are seldom of one commit (builder 16's six served six). The precondition asserts
   1,000 ages or more (`/ops.json` `store.lagSamples`, new; the store keeps 4,096, `LAG_KEPT`, was 512); the p99 line is
   216.67 ms as before; THE LARGEST AGE AND THE CONTROL TICK ITS PASS STEPPED against the kill row's 250 ms is its own
-  line; both soft (both read in every run). Runs: below when flown.
+  line; both soft (both read in every run). THE RUNS (`b17/runs.sh T1 tail[+w]`, worker first; `node b17/tail-sum.cjs
+  b17/tail-tail*-T1.json`; HOST STACK, 0 to 2 of the gate's cpu slots held by others, one gpu):
+  | Run | ages | p99 (line 216.67) | largest = wait + commit, + a control tick (line 250) | tx/s | commit p50 / p99 | served |
+  |---|---|---|---|---|---|---|
+  | worker | 1,295 | **207.4 green** | 219.8 = 211.8 + 8.1 -> **253.2 RED** | 4.6 | 3.2 / 6.5 | 994f5ff2 |
+  | one isolate | 1,296 | **207.7 green** | 226.1 = 200.9 + 25.2 -> **259.4 RED** | 4.6 | 2.7 / 7.3 | d3b47fb6 |
+  ON THIS HOST, PLAINLY: THE p99 LINE IS MET (2 of 2, 207 ms from some 1,300 ages: read from enough samples the writer's
+  tail is 9 ms under the line, where the second largest of 170 crossed it in 3 of 6); THE LARGEST-AGE LINE IS NOT (2 of 2,
+  by 3.2 and 9.4 ms), and each time by ONE event: a writer's turn 15 to 18 ms late (Windows' timer grain: the worker's
+  211.8 ms wait) or one commit of 25 ms (Postgres; its p99 7.3). The reserve is made of percentiles (a control tick, the
+  commits' p95 or p99, the turns' lateness), so by design it does not cover the worst commit of a run. ON THE PRODUCTION
+  CLASS (a Linux container, a timer about 1 ms late, Postgres over a private network; not measured, Docker not started):
+  the p99 line holds with more room (about 15 ms of timer lateness gone); THE LARGEST LINE IS EXPECTED RED TOO wherever a
+  run has one commit more than about 16 ms over the commits' p95 (the margin's 16.7 ms beside the control tick less a
+  millisecond of timer): this host's runs had such commits in every series (19 to 28 ms here and in builder 16's six;
+  a network adds its round trip to each). What would hold it: a margin of about 65 to 70 ms (the worst commit seen and
+  the timer), or the commits' share taken at their largest over the window - fewer batches per transaction is the
+  price (the writer turns earlier). THE LEAD'S CALL; not changed here.
 - **ITEM 6: REQUEST universe-directory-42 IS CURED (the universe's 95d260b8, 14:23Z): parts 1 and 2.** ON THIS SIDE OF THE
   THROW (the lead's question): YES, NEEDED AND BUILT (e8728f91): `DirectoryCore.frame` encoded every
   message with nothing between a `WireEncodeError` and `ShardCore.passOnce`, so ANY content over a wire bound (a
