@@ -25,3 +25,23 @@ Each bug cured where its cause is, or its cause found where the feedback says "n
   history (e5f3d3bc): 18 px; the lamps of a calm cockpit do not strobe; the entry's cockpit is the cabin's shake
   (request cockpit-23). The still lander's small shimmer (8 px events, the jitter's period) stays.
 - Still open: the image gate's re-record (the lead's), the exposure of the night entry at 16 m (the scale's top).
+
+## 2026-12-08, picture-stability round 2 (the lead's decisions on round 1's open questions; docs/handoff/picture-stability.md, ROUND 2)
+- B07 CURED where the terrain is HIGHER than the sphere (qa-lunar-orbit's sunrise; METER2 rule 8, 680e51c6 and
+  db2ff300; the meter's sun from the picture's share, 680e51c6; the share summed over the jitter's cycle, 5b9c0c17):
+  0 frames over mean luma 40 (614 on HEAD e2935d37), target never under 5.0 (it sat at -6), 1-s rise 2.68 EV (13.11).
+  Where the terrain is LOWER (the trailer's case, found by the height authority: Mare Smythii's limb, scene
+  f-sunrise-moon-low): no white frame since 862d2b4f (46 frames over luma 40 before it: the flare's veil grew with
+  the exposure); the exposure still moves 14.55 EV in the second after the disc comes out (the light at the camera
+  rises from none to the sun; the file's fast law), the frame dark throughout.
+- B08 not worse (target never under 4.15; 1-s +1.96 EV).
+- B09: METER2_EV_MAX 18 -> 21 (the sheath at its data's flux asks 20.0 from 16 m; a stop of margin). The night entry
+  at 16, 60, 120 m: EV 19.63, 19.66, 19.74, nothing clipped. The SUNLIT entry (qa-entry-day): the sheath at 16 m is
+  one white ball by day - the sheath's hint (now told by day, 9173644c) covers 3 % of the frame, under rule 7's 10 %:
+  NOT CURED.
+- B13 (the pad's lamps, request vehicle-pad-15): measured at night in the trailer's framing, the lamp heads at the
+  metered exposure (EV 11.52) are 3.4 stops over display white, far under any clip; their glow shrinks with the
+  compensation (130 -> 107 px of white from 0 to -3). The clip in exposed units (BLOOM_CLIP_STOPS 11.5, 862d2b4f)
+  bounds the sun's glow, bloom and flare, at exposures more open than sunny 16.
+- The image gate: leo-night and leo-nadir-night move (rule 8: the night side's lit geometry counts by its share);
+  nothing else. Status: open for the sunlit entry and the lead's re-record.
