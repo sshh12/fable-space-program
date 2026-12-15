@@ -181,3 +181,47 @@ The commit and its proofs: this request's status line when they are in.
 
 PROTOCOL 12's LIST (not built): `time.awayTime` (F5 (d)); an answer form for an attach that would seat a pilot ahead (F5 (c),
 with its threshold as a rules field); a rules field for the passes after which an island no host reports is declared gone (F9).
+
+## 2026-12-15, universe F27: 58e5730c's RESTORE LANE (TWO SEEDS) TRACED AND CURED; F7's COST; F8; F12's ENGINES
+
+THE TWO SEEDS (the lead's item 1). WHICH RULE: seed 977 differs with F26's switch `hold.aboard` (F7) alone on and passes with it
+alone off; every other of the 22 switches, alone on or alone off, changes nothing (out/scratch/universe-directory/f27/sw977.out).
+THE FIRST WRONG ROW's CAUSE, read from every call each run made of each island with its hash after it (f27/ops977.txt,
+ops547.txt): A RAILS LANDING THAT AN ARMED MEMBER BOUNDED WAS JUDGED IMPLIED BY THE RULE AND NOT WRITTEN (`host.rails` read the
+Armed tier after the advance, when the member had left it), SO A REPLAY ASKED THE ISLAND FOR EXACTLY THAT TICK, SHORT OF ITS
+GRID, AND AN AUTHORITATIVE ISLAND UNDER THE CUT STANDS THERE: THE RESTORED ISLAND WAS STEPPED FOUR TICKS ONE BY ONE WHERE THE
+ISLAND THAT WROTE THE JOURNAL HAD MADE ONE RAILS ADVANCE. A latent fault of F19's `implied` rule, which F7's cure made frequent:
+an island beside a pilot who holds admits a copy of her ship at every look, is refused its reservation, removes it, admits it
+again - and a checkpoint written right after such an add (977: ..976; 547: ..160) is where the replay began; that an Armed
+member at the advance's start is what bounded the landing is shown by the cure (with it counted, both seeds 0; without, both
+differ), not by a probe of the tier itself.
+Not a cure that keeps something in memory, not an order of a map: the journal said less than the call that was made. THE CURE:
+an Armed member at the advance's start also makes the landing a row (`journal.armedBefore`); case tests/universe/
+fuzz-islands.test.ts "seeds 547 and 977 on hosts of a shared universe", red on the head without it, its twin red. Its commit and
+proofs: this request's status line and the hand-off, section F27.
+F7's COST, FOUND WITH IT, NOT CURED YET: the admit-refuse-remove cycle above runs at every look (every 4 ticks in 977: a `denied`
+reservation write and two journal rows each time) for as long as she holds beside another pilot's island. Its cure is mine
+(no copy of a held ship is admitted while she holds; or a refusal stands until she leaves hold) and is next after F8.
+
+F11's REST - WHAT THE IDENTITY SCHEME NEEDS, SAID BEFORE IT IS BUILT (the lead's item 3). READ FROM THE CODE: NO ID's SOURCE NEEDS
+TO CHANGE. Since contact-docking-14 (src/sim/vessel/ident.ts, S1-S8) ids are unique BY CONSTRUCTION: a launched craft's id is the
+directory's counter per vehicle, kept in the store (`meta/ids`); a piece's solo id is one (part origin, count) and a part takes
+each count once; an assembly's is `a~<lowest vessel id>~<tick>`. The directory's `issuedIds` (live rows, tombstones and `goneIds`)
+is a GUARD against a failure of that construction, not the source of uniqueness - with ONE legitimate reuse it must allow: a
+tombstone REOPENED when its id is derived again (a craft alone again after an undock bears its solo id, which was its vessel's
+before it docked; the same two docked, parted and docked within one tick). So:
+- A TOMBSTONE CAN GO when no craft that could bear its id again lives (the craft whose solo id it is is in no live row: destroyed,
+  expired) AND its arc retention has passed (lineage readers follow `mergedInto`/`splitInto`); an assembly's tombstone once its
+  clock is past its tick by the arc retention. What that needs: a tombstone keeps the craft whose solo id it bears (today it keeps
+  `crafts = []`) - one field more in its stored row, absent in an older store (such a tombstone goes by age alone) - and the sweep
+  asks the directory's craft index whether that craft lives.
+- A REMOVED ID (`goneIds`, the store's `removed` rows) CAN GO after a stated age: its crafts are gone and no construction makes
+  it again. The guard is then weaker for ids older than the age - a construction fault after that age would enter a vessel where
+  it refuses one today. THE AGE: `expiry.arcRetention` (24 h by default: "sampled arcs of worldlines are reduced to their end
+  points after this long") - a field that exists, so no field is added; a number of its own would be a rules field (a wire
+  change, protocol 12's list), and one written into the code is refused by rule 7.
+- WHAT IT COSTS A RESTORE: nothing in time; fewer rows read. A restore reads tombstones with or without the new field (without:
+  the age rule), and the `removed` rows the store still holds; a store written before the rule holds every removed row and the
+  first sweep after it deletes those past the age (one batch of deletes, size the number of removed ids).
+- `meets` bounded the same way: a meeting's record goes when the meeting is answered or its proposal's timeout passes.
+NOT BUILT YET (item 3, after -51 path 1 and the fuzzer's dock lane).
