@@ -2,7 +2,23 @@
 
 ## ROUND 8 (builder of round 8, 2026-12-15; the lead's list: item 1 request core-20 (the blink meter's period) and B11's records re-read, item 2 request core-21 (rule 10 inside a planet's shadow), item 3 request atmosphere-clouds-16 and core-19's second half (both sides, by the lead's leave), item 4 the night lift-off told (after vfx-17))
 
-STATE (the newest line is the truth): step 10 (17:34Z) - THE LEAD's QUESTION AFTER B11 MEASURED (j8, gpu-shared, 17:28-17:32Z,
+STATE (the newest line is the truth): step 11 (17:43Z) - REQUEST core-23 (the lead's, at the end of my list; the file is
+untracked in the tree, the lead's): NOT BUILT THIS ROUND - THE SUCCESSOR's FIRST ITEM, WITH A FINDING THE LEAD MUST RULE ON
+FIRST. (1) ONLY THE RINGS TELL A SUNLIT SURFACE (giants/feature.ts, `addLitHint`; nothing else in src calls it), and
+JUPITER HAS NO RINGS (data/defs/bodies/jupiter.json: no `rings`), so RULE 10 DOES NOT HOLD JUPITER's DISC: on the sheet's own
+pages Jupiter settles at EV 10.398 (out/screens/planet-render/r5/before/measures.json B-exposure jupiter-p0) = sunny 16 of
+its sun (4,729 lux: 10.293) + INCIDENT_MARGIN_EV (0.1) - the GENERAL incident-light bound at the camera (the deck is lit
+geometry in the G-buffer, the camera in the sun). Saturn (9.31 - 0.67 = 8.64 = sunny 16 + 0.1) is held by both bounds alike.
+Restating rule 10 alone moves Saturn's rings' frames and NOT Jupiter; moving the general bound's seat moves every Earth and
+Moon view the incident bound holds (ocean-climb-400km, leo-nadir-day, translunar-earth, sweep-hud-leo,
+sweep-separation-debris, sweep-app-pad: the six it moved on 2026-12-02) - against the request's "no view without a told
+surface moves". THE LEAD's CHOICE: (a) the giants tell their deck as a sunlit surface of their own kind (a hint that seats the
+bound without adding pixels to the histogram, which already holds the deck), the seat then rule 10's; (b) the seat as a
+property of the body's definition (the lead said "not a number per planet"); (c) the general seat for every body (the six
+views re-recorded). (2) THE NUMBERS DISAGREE BY 0.1 EV: a white card at 0.63 is sunny 16 + log2(1/0.63) = +0.667 (Jupiter
+10.959, Saturn 9.197), the sheet's third column is the meter's EV + 0.667 = sunny 16 + 0.767 (Jupiter 11.06, Saturn 9.31:
+the card at 0.587) - one or the other is the line.
+Step 10 (17:34Z) - THE LEAD's QUESTION AFTER B11 MEASURED (j8, gpu-shared, 17:28-17:32Z,
 pages of b67e4812; logs/j8-sliver.log; out/screens/picture-stability-8/sliver-{taa,notaa}/): the night lift-off as the
 effects measure their own blinks (e-plume-night, vfxoff=lights), a fresh page each, the resolve as it is | without its
 history (`temporal` off: every frame resolves from itself). Events of 16 px and more per 100 frames at T > 16 / T > 32:
