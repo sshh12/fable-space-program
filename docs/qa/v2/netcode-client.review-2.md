@@ -1,7 +1,7 @@
 # netcode-client: independent review 2
 
-(INTERIM COPY: the places marked `ADDENDUM-...` and `MUT-K5` await the reviewer's last gated job, which stood in the gate's
-line when this copy was committed; the verdict and the numbered findings stand on runs already flown.)
+(The final copy. An interim copy was committed as 9d720364 while the last jobs stood in the gate's line; this one
+replaces it: its addenda are filled, finding 2 is traced to its place, finding 5a is new.)
 
 Reviewer: independent (built none of it; builds nothing). Begun 2026-12-08, cut off that evening by the account's spend
 limit, finished 2026-12-15 on the same commit.
@@ -22,15 +22,20 @@ flights the package does not fly, and the proof "0 unexplained" stands on a comp
 1. A SESSION THROWS IN EVERY FRAME, FOR GOOD, when the vessel its seat was taken in ceases to exist before its island comes
    to the seat's stamp: a second pilot who takes her seat in a mated pair inside a window of one to two frames around the
    other pilot's undock (finding 1; on the harness's server and on the product's shard).
-2. A PILOT WHO PRESSES A TOGGLE AGAIN AND AGAIN ENDS WITH A REPLICA THAT IS NOT HER SERVER'S ISLAND, and nothing counts it
-   or asks: 254 to 1,131 settled control ticks unexplained by the package's own harness in four of six two-pilot docking
-   flights of mine, on both streams, on the harness and on the shard (finding 2).
+2. A COMMAND A PILOT GIVES WHILE HER CRAFT CHANGES ITS ID (in the round trip after her own undock; in the lead after a
+   hard dock) IS APPLIED BY HER SERVER AND REFUSED BY HER REPLICA, which is then not her server's island for the rest of
+   the flight, and nothing counts it or asks: 254 to 1,131 settled control ticks unexplained by the package's own harness
+   in four of six two-pilot docking flights of mine and in three of eight undocks, on both streams, on the harness and on
+   the shard; traced to its place (finding 2).
 3. A `resync` THE GATEWAY'S SEAT WINDOW DROPS LEAVES THE SESSION DEAF TO ITS OWN REPLICA FOR GOOD (finding 3).
 
 WHAT WOULD CHANGE IT: findings 1, 2 and 3 cured, each with a case that flies what found it (a seat swept across another
 pilot's undock; a toggle pressed every few control ticks through a two-pilot dock; three needs of the island inside a
 second); and the comparison of finding 4 made to hold what it says (a member-by-member comparison at the ticks it skips or
-explains, or a stated bound on each kind). Findings 5 to 12 are conditions or notes, not blockers.
+explains, or a stated bound on each kind). Findings 5 to 13 are conditions or notes, not blockers; of them 5a (a pilot
+whose neighbour warps away, and a pilot after a reconnect: review 1's own probes now end with the harness's own count
+above zero where review 1 read 0) and 11 (the picture's clock stepping back at 300 ms with stalls) are the ones to settle
+first.
 
 KNOWN AND OPEN, SEEN AGAIN, NOT THIS VERDICT'S SURPRISES: lead-25 (the frame rule's uncovered input: on the shard it is not
 "one in nine" - finding 12); the rate change at the tick it is decided (one island asked for at the return to 1x on the
@@ -49,20 +54,26 @@ not mine to fly).
   resting (which paths differ beside `restTimer`); or FREE (no rule excuses it). It also counts the server's hashed ticks the
   comparison never visited.
 - A FRAME THAT THROWS is caught by the probes, counted with its stack, and the flight goes on (`dockAwk.test.ts` `guard`).
-- THREE THINGS OF METHOD TO KNOW: (a) nine four-line scratch files (`probes/mut*.test.ts`) were first written by a shell
-  loop and not with the Write tool (a slip of mine; no file of the repository was touched so); (b) on 2026-12-15 the
+- FOUR THINGS OF METHOD TO KNOW: (a) nine four-line scratch files (`probes/mut*.test.ts`) were first written by a shell
+  loop, and on the last day one extension of my own `probes/strict.ts` (the lights trace) by a node script, and not with
+  the Write and Edit tools (slips of mine, twice; no file of the repository was touched so); (b) on 2026-12-15 the
   export of the commit, six days old, was deleted under my first job by another agent's `at-head` (its clean-up of exports
   older than twelve hours): that job's nine failed files are the tool's, the job was flown again on a fresh export;
   (c) my detector of "a vessel drawn going back" read vessel objects the session hands again and found nothing in the first
-  sixty runs: those zeros are void; the corrected detector's numbers are the ones stated (finding 11); (d) my last job was
+  sixty runs: those zeros are void; the corrected detector's numbers are the ones stated (finding 11); (d) one job (`K5`) was
   queued about a minute before the one before it had ended (I read a wait's bound for the job's end): for that minute two
-  jobs of mine were at the gate, one running and one waiting, against the rule of one.
+  jobs of mine were at the gate, one running and one waiting, against the rule of one. No job was cancelled, none ran
+  twenty minutes (the longest 7.3 minutes), none ran ungated.
 
 ## Findings, most severe first
 
+(1 a blocker; 2 and 3 major; 4 major for the proof; 5 and 5a major for the law and nothing for the eye; 6, 7, 10 and 11
+minor; 8, 9, 12 and 13 right, or notes. The numbers are as first written and cited: 10 and 11 stand after two notes.)
+
 ### 1. A SESSION THROWS IN EVERY FRAME FOR THE REST OF ITS LIFE WHEN ITS SEAT'S VESSEL IS GONE BEFORE THE SEAT IS APPLIED (blocker for two pilots at a dock: the second pilot's client is dead, `seated` true, the link online)
 
-- What was flown (`dockAwk.test.ts`, case `enter`; logs `K1.log`, first seen in `A1.log`): the mated pair of
+- What was flown (`dockAwk.test.ts`, case `enter`; logs `K1.log`, first seen in `A1.log`; flown again on the fresh export,
+  `K5.log`: the same three offsets, 443, 446 and 444 of 570 frames): the mated pair of
   tests/unit/docking/dockSession.ts, Ann at the helm behind 150 ms. Ann gives rcs, sas, control point, arm and undock at one
   control tick; Bob's `attach` to the pair is given from 150 ms before to 350 ms after that instant, a frame apart.
 - What happens, ON THE HARNESS'S SERVER at +66.7 ms (one offset of 31), ON THE PRODUCT'S SHARD (the rig) at +100 and +125 ms
@@ -90,7 +101,7 @@ not mine to fly).
   id is new too: not flown by me) a frame apart, on both servers, and holds that no frame throws; (iii) for the universe
   and the island, not this package: one answer to "where is Bob" (the directory says Ann's ferry, the island says nowhere).
 
-### 2. A PILOT'S OWN COMMANDS PRESSED AGAIN AND AGAIN LEAVE HER REPLICA NOT HER SERVER'S ISLAND, COUNTED BY NOBODY AND NEVER ASKED ABOUT (major; the law "every settled control tick is the server's to the bit" is broken by ordinary input, and what differs is seen: the lights, the propellant)
+### 2. A PILOT'S OWN COMMAND GIVEN WHILE HER CRAFT CHANGES ITS ID (her undock, a hard dock) IS APPLIED BY HER SERVER AND REFUSED BY HER REPLICA; THE REPLICA IS THEN NOT HER SERVER'S ISLAND FOR THE REST OF THE FLIGHT, COUNTED BY NOBODY AND NEVER ASKED ABOUT (major; the law "every settled control tick is the server's to the bit" is broken by ordinary input, and what differs is seen: the lights, the propellant)
 
 - What was flown (`dockAwk.test.ts`, case `both`): the package's own two-pilot dock (undock, back away, capture, hard dock,
   stay, undock), with Bob at his station's helm pressing his lights every 3, 5 or 7 control ticks and his fine control now
@@ -102,30 +113,58 @@ not mine to fly).
   | harness, compact | 150 / 150, 7 | Bob 342 | 0 | the same lights |
   | harness, stated, 3 kB/s | 150 / 50, 3 | Bob 667 (42 `afterMerge`), Ann 5 | 0 | Bob: a FREE member's `r`, `v`, `parts[].resources[]` (propellant), RCS `firing`, `torque`: 2,504 member-ticks |
   | rig, compact, 3 kB/s | 150 / 50, 3 | Bob 1,131, Ann 18 | 0 | Bob: the same, 5,205 member-ticks |
-  | harness, stated | 300 with stalls / 50, 5 | Ann 336, Bob 0 | 0 | no member (island items only: the harness's own accounting of her re-timed inputs) |
+  | harness, stated | 300 with stalls / 50, 5 | Ann 336, Bob 0 | 0 | no member: the island's own items only (which, was not decoded in that flight) |
   | rig, stated | 150 / 50, 5 | 0 / 0 | 0 | none |
 
   The first line's start: `bob: ... UNEXPLAINED 254 ["i2@112588905504", ...], queued 1415, atOperation 95, inContact 250,
   ... afterMerge 88`, the dock at ..905236; on the compact stream `UNEXPLAINED 342 ["i2@112588905252", ...]`. ANN'S REPLICA,
   WHICH HEARS BOB'S LIGHTS AS CARRIED INPUTS, STAYS THE SERVER'S (0 unexplained; `carried inputs heard 312, applied 294,
   queued 281, unframed 15`): two pilots look at one craft and see different lights, for the rest of the flight.
-- Not traced to its line (the trace is in the probe now: `strict.ts` `freeFirst`, flown in the last job; see the addendum
-  at the end of this finding). Where to look, by reading: `PredictingReplica.applyOwnNow` (src/client/net/replica.ts
-  1872-1889) applies a late toggle "only to a vessel that has not got it" by comparing `lightsOn` with what it was WHEN THE
-  COMMAND WAS GIVEN (`guardOf`, 1838-1846): true for one toggle in flight, not for two; and it returns without a word when
-  the vessel id the command was given for is no member any more (`if (!v) return`), where the wire's command names no vessel
-  and the server applies it to the craft the pilot sits in when it takes it (a dock and an undock give that craft another
-  id).
+- THE CAUSE, TRACED (`strict.ts` with `STRICT_LIGHTS`: the server's takes of every command and its lights beside the
+  replica's own inputs; `K6.log`): THE SESSION NAMES THE VESSEL OF AN OWN COMMAND BY THE ID HER PICTURE HOLDS WHEN SHE
+  PRESSES (`seatCommand`, src/client/net/netSession.ts 2284-2287: `vesselId: id`, the `activeId` of that frame); THE SERVER
+  NAMES IT BY THE CRAFT HER SEAT IS IN WHEN IT TAKES THE INPUT (the wire's command names no vessel). The two are one craft
+  under two ids for as long as a change of the craft's id has happened at the server and is not yet on her picture: her
+  own undock (shown only at the server's answer) or a hard dock (made by the server's contact). A press in that gap is
+  applied by the server and refused 'No vessel' by her replica's island (src/sim/island/island.ts 3834-3842), and the
+  answer she gets names neither the vessel nor the outcome.
+  The undock, on the rig: `TAKEN with the island at 898748: ann's undock for "a~t-dock-tandem~112588898261" stamped 898760
+  (seq 35)` ... `TAKEN with the island at 898772: ann's lights for "t-dock-tandem" stamped 898784 (seq 38): accepted` /
+  `THE SERVER'S "t-dock-tandem" has lights false from 898785`; in her replica `#38 lights for
+  "a~t-dock-tandem~112588898261" given 898783 stamp 898784 answered ok null`; and `runs ... with her lights not the
+  server's: 898785..899941 (1157 visited, TO THE END)`.
+  The hard dock, on the harness (the flight of the table's first line): the assembly is made at ..905236; `TAKEN with
+  the island at 905241: bob's lights for "a~t-dock-tandem~112588905236" stamped 905249 (seq 277): accepted` / `THE
+  SERVER'S "a~t-dock-tandem~112588905236" has lights false from 905250`; in his replica `#649 lights for
+  "t-dock-tandem-2" given 905248 stamp 905249 answered ok null`; `905252..906200 (464 visited, TO THE END)`.
+  An odd number of presses in the gap leaves a toggle wrong for good; an even number leaves it wrong between them (`two
+  pilots, Ann at the helm presses every 5 ...: runs 898777..898784 (8 visited)`). A switch that is SET and not toggled
+  (fine control, SAS, RCS) would be lost the same way and stay wrong until it is set again. WHETHER THAT IS the third
+  and fourth lines' propellant and pose WAS NOT TRACED: the fourth, flown again with the trace, has no light wrong at
+  any tick and Bob's craft off in `r` and `v` (5,205 member-ticks), `parts[].resources[]` (4,485), RCS `torque` and
+  `firing`, with `UNEXPLAINED 1131` again.
+- The same flight with other periods (`dockAwk.test.ts` case `toggle`, `D_VARIANT`; two pilots, Ann at the helm, her own
+  undock at 3 s; `K5.log`, `K6.log`), the harness's own `different` for Ann and the run of her lights wrong:
+
+  | her lights every | harness, stated | rig, compact |
+  |---|---|---|
+  | 3 control ticks | 0 (a run of 8 visited ticks at the end) | 0 |
+  | 5 | 0 | 0 (a run of 8 visited ticks, then right) |
+  | 7 | 0 | 789, to the end (flown twice: 789 both times) |
+  | 11 | 462, to the end | 933, to the end |
+
+  Bob, who hears her presses as carried inputs, is the server's in all eight. With ONE pilot (no second replica, the same
+  undock) `UNEXPLAINED 2` and a run of 6 to 12 visited ticks, then right, at 7; a run of 8 on the rig at 5; nothing at 3.
 - Why the package did not see it: no case presses a toggle twice; and where the difference lay under `queued` or
   `afterMerge` the harness did not look (finding 4).
-- What a cure must hold: a pilot's own command applied by her replica exactly as her server applied it, however many are in
-  flight and whatever became of the vessel's id meanwhile; a case that presses lights, fine control, SAS and RCS every few
-  control ticks through the two-pilot dock on both streams and on the rig, with the replica the server's by MEMBER at every
-  settled tick (the `queued` ticks included); and a difference of this kind COUNTED and ASKED ABOUT by the session itself
-  (today nothing in the product compares a member's switches with its server's: `islandSlow` holds resources and
-  temperatures on a grid, a pose holds a pose).
-
-ADDENDUM-2
+- What a cure must hold: a pilot's own command applied by her replica to the craft, and with the outcome, her server
+  applied it to, however many are in flight and whatever became of the vessel's id between her press and the server's
+  take; a case that presses lights, fine control, SAS and RCS every few control ticks (several periods: the fault is one
+  of parity) through the two-pilot dock and through the pilot's own undock, on both streams and on the rig, with the
+  replica the server's by MEMBER at every settled tick (the `queued` ticks included); and a difference of this kind
+  COUNTED and ASKED ABOUT by the session itself (today nothing in the product compares a member's switches with its
+  server's: `islandSlow` holds resources and temperatures on a grid, a pose holds a pose; finding 10's lost carried
+  input is the same gap).
 
 ### 3. A `resync` THE GATEWAY DROPS LEAVES THE SESSION DEAF TO ITS OWN REPLICA FOR GOOD (major: every later difference is followed silently, the link 'online')
 
@@ -192,6 +231,12 @@ contact tolerance); `atEnter`; `afterMerge` (position and velocity of the member
   UNEXPLAINED 0, ... queued 585; strict: ticks with a member no rule excuses differing 420` against 194 in the same flight
   untouched (the 194 are members whose outcome is pending, which the island's law excuses and my layer does not tell
   apart: the 226 more are the tamper's). Nothing throws; nothing is asked; the harness says 0.
+- UNDER WARP THE COMPARISON VISITS A PART: finding 9 (2,420 of 6,297 hashed ticks).
+- IN FAIRNESS: where no kind applies, the harness counts rightly, and it is the harness that showed findings 2 and 5a
+  and finding 10's lost input (`different` 254 to 1,131, 181 and 263, 296). It is not blind. It is not flown where these
+  lie, and where a kind applies it explains by the tick: with `opAt` made to answer true (every differing tick called
+  `atOperation`) 211 of 213 cases of the package still pass, and with no pose ever taken 203 of 213 (the mutations, at
+  the end).
 - What a cure must hold: the comparison says, per flight, how many ticks it skipped and why, and holds at the skipped and
   explained ticks what the law says of them (free members and members with no outcome pending to the bit; a member in
   contact within its tolerance in position AND velocity, or the tolerance restated to what is kept; a resting member
@@ -210,11 +255,46 @@ contact tolerance); `atEnter`; `afterMerge` (position and velocity of the member
   on, the legs' compression, the temperatures, 2.06 mm and 1.13 mm/s off. The replica cannot follow the schedule there
   (`schedule.cannotRail`: "counted", asserted by no case) because its craft never fell asleep: a predicting island does not
   decide that threshold outcome, and it was not told.
-- The package's flights end five seconds after the touchdown; whether the difference stays when the craft flies again:
-  ADDENDUM-5
+- The package's flights end five seconds after the touchdown. FLOWN ON (`relaunch.test.ts`: the touchdown, a stand of ten
+  seconds, four seconds of full throttle, eight of coast; the harness stated and the rig compact, `K5.log`): the difference
+  lasts as long as the craft stands and does not grow in distance (`RESTING WITH MORE THAN THE TIMER: {"ticks":126,
+  "first":112624182076,"last":112624183864,"drMax":0.00206,"dvMax":0.00109,"stepsMost":-1866 ...}`: 14.9 s, the replica
+  1,866 steps on, `cannotRail 1449`), AND ENDS AT THE LIFT-OFF: one tick at the craft's waking is called `atOperation`
+  (`i5@112624183868 "meridian-lunar": ... r.x -523524.33991 | -523524.34063 ...`), and from the next every compared tick
+  is equal through the burn and the coast (`after 4 s of full throttle: compared 13327, UNEXPLAINED 0`; `8 s after the
+  engine was closed: compared 14010, UNEXPLAINED 0`; at the skipped ticks `island items only`, no member). So nothing of it
+  reaches a flight: it is a standing craft's own, 2 mm and a client that integrates a craft its server lets rest for as
+  long as it stands.
 - What a cure must hold: a craft the server lets rest is the server's craft in the replica at every settled tick after it
   (the outcome told, or the rule a replica can follow); the flight goes on past the landing (a stand, a lift-off) with the
   comparison by member.
+
+### 5a. REVIEW 1'S OWN PROBES NOW END WITH THE HARNESS'S COUNT ABOVE ZERO IN TWO FLIGHTS THE PACKAGE DOES NOT FLY: A PILOT WHOSE NEIGHBOUR WARPS AWAY, AND A PILOT AFTER A RECONNECT (major for the law, nothing for the eye; counted by nobody, nothing asked)
+
+- THE NEIGHBOUR'S WARP (`r1/edges.ts` C, unchanged: two pilots 80 m apart in orbit at 150 ms; Ann warps to 3x, returns,
+  to 10x, returns; `logs/r1-edgesC.log`; with the strict layer `edgesStrict.test.ts`, `K5.log`, `K7.log`): `BOB: link
+  online; corrections 2 (largest 0.001 m), ... resyncs asked 0 [], islands entered 1 ...; hashes 181 of 234 differ`.
+  Review 1 read "0 hashes differ" there on 84656e5a. What differs is BOB'S OWN CRAFT, from tick ..036512 (Ann's first
+  warp is asked 2.7 s into the flight) to the last tick compared, sixteen seconds on: `afterMergeOrDifferent 181 (a free
+  member differs 181 ...)`; `STEP COUNTS (server | replica) first: i3@112624036512 "meridian-lunar-2" stepCount 279 |
+  283, 6.71e-4 m apart, mode rails | rails; last: i3@112624038416 "meridian-lunar-2" stepCount 279 | 283, 4.70e-38 m
+  apart, mode rails | rails`. When his neighbour left his island the server put his craft on its rails; his replica had
+  integrated it four steps further before it followed. The position is put right by a correction (0.67 mm); the step
+  count, the temperatures and the air data (`parts[].temps[] 289.99920741977917 | 289.99919605668492`, `aero.*`) stay
+  the replica's own for good; `schedule.beyondRing 724`, `slowChecked 2, slowDiffered 0`; nothing is asked.
+- AFTER A RECONNECT (`r1/edges.ts` A: the link cut for nine seconds in a burn; `logs/r1-edgesA.log`): `hashes 263 of 471
+  differ`: every compared tick after the resume. No member differs (`afterMergeOrDifferent 263 (... island items only
+  263 ...)`); what does (`STRICT_ITEMS`: the two decoded islands walked as values): `"seats<>.latchOpenTick":
+  "i2@112624036392: 112624036390 | null"`: the server's island holds, in the pilot's seat, the tick at which the latch
+  of the outage was opened; the replica's island never has it, and it is in the island's hash. (The walk's other path,
+  `policy.name`, is my decoder's counter and no state.)
+- For a player: nothing seen. For the law and its proof: settled control ticks that are not the server's to the bit, in
+  free flight, which no kind of the harness explains, in flights the package's suite does not hold (review 1 flew them;
+  nothing since). The first is finding 5's matter in orbit: a member the server moves between integrating and its rails.
+- What a cure must hold: a member the server moves onto its rails or off them is the server's member in the replica at
+  every settled tick after the change, to the bit; an item of the island that is in its hash reaches the replica, or is
+  not in the hash; and both flights held by a case with `different == 0` after the event (a second pilot warping away
+  and back; a reconnect in a burn).
 
 ### 6. THE STATED STREAM'S STAGING RESYNC: THE BUILDERS' CAUSE IS RIGHT AND WIDER THAN THEIR WORDS; THEIR HARNESS'S COUNT OF IT READS 0 WHERE IT HAPPENS (minor; "for the user's decision on the server's two defaults": what the default costs is below)
 
@@ -234,13 +314,20 @@ contact tolerance); `atEnter`; `afterMerge` (position and velocity of the member
   on both, 90th percentile 1.82 m against 0.05 m (seven runs between 1.8 and 5.4 m at 50 to 300 ms where the compact
   stream has under 5 cm); RESYNCED 2 against 1. No reversal on either. With finding 3 behind it, the stated stream is also
   the one way I found to three needs in a second.
+- WHAT IT BUYS, measured once (finding 10): an outcome or a split that never reaches the replica is found by the next
+  stated pose 13 to 16 ticks later and the island asked for; on the compact stream it is never found. No flight of the
+  package needs the stated poses to read 0 (the mutations, at the end).
+- IS "A KEY OVERTAKES ITS OUTCOMES BY 3 TICKS" THE WHOLE OF IT: no. It is any frame, a delta as well as a key, of the
+  tick of a contact that changed a member's velocity, the pilot's own craft included; all 17 asks of my sample read "a
+  pose out of the correction bounds", and I found no ask of another cause on the stated stream in a staging.
 
 ### 7. THE RING'S "184 STATES" IS THE BOUND OF AN ISLAND ON RAILS; AN ISLAND THAT INTEGRATES HOLDS 200 AT 1x AND 479 AT 4x (minor: bounded, 2.6 times the stated bound; no path grew it without bound)
 
 `warpRing.test.ts` on the rig, 150 ms (`K2.log`; one pilot in `qa-leo`, eight seconds a phase): coasting `ring most 109
 states` at 1x, 187 to 189 at 2x to 4x (the bound 184 is asserted at 1, 1,000 and 10,000,000x only), 180 to 184 at every
 rate the orbit grants above (5x to 100x; the low orbit grants no more); WITH THE THRUSTERS FIRING `ring most 200 states` at
-1x, `296` at 2x, `386` at 3x, `479` at 4x (`held {"ring":466, ...}` steady). One state is 3.9 kB encoded for this craft of
+1x, `296` at 2x, `386` at 3x, `479` at 4x (`held {"ring":466, ...}` steady; on the harness's server, `K5.log`: 200, 293,
+387, 481). One state is 3.9 kB encoded for this craft of
 nine parts and 14.5 kB for the ascent's stack of 42: 479 states are 1.8 MB and 6.9 MB as bytes (the state copy's own size
 in the heap was not measured). Under page stalls of 1 and 3 s the ring reached 211 to 242 (`picture.test.ts`), under a
 link stalled 3 s 199 to 220; every other list of the replica stayed bounded (`held()` at most: ops 95, own 88, samples
@@ -248,7 +335,7 @@ link stalled 3 s 199 to 220; every other list of the replica stayed bounded (`he
 (across its warp). A cure: state the bound for an island that integrates (the dense second and the tail: 120 + 15 a
 second of the span, times the rate) and hold it at the physics warp's rates.
 
-### 8. THE SHARD RESTORED MID-FLIGHT (the product's shard and gateway restarted from the store, on the rig): THE SESSION FINDS ITS WAY BACK AND NOTHING REVERSES; WHAT THE SERVER DOES WITH THE ISLAND AFTERWARDS IS ADDENDUM-8
+### 8. THE SHARD RESTORED MID-FLIGHT (the product's shard and gateway restarted from the store, on the rig): THE SESSION FINDS ITS WAY BACK, NOTHING REVERSES, AND THE REPLICA IS THE SERVER'S ISLAND WHEN THE ISLAND MOVES AGAIN (right; one thing said for the pilot's eye)
 
 `restore.test.ts` (`K2.log`, one pilot behind 300 ms with stalls, compact, three kills seven seconds apart; the kill
 freezes the store between two batches, drops every socket, and 100 ms later a new `ShardCore` is told `start` with the
@@ -256,7 +343,24 @@ frozen store, a new `Gateway` on its `ready`): `KILL 1 at 4968 ms (the server's 
 stands at ..898856): every session online with a new island 1054 ms after the kill; ann: islands entered +1, asked +0,
 reversals +0, corrections +1 (largest so far 0.020 m, RESYNCED 0), seated true, link online, levers lost 1`; the link
 `online > 4972 ms: reconnecting (The craft flies on the levers the server last had; yours act) > 6022 ms: online`; the
-picture's clock never went back; 0 unexplained of what was compared. ADDENDUM-8b
+picture's clock never went back; 0 unexplained of what was compared.
+
+FLOWN ON PAST THE RESUME WINDOW (two pilots at 150 ms, compact, two kills forty seconds apart, Ann on her thrusters and
+Bob pressing his lights throughout; `K7.log`). A restored universe holds its live clock for thirty seconds
+(src/universe/universe.ts `resume`, `rules.time.resumeWindow`): in my first runs, with kills seven seconds apart, the
+island therefore never moved again (`7 s after kill 1: the server's island of Ann stands at ..898861 (0 ticks on from
+the restore ...); her picture's clock: rate 0, live`), which is the law and no fault. With forty seconds: `40 s after
+kill 1: the server's island of Ann stands at ..900057 (1196 ticks on from the restore, where 4800 of real time passed);
+... her picture's clock: rate 1, live`; `every session online with a new island 787 ms after the kill` (894 ms after the
+second); `ann IN ALL: 5234 frames, 0 without a vessel of hers, the picture's clock went back 0 time(s) ...; islands
+entered 3, asked 0 [], reversals 0 []; harness: compared 1765, UNEXPLAINED 0`, Bob `compared 1762, UNEXPLAINED 0`;
+strict: `queued 1288: equal anyway 3, island items only 1285, A MEMBER DIFFERS 0` (Bob 1,279 and 0): RIGHT, at every
+tick visited, by member.
+
+SAID FOR THE EYE, NOT JUDGED: for those thirty seconds the pilot's picture stands still with the link 'online', the
+clock `rate 0, live, ... limited by null`: the snapshot names no reason (the session had heard `inputDropped` once
+forty seconds after the first kill and 55 times after the second: which of her inputs, was not traced). Whether she is
+told why her world stands is the shell's and the directory's to say; the session hands the view nothing to say it with.
 
 ### 9. TIME-WARP UP AND DOWN ACROSS THE PHYSICS WARP: THE REPLICA IS THE SERVER'S AT EVERY TICK COMPARED; ONE ISLAND ASKED FOR AT THE RETURN TO 1x ON THE SHARD, COUNTED AND ASKED (note: the known rate-change matter)
 
@@ -266,21 +370,51 @@ picture's clock never went back; 0 unexplained of what was compared. ADDENDUM-8b
 "above":61}`; strict: `visited 4397 ...; equal 2997; queued 1400: ... A MEMBER DIFFERS 0`. The difference was counted and
 asked about, as the lead's ruling wants. (An input queued ahead ACROSS a rate change with a second pilot hearing it could
 not be flown: a warp asked by the helm of a two-pilot island gives a new island and no rate change, `K1.log` case `rate`.
-The one-pilot form: ADDENDUM-9.)
+The one-pilot form, `dockAwk.test.ts` case `toggle`, `K5.log`: her lights every third control tick through 2x, 4x and
+back to 1x, 294 presses: `enters 2, resyncs 0 [], ... re-timed 6 ...; compared 82, UNEXPLAINED 0 ...; queued 296 (equal
+0, items only 296, A MEMBER DIFFERS 0)` on the harness, the same on the rig with one tick's difference at a press's own
+stamp; `the clock's words {"told":2,"agreed":2,"unmatched":0,"contradicted":0}`: RIGHT.)
 
-### 10. ONE OPERATION TAMPERED WITH AT THE REPLICA: NOTHING THROWS; A LOST `destroy` IS FOUND 0.85 s LATER BY ITS CONSEQUENCE; A LOST OR UNREADABLE OUTCOME IS NEVER FOUND (minor: the transport is reliable; what a sender's or a budget's fault would cost)
+The same phases on the harness's server (`K5.log`): the same one island asked for at the return to 1x (`the clock's word
+(rate 1 from tick 112589816617) has no carried rate input: the stream came 4 ticks past it`), and `the server hashed 6297
+ticks ...; visited 2420 (never visited 3877); equal 1646; queued 774: ... A MEMBER DIFFERS 0`: under warp the comparison
+visits 38 % of the ticks the server hashed (the ring keeps one state in eight beyond its dense second), which the line
+"every settled control tick" does not say.
+
+### 10. ONE OPERATION TAMPERED WITH AT THE REPLICA: NOTHING THROWS; A LOST `destroy` IS FOUND BY ITS CONSEQUENCE; ON THE COMPACT STREAM A LOST OR UNREADABLE OUTCOME IS NEVER FOUND, AND ON BOTH A LOST CARRIED INPUT IS NEVER FOUND (minor: the transport is reliable; what a sender's or a budget's fault would cost)
 
 `tamper.test.ts` (a seeded staging at 150 ms, compact, `K2.log`): duplicated or swapped operations and a `stepped` record
 dropped or miscounted change nothing. A `destroy` dropped, or its parts changed: `resyncs 1 ["tick 112588900021: a pose out
 of the correction bounds: ... \"meridian-lunar~m2\" is 14.7 m, 21.21 m/s ..."]` 102 ticks after the operation's stamp,
 `doubled 2` frames meanwhile. An outcome dropped, garbled or cut: finding 4. The operations carry the island's `seq`; the
-replica does not read a gap in it (`PredictingReplica.op`, replica.ts 1271-1340). ADDENDUM-10
+replica does not read a gap in it (`PredictingReplica.op`, replica.ts 1271-1340).
 
-### 11. THE PICTURE UNDER STALLS OF THE PAGE AND OF THE LINK (note; the zero-reversal line holds inside the brief's bounds; three things said)
+THE SAME ON THE STATED STREAM (`K5.log`), which is where the default earns its bytes: an outcome dropped, garbled or cut
+is FOUND 13 TICKS LATER by the next stated pose (`resyncs 1 ["tick 112588899905: a pose out of the correction bounds: ...
+\"meridian-lunar~atlas-3\" is 4.7 m, 34.83 m/s ..."]`, the outcome's stamp ..892), a split dropped or changed 16 ticks
+later (`missing 17` to `19` frames meanwhile); a `destroy` dropped or changed 535 ticks later (`doubled 81` frames:
+4.5 s of a wreck drawn that the server has not).
+
+A CARRIED INPUT, in the two-pilot scene (`tamper.test.ts` scene `docking`: the second of Ann's commands as Bob's replica
+hears it, the harness, stated, `K5.log`): its blob garbled or cut: `bob: resyncs 1 ["tick 112588898450: an input that
+does not read: island: the input does not read: vessel codec: the data ends inside a value"], enters 2`: counted and
+asked, RIGHT; duplicated or swapped: nothing. DROPPED: `bob: resyncs 0 [], ... UNEXPLAINED 296 ["i2@112588898460", ...];
+strict: ticks with a member no rule excuses differing 1534`: nothing in the session finds a carried input that never
+came, for the rest of the flight (the harness does). It is finding 2's lesson from the other side: a member's switches
+are held against the server's by nothing the product sends.
+
+### 11. THE PICTURE UNDER STALLS OF THE PAGE AND OF THE LINK (minor: the picture's clock steps back a tenth of a second in a third of the flights at 300 ms with stalls; otherwise the zero-reversal line holds inside the brief's bounds)
 
 `picture.test.ts` (the seeded flights of the zero-reversal line under conditions set through the run's own `watch` hook;
-`K2.log`, ADDENDUM-11): page stalls of 250 ms, 1 s and 3 s every two seconds, link stalls of 1 s, jitter of 30 ms, a link
-of 3 kB/s: in 95 runs on both streams NO REVERSAL, no part missing, no vessel drawn again, except as follows.
+`K2.log`; five stagings flown again on the stated stream with the corrected detector, 35 runs, `K5.log`): page stalls of
+250 ms, 1 s and 3 s every two seconds, link stalls of 1 s, jitter of 30 ms, a link of 3 kB/s: in 95 runs on both streams
+NO REVERSAL, no part missing, no vessel drawn again, except as follows. In the 35: NO VESSEL DRAWN MORE THAN 5 cm BACK
+ALONG ITS OWN VELOCITY BETWEEN TWO FRAMES (`a vessel drawn going back by more than 5 cm 0 (0.5 m: 0; 5 m: 0 ...)`; the
+detector does not see a step back smaller than the advance of the frame it falls in, which after a stall is the stall's
+whole advance, and it does not judge the frames in which the clock itself goes back: next point). What a stall costs the
+eye is the correction after it, inside the stall's second: largest 14.3 and 54.7 m after a page stalled 1 s (`RESYNCED 1`
+and `2`), 9.3 to 12.1 m after a link stalled 1 s, at most 7.9 m under jitter of 30 ms, against 0.0 to 3.7 m with no
+condition.
 - SEED 231 TRACED (the builders': "draws parts twice in 4 frames, not traced"; it does so on the compact stream too). No
   part is drawn twice. `the frame of 112588899945 drew: meridian-lunar(23) clamp-1(4) fairing#panel0..3 interstage-1(12)
   les(2)` = 45; `the server's island at ..945: meridian-lunar(23) atlas-1..9 clamp-1(1) clamp-3(1) clamp-4(1)
@@ -289,8 +423,15 @@ of 3 kB/s: in 95 runs on both streams NO REVERSAL, no part missing, no vessel dr
   panels) lifts its total over the most the server held in that second. It is the break-up's operations arriving more than
   a second late at 300 ms with stalls (the count's own allowance, `PARTS_LATE_TICKS`), not a part on two vessels; eight
   ticks later the picture is the server's.
-- THE PICTURE'S CLOCK WENT BACK ONCE in seed 1023 (staging, 300 ms with stalls, compact, no condition of mine) and once
-  with a link stall: ADDENDUM-11b
+- THE PICTURE'S CLOCK GOES BACK, ONCE A FLIGHT, IN A THIRD OF THE FLIGHTS OF THE BUILDERS' OWN PROFILE `rtt300-stalls`
+  (seeds 1023 and 231; no condition of mine is needed: two of the seven are runs with none): 5 of those 14 runs on the
+  stated stream, 2 of 10 on the compact one, never at another profile (0 of 71 runs), by 7 to 13 ticks (58 to 108 ms): `THE PICTURE'S CLOCK went back 13 ticks at 16755 ms (from 112588900241 to 112588900228;
+  the replica at 112588900228, link online)`, `... 8 ticks at 15455 ms ...`, `... 12 ticks at 15622 ms ...`. Every vessel
+  of that frame is drawn a tenth of a second earlier than in the frame before. The picture's tick is the replica's
+  island's (`myTick: island.tick`, netSession.ts 764), so the replica itself stood lower at the end of that frame than
+  of the one before; which path leaves it there (a rollback not replayed to where it stood, a held tick) was not traced.
+  The zero-reversal line does not count it. A cure must hold: the tick the picture draws never decreases while the
+  session keeps its island, with a count a case asserts.
 - A LINK SILENT FOR THREE SECONDS WITH ITS SOCKET UP (outside the brief's bounds): `2 reversal(s): clampsReleased ...;
   stageFired ...` in two staging runs, `levers lost 25` and `50`, one RESYNCED of 59 m: the session counts its own shown
   staging as reversed when the server's word is more than `CONFIRM_SECONDS` late.
@@ -314,7 +455,9 @@ say. The rule's exactness today rests on what happens to stand at a stamp.
   `NaN` (`relevantDelta`, `worldline`, `censusSnapshot`, `censusDelta`): the conic's codec reads them without the finite
   check, both ways (said, not judged: an open orbit has no period).
 - WHAT THE PACKAGE'S FUZZ DOES NOT REACH: the blobs inside the frames (an island, a member, an island input), which the
-  wire carries opaquely and the client hands to the island's own decoders: finding 10 and ADDENDUM-13.
+  wire carries opaquely and the client hands to the island's own decoders: finding 10 (an outcome's member and a carried
+  input garbled or cut: neither throws; the input's is counted and asked about, the outcome's is found only by a stated
+  pose).
 - ONE VERSION A BUILD holds at the hello (src/net/session/server.ts 520: `refused 'protocol'` before any challenge;
   protocol10.test.ts holds it both ways). The number 10 named three island codecs in its life (6, 7, 8): what keeps two
   builds apart there is the hello's `build` check, and where a gateway is given `acceptBuilds` a client of the older codec
@@ -381,7 +524,8 @@ cases do not stand on.
    the levers the server last had; yours act when the link is back"). BUT THE SAME RUN ENDS `hashes 263 of 471 differ`: the
    harness's own unexplained count after that resume, with the craft drawn on the server's to 0.000 mm and nothing asked.
    And `edges.ts` C (time warp entered and left with another craft 80 m away) ends for the pilot who stayed `BOB: ...
-   hashes 181 of 234 differ` where review 1 read 0 on 84656e5a with this very probe. What differs there: ADDENDUM-R1b
+   hashes 181 of 234 differ` where review 1 read 0 on 84656e5a with this very probe. What differs in both: finding 5a
+   (after the reconnect the seat's latch tick, an item of the island; beside the warp the pilot's own craft, four steps).
 10. WHAT THE DRAIN COSTS THE PILOT: UNCHANGED, as review 1 measured it. `levers.ts`: the throttle acts on screen 0 ms in free
     flight; 67 / 133 / 167 ms falling under the watch (0 / 150 / 300 ms); standing on the ground four seconds after a soft
     landing 17 / 217 / 317 ms, and at 150 ms still 217 ms twenty-five seconds after it (`member mode integrated, under the
@@ -407,20 +551,26 @@ the package's own files of tests/unit/client are imported whole and run unchange
 | the clock's word never held against the carried rate | 10 | carrier's three, jump's six, warp's dilated island: HELD |
 | a control frame alone classifies a carried input (the hold of builder 16 off) | 2 | unframed.test's own two; the two pilots, on the harness and its 150 ms links, do not need the hold |
 | `opAt` answers true (the harness calls EVERY differing tick `atOperation`) | 2 | the two docking flights, and only because they ask `inContact > 0` and `afterMerge > 0`; no other case |
-MUT-K5
+| NO POSE IS EVER TAKEN (a key's, a delta's, a contact state's: `pose` does nothing) | 10 | replica.test's "A POSE NOTHING ELSE EXPLAINS" and "A STALL: five lever changes" (four forms each), weldRing's one, foresee's one. NO FLIGHT: the two pilots' dock, the pile, the crash, the stagings of reversals.test all read 0 unexplained on the stream that states every pose, with none applied |
+| `islandSlow` never compared | 11 | solo's six flights, replica.test's four, slots' one: HELD |
+| an operation's checksum never compared | 4 | replica.test's own four; no flight needs it (none should) |
+| nothing (the control: the same files through this runner) | 0 | 213 pass |
 
-So the schedule, the carrier and the rate word are held by cases that fail when they break. What a kind of the harness may
-swallow is held by nothing.
+So the schedule, the carrier, the rate word and the slow state are held by cases that fail when they break. What a kind of
+the harness may swallow is held by nothing, and the flights do not need the poses the stated stream pays for: where a pose
+would correct (a member in contact) the kind `inContact` explains the tick with or without it.
 
 Beside those: every case that reads `hashes.different == 0` passes with a difference under an explained kind (finding 4:
 the two pilots' case with finding 2's lights wrong for 88 ticks called `afterMerge`; the touchdown with finding 5's
 lander); `schedule.cannotRail`, `schedule.beyondRing` (6,845 in the touchdown, 9,639 in the entry: schedules that came
 when the ring no longer reached their ticks, "not compared"), `opsDeferred`, `slowUnheld`, `unfitAfterGone` are counted and
 asserted by no flight; `checkSlow` returns without a count while any input of the pilot's is unanswered (replica.ts 1594).
-WHAT HAS NO CASE: a toggle pressed twice; a seat taken across another pilot's undock or dock; a dropped resync; a flight
-that goes on after a landing; a restore of the server under a live session (tests/unit/client/provisional.test.ts hands
-its messages to the session by hand); the ring of an island that integrates above 1x; a carried input's blob that does not
-read; the page stalled.
+WHAT HAS NO CASE: a pilot's command given across her own undock or a dock (no case presses a switch twice); a seat taken
+across another pilot's undock or dock; a dropped resync; a flight that goes on after a landing; a second pilot warping
+away from the first; the island's hash after a reconnect; a restore of the server under a live session
+(tests/unit/client/provisional.test.ts hands its messages to the session by hand); the ring of an island that integrates
+above 1x; a carried input that never comes, or whose blob does not read; the picture's tick never decreasing; the page
+stalled.
 
 ## What was reproduced of the builders' lines (export of e8d0ce16f544)
 
@@ -447,6 +597,18 @@ read; the page stalled.
 - A STAGING UNDER LOSS AND REORDERING: the transport is an ordered stream (the injector's own model: "nothing ever
   reordered"); loss is flown as stalls (the profiles' 5 % of 200 ms, and mine of 1 and 3 s) and as a narrow link.
 - THE REPLICA THROUGH A JUMP WITH A SEAT TAKEN IN IT: flown, not compared (finding 4).
+- NOT TRACED TO THEIR PLACE: the pose and the propellant of finding 2's third and fourth lines (the lights' cause is
+  traced; that a set switch is lost the same way is my reading); the path that leaves the replica's tick lower at a
+  frame's end (finding 11); why the replica steps a craft four steps past the server's rails (finding 5a) and which of
+  its inputs the session heard dropped after a restore (finding 8); the `"vessel:meridian-lunar": 4` of review 1's
+  finding 3.
+- NOT FLOWN: finding 1's sweep across a HARD DOCK (the assembly's id is new too: only the undock was swept); a restore
+  with a break-up or an input queued ahead across it (the restores flown are of a mated pair on its thrusters); a second
+  session entering at each phase of a carried input beyond the offsets of `enter` (31 on the harness, 21 on the rig) and
+  of `jump` (13 on each); anything above two pilots.
+- THE STRICT LAYER'S OWN LIMITS: it judges the ticks the harness visits (not the 10 to 60 % of the server's hashed ticks
+  that are never visited under warp or after a ring's thinning); in a break-up it does not tell a member with an outcome
+  pending from a free one (finding 4's 194); it decodes both islands in `predict` mode with the replica's own deps.
 - A second session of the SAME account at each phase of a carried input (review 1's take-over) beyond review 1's probe.
 - The cost rows; real terrain (every suite stands on the flat stand-in); planning, identity, the endpoint reader, the
   census and the near tier beyond the unit suite; the budget beyond reading it; the state copy's size in the heap.
