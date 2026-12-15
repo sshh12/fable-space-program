@@ -54,3 +54,33 @@ a change there moves the golden flight - the lead's decision. The effects can dr
 out/scratch/fleet-pads/b4/coastState.log (the mission's state, tick by tick from the burn to rails, and at the
 sphere exit); out/scratch/fleet-pads/b4/jobA.log (the rails flight's lines: `plume instances 1 [rcs:plume.rcs:0.055]`
 a day on); out/screens/fleet-pads/b4-nozzle/flight/ (flight-rails-*.png, flight-novfx-rails-*.png, rails-1d-vfx-novfx.png).
+
+## The lead's answer (2026-12-15, machine time 05:38Z)
+
+APPROVED AS ASKED, AND THE LAW IS WIDER THAN RAILS: **A PLUME IS DRAWN ONLY WHILE THE SIMULATION APPLIES ITS FORCE.**
+What the effects draw of an engine or a thruster follows what the simulation does to the craft on that tick, not a
+module state that happens to stand at a value.
+
+1. ON RAILS NOTHING FIRES AND NOTHING IS DRAWN FIRING: no RCS plume, no engine flame, no exhaust trail fed, for a vessel
+   on rails, whatever `levels`, `throttle` or `tier` read. Per VESSEL where the view can tell it (another pilot's craft
+   may be on rails while the viewer's is not, and the other way about); if the snapshot or the session's view does not
+   say per vessel that it is on rails, that is a request to the owner of that view with the exact field asked - the
+   contracts under src/core/contracts are the lead's and the answer will be quick. Until it is answered the session's
+   `warp.onRails` is the rule for every vessel in view.
+2. WHAT FADES BY AGE FADES BY THE UNIVERSE's SECONDS since the cut (the `engineShutdown` event's `ut`, or the age last
+   seen plus the universe's seconds since), the same at x1, under physics warp and on rails - the same clock the vehicle
+   package's nozzle heat now uses (src/render/vehicle/nozzleHeat.ts, f823d98b): one craft, one clock, and the flame's
+   end and the wall's cooling must not disagree on a frame.
+3. THE SAME READING AT x1: a thruster whose level stands over 0 on a tick where the simulation did not fire it (if such
+   a tick exists off rails: say so with the case, do not cure it blind) is the same fault.
+4. THE SIMULATION's SIDE IS NOT CHANGED NOW. The frozen `levels`, the `shutdownAge` that does not age and the `tier`
+   that reads 'full' on rails are state that says what is not so, and they are in the hash: a cure there moves the
+   golden flight, whose re-record is the user's to make and is waiting on the user already for another reason. RECORDED
+   FOR THAT DAY, not built before it: rails begin with every actuator's level at zero, and an engine's cut is an
+   instant (`ut`), not an age that somebody must remember to advance.
+5. PROOF: the fleet-pads builder's rails flight again (tests/browser/vehicle/nozzle-cool.spec.ts's flight, or the
+   effects' own spec on the same scenario): `plume instances 0` at 5 s, 60 s, an hour and a day on rails; a picture pair
+   with | without the effects package a day on rails that does not differ at the stage; and the mission's own moment
+   (the coast home at the Moon's sphere exit, the lead's picture `12-moon-soi-exit-chase`) pictured again, where the
+   centred white disc and the lit dome are gone - if the disc is NOT gone, it was not the trim's jets, and its cause
+   goes back to the fleet-pads lane with that picture.
