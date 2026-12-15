@@ -35,6 +35,7 @@ import type { FromShard, ToShard } from '../../../../server/link/messages';
 import { pack, unpack } from '../../../../server/pack';
 import { ShardCore, type ShardSettings } from '../../../../server/shard/core';
 import { flatTerrain } from '../../../unit/session/fixtures';
+import type { ServerTick } from './compare';
 import { IslandRecord } from './record';
 import { contactSettings } from './server';
 import type { WorldServer, WorldServerContext } from './world';
@@ -301,8 +302,11 @@ export class ShardRig implements WorldServer {
   get islandParts(): IslandRecord['islandParts'] {
     return this.rec.islandParts;
   }
-  get resting(): IslandRecord['resting'] {
-    return this.rec.resting;
+  tickRecord(key: string): ServerTick | undefined {
+    return this.rec.ticks.get(key);
+  }
+  get outcomes(): IslandRecord['outcomes'] {
+    return this.rec.outcomes;
   }
   get contactTicks(): IslandRecord['contactTicks'] {
     return this.rec.contactTicks;
@@ -326,10 +330,6 @@ export class ShardRig implements WorldServer {
   /** The shard's own stream (its private `stream`: what it costs each session in islands sent, `entersOf`). */
   get feed(): IslandStream {
     return (this.core as unknown as { stream: IslandStream }).stream;
-  }
-
-  inputQueuedAt(islandId: string, tick: number): boolean {
-    return this.rec.inputQueuedAt(islandId, tick);
   }
 
   pilotIslandTick(accountId: string): number {

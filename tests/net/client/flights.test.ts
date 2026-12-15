@@ -44,15 +44,14 @@ export function faultsOfFlight(r: FlightResult): string[] {
   if (r.reversals > 0) out.push(`${r.reversals} reversal(s): ${r.reversalKeys.join('; ')}`);
   if (r.rejoined > 0 || r.reappeared > 0) out.push(`pieces rejoined in ${r.rejoined} frame(s), ${r.reappeared} vessel(s) drawn again`);
   if (r.resyncsAsked > 0) out.push(`${r.resyncsAsked} resync(s): ${r.resyncReasons.join('; ')}`);
-  // THE REPLICA IS THE SERVER'S ISLAND BIT FOR BIT at every settled control tick (review 1, finding 11: the count was
-  // recorded and held by nothing). Two kinds of tick differ by rule and are counted apart, not held (./harness/world.ts,
-  // `Bot.hashes`): an operation of the server stamped with the tick itself, and the server's rest count of a craft
-  // standing on the ground. A solo flight is contact-free: every other difference is a fault, AND SO IS A TICK AT WHICH
-  // THE SERVER'S ISLAND FOLLOWED A MEMBER THROUGH A CONTACT (the third kind, builder 9: no member of a solo flight has
-  // another to touch, and the kind must hide nothing here).
-  if (r.hashesDifferent > 0) out.push(`${r.hashesDifferent} of ${r.hashesCompared} settled control ticks whose hash is not the server's, unexplained`);
-  if ((r.hashesInContact ?? 0) > 0) out.push(`${r.hashesInContact} settled control tick(s) at which the server followed a member through a contact, in a flight with nothing to touch`);
-  if (r.hashesCompared < 1000) out.push(`only ${r.hashesCompared} settled control ticks were compared`);
+  // THE REPLICA IS THE SERVER'S ISLAND at every settled tick by the comparison's law (./harness/compare.ts; ruling 4 of
+  // request netcode-client-17): every settled tick the server hashed is compared, the queued ones included, and a kind
+  // explains a named difference, never a tick. A solo flight is contact-free: a member in contact, or an assembly merged
+  // after one, is a fault here (no member of a solo flight has another to touch, and the kinds must hide nothing).
+  if (r.hashesDifferent > 0) out.push(`${r.hashesDifferent} of ${r.hashesCompared} settled ticks not the server's, unexplained: ${(r.hashesFirst ?? []).join(' | ')}`);
+  if ((r.hashesUnjudged ?? 0) > 0) out.push(`${r.hashesUnjudged} settled tick(s) not judged (the server's bytes no longer kept)`);
+  if ((r.hashesKinds?.inContact ?? 0) > 0 || (r.hashesKinds?.afterMerge ?? 0) > 0) out.push(`${r.hashesKinds!.inContact} settled tick(s) explained by a member in contact and ${r.hashesKinds!.afterMerge} by an assembly merged after one, in a flight with nothing to touch`);
+  if (r.hashesCompared < 1000) out.push(`only ${r.hashesCompared} settled ticks were compared`);
   return out;
 }
 

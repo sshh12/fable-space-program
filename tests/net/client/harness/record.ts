@@ -1,7 +1,7 @@
 /**
  * THE SERVER'S RECORD OF ITS ISLANDS, KEPT FROM A HOST'S TAPS (builder 16, for the rig: ./shard.ts): what every comparison of a
- * bot is made against (`WorldServer`'s `hashes`, `poses`, `islandParts`, `resting`, `contactTicks`, `welded`, `ended`,
- * `merges`, `inputQueuedAt`). THE SAME RULES AS `InProcessServer`'s own record (./server.ts `notePoses` and its taps), but for
+ * bot is made against (`WorldServer`'s `hashes`, `tickRecord`, `outcomes`, `poses`, `islandParts`, `contactTicks`, `welded`,
+ * `ended`, `merges`). THE SAME RULES AS `InProcessServer`'s own record (./server.ts `notePoses` and its taps), but for
  * the grid of the hashes: the harness's server hashes an island at its control ticks and where a pump of its own ends; the
  * rig cannot see where the shard's pass ends an island, so this record hashes AT EVERY TICK AN ISLAND STANDS AT (a superset:
  * a bot compares the ticks its ring holds that the record has). (`InProcessServer` keeps its own copy of these rules: moving it
@@ -12,22 +12,25 @@ import type { SimEvent } from '@/core/contracts/sim';
 import type { Island } from '@/sim/island';
 import type { UniverseHost } from '@/universe/host';
 import { carriedByInput } from '@/universe/messages';
+import { OutcomeLog, ServerTicks } from './compare';
 import type { ServerPose } from './server';
 
 export class IslandRecord {
   readonly hashes = new Map<string, string>();
   readonly poses = new Map<string, ServerPose>();
   poseSeconds = 30;
+  /** The islands at the ticks hashed, bytes and all (`WorldServer.tickRecord`): as many ticks as `hashes` keeps at most. */
+  readonly ticks = new ServerTicks(this.poseSeconds * TICKS_PER_SECOND * 2);
+  /** Every outcome the host's islands reported (`WorldServer.outcomes`; request netcode-client-16). */
+  readonly outcomes = new OutcomeLog();
   readonly islandParts = new Map<string, number>();
-  readonly resting = new Set<string>();
   readonly contactTicks = new Set<string>();
   readonly welded: { vesselId: string; tick: number; parts: number }[] = [];
   readonly ended: { vesselId: string; tick: number }[] = [];
   readonly merges: { islandId: string; vesselId: string; tick: number; afterContact: boolean }[] = [];
   readonly events: { tick: number; event: SimEvent }[] = [];
-  /** The inputs the islands took of a kind the operation carries, in the call and queued, and the spans a queued one waits in an island's queue. */
+  /** The inputs the islands took of a kind the operation carries, in the call and queued. */
   readonly inputsTaken = { atOnce: 0, queued: 0, byKind: {} as Record<string, number> };
-  readonly queuedSpans: { islandId: string; from: number; to: number }[] = [];
   /** The tick each island stood at when it took an input, by `<islandId>|<account>|<sequence>|<stamp>` (the rig's check of the wire's rule). */
   readonly takenAt = new Map<string, number>();
   private readonly membersOf = new Map<string, Map<string, number>>();
@@ -39,15 +42,10 @@ export class IslandRecord {
         if (!receipt.accepted) return;
         const h = host.islands.get(islandId);
         if (!h) return;
-        // (EVERY input the island queued waits in its queue - and its bytes - until its stamp: the gateway's levers and commands
-        // included, which the harness's server notes at its own gate, `noteQueued`; the rig sees them here, at the host.)
+        // (Where the island stood when it took the input: the rig's check of the route a carried input states.)
         const queued = input.tick > h.island.tick;
         this.takenAt.set(`${islandId}|${input.accountId}|${input.seq}|${input.tick}`, h.island.tick);
         if (this.takenAt.size > 8192) for (const k of [...this.takenAt.keys()].slice(0, 4096)) this.takenAt.delete(k);
-        if (queued) {
-          this.queuedSpans.push({ islandId, from: h.island.tick, to: input.tick });
-          if (this.queuedSpans.length > 4096) this.queuedSpans.splice(0, 2048);
-        }
         if (!carries || !carriedByInput(input)) return;
         const name = input.kind === 'command' ? `command ${input.command.kind}` : input.kind;
         this.inputsTaken.byKind[name] = (this.inputsTaken.byKind[name] ?? 0) + 1;
@@ -57,9 +55,10 @@ export class IslandRecord {
       advanced: (islandId) => {
         const h = host.islands.get(islandId);
         if (!h) return;
-        this.hashes.set(`${islandId}@${h.island.tick}`, h.island.hash());
+        this.hashes.set(`${islandId}@${h.island.tick}`, this.ticks.note(h.island));
         this.notePoses(h.island);
       },
+      ops: (islandId, ops) => this.outcomes.note(islandId, ops),
       events: (source, events) => {
         for (const event of events) {
           this.events.push({ tick: source.tick, event });
@@ -72,15 +71,6 @@ export class IslandRecord {
         }
       },
     });
-  }
-
-  /** True while an input waits in the island's queue at that tick (`InProcessServer.inputQueuedAt`). */
-  inputQueuedAt(islandId: string, tick: number): boolean {
-    for (let i = this.queuedSpans.length - 1; i >= 0; i--) {
-      const s = this.queuedSpans[i]!;
-      if (s.islandId === islandId && tick > s.from && tick <= s.to) return true;
-    }
-    return false;
   }
 
   /** `InProcessServer.notePoses`, rule for rule. */
@@ -108,14 +98,12 @@ export class IslandRecord {
     }
     this.islandParts.set(`${island.id}@${island.tick}`, parts);
     if (contact) this.contactTicks.add(`${island.id}@${island.tick}`);
-    if (island.members.some((m) => m.vessel.restTimer > 0)) this.resting.add(`${island.id}@${island.tick}`);
     const keep = this.poseSeconds * TICKS_PER_SECOND;
-    for (const set of [this.contactTicks, this.resting]) {
-      if (set.size <= keep * 2) continue;
-      let n = set.size - keep;
-      for (const k of set) {
+    if (this.contactTicks.size > keep * 2) {
+      let n = this.contactTicks.size - keep;
+      for (const k of this.contactTicks) {
         if (n-- <= 0) break;
-        set.delete(k);
+        this.contactTicks.delete(k);
       }
     }
     for (const map of [this.islandParts, this.hashes] as Map<string, unknown>[]) {

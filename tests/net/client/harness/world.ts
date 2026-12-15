@@ -17,18 +17,19 @@
  */
 import type { ControlInputs, PlayerCommands } from '@/core/contracts/controls';
 import type { DefLibrary } from '@/core/contracts/defs';
-import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type UniverseRules } from '@/core/contracts/net';
+import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type ServerMessage, type UniverseRules } from '@/core/contracts/net';
 import type { SimEvent, SimSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { NetSession, type NetSessionOptions, type NetStats } from '@/client/net';
-import { codecCopier, TOLERANCE } from '@/client/net/replica';
+import { codecCopier } from '@/client/net/replica';
 import { createLoopbackPair, injectTransport, ManualScheduler, roundTripProfile, type InjectedTransport, type InjectorProfile, type Transport } from '@/net';
 import { tickOfInstant } from '@/sim/clock';
-import { decodeIsland, islandHash } from '@/sim/island';
+import { islandHash } from '@/sim/island';
 import { scenarioOf } from '@/sim/island/start';
 import { v3 } from '@/core/math/vec3';
 import { loadLibrary } from '../../../../tools/sim/realWorld';
 import { flatTerrain } from '../../../unit/session/fixtures';
+import { judgeTick, KINDS, type KindCounts, type OutcomeLog, type ReportedOutcome, type ServerTick } from './compare';
 import { InProcessServer, type ServerPose } from './server';
 
 /**
@@ -54,15 +55,16 @@ export interface WorldServer {
   readonly poses: ReadonlyMap<string, ServerPose>;
   /** The parts every island held in all at every tick it stood at, by `<islandId>@<tick>`. */
   readonly islandParts: ReadonlyMap<string, number>;
-  /** The ticks at which a member counted its time at rest, and those at which the island followed a member through a contact, by `<islandId>@<tick>`. */
-  readonly resting: ReadonlySet<string>;
+  /** The server's island at a tick of `hashes`, bytes and all (what a comparison decodes where the hashes differ: ./compare.ts); undefined beyond the record's window. */
+  tickRecord(key: string): ServerTick | undefined;
+  /** Every outcome the islands reported, in order (request netcode-client-16: a tick one of them will still change is not settled). */
+  readonly outcomes: OutcomeLog;
+  /** The ticks at which the island followed a member through a contact, by `<islandId>@<tick>` (what the frames drew of it: `Bot.grind`). */
   readonly contactTicks: ReadonlySet<string>;
   /** What the islands did to their pieces (a member that gained parts, a vessel that ceased to be a member), and the hard docks. */
   readonly welded: readonly { vesselId: string; tick: number; parts: number }[];
   readonly ended: readonly { vesselId: string; tick: number }[];
   readonly merges: readonly { islandId: string; vesselId: string; tick: number; afterContact: boolean }[];
-  /** True while an input waits in the island's queue at that tick (its bytes hold it there; a replica's ring may not). */
-  inputQueuedAt(islandId: string, tick: number): boolean;
   /** The tick the island of the account's pilot's vessel stands at; -Infinity while the pilot has no vessel in an island. */
   pilotIslandTick(accountId: string): number;
 }
@@ -148,20 +150,28 @@ export class Bot {
   readonly events: { atMs: number; event: SimEvent }[] = [];
   readonly drawn: DrawnBounds = { ownCoasting: 0, ownThrusting: 0, otherCoasting: 0, otherThrusting: 0, compared: 0, uncompared: 0 };
   /**
-   * Control ticks whose hash was compared with the server's; those that differed WITH NO EXPLANATION (`different`,
-   * with the first few); and those that differ by rule and are counted apart: `atOperation` (an operation of the
-   * server is stamped with the tick itself), `resting` (the server counts a member's time at rest) and `inContact`
-   * (the server's island follows a member through a contact: held to the reconciliation tolerances, not to the bit;
-   * builder 9, found by the first hard dock flown over the wire, where two craft are in the pair pass's margin
-   * from before the latches meet), and `atEnter` (the replica's state of the tick is an island the server sent IN
-   * FLIGHT: its bytes are the server's island as it stood when it was encoded, after the inputs that reached it while
-   * it stood at that tick, and the server's hash of the tick was taken when it came there, before them; builder 10,
-   * found when the replay by the schedule had cleared every other tick of the two pilots: Bob's island of Ann's first
-   * undock held her five commands queued, the server's hash of that tick none), and `afterMerge` (on the stated-pose
-   * stream, an assembly a hard dock merged from two members held to the tolerances, within them: `afterMerge`, with the
-   * largest offsets it was found at): `compare`.
+   * THE REPLICA AGAINST THE SERVER's ISLAND AT EVERY SETTLED TICK THE SERVER HASHED (`compare`; THE LAW is ./compare.ts's, the
+   * lead's ruling 4 of request netcode-client-17): `compared` every one of them (the ticks at which an input waits in either
+   * queue included); `equal` those that are the server's (by hash, or in the replicated form); `different` those at which
+   * something differs that no kind names (with the first few, the tick and what differs: `first`); `kinds` the ticks at which
+   * each kind named a difference (a tick may count under more than one; every kind has a ceiling per flight that the case
+   * flying it holds, `holdComparison`); `unjudged` settled ticks whose server bytes were no longer kept (held at 0);
+   * `unsettled` ticks the flight ended on before an outcome stamped at or before them reached the session (never compared);
+   * `afterMergeLargest` the largest offsets of an assembly explained as `afterMerge`; `byWhat` the unexplained ticks by what
+   * differs (the names and numbers left out), each with its first tick and its count.
    */
-  readonly hashes = { compared: 0, different: 0, atOperation: 0, resting: 0, inContact: 0, atEnter: 0, afterMerge: 0, afterMergeLargest: { position: 0, velocity: 0 }, queued: 0, first: [] as string[] };
+  readonly hashes = { compared: 0, equal: 0, different: 0, kinds: Object.fromEntries(KINDS.map((k) => [k, 0])) as KindCounts, unjudged: 0, unsettled: 0, afterMergeLargest: { position: 0, velocity: 0 }, first: [] as string[], byWhat: new Map<string, { first: string; count: number }>() };
+  /**
+   * WHAT REACHED THE SESSION OF THE ISLANDS' OUTCOMES (request netcode-client-16): the stamps of every `outcome` operation its
+   * stream handed it, by island number and member, read where the session takes a message (before its gate, its replica or a
+   * test's tap on either acts on it); the outcomes the server's islands reported that are not settled for this bot yet
+   * (`pendingOutcomes`, read from `WorldServer.outcomes` after `outcomesRead`); and the spans of a member whose outcome the
+   * session's budget replaced by a later one (`replacedSpans`: the member from `from` to before `to`).
+   */
+  private readonly delivered = new Map<number, Map<string, number[]>>();
+  private pendingOutcomes: ReportedOutcome[] = [];
+  private outcomesRead = 0;
+  private replacedSpans: { islandId: string; vesselId: string; from: number; to: number }[] = [];
   /**
    * THE PIECES ON SCREEN, HELD AGAINST THE SERVER'S ISLAND AT THE SAME TICK (review 1, finding 5: on the simulation
    * with the pile, contact-docking's 57c41887, a server WELD was counted as "pieces rejoined" and a weld the
@@ -270,6 +280,24 @@ export class Bot {
       canonicalCut: world.server.cut,
       ...world.botOptions(accountId),
     });
+    // (Every message the session takes passes its `receive` once, and once more if its gate held it: each is noted once.)
+    const session = this.session as unknown as { receive(m: ServerMessage): void };
+    const receive = session.receive.bind(this.session);
+    const seen = new WeakSet<object>();
+    session.receive = (m: ServerMessage): void => {
+      if (!seen.has(m)) {
+        seen.add(m);
+        if (m.type === 'islandOp' && m.body.op === 'outcome') {
+          let byMember = this.delivered.get(m.island);
+          if (!byMember) this.delivered.set(m.island, (byMember = new Map()));
+          const stamps = byMember.get(m.vesselId);
+          if (!stamps) byMember.set(m.vesselId, [m.tick]);
+          else if (stamps[stamps.length - 1]! <= m.tick) stamps.push(m.tick);
+          else stamps.splice(stamps.findIndex((t) => t > m.tick), 0, m.tick);
+        }
+      }
+      receive(m);
+    };
   }
 
   get stats(): NetStats {
@@ -460,85 +488,109 @@ export class Bot {
     // guess of the input's route until the answer comes. Half a second was not always enough: the touchdown at rtt300 with
     // stalls compared ..904 12 ms before the answer to three lever samples the server had applied at once at ..920 after a
     // stall, and the replica's ..904 was the server's to the bit once they were answered.)
-    const settled = Math.min(Math.min(serverTick, replica.tick) - (final ? 0 : (TICKS_PER_SECOND / 2) * this.fast.rate), replica.unansweredFrom);
+    // (AND NOT AT OR AFTER THE STAMP OF AN OUTCOME THAT HAS NOT REACHED THE SESSION, request netcode-client-16: when it arrives
+    // the replica rolls back to its stamp - unless its budget replaced it by a later one of the member, `outcomesWaitFrom`.)
+    const reach = Math.min(serverTick, replica.tick) - (final ? 0 : (TICKS_PER_SECOND / 2) * this.fast.rate);
+    const settled = Math.min(reach, replica.unansweredFrom, this.outcomesWaitFrom(server, replica) - 1);
+    const islandId = replica.islandId;
     for (const t of ticks) {
       // (Every state the ring holds that the server hashed: the ticks of the grid its frames are made on.)
       if (t <= this.hashedThrough || t > settled) continue;
-      const theirs = server.hashes.get(`${replica.islandId}@${t}`);
+      const key = `${islandId}@${t}`;
+      const theirs = server.hashes.get(key);
       if (theirs === undefined) continue;
       this.hashedThrough = t;
-      // (While an input waits in the server island's queue its bytes hold it; the replica's hold its own copy at other ticks.)
-      if (server.inputQueuedAt(replica.islandId, t) || replica.ownQueuedAt(t)) {
-        this.hashes.queued++;
+      this.hashes.compared++;
+      const mine = replica.bytesAt(t)!;
+      if (islandHash(mine) === theirs) {
+        this.hashes.equal++;
         continue;
       }
-      this.hashes.compared++;
-      if (islandHash(replica.bytesAt(t)!) !== theirs) {
-        // WHAT A DIFFERENCE IS (review 1, finding 11: the count was recorded, asserted nowhere, and nobody had said what
-        // the ticks were; traced by builder 8 on the 18 solo flights). Two kinds are not the replica's to match:
-        // AN OPERATION STAMPED WITH THE TICK ITSELF (the ring's state of a tick is of before anything stamped with it,
-        // the server's hash of after what its host did to the island there: a member it took out between two passes),
-        // and THE SERVER'S REST COUNT (a craft standing on the ground counts its time at rest towards 'asleep', a
-        // threshold outcome a predicting island never counts: the bytes differ by that one timer). Anything else is
-        // a replica that is not the server's island.
-        if (replica.opAt(t)) this.hashes.atOperation++;
-        else if (server.resting.has(`${replica.islandId}@${t}`)) this.hashes.resting++;
-        // (A MEMBER FOLLOWED THROUGH A CONTACT is the server's within the reconciliation tolerances, not to the bit: the
-        // island's own word, `Island.contactTolerance`. What it is held to there is the poses' comparison, `grind`.)
-        else if (server.contactTicks.has(`${replica.islandId}@${t}`)) this.hashes.inContact++;
-        // (The state of the tick is the island the server sent at it: of a later instant of that tick than its hash.)
-        else if (replica.enteredAt(t)) this.hashes.atEnter++;
-        // (AN ASSEMBLY MERGED FROM TWO MEMBERS HELD TO THE TOLERANCES, on the stated-pose stream: within them, the rest exact.)
-        else if (this.afterMerge(server, replica, t)) this.hashes.afterMerge++;
-        else {
-          this.hashes.different++;
-          if (this.hashes.first.length < 5) this.hashes.first.push(`${replica.islandId}@${t}`);
-        }
+      const record = server.tickRecord(key);
+      if (!record) {
+        this.hashes.unjudged++;
+        if (this.hashes.first.length < 5) this.hashes.first.push(`${key}: NOT JUDGED (the server's bytes of the tick are no longer kept)`);
+        continue;
       }
+      const j = judgeTick({ deps: replica.deps, tick: t, server: record, mine, ops: replica.appliedAt(t), entered: replica.enteredAt(t), replaced: this.replacedAt(islandId, t), merged: this.mergedAt(server, replica, t) }, this.hashes.first.length < 5);
+      if (j.equal) {
+        this.hashes.equal++;
+        continue;
+      }
+      if (j.unexplained.length > 0) {
+        this.hashes.different++;
+        if (this.hashes.first.length < 5) this.hashes.first.push(`${key}: ${j.unexplained.slice(0, 4).join('; ')}`);
+        // (By what differs, the numbers left out: the first tick and the count of each, so that a finding that begins later than
+        // another's first ticks is seen with its own first tick.)
+        const what = j.unexplained.map((s) => s.replace(/"[^"]*"/g, '"_"').replace(/[-+]?\d[\d.e+-]*/g, '#').slice(0, 120)).join('; ').slice(0, 240);
+        const c = this.hashes.byWhat.get(what);
+        if (c) c.count++;
+        else if (this.hashes.byWhat.size < 12) this.hashes.byWhat.set(what, { first: `${key}: ${j.unexplained.slice(0, 2).join('; ').slice(0, 300)}`, count: 1 });
+        continue;
+      }
+      for (const k of j.kinds) this.hashes.kinds[k]++;
+      if (j.merge) this.hashes.afterMergeLargest = { position: Math.max(this.hashes.afterMergeLargest.position, j.merge.position), velocity: Math.max(this.hashes.afterMergeLargest.velocity, j.merge.velocity) };
     }
+    // (The flight's end: the ring's hashed ticks the server stood at that an outcome not yet arrived left unsettled.)
+    if (final) for (const t of ticks) if (t > this.hashedThrough && t <= reach && server.hashes.has(`${islandId}@${t}`)) this.hashes.unsettled++;
+  }
+
+  /**
+   * REQUEST netcode-client-16: the earliest stamp, at or after the island the replica was sent, of an outcome its island
+   * reported that HAS NOT REACHED THE SESSION and that no later outcome of the same member has overtaken (Infinity: none) -
+   * every tick from it waits. An outcome a later one of its member overtook was REPLACED in the session's budget (the stream
+   * is ordered, and a later outcome of a member takes the place of one that still waits): its member's ticks from its stamp
+   * to before the later one's are not the replica's to match (`replacedSpans`, the kind `outcomeReplaced`).
+   */
+  private outcomesWaitFrom(server: WorldServer, replica: NetSession['replica']): number {
+    for (const o of server.outcomes.since(this.outcomesRead)) {
+      this.outcomesRead = o.seq;
+      if (o.islandId === replica.islandId) this.pendingOutcomes.push(o);
+    }
+    const byMember = replica.islandNumber === null ? undefined : this.delivered.get(replica.islandNumber);
+    const entry = replica.entryTick;
+    let from = Infinity;
+    const still: ReportedOutcome[] = [];
+    for (const o of this.pendingOutcomes) {
+      // (Of another island, or in the island that was sent: nothing this replica waits for.)
+      if (o.islandId !== replica.islandId || o.tick <= entry) continue;
+      const stamps = byMember?.get(o.vesselId);
+      if (stamps?.includes(o.tick)) continue;
+      const later = stamps?.find((t) => t > o.tick);
+      if (later !== undefined) {
+        this.replacedSpans.push({ islandId: o.islandId, vesselId: o.vesselId, from: o.tick, to: later });
+        continue;
+      }
+      if (o.tick < from) from = o.tick;
+      still.push(o);
+    }
+    this.pendingOutcomes = still;
+    if (this.replacedSpans.length > 0) this.replacedSpans = this.replacedSpans.filter((s) => s.to > this.hashedThrough);
+    return from;
+  }
+
+  /** The members whose outcome the session's budget replaced, at `tick` (`outcomesWaitFrom`). */
+  private replacedAt(islandId: string, tick: number): ReadonlySet<string> {
+    const out = new Set<string>();
+    for (const s of this.replacedSpans) if (s.islandId === islandId && s.from <= tick && tick < s.to) out.add(s.vesselId);
+    return out;
   }
 
   /**
    * THE KIND `afterMerge` (the lead's decision of 2026-12-08 on builder 10's finding): ON THE STATED-POSE STREAM a member
    * the server follows through a contact is held by a replica to the reconciliation tolerances (its stated poses are
    * corrected only beyond them), and an assembly a hard dock merges from two such copies inherits what they were off by.
-   * A settled tick is of this kind when it is the stream's (not the compact one, whose state forms make the copies the
+   * A settled tick may be of this kind when it is the stream's (not the compact one, whose state forms make the copies the
    * server's), an assembly of the island was merged before it from members the server followed through a contact
-   * (`InProcessServer.merges`), no whole state of the island has been sent since (`enteredSince`), THAT ASSEMBLY'S
-   * POSITION AND VELOCITY ARE WITHIN THE TOLERANCES OF THE SERVER'S (`TOLERANCE`) AND EVERY OTHER MEMBER'S ARE THE
-   * SERVER'S EXACTLY. The largest offsets are kept (`afterMergeLargest`). Anything else stays unexplained.
+   * (`InProcessServer.merges`) and no whole state of the island has been sent since (`enteredSince`): that assembly is
+   * then judged by the island's bytes (./compare.ts: its pose within `TOLERANCE`, nothing else of it differing; every other
+   * member and item to the bit). The assembly's id, or null.
    */
-  private afterMerge(server: WorldServer, replica: NetSession['replica'], t: number): boolean {
-    if (server.contact.compact) return false;
+  private mergedAt(server: WorldServer, replica: NetSession['replica'], t: number): string | null {
+    if (server.contact.compact) return null;
     let merge: WorldServer['merges'][number] | null = null;
     for (const m of server.merges) if (m.islandId === replica.islandId && m.tick < t && m.afterContact && (merge === null || m.tick > merge.tick)) merge = m;
-    if (merge === null || replica.enteredSince(merge.tick)) return false;
-    // (A scratch island with a terrain policy of its own: nothing of the live island's ground is held or let go by it.)
-    const d = replica.deps;
-    const mine = decodeIsland({ defs: d.defs, system: d.system, terrain: d.terrain, rules: d.rules, ...(d.resolver ? { resolver: d.resolver } : {}), ...(d.ground ? { ground: d.ground } : {}) }, replica.bytesAt(t)!, { mode: 'predict' });
-    try {
-      let found = false;
-      let dr = 0;
-      let dv = 0;
-      for (const m of mine.members) {
-        const theirs = server.poses.get(`${m.vessel.id}@${t}`);
-        const s = mine.stateOf(m.vessel.id);
-        if (!theirs || !s) return false;
-        const r = v3.dist(theirs.r, s.r);
-        const v = v3.dist(theirs.v, s.v);
-        if (m.vessel.id === merge.vesselId) {
-          if (r > TOLERANCE.position || v > TOLERANCE.velocity) return false;
-          found = true;
-          dr = r;
-          dv = v;
-        } else if (r !== 0 || v !== 0) return false;
-      }
-      if (!found) return false;
-      this.hashes.afterMergeLargest = { position: Math.max(this.hashes.afterMergeLargest.position, dr), velocity: Math.max(this.hashes.afterMergeLargest.velocity, dv) };
-      return true;
-    } finally {
-      mine.dispose();
-    }
+    return merge === null || replica.enteredSince(merge.tick) ? null : merge.vesselId;
   }
 
   private serverIslandTick(): number {
@@ -549,6 +601,37 @@ export class Bot {
   get socket(): InjectedTransport {
     return this.link[this.link.length - 1]!;
   }
+}
+
+/**
+ * AN OPEN FINDING THE COMPARISON's LAW SURFACED IN A CASE, HELD AT ITS MEASURED COUNT (it is not explained: the lead has it with
+ * its first tick and what differs, and a cure takes it to 0): the most unexplained ticks the case allows, and the finding in words.
+ */
+export interface OpenFinding {
+  most: number;
+  finding: string;
+}
+
+/** A bot's comparison in one line (`Bot.hashes`): what was compared, what differs unexplained with the first few, each kind. */
+export function comparisonLine(bot: Bot): string {
+  const h = bot.hashes;
+  const byWhat = [...h.byWhat.values()].map((x) => `${x.count} from ${x.first}`);
+  return `compared ${h.compared} (equal ${h.equal}), UNEXPLAINED ${h.different}${byWhat.length > 0 ? ` BY WHAT DIFFERS {${byWhat.join(' || ')}}` : ''}; kinds ${JSON.stringify(h.kinds)}; unjudged ${h.unjudged}, unsettled ${h.unsettled}`;
+}
+
+/**
+ * THE LAW HELD FOR ONE BOT's FLIGHT (ruling 4 of request netcode-client-17): at least `least` settled ticks compared, NOTHING
+ * UNEXPLAINED, NOTHING UNJUDGED, and EVERY KIND AT OR UNDER THE CEILING THE CASE STATES FOR THE FLIGHT (a kind that may
+ * explain without bound explains everything: each is stated, `KindCounts`). The faults in words; empty: held.
+ */
+export function holdComparison(bot: Bot, ceilings: KindCounts, least: number, open: OpenFinding | null = null): string[] {
+  const h = bot.hashes;
+  const out: string[] = [];
+  if (h.compared < least) out.push(`${bot.accountId}: only ${h.compared} settled ticks compared (at least ${least})`);
+  if (h.different > (open?.most ?? 0)) out.push(`${bot.accountId}: ${h.different} settled tick(s) not the server's, unexplained${open ? ` (beyond the open finding's ${open.most}: ${open.finding})` : ''}: ${h.first.join(' | ')}`);
+  if (h.unjudged > 0) out.push(`${bot.accountId}: ${h.unjudged} settled tick(s) not judged`);
+  for (const k of KINDS) if (h.kinds[k] > ceilings[k]) out.push(`${bot.accountId}: ${h.kinds[k]} tick(s) of the kind ${k}, over its ceiling ${ceilings[k]} for this flight`);
+  return out;
 }
 
 export interface WorldOptions {

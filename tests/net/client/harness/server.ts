@@ -26,6 +26,7 @@ import { UniverseHost, type SeatInput } from '@/universe/host';
 import { MemoryStorage } from '@/universe/memory';
 import { carriedByInput, clockMessageOf, commandResultOf, controlsOfWire, HostMessages, islandNumber, timeResultOf, type SessionKey } from '@/universe/messages';
 import { Universe } from '@/universe/universe';
+import { OutcomeLog, ServerTicks, type ServerTick } from './compare';
 
 export interface ServerOptions {
   defs: DefLibrary;
@@ -182,8 +183,16 @@ export class InProcessServer implements ServerHost {
   poseSeconds = 30;
   /** How many parts every island held in all at every tick it stood at, by `<islandId>@<tick>` (a bot's picture holds no fewer: no part the server has may be missing from it). */
   readonly islandParts = new Map<string, number>();
-  /** The ticks at which a member of an island was counting its time at rest on the server (`<islandId>@<tick>`): its hash there is not a predicting replica's (`Bot.hashes.resting`). */
+  /**
+   * The ticks at which a member of an island was counting its time at rest on the server (`<islandId>@<tick>`). No kind of
+   * the client's comparison any more (`Bot.compare`: since contact-docking's 7a2cd117 a predicting island counts the rest by
+   * the server's rule, and the comparison's law names no rest count); read by tests/unit/net/wreckStream.test.ts.
+   */
   readonly resting = new Set<string>();
+  /** The server's islands at the ticks it hashed, bytes and all, and the members it held to a contact tolerance there (`WorldServer.tickRecord`): the newest 2 x `poseSeconds` of ticks. */
+  private readonly ticks = new ServerTicks(this.poseSeconds * TICKS_PER_SECOND * 2);
+  /** Every outcome the host's islands reported (`WorldServer.outcomes`; request netcode-client-16). */
+  readonly outcomes = new OutcomeLog();
   /**
    * The ticks at which the server's island FOLLOWED A MEMBER THROUGH A CONTACT (`<islandId>@<tick>`; `Island.inContact`,
    * read as `contactTolerance` beside each pose): a replica holds such a member as it stepped it alone, the server's
@@ -328,9 +337,11 @@ export class InProcessServer implements ServerHost {
         if (!h) return;
         const island = h.island;
         // (Its control ticks, and the ticks of its residue at which a pump ends: the grid its frames are made on, which is the grid a replica's ring holds.)
-        if (island.tick % 4 === 0 || island.tick % 4 === this.pumpResidue.get(islandId)) this.hashes.set(`${islandId}@${island.tick}`, island.hash());
+        if (island.tick % 4 === 0 || island.tick % 4 === this.pumpResidue.get(islandId)) this.hashes.set(`${islandId}@${island.tick}`, this.ticks.note(island));
         this.notePoses(island);
       },
+      // (What a session's stream is offered of the island's outcomes: a tick one of them will still change is not settled, `Bot.compare`.)
+      ops: (islandId, ops) => this.outcomes.note(islandId, ops),
       events: (source, events) => {
         for (const event of events) {
           this.events.push({ tick: source.tick, event });
@@ -395,8 +406,6 @@ export class InProcessServer implements ServerHost {
         this.contactTicks.delete(k);
       }
     }
-    // (THE SERVER'S REST COUNT: a member that stands on the ground with nothing firing counts its time at rest towards
-    // 'asleep', a threshold outcome. A predicting island does not count: at these ticks its bytes are not the server's.)
     if (island.members.some((m) => m.vessel.restTimer > 0)) this.resting.add(`${island.id}@${island.tick}`);
     if (this.resting.size > this.poseSeconds * TICKS_PER_SECOND * 2) {
       let n = this.resting.size - this.poseSeconds * TICKS_PER_SECOND;
@@ -471,6 +480,11 @@ export class InProcessServer implements ServerHost {
       this.lost(null, gate.driver);
       gate.transport.close(1001, 'the gateway stopped');
     }
+  }
+
+  /** The server's island at a tick it hashed, by `<islandId>@<tick>` (`WorldServer.tickRecord`). */
+  tickRecord(key: string): ServerTick | undefined {
+    return this.ticks.get(key);
   }
 
   /** The tick the island of the account's pilot's vessel stands at; -Infinity while the pilot has no vessel in an island (`WorldServer`). */
@@ -728,7 +742,10 @@ export class InProcessServer implements ServerHost {
     if (this.queuedSpans.length > 4096) this.queuedSpans.splice(0, 2048);
   }
 
-  /** True when an input stood in the island's queue at `tick` (`queuedSpans`). */
+  /**
+   * True when an input stood in the island's queue at `tick` (`queuedSpans`). The client's comparison compares the queue by its
+   * inputs since builder 19 (./compare.ts, kind `queued`) and does not read this; tests/unit/net/wreckStream.test.ts does.
+   */
   inputQueuedAt(islandId: string, tick: number): boolean {
     for (let i = this.queuedSpans.length - 1; i >= 0; i--) {
       const s = this.queuedSpans[i]!;

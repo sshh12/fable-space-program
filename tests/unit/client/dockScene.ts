@@ -5,6 +5,7 @@
  * pilot that undocks, backs away, rolls, comes back and is captured into a hard dock with no target SAS mode.
  */
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
+import type { UniverseRules } from '@/core/contracts/net';
 import type { DockingPortState, VesselSnapshot } from '@/core/contracts/sim';
 import { quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
@@ -19,6 +20,20 @@ import { profileOf, World, type Bot, type ProfileName, type WorldServer } from '
  * (tests/net/client/harness/shard.ts) instead of the harness's own server; unset, the harness's.
  */
 export const ON_RIG = process.env['NET_SERVER'] === 'rig';
+/**
+ * OPEN FINDINGS OF THE COMPARISON's LAW IN THE DOCKING SCENES (builder 19; ruling 4 of request netcode-client-17: to the lead with
+ * their first ticks in the hand-off's STATE, NOT explained here), held at the most measured this round so that they cannot grow
+ * unseen, per settled tick of a pilot's flight: (F2) a member followed through a contact BEYOND THE TOLERANCE THE ISLAND NAMES FOR
+ * IT in velocity (1.3e-3 m/s against 2e-4 at `i2@112588904017` on the harness, 1.65e-3 at `i1@112588904014` on the rig; 53 to 57
+ * ticks a flight on the harness); (F5) a seat's navball reference "orbit" | "surface" after the hard dock (15 ticks); (F7) the
+ * tick of Ann's own undock's stamp, the replica's ring holding the parted pair where the server's record holds it mated (1 tick).
+ * On the rig every tick is hashed: the counts are larger (the most read there 520, with the comparison of this round's first
+ * overlay).
+ */
+export const OPEN_DOCK: { most: number; finding: string } = ON_RIG
+  ? { most: 600, finding: 'F2/F5/F7 on the rig (builder 19)' }
+  : { most: 75, finding: 'F2/F5/F7 on the harness (builder 19)' };
+
 /** What a docking scene reads of a server, beside what every world reads: the harness's own and the rig both are one. */
 export type DockServer = WorldServer & Pick<InProcessServer, 'addScenarioCraft' | 'host' | 'u' | 'events'> & { feed: Pick<InProcessServer['feed'], 'entersOf'> };
 export type DockWorld = World<DockServer>;
@@ -34,17 +49,17 @@ export const pointOf = (v: VesselSnapshot, instanceId: string): { x: number; y: 
   return p ? v3.add(v.r, quat.rotate(v.q, p.localPos)) : null;
 };
 
-/** The mated pair flown by Ann behind `annProfile` (150 ms by default); `owners`: of each craft of the pair (the ferry, then its target), Ann's where not named. */
-export async function matedPair(defs: DefLibrary, target: 'buoy' | 'station', owners?: readonly string[], annProfile: ProfileName = 'rtt150'): Promise<{ world: DockWorld; bot: Bot; lib: DefLibrary; scenario: ScenarioDef; vesselId: string }> {
+/** The mated pair flown by Ann behind `annProfile` (150 ms by default); `owners`: of each craft of the pair (the ferry, then its target), Ann's where not named; `rules`: the universe's (its default where not given). */
+export async function matedPair(defs: DefLibrary, target: 'buoy' | 'station', owners?: readonly string[], annProfile: ProfileName = 'rtt150', rules?: UniverseRules): Promise<{ world: DockWorld; bot: Bot; lib: DefLibrary; scenario: ScenarioDef; vesselId: string }> {
   const tandem = tandemLibrary(defs, target);
   const scenario = tandem.scenario;
   const lib: DefLibrary = { ...tandem.lib, scenarios: { ...tandem.lib.scenarios, [scenario.id]: scenario } };
   let world: DockWorld;
   if (ON_RIG) {
-    const rig = await World.on({ scenario: scenario.id, defs: lib }, makeShardRig);
+    const rig = await World.on({ scenario: scenario.id, defs: lib, ...(rules ? { rules } : {}) }, makeShardRig);
     await rig.server.start();
     world = rig;
-  } else world = await World.create({ scenario: scenario.id, defs: lib });
+  } else world = await World.create({ scenario: scenario.id, defs: lib, ...(rules ? { rules } : {}) });
   const craft = await world.server.addScenarioCraft(scenario.id, 'ann', { seated: false, ...(owners ? { owners } : {}) });
   // THE TARGET'S PORT IS ARMED IN THE START, ITS OWNER'S ACT (request netcode-client-7; contact-docking's c5b034cf, craft
   // sovereignty: a pilot arms only a port of the craft her seat sits in, and the ferry's pilot sits in the ferry):

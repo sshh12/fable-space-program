@@ -12,7 +12,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { ControlInputs } from '@/core/contracts/controls';
-import { PROFILE_NAMES, profileOf, World, type Bot, type BotPilot, type ProfileName } from '../../net/client/harness/world';
+import { comparisonLine, PROFILE_NAMES, profileOf, World, type Bot, type BotPilot, type ProfileName } from '../../net/client/harness/world';
 
 const neutral = (throttle: number, pitch = 0): ControlInputs => ({ pitch, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle });
 
@@ -50,7 +50,7 @@ describe('a NetSession bot flies the first half minute of an ascent against the 
       const { world, bot } = await fly(profile, 30);
       const stats = bot.stats;
       const stalls = profile.endsWith('-stalls');
-      const summary = `${profile}: rtt ${stats.rttMs?.toFixed(0)} ms, lead ${stats.leadMs.toFixed(0)} ms, margin ${stats.inputMarginMs?.toFixed(1)} ms; ${stats.corrections.count} corrections (max ${(stats.corrections.maxSize * 1000).toFixed(3)} mm), ${stats.retimed} re-timed inputs, ${stats.rollbacks} rollbacks (deepest ${stats.deepestRollback} ticks, ${stats.replayTicks} ticks replayed), ${stats.poseCorrections} pose corrections, ${stats.slowChecked} islandSlow compared (${stats.slowDiffered} values differed), ${stats.checksumMismatches} checksums differed, ${stats.enters} islandEnter, ${stats.resyncsAsked} resyncs ${JSON.stringify(stats.resyncReasons)}; hashes ${bot.hashes.compared - bot.hashes.different}/${bot.hashes.compared} (${bot.hashes.queued} with an input queued; first different ${bot.hashes.first.join(' ')}); drawn own coasting ${bot.drawn.ownCoasting.toExponential(2)} m, thrusting ${bot.drawn.ownThrusting.toExponential(2)} m over ${bot.drawn.compared} member-frames (${bot.drawn.uncompared} not compared); reversals ${stats.reversals} ${JSON.stringify(stats.reversalKeys)}`;
+      const summary = `${profile}: rtt ${stats.rttMs?.toFixed(0)} ms, lead ${stats.leadMs.toFixed(0)} ms, margin ${stats.inputMarginMs?.toFixed(1)} ms; ${stats.corrections.count} corrections (max ${(stats.corrections.maxSize * 1000).toFixed(3)} mm), ${stats.retimed} re-timed inputs, ${stats.rollbacks} rollbacks (deepest ${stats.deepestRollback} ticks, ${stats.replayTicks} ticks replayed), ${stats.poseCorrections} pose corrections, ${stats.slowChecked} islandSlow compared (${stats.slowDiffered} values differed), ${stats.checksumMismatches} checksums differed, ${stats.enters} islandEnter, ${stats.resyncsAsked} resyncs ${JSON.stringify(stats.resyncReasons)}; hashes ${comparisonLine(bot)}; drawn own coasting ${bot.drawn.ownCoasting.toExponential(2)} m, thrusting ${bot.drawn.ownThrusting.toExponential(2)} m over ${bot.drawn.compared} member-frames (${bot.drawn.uncompared} not compared); reversals ${stats.reversals} ${JSON.stringify(stats.reversalKeys)}`;
       console.log(summary);
       // It flew: the craft left the pad, and the server's island is where the replica is.
       const lifted = world.server.events.some((e) => e.event.type === 'stageFired');

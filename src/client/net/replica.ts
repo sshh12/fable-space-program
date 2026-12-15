@@ -2517,10 +2517,9 @@ export class PredictingReplica {
       if (i === undefined || i.kind !== 'seat' || i.accountId !== accountId || !i.aboard) return;
       if (best === null || i.tick >= best.tick) best = { tick: i.tick, vesselId: i.vesselId };
     };
-    // (THE ISLAND'S QUEUE IS ITS STATE - the codec carries it, an island sent before a seat's stamp holds the seat there - and the
-    // `Island` interface offers no reader of it: the island's own field is read, as it stands; request contact-docking-22 asks
-    // for the reader.)
-    for (const i of (island as unknown as { readonly queue?: readonly IslandInput[] }).queue ?? []) take(i);
+    // (THE ISLAND'S QUEUE IS ITS STATE - the codec carries it, an island sent before a seat's stamp holds the seat there: read by
+    // `Island.queued()`, contact-docking's 0b2e11a2, request contact-docking-22 item 1.)
+    for (const i of island.queued()) take(i);
     for (const m of this.ops) if (m.body.op === 'input') take(this.inputOf.get(m));
     return best;
   }
@@ -2534,6 +2533,38 @@ export class PredictingReplica {
   opAt(tick: number): boolean {
     for (const m of this.ops) if (m.tick === tick) return true;
     return false;
+  }
+
+  /**
+   * WHAT THE REPLICA APPLIES AT `tick` ITSELF, in the order it applies it (`applyAt`): the server's operations stamped with it
+   * and the carried inputs its server took in the call there, as the log holds them, then the pilot's own inputs applied at
+   * once there (the server's second route). Each as an island takes it: an operation (`applyReported`) or an input
+   * (`applyInput`); none this client cannot read; no carried input the server queued (the island's queue holds it). The ring's
+   * state of the tick is of before all of it (`bytesAt`): what a comparison applies to it to hold it against the server's island
+   * of the same tick (tests/net/client/harness/compare.ts, ruling 4 of request netcode-client-17). A read.
+   */
+  appliedAt(tick: number): ({ op: AppliedOp } | { input: IslandInput })[] {
+    const out: ({ op: AppliedOp } | { input: IslandInput })[] = [];
+    for (const m of this.ops) {
+      if (m.tick !== tick || m.body.op === 'stepped') continue;
+      if (m.body.op === 'input') {
+        const input = this.inputOf.get(m);
+        if (input && !this.queuedCarried.has(m)) out.push({ input });
+        continue;
+      }
+      const body = this.bodyOf(m);
+      if (body !== null) out.push({ op: { tick: m.tick, vesselId: m.vesselId, body, checksum: m.checksum } });
+    }
+    for (const e of this.own) {
+      if (e.pending) continue;
+      if (e.late === tick || (e.late === null && e.stamp === tick && this.arrivedAtStamp(e))) out.push({ input: { ...e.input, tick, accountId: this.accountId, seq: e.order } as IslandInput });
+    }
+    return out;
+  }
+
+  /** The tick of the island the server sent last (`enter`); -Infinity before the first. */
+  get entryTick(): number {
+    return this.enteredTick;
   }
 
   /** The ticks the ring holds, ascending. */

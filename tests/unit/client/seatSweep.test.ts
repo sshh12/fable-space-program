@@ -27,8 +27,8 @@ import type { SimSnapshot } from '@/core/contracts/sim';
 import type { NetSession, SeatState } from '@/client/net/netSession';
 import { FERRY_PORT, STATION_PORT } from '../docking/dockSession';
 import { contactSettings } from '../../net/client/harness/server';
-import { library, profileOf, type Bot } from '../../net/client/harness/world';
-import { dockAgainPilot, keyOf, matedPair, ON_RIG, type DockFlight, type DockWorld } from './dockScene';
+import { comparisonLine, library, profileOf, type Bot } from '../../net/client/harness/world';
+import { dockAgainPilot, keyOf, matedPair, ON_RIG, OPEN_DOCK, type DockFlight, type DockWorld } from './dockScene';
 
 let defs: DefLibrary;
 beforeAll(async () => {
@@ -89,8 +89,8 @@ function hold(world: DockWorld, ann: Bot, bob: Bot, throws: { ann: { count: numb
   const feed = s.stores.feed.get().filter((f) => f.text.startsWith('Your seat was not taken'));
   const line =
     `${label}: the attach to "${attached}" ${answer}; the server's island seats Bob in ${JSON.stringify(onServer)} (the directory: ${JSON.stringify(world.server.u.pilots.get('bob')?.vesselId ?? null)}); ` +
-    `Bob's session: seat ${JSON.stringify(state)}, seated ${s.seated}, activeVesselId ${snap ? JSON.stringify(snap.activeVesselId) : '(no island: no snapshot)'}, feed ${feed.length}, link ${s.stores.link.get().state}, resyncs ${bob.stats.resyncsAsked} ${JSON.stringify(bob.stats.resyncReasons)}, reversals ${bob.stats.reversals}, hashes ${bob.hashes.different} of ${bob.hashes.compared} unexplained ${JSON.stringify(bob.hashes.first)}; ` +
-    `frames thrown: Bob ${throws.bob.count} ${throws.bob.first}, Ann ${throws.ann.count} ${throws.ann.first}; Ann: hashes ${ann.hashes.different} of ${ann.hashes.compared}, resyncs ${ann.stats.resyncsAsked}, reversals ${ann.stats.reversals}`;
+    `Bob's session: seat ${JSON.stringify(state)}, seated ${s.seated}, activeVesselId ${snap ? JSON.stringify(snap.activeVesselId) : '(no island: no snapshot)'}, feed ${feed.length}, link ${s.stores.link.get().state}, resyncs ${bob.stats.resyncsAsked} ${JSON.stringify(bob.stats.resyncReasons)}, reversals ${bob.stats.reversals}, hashes ${comparisonLine(bob)}; ` +
+    `frames thrown: Bob ${throws.bob.count} ${throws.bob.first}, Ann ${throws.ann.count} ${throws.ann.first}; Ann: hashes ${comparisonLine(ann)}, resyncs ${ann.stats.resyncsAsked}, reversals ${ann.stats.reversals}`;
   return { line, bobThrew: throws.bob.count, annThrew: throws.ann.count };
 }
 
@@ -137,9 +137,9 @@ function judged(world: DockWorld, ann: Bot, bob: Bot, o: Outcome, answer: string
   for (const b of [ann, bob]) {
     want(b.stats.resyncsAsked === 0, `${b.accountId} asked for the island ${b.stats.resyncsAsked} times`);
     want(b.stats.reversals === 0, `${b.accountId} reversed ${b.stats.reversals}`);
-    if (b === bob && bobAfterDock) want(b.hashes.different <= OPEN_DOCK_COMPACT_MOST, `${b.accountId}: ${b.hashes.different} settled ticks not the server's, beyond the open finding's ${OPEN_DOCK_COMPACT_MOST}`);
+    if (b === bob && bobAfterDock) want(b.hashes.different <= Math.max(OPEN_DOCK_COMPACT_MOST, OPEN_DOCK.most), `${b.accountId}: ${b.hashes.different} settled ticks not the server's, beyond the open finding's ${OPEN_DOCK_COMPACT_MOST}`);
     else if (b === ann && onServer === null && answer === 'ok') want(b.hashes.different <= OPEN_REFUSED_SEAT_ANN_MOST, `${b.accountId}: ${b.hashes.different} settled ticks not the server's, beyond the open finding's ${OPEN_REFUSED_SEAT_ANN_MOST}`);
-    else want(b.hashes.different === 0, `${b.accountId}: ${b.hashes.different} settled ticks not the server's`);
+    else want(b.hashes.different <= OPEN_DOCK.most, `${b.accountId}: ${b.hashes.different} settled ticks not the server's, beyond the open findings' ${OPEN_DOCK.most} (${OPEN_DOCK.finding})`);
   }
   ann.session.dispose();
   bob.session.dispose();

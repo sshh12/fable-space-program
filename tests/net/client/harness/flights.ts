@@ -22,6 +22,7 @@ import type { SimEvent } from '@/core/contracts/sim';
 import { TOLERANCE } from '@/client/net/replica';
 import { createMissionPilot, type MissionPilotOptions } from '@/pilot';
 import { buildSurfaceTargets } from '@/sim/nav';
+import type { KindCounts } from './compare';
 import { makeShardRig, type ShardRig } from './shard';
 import type { InProcessServer } from './server';
 import { profileOf, World, type ProfileName } from './world';
@@ -64,19 +65,21 @@ export interface FlightResult {
   retimed: number;
   inputsLost: number;
   /**
-   * Settled control ticks whose hash was held against the server's; those that differ WITH NO EXPLANATION (held at
-   * zero by the flight test since builder 8); and those that differ by rule, counted apart (`Bot.hashes`): an
-   * operation of the server stamped with the tick itself, and the server's rest count of a craft standing on
-   * the ground (absent in reports of before builder 8, whose `hashesDifferent` counted all three).
+   * THE COMPARISON (`Bot.hashes`; the law of ./compare.ts since builder 19, ruling 4 of request netcode-client-17): every
+   * settled tick the server hashed (the queued ones included: before builder 19 `hashesCompared` left them out), those at
+   * which something differs that no kind names (held at zero by the flight test), the ticks at which each kind named a
+   * difference (`hashesKinds`), settled ticks not judged for want of the server's bytes, and ticks the flight ended on before
+   * an outcome stamped at or before them reached the session. (Reports of before builder 19 have `hashesAtOperation`,
+   * `hashesResting`, `hashesAtEnter`, `hashesInContact`: kinds that explained a tick, not a difference.)
    */
   hashesCompared: number;
   hashesDifferent: number;
-  hashesAtOperation?: number;
-  hashesResting?: number;
-  /** Ticks whose state is an island the server sent in flight, of a later instant of the tick than its hash (`Bot.hashes.atEnter`; absent in reports of before builder 10). */
-  hashesAtEnter?: number;
-  /** Ticks at which the server's island followed a member through a contact (`Bot.hashes.inContact`; absent in reports of before builder 9): none in a solo flight. */
-  hashesInContact?: number;
+  hashesEqual?: number;
+  hashesKinds?: KindCounts;
+  hashesUnjudged?: number;
+  hashesUnsettled?: number;
+  /** The first ticks that differ unexplained, with what differs. */
+  hashesFirst?: readonly string[];
   drawnOwn: number;
   reversals: number;
   reversalKeys: readonly string[];
@@ -169,10 +172,11 @@ export async function fly(defs: DefLibrary, flight: FlightKind, profile: Profile
     inputsLost: stats.inputsLost,
     hashesCompared: bot.hashes.compared,
     hashesDifferent: bot.hashes.different,
-    hashesAtOperation: bot.hashes.atOperation,
-    hashesResting: bot.hashes.resting,
-    hashesInContact: bot.hashes.inContact,
-    hashesAtEnter: bot.hashes.atEnter,
+    hashesEqual: bot.hashes.equal,
+    hashesKinds: { ...bot.hashes.kinds },
+    hashesUnjudged: bot.hashes.unjudged,
+    hashesUnsettled: bot.hashes.unsettled,
+    hashesFirst: [...bot.hashes.first],
     drawnOwn: Math.max(bot.drawn.ownCoasting, bot.drawn.ownThrusting),
     reversals: stats.reversals,
     reversalKeys: stats.reversalKeys,
@@ -193,5 +197,5 @@ export async function fly(defs: DefLibrary, flight: FlightKind, profile: Profile
 }
 
 export function lineOf(r: FlightResult): string {
-  return `${r.flight} at ${r.profile}: ${r.completed ? 'COMPLETED' : `NOT COMPLETED (${r.failure})`} in ${r.simSeconds.toFixed(0)} s of flight (phases ${r.phases.join(' > ')}); ${r.corrections} corrections, ${r.beyondTolerance} beyond tolerance, largest ${(r.largest * 1000).toFixed(2)} mm; ${r.outsideStalls} of them more than a second after a stall (largest ${(r.largestOutsideStalls * 1000).toFixed(2)} mm; ${r.stalls} units stalled); ${r.resynced} above 5 m; ${r.retimed} re-timed, ${r.inputsLost} levers lost; hashes: of ${r.hashesCompared} settled control ticks ${r.hashesDifferent} differ unexplained, ${r.hashesAtOperation ?? '?'} at an operation of their own tick, ${r.hashesResting ?? '?'} under the server's rest count, ${r.hashesAtEnter ?? '?'} at an island's entry; own craft drawn within ${(r.drawnOwn * 1000).toFixed(3)} mm; reversals ${r.reversals} ${JSON.stringify(r.reversalKeys)}; ${r.enters} islandEnter, ${r.resyncsAsked} resyncs ${JSON.stringify(r.resyncReasons)}; ${r.timeRequests} time requests; ended at ${(r.altitude / 1000).toFixed(1)} km, periapsis ${(r.periapsisAltitude / 1000).toFixed(1)} km, ${r.speedSurface.toFixed(1)} m/s over ground; ${(r.wallMs / 1000).toFixed(0)} s of one core (${TICKS_PER_SECOND} ticks a second)`;
+  return `${r.flight} at ${r.profile}: ${r.completed ? 'COMPLETED' : `NOT COMPLETED (${r.failure})`} in ${r.simSeconds.toFixed(0)} s of flight (phases ${r.phases.join(' > ')}); ${r.corrections} corrections, ${r.beyondTolerance} beyond tolerance, largest ${(r.largest * 1000).toFixed(2)} mm; ${r.outsideStalls} of them more than a second after a stall (largest ${(r.largestOutsideStalls * 1000).toFixed(2)} mm; ${r.stalls} units stalled); ${r.resynced} above 5 m; ${r.retimed} re-timed, ${r.inputsLost} levers lost; hashes: of ${r.hashesCompared} settled ticks (equal ${r.hashesEqual ?? '?'}) ${r.hashesDifferent} differ unexplained${r.hashesFirst && r.hashesFirst.length > 0 ? ` [${r.hashesFirst.join(' | ')}]` : ''}, kinds ${JSON.stringify(r.hashesKinds ?? null)}, unjudged ${r.hashesUnjudged ?? '?'}, unsettled ${r.hashesUnsettled ?? '?'}; own craft drawn within ${(r.drawnOwn * 1000).toFixed(3)} mm; reversals ${r.reversals} ${JSON.stringify(r.reversalKeys)}; ${r.enters} islandEnter, ${r.resyncsAsked} resyncs ${JSON.stringify(r.resyncReasons)}; ${r.timeRequests} time requests; ended at ${(r.altitude / 1000).toFixed(1)} km, periapsis ${(r.periapsisAltitude / 1000).toFixed(1)} km, ${r.speedSurface.toFixed(1)} m/s over ground; ${(r.wallMs / 1000).toFixed(0)} s of one core (${TICKS_PER_SECOND} ticks a second)`;
 }
