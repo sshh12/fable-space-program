@@ -9,9 +9,9 @@
  * server's operations at their stamps by `stepBoth` - no pose, no sender, no budget. At EVERY CONTROL TICK, for every member of
  * the server:
  *  - HELD TO THE BIT (`contactTolerance` null): its blob in the replicated form (`Island.replicatedMember`) is the replica's,
- *    with ONE leaf excused and counted, THE SERVER'S REST COUNT (`Vessel.restTimer`: a craft at rest on the ground counts its
- *    time towards 'asleep', a threshold outcome a predicting island never counts - the client harness's `resting`; the
- *    `asleep` outcome that ends it is told);
+ *    EVERY LEAF OF IT. (Until request contact-docking-21 - builder 25 - one leaf was excused and counted, the server's rest
+ *    count, `Vessel.restTimer`, which a predicting island did not count; it counts it now by the server's rule, and the
+ *    sleep it leads to is told at its tick: tests/unit/docking/restTold.test.ts.)
  *  - FOLLOWED (`contactTolerance` non-null): the same parts and THE SAME LEGS (no copy is held within a tolerance of a vessel of
  *    another shape: a leg's collapse is the threshold outcome `jointBroken` of the step it happens in).
  * THE SCENES: the request's pile (server-persistence builder 17's scene on a bare island, roundTrip.ts `pileScene`) at 20, 22 and
@@ -54,8 +54,6 @@ interface Followed {
   checked: number;
   held: number;
   followed: number;
-  /** Held to the bit and differing by the server's rest count alone (excused, counted). */
-  resting: number;
   /** Legs that broke in a step in which the island followed their member through a contact (the request's state). */
   brokenFollowed: number;
   outcomes: number;
@@ -74,7 +72,7 @@ function followTheLog(sc: RoundTripScene, compact: boolean): Followed {
   const deps = (server as unknown as { deps: IslandDeps }).deps;
   const replica = decodeIsland(deps, server.encode(), { mode: 'predict' });
   const pending: AppliedOp[] = [];
-  const out: Followed = { line: '', checked: 0, held: 0, followed: 0, resting: 0, brokenFollowed: 0, outcomes: 0, touchdowns: 0, misses: [] };
+  const out: Followed = { line: '', checked: 0, held: 0, followed: 0, brokenFollowed: 0, outcomes: 0, touchdowns: 0, misses: [] };
   for (let k = 0; k < sc.ticks && server.members.length > 0; k++) {
     const before = new Map(server.members.map((m) => [m.vessel.id, { broken: brokenLegs(m.vessel), followed: server.inContact(m.vessel.id) }]));
     const both = stepBoth(server, replica, pending);
@@ -100,15 +98,6 @@ function followTheLog(sc: RoundTripScene, compact: boolean): Followed {
       }
       out.held++;
       if (same(server.replicatedMember(id), replica.replicatedMember(id))) continue;
-      // The rest count alone: the replica's blob with the server's count in it is the server's (read, and put back at once).
-      const count = r.vessel.restTimer;
-      r.vessel.restTimer = m.vessel.restTimer;
-      const byRest = same(server.replicatedMember(id), replica.replicatedMember(id));
-      r.vessel.restTimer = count;
-      if (byRest) {
-        out.resting++;
-        continue;
-      }
       const d: string[] = [];
       fieldsThatDiffer(m, r, id, d, 20);
       out.misses.push(`tick ${server.tick}: "${id}" is held to the bit and is not the replica's: ${d.join('; ') || 'an island item of its blob'}`);
@@ -116,7 +105,7 @@ function followTheLog(sc: RoundTripScene, compact: boolean): Followed {
     if (out.misses.length >= 5) break;
     if (flight.done?.(server, k, both.server)) break;
   }
-  out.line = `${sc.name} (${compact ? 'state form' : 'whole'}): ${out.checked} member-control-ticks, ${out.held} held to the bit (${out.resting} by the rest count alone), ${out.followed} followed; ${out.brokenFollowed} legs broken while followed; ${out.outcomes} outcomes; ${out.misses.length === 0 ? 'the law holds' : `MISSES: ${out.misses.join(' | ')}`}`;
+  out.line = `${sc.name} (${compact ? 'state form' : 'whole'}): ${out.checked} member-control-ticks, ${out.held} held to the bit, ${out.followed} followed; ${out.brokenFollowed} legs broken while followed; ${out.outcomes} outcomes; ${out.misses.length === 0 ? 'the law holds' : `MISSES: ${out.misses.join(' | ')}`}`;
   return out;
 }
 

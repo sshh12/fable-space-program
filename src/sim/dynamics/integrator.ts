@@ -555,6 +555,9 @@ export function stepVessel(vessel: Vessel, env: VesselEnvironment, controls: Con
   const com = mp.com;
   if (!(mp.mass > 0)) return ctx;
 
+  // THE WAKE, ON BOTH SIDES (request contact-docking-21): what it reads - the levers (inputs both apply at one tick) and the
+  // engines' switches of a vessel held on the ground, which no contact moves and a replica holds to the bit from the sleep's
+  // tick on - is the server's to the bit on every replica; the server's island tells it at its tick all the same (`awake`).
   if (vessel.hold === 'asleep' && wantsThrust(vessel, st, controls)) {
     vessel.hold = null;
     vessel.anchor = null;
@@ -981,15 +984,20 @@ export function stepVessel(vessel: Vessel, env: VesselEnvironment, controls: Con
   if (!structureChanged && !vessel.destroyed) checkLoads(vessel, dt, ctx);
   if (vessel.destroyed || structureChanged) return ctx;
 
-  // Sleep: resting on the ground, slow, not rotating relative to it, nothing thrusting or pending. (Predict
-  // mode: the touchdown is confirmed by the server's state; the replica keeps the vessel in contact.)
-  if (!predict && contact.anyContact && !floating && vessel.thrust === 0 && !anyPending(vessel)) {
+  // Sleep: resting on the ground, slow, not rotating relative to it, nothing thrusting or pending, for SLEEP_TIME.
+  // THE COUNT IS BOTH SIDES', THE SLEEP THE SERVER'S (request contact-docking-21; the lead's ruling 5 of netcode-client-17):
+  // a predicting replica counts the rest by the same rule - continuous state of the vessel, like the splash timer or a
+  // temperature, which it holds to the bit wherever it holds the vessel to the bit - and NEVER PUTS THE VESSEL TO SLEEP: the
+  // decision is a threshold outcome, and the server's island tells it at its tick (the `asleep` outcome, the member whole:
+  // its hold, surface, anchor and count). (A replica may hold a vessel the server follows through a contact only within the
+  // tolerances, and there it would decide another tick: docs/handoff/contact-docking.md 30.2.)
+  if (contact.anyContact && !floating && vessel.thrust === 0 && !anyPending(vessel)) {
     const wrx = w.x - (n[0]! * sp.x + n[3]! * sp.y + n[6]! * sp.z);
     const wry = w.y - (n[1]! * sp.x + n[4]! * sp.y + n[7]! * sp.z);
     const wrz = w.z - (n[2]! * sp.x + n[5]! * sp.y + n[8]! * sp.z);
     if (groundSpeed < SLEEP_SPEED && Math.sqrt(wrx * wrx + wry * wry + wrz * wrz) < SLEEP_RATE && !legsMoving(vessel)) {
       vessel.restTimer += dt;
-      if (vessel.restTimer >= SLEEP_TIME) {
+      if (!predict && vessel.restTimer >= SLEEP_TIME) {
         vessel.hold = 'asleep';
         vessel.surface = 'landed';
         vessel.anchor = null;

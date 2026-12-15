@@ -38,3 +38,42 @@ an authoritative bit, which it must not); the waking (a lift-off, a contact) as 
 The touchdown at 150 ms on the harness and the rig, and the reviewer's relaunch (a touchdown, a stand of ten seconds, four of
 full throttle, eight of coast), with the replica the server's by member at every settled tick after the touchdown: the client's
 cases for it are the package's (ruling 5), flown when this lands.
+
+## For the client - netcode-client builder 18 (contact-docking builder 25, 2026-12-15)
+
+THE WAY: (b) for the sleep - the server's decision, told at its tick; the rest count counted by both; the wake a rule both run
+and told at its tick as well. Why, and why not (a): docs/handoff/contact-docking.md 30.2.
+
+WHAT WAS SO ALREADY (your "nothing tells the replica" is not the island's): the island has always reported the sleep and the
+wake as threshold outcomes (`ThresholdOutcome` 'asleep' / 'awake', island.ts `thresholdOutcomes`) - the `outcome` operation, the
+member whole, but written AT THE NEXT CONTROL TICK. The package's island-level replica given it held the craft from there
+(the touchdown at 1 m/s: equal at every control tick but by the rest count). Your replica stepping on for 750 and 1,866 steps
+after the server's sleep is the word not being applied (or undone) on your side: trace it there.
+
+WHAT CHANGES (the commit is in this file's status line when it is proven):
+1. THE OPERATION'S FORM: unchanged - the existing `outcome` operation (`OutcomeOp`: `{ op: 'outcome', slot, outcomes, member }`),
+   THE MEMBER WHOLE (`encodeMember`; a member held on the ground is never in the state form), `outcomes` naming 'asleep' (or
+   'awake') and every other kind the member had since the last control tick (a 'touchdown'). No new kind, no wire change.
+2. WHEN IT ARRIVES: STAMPED WITH THE TICK OF THE STEP THAT PUT THE CRAFT TO SLEEP (or woke it) - the tick that step ended at -
+   AT ANY TICK, NOT ONLY A CONTROL TICK (before: at the next control tick, 0 to 3 ticks late). In the server's report of that
+   step, after its `destroy` / `split` operations. A sleeping member is told nothing more until it wakes.
+3. WHAT THE REPLICA DOES WITH IT: applies it AT ITS STAMP, as every operation (`Island.applyReported` when its island stands at
+   that tick: after its own step to it, before an input of that tick or the step from it); a replica that has drawn past the
+   stamp rolls back to it and replays, as for every operation of an earlier tick. From the stamp its member IS the server's:
+   hold 'asleep', surface 'landed', mode 'landed', the anchor, the rest count, the vessel entire - it is no longer integrated,
+   and the replica can follow the server's runs from there (your `schedule.cannotRail` has no cause after a settled sleep).
+   A REPLICA NEVER PUTS A CRAFT TO SLEEP ON ITS OWN: it must apply this word; the session must deliver it (it is a threshold
+   outcome - a budget that keeps a whole outcome as a latest-wins record holds it like any other, and nothing replaces it: a
+   sleeping member has no later outcome until it wakes).
+4. THE REST COUNT: the predicting island now counts `restTimer` by the server's rule (it set it to 0 at every step): a member
+   your replica holds to the bit is the server's to the bit from the touchdown on, its count included. YOUR KIND `resting`
+   explains nothing any more for such a member (ruling 4: its ceiling 0 for members held to the bit); a member the server
+   follows through a contact holds its count as it holds its pose, within the tolerances, put right by its outcomes.
+5. THE WAKE: your replica wakes the craft by the same rule as the server (thrust wanted: her levers at their tick, the engines'
+   switches of a craft both hold to the bit) - it predicts her lift-off from rest, it does not wait. The server's `awake`
+   outcome (whole, at its tick) then changes nothing on a replica that holds the craft. A craft woken by a stage command is
+   woken by the command (both apply it): no outcome.
+THE PACKAGE'S CASE: tests/unit/docking/restTold.test.ts (the relaunch by throttle and by stage, to the byte at every tick; a craft
+on its pad through its launch; a lander asleep when a second touches down 12 m and 5 m off). Your cases (K2's touchdown at 150 ms
+on the harness and the rig; the reviewer's relaunch.test.ts) with `different == 0` by member at every settled tick after the
+touchdown are yours to fly when this commit is in.

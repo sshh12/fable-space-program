@@ -1797,40 +1797,22 @@ export class IslandImpl implements Island {
       // slot order. (Every operation of a step carries the tick the step ended at: the tick of the state it leaves.)
       for (const rec of this.recs) {
         const outcomes = this.outcomes.get(rec);
-        if (!outcomes) continue;
-        // (A member in the Armed tier is not stepped: what is written of it is its state at this tick, `fresh`.)
-        this.fresh(rec);
-        const inTouch = touched !== null && touched.has(rec);
-        // (Followed on: a member still in contact; and, where the island follows the break-ups, one under the threshold watch.)
-        const s = this.shadows.get(rec);
-        const until = follow && outcomes.length > 0 ? this.tick + this.followTicks : (s?.until ?? 0);
-        const keep = rec.vessel.hold === null && (inTouch || (follow && ((rec.thresholdWatch && rec.mode === 'integrated') || until > this.tick)));
-        // THE STATE-ONLY FORM where it is exact (`compactOutcomes`, `StateOp`): a shadow that is what a replica holds,
-        // and the shadow with the stated leaves IS the member in the vessel codec's bytes. A threshold kind is told
-        // so only where the island follows what a replica made of the operations that came with it (`followOps`).
-        const state = this.compactOutcomes && (outcomes.length === 0 || follow) && s !== undefined && s.ok && rec.vessel.hold === null && this.shadowKept(rec, s) ? encodeStateOutcome(this, rec, s.rec.vessel) : null;
-        if (state !== null) {
-          this.pushOp({ tick: this.tick, vesselId: rec.vessel.id, body: { op: 'outcome', slot: rec.slot, outcomes, member: state }, checksum: checksumOfVessel(rec.vessel) });
-          // (The shadow has taken the same leaves: it is the member, and goes on as what the replica holds.)
-          if (!keep) this.shadows.delete(rec);
-          else {
-            s!.touch = inTouch;
-            s!.until = until;
-            s!.moved = false;
-          }
-          continue;
-        }
-        const member = encodeMember(this, rec);
-        this.pushOp({ tick: this.tick, vesselId: rec.vessel.id, body: { op: 'outcome', slot: rec.slot, outcomes, member }, checksum: checksumOfVessel(rec.vessel) });
-        // What the replica holds of this member from here: the blob. One still in contact is followed from it.
-        if (keep) {
-          const next = this.shadowFrom(rec, member);
-          next.touch = inTouch;
-          next.until = until;
-        } else this.shadows.delete(rec);
+        if (outcomes) this.writeOutcome(rec, outcomes, touched, follow);
       }
       this.outcomes.clear();
+    } else if (this.holdChanged.size > 0) {
+      // A SLEEP AND A WAKE ARE TOLD AT THEIR TICK (request contact-docking-21; the lead's ruling 5 of netcode-client-17: what
+      // the server decides for a craft at a tick, the replica has at that tick): a member whose step put it to sleep or woke
+      // it is written now, whole, with every kind it had since the last control tick - not at the next control tick, where a
+      // replica would step for up to three ticks a craft the server holds on the ground.
+      for (const rec of this.recs) {
+        const outcomes = this.holdChanged.has(rec) ? this.outcomes.get(rec) : undefined;
+        if (!outcomes) continue;
+        this.writeOutcome(rec, outcomes, touched, follow);
+        this.outcomes.delete(rec);
+      }
     }
+    this.holdChanged.clear();
     // UNDER THE THRESHOLD WATCH a member is followed before anything breaks (`following`): what a replica holds of it
     // is the member as it stands (nothing is due of it), stepped alone from here; the step that breaks it then has a
     // twin to cut, and its pieces are told in the state form.
@@ -1841,6 +1823,44 @@ export class IslandImpl implements Island {
     }
     this.countWork();
     return this.end();
+  }
+
+  /**
+   * ONE MEMBER'S `outcome` OPERATION, stamped with the island's tick (the step that made it is over, its upkeep included): the
+   * state-only form where it is exact, else the member whole; and what the island goes on following of it. Written for every
+   * member with a threshold outcome at a control tick, and at once for one whose hold the step changed (`holdChanged`).
+   */
+  private writeOutcome(rec: Rec, outcomes: ThresholdOutcome[], touched: Set<Rec> | null, follow: boolean): void {
+    // (A member in the Armed tier is not stepped: what is written of it is its state at this tick, `fresh`.)
+    this.fresh(rec);
+    const inTouch = touched !== null && touched.has(rec);
+    // (Followed on: a member still in contact; and, where the island follows the break-ups, one under the threshold watch.)
+    const s = this.shadows.get(rec);
+    const until = follow && outcomes.length > 0 ? this.tick + this.followTicks : (s?.until ?? 0);
+    const keep = rec.vessel.hold === null && (inTouch || (follow && ((rec.thresholdWatch && rec.mode === 'integrated') || until > this.tick)));
+    // THE STATE-ONLY FORM where it is exact (`compactOutcomes`, `StateOp`): a shadow that is what a replica holds,
+    // and the shadow with the stated leaves IS the member in the vessel codec's bytes. A threshold kind is told
+    // so only where the island follows what a replica made of the operations that came with it (`followOps`).
+    const state = this.compactOutcomes && (outcomes.length === 0 || follow) && s !== undefined && s.ok && rec.vessel.hold === null && this.shadowKept(rec, s) ? encodeStateOutcome(this, rec, s.rec.vessel) : null;
+    if (state !== null) {
+      this.pushOp({ tick: this.tick, vesselId: rec.vessel.id, body: { op: 'outcome', slot: rec.slot, outcomes, member: state }, checksum: checksumOfVessel(rec.vessel) });
+      // (The shadow has taken the same leaves: it is the member, and goes on as what the replica holds.)
+      if (!keep) this.shadows.delete(rec);
+      else {
+        s!.touch = inTouch;
+        s!.until = until;
+        s!.moved = false;
+      }
+      return;
+    }
+    const member = encodeMember(this, rec);
+    this.pushOp({ tick: this.tick, vesselId: rec.vessel.id, body: { op: 'outcome', slot: rec.slot, outcomes, member }, checksum: checksumOfVessel(rec.vessel) });
+    // What the replica holds of this member from here: the blob. One still in contact is followed from it.
+    if (keep) {
+      const next = this.shadowFrom(rec, member);
+      next.touch = inTouch;
+      next.until = until;
+    } else this.shadows.delete(rec);
   }
 
   /** Where the pair work of the step under way began: the pass's own counts and the colliders' queries (`PairWorkCounters`). */
@@ -2312,6 +2332,8 @@ export class IslandImpl implements Island {
   compactOutcomes = false;
   /** Members that had a threshold outcome in the step under way (authoritative, `recordOps`): their `outcome` operations are written when all have stepped. */
   private readonly outcomes = new Map<Rec, ThresholdOutcome[]>();
+  /** Members whose step under way put them to sleep or woke them (authoritative, `recordOps`): their `outcome` operations are written at the step's end, whatever its tick (not state; empty between steps). */
+  private readonly holdChanged = new Set<Rec>();
   /** Vessels the collisions of the step under way made when their vessels' steps were over: not stepped in this tick. Empty between steps. */
   private readonly late = new Set<Vessel>();
   /** A predicting island's nascent pairs as they stood before its own upkeep of the latest control tick (not state): see `settleNascent`. */
@@ -2373,6 +2395,8 @@ export class IslandImpl implements Island {
       // Folded into the one operation of the control tick: every kind once, in the order of `ThresholdOutcome`.
       const had = this.outcomes.get(rec);
       this.outcomes.set(rec, had ? OUTCOME_ORDER.filter((o) => had.includes(o) || outcomes.includes(o)) : outcomes);
+      // (A sleep or a wake is written at the end of this very step: `holdChanged`.)
+      if (outcomes.includes('asleep') || outcomes.includes('awake')) this.holdChanged.add(rec);
     }
     // Command authority goes with the command parts and with their crew.
     if (v.parts.length !== pre.parts || v.crewAlive !== pre.crewAlive) rec.controllable = isControllable(v);
