@@ -674,8 +674,11 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
 
   // ------------------------------------------------------------------------------------ cameras and views
   // The chase rig's defaults frame the nearest body and follow the size of what is left of the vehicle
-  // (request app-integration-10); `resetView()` returns to them after the player has turned the camera.
-  const chase = createChaseRig({ defs, terrain });
+  // (request app-integration-10); `resetView()` returns to them after the player has turned the camera. It frames
+  // its subject - under canopies the capsule and the canopies - in THE HUD'S FREE AREA, the rectangle its panels
+  // leave clear (request app-integration-44; src/camera chaseSubject.ts `chaseFreeFrame`, src/ui `HudImpl.freeArea`:
+  // null while the HUD is hidden, the whole picture then).
+  const chase = createChaseRig({ defs, terrain, freeArea: () => hud.freeArea() });
   // The cockpit rig sits in the cockpit layout's default seat; the `ui:nextSeat` key steps through the couches.
   const cockpitRig = createCockpitRig({ defs });
   const mapRig = createMapRig({ defs });
