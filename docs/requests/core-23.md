@@ -53,3 +53,40 @@ move six Earth views of the image gate that are accepted as they are.
 2. THE LINE IS THE SHEET's THIRD COLUMN, because that is the picture I chose: sunny 16 + 0.767, Jupiter 11.06 and Saturn
    9.31 on the sheet's pages - a white card at 0.59 pre-exposed. "0.63" above was my rounding of two thirds of a stop from
    a bound I took to sit at 1; the bound sits at sunny 16 + 0.1. Read every "0.63" of this request as 0.59.
+
+## Built and flown (round picture-stability 9, 2026-12-15, 19:21Z): core f76e4219, planet-render 309c7168
+
+WHAT WAS BUILT. (i) The giants (309c7168, by the lead's leave; docs/handoff/planet-render.md's head): src/render/giants/
+deckHint.ts and its one call in `prepare` - every giant whose deck is drawn tells its LIT DISC with `addLitHint(luminance,
+coverage, true)`: the disc's lit share of the frame and the mean luminance of its lit pixels (a Lambert sphere of the
+equatorial radius whose geometric albedo is the body's `meanColor`). The third argument is new (the core's): the told
+surface is G-BUFFER GEOMETRY the histogram already holds - it adds no pixel and no sunlit share, it counts for rule 10 alone.
+(ii) The core (f76e4219): `TOLD_SEAT_EV` = 0.767, a white card at 2^-0.767 = 0.588 pre-exposed; and RULE 10 SETS THE TARGET
+THERE, FROM EITHER SIDE, BY ITS WEIGHT. A bound that only brightens could not meet the line: on the sheet's pages Jupiter's
+reflected-light target stood at the cap under the sun (sunny 16 + 0.5 = 10.79) before the general bound took it to 10.40, so
+a bound at + 0.767 changed nothing; an incident-light reading sets an exposure, and that is what the rule now does for a
+told sunlit surface. The general bound (+ 0.1, every frame without a told surface) is untouched. WHAT TELLS A SUNLIT SURFACE:
+the rings (since core-17) and the giants' deck (now) - nothing else in src calls `addLitHint`.
+
+THE LINES (j2, gpu-shared, 19:19-19:21Z, pages of 5c3332ad which hold both commits; tests/browser/giants/acceptance.spec.ts
+'B' and 'F5' with R_ROUND=picture-stability-9 R_TAG=seat, out/screens/planet-render/picture-stability-9/seat/; ringsShadowMeter.spec.ts):
+
+| the sheet's view | the meter's settled EV now | the sheet's third column | brightest zone, pre-exposed: now / the sheet's |
+|---|---|---|---|
+| Jupiter, phase 0, 20 radii | 11.065 | 11.065 | 0.518 / 0.510 (limb at mu 0.4: 0.219 / 0.220) |
+| Jupiter, phase 60 | 11.062 | 11.062 | 0.474 / 0.473 |
+| Saturn with its rings, phase 30 | 9.314 | 9.313 | 0.420 / 0.419 (limb 0.298 / 0.298) |
+
+Every EV within 0.001 of the column (the line: 0.05), every zone within 0.008 (the line: 0.02).
+- THE RINGS FROM INSIDE SATURN's SHADOW (core-21's three views, settled): 4.610 / 4.959 / 4.101 (F5 of the acceptance spec;
+  ringsShadowMeter: 4.618 at 37 radii, its target 4.742 still rising at the 14th round, as in round 8) - before 4.595 /
+  4.961 / 4.101: UNMOVED (the unlit face is no evidence of the beam: the seat does not act). One pixel at 255 in the
+  37-radii frame, on the planet's limb, as in round 8.
+- THE RINGS' LIT FACE (F5, the rings alone along the A ring from 2,000 / 200 / 20 km): 9.312 at all three, BEFORE 8.645 -
+  the seat's two thirds of a stop; the A ring at 0.29 pre-exposed (0.47 before). F5's own line for these views (settled EV
+  at most 8.5) was red before at 8.645 and is red now at 9.312: it is the giants' line, the lead's to restate.
+- NO VIEW WITHOUT A TOLD SURFACE MOVES: the gate compare follows (the hand-off, round 9). Unit:
+  tests/unit/render-core/exposureLitHint.test.ts (the seat at 11.06 on the sheet's sun, from the side under it, a small
+  disc part of the way; the deck told as geometry adds no pixel), tests/unit/giants/deckHint.test.ts.
+- THE SHEET FOR THE LEAD's EYES: out/screens/picture-stability-9/giants/sheet-giants-seat.png (round 5's first column | its
+  third | the meter's EV now, per view) - made in the next job.
