@@ -2,10 +2,21 @@
 
 ## ROUND 5 STATE (2026-12-15; the lead's rulings for round 5, docs/requests/planet-render-3.md)
 
-- **NOW (always true; 16:15Z): A, C AND D FLOWN ON THEIR COMMIT; THE PROOFS AND THE COST RUN** (one chain:
-  the unit suites on 77e5a2c1's export - 256 of 256, out/scratch/planet-render/r5/unit-77e5a2c1.log; the golden flight
-  on it, running, mission-77e5a2c1.log; then the cost, gpu-quiet, cost.log). NEXT: the image gate on my last code
-  commit (the lead's recording bdbdf4c0 is in), two halves, gpu-shared, out/screens/planet-render/r5/gate-a and gate-b:
+- **NOW (always true; 16:38Z): THE IMAGE GATE QUEUED** (two halves in one chain, gpu-shared, logs
+  out/scratch/planet-render/r5/gate-a.log, gate-b.log; the actuals out/screens/planet-render/r5/gate-a, gate-b), on the
+  pages of HEAD at its start (they hold 77e5a2c1, my last code commit; the lead's recording bdbdf4c0 is in).
+- **THE PROOFS ON 77e5a2c1's EXPORT:** the giants', bodies' and definitions' unit suites 256 of 256 (unit-77e5a2c1.log);
+  THE GOLDEN FLIGHT 38 of 39, the one red the tile-identity line that waits for the project's owner - the spec's
+  step-count and state-hash assertions, which stand before it, pass: 596,915 steps, d534fd6218d2189d
+  (mission-77e5a2c1.log; the hash itself is printed by the note after the red line and so not printed).
+- **THE COST (pages of 02e3f848, which hold 77e5a2c1; out/screens/planet-render/r5/perf-weather.json, log cost.log;
+  2560 x 1440, ballast 6.97 ms; off | on | off | on; the gate's line: "heavy: gpu-quiet STARTS BESIDE cpu[2] (held for
+  more than 45 min: taken as hung), the machine's load 24.4 % over the last polls - NOT CALM after 2 min at the head of
+  the line (the load is not the gate's jobs)."):** Jupiter's deck filling the frame from 1,000 km, the giants' passes
+  p50 / p99 0.091 / 0.097 | 0.242 / 0.250 | 0.092 / 0.097 | 0.241 / 0.249 ms - THE LINE 0.45 ms p99 MET (round 4
+  0.457 to 0.469); the frame p99 8.96 | 9.21 | 8.96 | 9.21 (9.3: met). The limb from 3,000 km 0.050 | 0.102 | 0.049 |
+  0.102 ms. The quintic is the cure of C's lattice (no fetch; the analytic noise not needed).
+- The gate's commands (as queued), two halves, gpu-shared, out/screens/planet-render/r5/gate-a and gate-b:
   `BASELINE_ACTUAL_DIR=out/screens/planet-render/r5/gate-a BASELINE_ONLY=pad-noon,pad-sunset,ascent-cloud-deck,ascent-10km,ascent-40km,leo-day,leo-terminator,leo-night,leo-nadir-day,leo-nadir-night,translunar-earth,translunar-moon,lunar-terminator-20000km,lunar-terminator-5000km,lunar-orbit-low-sun,lunar-touchdown,lunar-surface-cockpit node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/shell/baselines.record.spec.ts --project=functional -g "the recorded set"`,
   then gate-b with the other 16 (reentry-peak-heating ... sweep-app-cockpit).
 - **THE RUN "after" (pages of 37d8c67e, which hold 77e5a2c1; gpu-shared 4.7 min; out/screens/planet-render/r5/after/,
