@@ -19,7 +19,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "pad-noon.png",
-   "sha256": "b710a1d36cba82ec83df10bfbdde2d446b9b5d8e35d774cb6066534af59b68ce",
+   "sha256": "61f0398ad2acb55911139ea8b092ff7882eb0f97426a877d745a82d3a4ea5708",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -32,8 +32,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T06:47:32.637Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T13:57:26.015Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -65,7 +65,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -83,7 +83,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "pad-sunset.png",
-   "sha256": "067c7650a393492e19d86b2569a0babc58634007bb6468473e28b50a6efd8775",
+   "sha256": "adc476c9c430608548d1b351ae257d6f6fbf6cdfb883996dfcca796c6784449f",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -96,8 +96,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T06:51:29.016Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T13:59:35.755Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -129,7 +129,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -194,7 +194,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ascent-cloud-deck.png",
-   "sha256": "58e23752737514a1657fb2ea12ffc6c2cadc0dda83fc3ee5749c06fcfce34b48",
+   "sha256": "4644a2a618e2506ca2c1a2214c9f56823e0bec9c96db83052d2ef90ef50ae274",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -207,8 +207,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T06:55:35.111Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:02:37.493Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -240,11 +240,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
-     58,
-     76,
-     86
+     27,
+     34,
+     25
     ]
    },
    "exact": true
@@ -294,7 +294,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ascent-10km.png",
-   "sha256": "3b744ddc10d5540e317fe8482f8985f7a3c41afee7b5bf46bc2e9a4415861cf8",
+   "sha256": "b1dcc5fda7c43cc16a7e156c8d239848de568bf5f724a014892a0068e080e67b",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -307,8 +307,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T06:56:32.553Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:03:34.374Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -340,11 +340,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
-     1785,
-     1785,
-     2194
+     3159,
+     2643,
+     2193
     ]
    },
    "exact": true
@@ -394,7 +394,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ascent-40km.png",
-   "sha256": "28e0a48a4e6799f4bb210f1d85f35d1984d1515379adc0a76cac93948fa391a3",
+   "sha256": "6222caccfc4177e568d26b9b87a26a87a9d2201ca2aea7ffa6d85238740bac93",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -407,8 +407,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T06:57:41.015Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:04:31.259Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -440,11 +440,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
-     230,
-     230,
-     196
+     190,
+     199,
+     161
     ]
    },
    "exact": true
@@ -458,7 +458,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-day.png",
-   "sha256": "d5efa9f6a3544160073e8c3020d76ead7a6430d5ffe6f9f249b531e7b66a4890",
+   "sha256": "a502d4581cc51fc22c6221db2cfa389d9f62885bfebd8f6edd1a82b395970f0b",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -471,8 +471,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T06:58:49.216Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:05:27.049Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -504,11 +504,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
-     419,
+     691,
      128,
-     419
+     413
     ]
    },
    "exact": true
@@ -537,7 +537,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-terminator.png",
-   "sha256": "3573d3c167e82c15c81d3e6e13fecb967c9436df92d61e9679e25dfd40d53bf5",
+   "sha256": "dc09e14c34f558362d452b0099512ab8bafa9b87f21c668680e01dc3f8741675",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -550,8 +550,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T06:59:56.728Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:06:22.706Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -583,11 +583,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
-     555004,
-     555008,
-     2416
+     554956,
+     554958,
+     554933
     ]
    },
    "exact": true
@@ -616,7 +616,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-night.png",
-   "sha256": "92d9a5175fdee28461af6780acbebf31bb321a0fe5f3993988970e60fff3a961",
+   "sha256": "9d2b062661e69cfb99467fbc62fb92a134752a7196f99cfb49da6e40dc09bb3a",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -629,8 +629,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T07:01:04.890Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:07:20.244Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -662,11 +662,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
-     921374,
-     921379,
-     921379
+     921360,
+     921373,
+     921366
     ]
    },
    "exact": true
@@ -680,7 +680,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-nadir-day.png",
-   "sha256": "9baecb889a2c4a1af8f3ab777b70abec85a3ba7e13a6ddd6dbc70fa8bab62875",
+   "sha256": "927d6e4c2a72981490915b13406dc3580da21508f340146a562365a3bc7bbba0",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -693,8 +693,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T07:02:13.936Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:08:20.230Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -726,7 +726,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -744,7 +744,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-nadir-night.png",
-   "sha256": "2971b6fd1d1512c700f63d924978c6e75538497bc3de41ce1b1df31ad68042ef",
+   "sha256": "0da1c3ddca2769e3be1f263776abe5a60120c02df911a07a943b9473dd60876b",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -757,8 +757,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T07:03:23.357Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:09:16.189Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -790,7 +790,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -821,7 +821,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "translunar-earth.png",
-   "sha256": "9a011007775eb6283977dd685cb3cb18b923a2b3cba53d833e428205d952cafa",
+   "sha256": "389cb2283d0f8f2f5d675000ee9a9af0537e056074191ae7a5d999401ae0a7b4",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -834,8 +834,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T07:04:26.346Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:10:09.041Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -867,7 +867,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -911,8 +911,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T07:25:57.454Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:24:28.322Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -944,7 +944,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -988,8 +988,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T07:26:47.748Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:25:17.495Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1021,7 +1021,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1052,7 +1052,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "lunar-terminator-5000km.png",
-   "sha256": "10500dadbd7854f246886d25ac45d1ccf5cc661cb73bbd96cbe3dc1516377f34",
+   "sha256": "ea78573c18755381d0195708771a939725c53a0036da6f64e799b9b77f762acc",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1065,8 +1065,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T07:27:40.563Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:26:07.312Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1098,7 +1098,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1131,7 +1131,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "lunar-orbit-low-sun.png",
-   "sha256": "d22f1228d2bb53339396db39bbb816b2466623f3a85eb423d87b7f42f09ff22e",
+   "sha256": "9937566e1e5583276edb73128195943c4c8a2da1c46437a8d7bde4d71c5fb897",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1144,8 +1144,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T07:28:31.108Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:26:55.976Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1177,11 +1177,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
-     358,
-     358,
-     484
+     357,
+     439,
+     447
     ]
    },
    "exact": true
@@ -1231,21 +1231,21 @@
    "frames": 64,
    "status": "recorded",
    "file": "lunar-touchdown.png",
-   "sha256": "06b6c1e3858d59e33ccd7ca1f39bed8a41233629f59207edacd71500d7036262",
+   "sha256": "35e319b51436ccbded7e1bade5015921030449c741a0b1cb40b3954679874d1b",
    "width": 1280,
    "height": 720,
    "tolerance": {
-    "meanAbs": 0.05856879340277778,
-    "p999": 9
+    "meanAbs": 0.02,
+    "p999": 3
    },
    "selfDifference": {
-    "meanAbs": 0.01952293113425926,
-    "p999": 3
+    "meanAbs": 0.0007425491898148148,
+    "p999": 1
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T07:29:37.634Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:28:01.522Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1277,7 +1277,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1330,7 +1330,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "lunar-surface-cockpit.png",
-   "sha256": "fd2a84f284c44e8e1edad6721002aec6ac44a0d479ca47a1ff9f5c70fe1d4e58",
+   "sha256": "3b1716818a3c48dea82f14efa3fb287698739ba881fdccd48cc464d85c693ecd",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1343,8 +1343,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T08:44:08.194Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:29:38.815Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1376,7 +1376,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets). This checkpoint did not record in the first pass (its page did not initialise within 180 s under load) and is recorded alone.",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1394,7 +1394,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "reentry-peak-heating.png",
-   "sha256": "a8a5c380ae85dc3fce7d8905266d731c88ca9e0474cf5da554f58eff5e8ee6c5",
+   "sha256": "d9e6ca1d4406a4d0822fc0c3a2e3340347330c9afc0fab5a92e1f2ee5af2593e",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1407,8 +1407,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T07:33:31.724Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:30:29.511Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1440,11 +1440,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
-     2,
-     40,
-     55
+     62,
+     5,
+     62
     ]
    },
    "exact": true
@@ -1458,7 +1458,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "parachute-descent.png",
-   "sha256": "19588287f62a4ea42f53ecc7c62eea67700978834c947f7d2a52d83a434a649f",
+   "sha256": "1f41a67e13ab15400b6ba501d399ede991084086209d9d36e7f1239a7ced6143",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1471,8 +1471,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T07:34:25.918Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:31:21.645Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1504,7 +1504,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      921600,
      921600,
@@ -1522,7 +1522,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "splashdown.png",
-   "sha256": "723ca4faff14e132a134bd93e72019cb07a07ae4a29a9e41753d3753f5115e38",
+   "sha256": "5b446804bd4fb892f3da773c1b5a7dc89ec339a77994bb75682bfbb27f4a3f0a",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1535,8 +1535,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T07:35:20.295Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:32:13.867Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1568,7 +1568,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      921600,
      921600,
@@ -1586,7 +1586,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "shoreline.png",
-   "sha256": "646bce0862d41fd8b9bf2cc055549e02dde0a10cb7da250a1da4177ce5a5c1ee",
+   "sha256": "f8250e82f1b14bbfc8c793d476b134fba30cc96f59123aa6dc3e391b600d14cc",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1599,8 +1599,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T07:36:45.484Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:33:34.869Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1632,7 +1632,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1650,7 +1650,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ocean-climb-2m.png",
-   "sha256": "d0f9612a246e41111e084d7eda2c317cdb13b66bdb4b26edd37f68055d0f2658",
+   "sha256": "6766a01255915661e5c184e0c862aeef0dc854b3e973ff15e0fc5f6697cfdd22",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1663,8 +1663,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T07:37:44.205Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:34:27.683Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1696,7 +1696,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1714,7 +1714,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ocean-climb-200m.png",
-   "sha256": "b688309428a490915dd18570edc198dabe9eae117e6e0fffbe42d46b730c3762",
+   "sha256": "67aedfee17ad61dfaa4099be195efeeb9c79f33e8c7d3b68154d0dafc2844253",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1727,8 +1727,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T08:15:52.460Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:46:30.593Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1760,7 +1760,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1778,7 +1778,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ocean-climb-20km.png",
-   "sha256": "20de17b340326ad1b9ad5d2673f1246f6ca106c6f4db525c21f26948a22f3f31",
+   "sha256": "c77ca3573c348cd0367fa42c7a1d0cbdc278b2366130fce8d4794d5e1ce7dfb3",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1791,8 +1791,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T08:16:53.324Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:47:26.378Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1824,7 +1824,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1842,7 +1842,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ocean-climb-400km.png",
-   "sha256": "4159c66f7f5bcb6b235eda87276897d36a560076dbae33e4d37e1e60fb464682",
+   "sha256": "467738b801216557780df33874b305ef3d37e6c3a96017403a7416f510bdfcd7",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1855,8 +1855,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T08:18:03.650Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:48:20.465Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1888,7 +1888,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1906,7 +1906,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-hud-leo.png",
-   "sha256": "ea8f3ade4d599b3f30dc5faf88b1672da961e46b32cbe469c4961a343ee2d514",
+   "sha256": "d57ae23cdb84ea789b3e620105dfd2f15f7bbbd60af15f6402ef52cf201a3f59",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1919,8 +1919,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T08:19:20.054Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:49:17.636Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1952,11 +1952,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
-     1215,
-     1359,
-     1715
+     1469,
+     1536,
+     1700
     ]
    },
    "notExact": {
@@ -2000,8 +2000,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T08:20:30.887Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:50:12.621Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2033,7 +2033,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2066,7 +2066,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-cockpit-leo.png",
-   "sha256": "3b2c0e46a4ef64446996f33f5dd95b8c20beb829a2c629c7567e9e0508e7adb3",
+   "sha256": "7779a5eca02dd445d95a557c7ca187629d53b76307abfd80c5e2944c6f5415de",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2079,8 +2079,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T08:21:57.673Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:51:15.637Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2112,11 +2112,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
-     26116,
-     26116,
-     26116
+     0,
+     0,
+     0
     ]
    },
    "exact": true
@@ -2169,7 +2169,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-separation-debris.png",
-   "sha256": "7f4159da8c8bf6e37c91c2cd615d152ca93b91c236e23056771a863193081c4c",
+   "sha256": "d67020461875c9984f50f8e5f99351efbc535a3d875b554082c87780ba8fad7b",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2182,8 +2182,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T08:23:09.584Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:52:11.260Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2215,11 +2215,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
-     46,
-     46,
-     46
+     36,
+     32,
+     28
     ]
    },
    "exact": true
@@ -2233,7 +2233,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-lunar-orbit.png",
-   "sha256": "e2082f94b94230bacbcd468ca1f4c0bee1312ae9b77e3466dd5c8da50b4693d0",
+   "sha256": "19a960b8276459a7b49f85fc4e22c4fd5a638949506c77b1850dd08542598677",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2246,8 +2246,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T08:24:25.682Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:53:04.252Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2279,7 +2279,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2355,7 +2355,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-rails-warp.png",
-   "sha256": "c8de91c4d7820a4557f66e237c1375ad4ad5731e6676103685a69cd295c29f91",
+   "sha256": "85825627bee01bcdcc1aa2c7bcc19dee7b693b2cf0fb218362ec37a0415213b0",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2363,13 +2363,13 @@
     "p999": 1
    },
    "selfDifference": {
-    "meanAbs": 7.233796296296296e-7,
+    "meanAbs": 0,
     "p999": 0
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T08:25:38.004Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:53:59.255Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2401,7 +2401,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2427,7 +2427,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-app-pad.png",
-   "sha256": "d5115110d37a1cedb83538539b25412f6a8a49dc85b3d8f3d5c3bc8caa6c0e84",
+   "sha256": "aba32ec1aceb86dbb0a061e43cd39d9c8fce9d67987ede7cc75b342c99b65c25",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2440,8 +2440,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T08:27:50.477Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:56:10.638Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2473,7 +2473,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2499,7 +2499,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-app-cockpit.png",
-   "sha256": "b3c4cb4aef789ecf5c1f78574383a6bb591fbe44bc34830f029b165566bc8930",
+   "sha256": "5f26c7df3febdb37c9edad317a6e3190c883b8b116621f1a55a39a50f78a5d0b",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2512,8 +2512,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T08:30:03.467Z",
-    "commit": "e19f04d5",
+    "at": "2026-12-15T14:58:25.120Z",
+    "commit": "354ae770",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2545,7 +2545,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE WITH A SHOULDER IS THE GAME'S CURVE (look 4, core e19f04d5; the lead looked at all 33 checkpoints reference | new, out/screens/picture-stability-4/curve-sheets: nothing under the knee moves in the canvas, the highlights keep their gradation and hue, pad-sunset's sky is a sky). Taken in with it, each looked at: the HUD's time panel without its 'Limited to xN' line unless the warp stands at the cap (flight-ui 1cf8d271: five sweep views), and the coast's surf as foam (ocean 37980769, 19c98964, 1fc8be02: pad-noon, pad-sunset, shoreline; the open sea's whitecaps are NOT accepted yet and the sea's views are recorded again after them).",
+    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
     "leadInDifferingPixels": [
      0,
      0,
