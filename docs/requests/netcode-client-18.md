@@ -28,6 +28,19 @@ the default document's `d.time.rateChangeLead` is 0.25: RED from that commit (th
 while no directory states `shared` (none does: the server's is held, server-persistence-24 part 2) - but the rules message
 carries `rateChangeLead` 0.4 and `islandWorkPerTick` 833 (from b0f14cee).
 
+## 2026-12-15, universe F23: THE COMMIT TO FLY IS 8b1bf1a3 - what changed of the stream since 87f85248 (on a shared universe)
+- NO `rate` INPUT AT A DECISION's OWN TICK when the change has a lead (it restated the rate in force: one more landing off the
+  canonical cut's grid for nothing; switch `rate.leadQuiet`). The change's own input, queued at `pending.tick`, is the one.
+- A WITHDRAWN CHANGE (replaced by a second decision, or withdrawn by one that takes effect at once - above the physics warp, a
+  jump, U18's pace): its input is followed by inputs OF ITS STAMP restating the rate of EACH LATER PLAN's schedule there, until
+  the stamp passes (switch `rate.withdrawn`; it was restated once, by the plan that withdrew it). The last input of a stamp,
+  in the island's canonical order, is the rate the island stands at there.
+- THE UNIVERSE's RIG NOW PLACES A CARRIED INPUT BY ITS ROUTE, as the client does: one with `ahead` > 0 is queued where the
+  server's island stood when it queued it (`tick - ahead`) - the rig placed it by the server's tick at its take and lacked it
+  in its queue at the landings a long pass made before its stamp (F22's held finding: the rig's, not the product's).
+- The server's directory is released to state `shared: true` (request server-persistence-24, part 2): once its builder does,
+  a client of the server sees the clock word's `pending` as above.
+
 ## What a client sees change (the universe's commit of -49 B, on a shared universe)
 - A clock word with `pending: { tick, upMs, rate }` at a decision, and a second word with `pending: null` and the schedule anchored
   at the change (`tick0` = the change's tick, `anchorUpMs` its up-time) when its up-time comes.

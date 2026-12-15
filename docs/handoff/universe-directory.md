@@ -20,10 +20,12 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F23 (2026-12-15): THE WORK BOUND's WEIGHTS BY THE LEAD's ANSWER IN lead-26 (THREE FITS, THE MEDIANS), B TURNED ON (THE PENDING CHANGE A DECISION AT ONCE WITHDRAWS), SEED 1696, REQUEST -45, THE RESTORE LANE. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
-- **ITEM 2 = 8b1bf1a3 (B TURNED ON IN THE RIG; PROOFS ON ITS EXPORT UNDER WAY: `bash out/scratch/universe-directory/f23/chain.sh
-  B2 8b1bf1a3 universe mission gate`, f23/B2-*.log). WHAT A CLIENT NOW SEES: NOTHING YET ON THE SERVER - its directory states
-  `shared` only by request server-persistence-24 part 2 (not stated: the server's builder's, released below when the proofs
-  hold). ON A DIRECTORY THAT STATES IT (every rig directory whose hosts are shared, from this commit): a clock word with
+- **ITEM 2 = 8b1bf1a3 (B TURNED ON IN THE RIG). ITS PROOFS ON ITS EXPORT (`bash out/scratch/universe-directory/f23/chain.sh B2
+  8b1bf1a3 universe mission gate`, class cpu, one job at a time, 08:33-08:53Z): tests/universe 933 passed, 3 skipped, 0 red;
+  THE GOLDEN FLIGHT 38 of 39, d534fd6218d2189d at 596,915 steps, the one red the tile lines; THE ISLAND GATE WITH SHARED HOSTS -
+  AND NOW SHARED DIRECTORIES - SEEDS 1-1,000: 0 FAILED (setRate asked 1,579 times, U5 pairs 139). REQUEST server-persistence-24
+  PART 2 RELEASED (its dated section: the server states `shared: true`, and what its builder must fly). WHAT A CLIENT NOW SEES:
+  NOTHING YET ON THE SERVER until its builder states it. ON A DIRECTORY THAT STATES IT (every rig directory whose hosts are shared, from this commit): a clock word with
   `pending: { tick, upMs, rate }` at a decision of rate at or below the physics warp, the `rate` input queued at `pending.tick`
   and carried with `ahead` > 0, and NO `rate` INPUT AT THE DECISION's TICK any more (switch `rate.leadQuiet`: it restated the
   rate in force); a withdrawn change's input followed by inputs OF ITS STAMP restating the rate of each later plan's schedule

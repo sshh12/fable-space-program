@@ -34,6 +34,31 @@ planner's lead is built and proven on its own case (tests/universe/rate-lead.tes
 `shared`, which is everywhere today. Then on the server a change of a clock's rate at or below the physics warp is pending a lead after it is decided -
 the clock's word (`ClockState.pending`) and the carried `rate` input (queued at the change's tick) name one tick - and the
 schedule is anchored again at it (src/universe/clockPlan.ts `planClock`, `onClockChange`).
+### 2026-12-15, universe F23: PART 2 RELEASED - STATE `shared: true` (commit 8b1bf1a3; its proofs in the universe's hand-off, F23)
+THE HOLD IS LIFTED. The finding that held it was the universe's test rig, not the product: the rig's replica placed a carried
+queued `rate` input by the server's tick at its take instead of by its route (`ahead`), and lacked it in its island's queue
+for the landings a long pass made before its tick (traced to the first wrong row: hand-off F23, item 2). Every rig directory
+whose hosts are shared is now a shared universe's too (tests/universe/hostRig.ts), and the universe's suites, its island gate
+with shared hosts (seeds 1-1,000) and the golden flight hold on 8b1bf1a3's export (the figures: hand-off F23, STATE).
+WHAT THE SERVER STATES: server/shard/directory.ts `makeUniverse`, the `deps` literal: `shared: true` (one field; the directory
+that `restoreUniverse` makes from the same deps states it with it). Nothing else of server/ changes.
+WHAT A SERVER THEN DOES DIFFERENTLY (each said by the universe's cases; src/universe/clockPlan.ts `planClock`):
+- a change of a clock's rate at or below the physics warp is PENDING `time.rateChangeLead` (0.4 s of up-time) after it is
+  decided: the clock's word carries `pending: { tick, upMs, rate }`, the `rate` input of each island of the clock is queued at
+  `pending.tick` and carried with `ahead` > 0, NO `rate` input is given at the decision's own tick (`rate.leadQuiet`), and at
+  `pending.upMs` the schedule is anchored again at the change and the word says `pending: null`;
+- a second decision before it replaces it; A DECISION THAT TAKES EFFECT AT ONCE (above the physics warp, a jump, a clock
+  that stands, U18's own pace) WITHDRAWS IT: the word says no pending change and the new rate from now; the withdrawn input is
+  superseded by inputs of its stamp restating the rate of each later plan's schedule there until the stamp passes
+  (`rate.withdrawn`); above the physics warp the clock's islands are dissolved at the decision with the queued input in them.
+WHAT THE SERVER's BUILDER MUST FLY on the commit that states it: the server's unit suite (tests/unit/server: a pilot's change
+of rate now lands 0.4 s after it is decided - every line that asserts a rate where it was decided moves by that, and each
+such line is the server's to restate with the rule's sentence in its name); the stack's flight log of an ordinary flight with
+the bound on, word for word the log with it off, as before; and a two-pilot flight in the stack where one changes rate,
+read from the client's side: the clock word's `pending` and the carried `rate` input naming one tick, the replica at the
+change's tick with the new rate and no replay there (the client's tests/unit/client/pending.test.ts is that case on a
+scripted island).
+
 NOT CHANGED by either: a server's ordinary flight log with the bound on stays word for word the log with it off (the dearest step
 of the universe's ordinary scenes weighs 277.6 units against 833 a tick - a wreck of tens of pieces; docking four ferries 101:
 tests/universe/step-cost.test.ts); the flight log moves where a pilot changes her rate
