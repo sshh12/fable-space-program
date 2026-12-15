@@ -34,7 +34,9 @@ interface Flight {
   /** Per pass: Ann's island's tick before and after the call, the tick it was due at, the work of the call, whether it is behind, its hash. */
   passes: { before: number; tick: number; due: number; live: number; work: number; steps: number; behind: boolean; hash: string }[];
   bobBehind: boolean;
-  clockText: string | null;
+  /** What Ann was told 'behind', in order; and whether her clock is behind the live clock at the end (a clock of her own, U18). */
+  told: string[];
+  clockBehind: boolean;
   replayed: string;
   live: string;
   /** The dearest single advance of Ann's island in the flight, units (the host's `advanced` tap: the work between two of its reports). */
@@ -49,7 +51,7 @@ async function flight(): Promise<Flight> {
   const a = rg.seat('ann', 'alpha');
   const b = rg.seat('bob', 'gamma');
   const checkpoint = rg.host.checkpoint(a.islandId)!;
-  const out: Flight = { passes: [], bobBehind: false, clockText: null, replayed: '', live: '', dearest: 0 };
+  const out: Flight = { passes: [], bobBehind: false, told: [], clockBehind: false, replayed: '', live: '', dearest: 0 };
   let seen = -1;
   rg.host.taps.push({
     advanced: (id: string) => {
@@ -71,7 +73,8 @@ async function flight(): Promise<Flight> {
     if (rg.host.islands.get(b.islandId)!.behind) out.bobBehind = true;
   }
   const ann = rg.u.pilots.get('ann')!;
-  out.clockText = rg.u.clocks.get(ann.clockId!)?.limitedBy?.text ?? null;
+  out.clockBehind = rg.u.clocks.get(ann.clockId!)?.behind === true;
+  for (const e of rg.seen) if (e.kind === 'notice' && e.notice === 'behind' && e.accountIds.includes('ann')) out.told.push(e.text);
   const h = rg.host.islands.get(a.islandId)!;
   out.live = h.island.hash();
   out.replayed = replayJournal(rg.host.islandDeps, checkpoint.bytes, rg.host.journalOf(a.islandId, checkpoint.journalIndex)).hash();
@@ -90,7 +93,11 @@ describe('an island\'s step is bounded by its host by counts (request universe-d
     // clock re-measured and the next holds it again, so `behind` alternates; WHAT HOLDS is that from the hit on the
     // island never stands at the live clock again.)
     expect(one.passes.slice(fell).every((p) => p.tick < p.live)).toBe(true);
-    expect(one.clockText).toBe('Behind: this island cannot hold real time');
+    // (TOLD ONCE, and on a clock of her own behind the live clock at the end. Until F25 the case read her clock's held text
+    // after the last pass, which is there only while the island is behind in that pass: since F25 a pass short for the
+    // island's bucket is LATE before it is behind, `host.run`, and where the passes fall is another.)
+    expect(one.told).toEqual(['Behind: this island cannot hold real time']);
+    expect(one.clockBehind).toBe(true);
     // EVERY CALL WITHIN ITS ALLOWANCE AND ONE STEP - THE DEAREST (RESTATED BY universe F24 for the weights of 2026-12-15 and the
     // lead's first answer in request lead-26, 5(b): "a pile or a wreck is held by its mean; one dear step is carried by the
     // bucket"): the wreck's step is the step and 14 vessel steps, each at least a free one, its pair sub-steps and piece

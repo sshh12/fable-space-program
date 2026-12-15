@@ -146,8 +146,8 @@ for (const kind of KINDS) {
       300_000,
     );
     rule(
-      ['hostGone.hold', 'hostGone.unbatched', 'hostGone.followBack', 'hostGone.behind', 'U18.rejoin'],
-      'KILLED INSIDE A BATCH, A PILOT ABOARD: fenced and held, her clock stands with the held text and nobody else\'s moves; what the dead host wrote after its last batch is in none; the island comes back as that batch left it, the directory follows it back though its tick is earlier, and she is behind by the outage with the rejoin offered, told in words, never forced',
+      ['hostGone.hold', 'hostGone.unbatched', 'hostGone.flyTo', 'hostGone.behind', 'U18.rejoin'],
+      'KILLED INSIDE A BATCH, A PILOT ABOARD: fenced and held, her clock stands with the held text and nobody else\'s moves; what the dead host wrote after its last batch is in none; the island comes back as that batch left it AND FLIES TO WHERE ITS DEAD HOST LAST REPORTED IT BEFORE IT REPORTS (the lever no batch held is lost with that host; no record goes back), and she is behind by the outage with the rejoin offered, told in words, never forced',
       async () => {
         const f = await flight(kind);
         const { rg } = f;
@@ -221,35 +221,38 @@ for (const kind of KINDS) {
         expect(stands(f), 'the island as its last batch left it').toEqual(saved);
         expect([...record.heldFor], 'the restore itself tells nothing').toEqual(['host']);
         rg.host.settle();
-        // THE DIRECTORY FOLLOWED THE ISLAND BACK: its tick, and its member's state at that tick, though both are earlier than the record's.
-        expect(record.tick).toBe(saved.tick);
-        expect(row.headTick).toBe(saved.tick);
+        // THE ISLAND FLEW TO THE DIRECTORY'S TICK BEFORE IT REPORTED (review 4's N2, the lead's law; `UniverseHost.flyTo`): the
+        // record, and its member's head, stand where the dead host last reported them - nothing went back - and the row is
+        // where the island holds the craft.
+        expect(stands(f).tick, 'the island flew from the batch to where its dead host last reported it').toBe(reported);
+        expect(record.tick).toBe(reported);
+        expect(row.headTick).toBe(reported);
         const member = rg.host.islands.get(f.islandId)!.island.stateOf('alpha')!;
         expect(distance({ x: row.x, y: row.y, z: row.z }, member.r), 'the row is where the island holds the craft (twelve ticks of this orbit are 770 m)').toBeLessThan(60);
-        // RELEASED: her clock runs again at 1x from where the island stands, behind the clock she was on.
+        // RELEASED: her clock runs again at 1x from where the island stands, behind the clock she was on by the outage.
         expect(record.heldFor.size).toBe(0);
         expect(record.gone).toBeUndefined();
         expect(pilot.clockId).toBe(own.id);
         expect(own).toMatchObject({ rate: 1, behind: true, behindOf: 'live', behindWhy: 'host' });
-        expect(Math.floor(rg.u.tickOf(own))).toBe(saved.tick);
+        expect(Math.floor(rg.u.tickOf(own))).toBe(reported);
         const behind = (rg.u.liveTick() - rg.u.tickOf(own)) / TPS;
-        expect(behind).toBeGreaterThan(5.05);
-        expect(behind).toBeLessThan(5.25);
+        expect(behind).toBeGreaterThanOrEqual(5);
+        expect(behind).toBeLessThan(5.05);
         // TOLD: the island anew, under its new epoch, and IN WORDS what happened and by how much she is behind.
         const after = take(f);
         const enter = after.filter((m) => m.type === 'islandEnter');
         expect(enter).toHaveLength(1);
-        expect(enter[0]).toMatchObject({ islandId: f.islandId, epoch: epoch + 1, tick: saved.tick });
+        expect(enter[0]).toMatchObject({ islandId: f.islandId, epoch: epoch + 1, tick: reported });
         const notices = after.filter((m) => m.type === 'notice');
         expect(notices).toHaveLength(1);
         const text = (notices[0] as Extract<ServerMessage, { type: 'notice' }>).text;
         expect(text).toMatch(/^Flight restored: the server that flew it failed\. It stood for 5\.0 s, and its last 0\.1 s are flown again\. You are (\d+\.\d) s behind the clock you were on: REJOIN is offered/);
         expect((reported - saved.tick) / TPS).toBeLessThan(0.15);
         expect(Number(/You are (\d+\.\d) s behind/.exec(text)![1])).toBeCloseTo(behind, 1);
-        // THE FLIGHT GOES ON under its pilot, at 1x, with the lever the store held.
+        // THE FLIGHT GOES ON under its pilot, at 1x, with the lever the store held (the one no batch held was lost with its host).
         await ticks(f, 30);
-        expect(stands(f).tick - saved.tick).toBeGreaterThanOrEqual(116);
-        expect(stands(f).tick - saved.tick).toBeLessThanOrEqual(120);
+        expect(stands(f).tick - reported).toBeGreaterThanOrEqual(116);
+        expect(stands(f).tick - reported).toBeLessThanOrEqual(120);
         expect(stands(f).throttle).toBe(1);
         // THE REJOIN IS HERS TO TAKE OR LEAVE. Under thrust it is not offered; coasting it is, and its key says what happened.
         expect(rg.u.rejoinOffer('ann')).toBeNull();
@@ -324,7 +327,7 @@ for (const kind of KINDS) {
     );
 
     rule(
-      ['hostGone.rolledBack', 'hostGone.told'],
+      ['hostGone.followBack', 'hostGone.rolledBack', 'hostGone.told'],
       'A ROW BORN AFTER THE BATCH, AND WHAT SHE WAS TOLD OF IT: a stage she fired in a batch the store never made durable is not in the island that comes back; the rows of its pieces are rolled back (tombstones that name no other, told removed `rolledBack`); what she was told `provisional` and does not happen again is told as rolled back, ONCE; and when she fires the stage again the same ids are borne again and taken',
       async () => {
         const f = await flight(kind);

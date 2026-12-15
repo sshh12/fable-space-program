@@ -343,7 +343,12 @@ export class Universe extends UniverseCore {
    * the epoch and are the same call on both surfaces.
    */
   readonly holder: HolderCalls = {
-    report: (islandId, epoch, tick, reports, thresholdWatch = false) => this.report(islandId, epoch, tick, reports, thresholdWatch),
+    // (What the holder has told of each island, and at what tick: `UniverseCore.heard`. Of a holder whose epoch is in force.)
+    report: (islandId, epoch, tick, reports, thresholdWatch = false) => {
+      const ok = this.report(islandId, epoch, tick, reports, thresholdWatch);
+      if (ok) this.hear(islandId, tick);
+      return ok;
+    },
     acceptInput: (islandId, epoch, stampTick, islandTick, budget) => this.acceptInput(islandId, epoch, stampTick, islandTick, budget),
     reserve: (islandId, epoch, vesselId) => this.reserve(islandId, epoch, vesselId),
     commit: (islandId, epoch, vesselId, together) => this.commit(islandId, epoch, vesselId, together),
@@ -355,14 +360,27 @@ export class Universe extends UniverseCore {
     decideMerge: (a, b, mergeTick, epochs) => this.holds(a, epochs[0], 'decideMerge') && this.holds(b, epochs[1], 'decideMerge') && this.decideMerge(a, b, mergeTick),
     completeMerge: (a, b, epochs) => (this.holds(a, epochs[0], 'completeMerge') && this.holds(b, epochs[1], 'completeMerge') ? this.completeMerge(a, b) : null),
     split: (islandId, vesselIds, epoch) => (this.holds(islandId, epoch, 'split') ? this.split(islandId, vesselIds) : null),
-    born: (islandId, v, epoch) => (this.holds(islandId, epoch, 'born') ? this.born(islandId, v) : null),
-    docked: (islandId, baseId, otherId, tick, epoch) => (this.holds(islandId, epoch, 'docked') && this.vessels.get(baseId)?.islandId === islandId ? this.dock(baseId, otherId, tick) : null),
+    born: (islandId, v, epoch) => {
+      if (!this.holds(islandId, epoch, 'born')) return null;
+      this.hear(islandId, v.at);
+      return this.born(islandId, v);
+    },
+    docked: (islandId, baseId, otherId, tick, epoch) => {
+      if (!this.holds(islandId, epoch, 'docked') || this.vessels.get(baseId)?.islandId !== islandId) return null;
+      this.hear(islandId, tick);
+      return this.dock(baseId, otherId, tick);
+    },
     undocked: (islandId, assemblyVesselId, pieces, seats, tick, epoch) => {
       if (!this.holds(islandId, epoch, 'undocked') || this.vessels.get(assemblyVesselId)?.islandId !== islandId) return [];
+      this.hear(islandId, tick);
       const craftOf = new Map(seats);
       return this.undock(assemblyVesselId, pieces, (accountId) => craftOf.get(accountId) ?? null, tick);
     },
-    welded: (islandId, vesselId, intoVesselId, tick, epoch) => (this.holds(islandId, epoch, 'welded') && this.vessels.get(vesselId)?.islandId === islandId ? this.weld(vesselId, intoVesselId, tick) : null),
+    welded: (islandId, vesselId, intoVesselId, tick, epoch) => {
+      if (!this.holds(islandId, epoch, 'welded') || this.vessels.get(vesselId)?.islandId !== islandId) return null;
+      this.hear(islandId, tick);
+      return this.weld(vesselId, intoVesselId, tick);
+    },
     fallBehind: (islandId, rate, why, epoch) => (this.holds(islandId, epoch, 'fallBehind') ? this.fallBehind(islandId, rate, why) : null),
     holdsAgain: (islandId, epoch) => void (this.holds(islandId, epoch, 'holdsAgain') && this.holdsAgain(islandId)),
     // (Each island with its epoch: an old one is refused and journaled where the island is looked at, `restoredIslands`.)

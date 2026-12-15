@@ -21,9 +21,10 @@
  *   the number         THE REVIEW'S LATTICE of N craft (8 m apart, its drift and spin; nobody's, nothing welded): by the
  *                      rules' counts an island of `LATTICE_HOLDS` craft holds real time, one of `LATTICE_FALLS` falls behind -
  *                      the number of craft in mutual contact at which an island begins to fall behind, as THE RULES IN
- *                      FORCE promise it (their pile's own term, `workPerPairPass`, is 0 until the lead states its fitted
- *                      weight: by cost on the reference class it is some 7 craft - request lead-22 - and the counts agree
- *                      with it only once that weight is stated).
+ *                      FORCE promise it (the weights of 2026-12-15, the pile's term counted), the same number on every
+ *                      machine, and what it costs on the development core and on the reference class (request lead-26,
+ *                      5(c)). Ordinary contact flown on a shared host at the allowance and at a quarter of it, and the wreck
+ *                      of tens: ./ordinary-contact.test.ts.
  */
 import { appendFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -125,11 +126,21 @@ function latticeStep(count: number): number {
  * THE NUMBER (request -44 item 2, "say at how many craft in mutual contact an island begins to fall behind"): measured with
  * the rules in force on the review's lattice. FROM THE WEIGHTS OF 2026-12-15 (request lead-26: the medians of three quiet fits,
  * the pile's one term `pieceMeasures`) the counts follow the cost: a lattice of 9 craft holds real time, one of 10 falls
- * behind (until then, with the pile's term 0, the counts said 80 and 90 while the cost said some 7). The figures for the
- * development core and the reference class, and the capacity document's sentence: the lead's 5(c), next.
+ * behind (until then, with the pile's term 0, the counts said 80 and 90 while the cost said some 7). THE NUMBER IS THE SAME ON
+ * EVERY MACHINE (the bound counts; it never reads a clock); WHAT IT COSTS IS THE MACHINE'S (the lead's first answer in lead-26,
+ * 5(c), universe F25): a unit is a microsecond of a step on the DEVELOPMENT CORE, and the REFERENCE CLASS (ARCHITECTURE 1: a
+ * Railway vCPU, taken as the development core derated 2.5 times) spends 2.5 microseconds on it. The lattice of 9 craft, 344
+ * units a step: 344 us on the development core (4.1 % of a 120 Hz tick of 8,333 us), 860 us on the reference class (10 % of a
+ * tick, within the allowance's quarter of one, 2,083 us); of 10 craft, 1,093: 1.09 ms on the development core (13 % of a
+ * tick), 2.73 ms on the reference class (33 %: over the quarter, behind by the bound). The fit's lattices are predicted
+ * within 0.93 to 1.01 of their measured cost on the development core (the weights' comment in src/core/contracts/net.ts).
  */
 const LATTICE_HOLDS = 9;
 const LATTICE_FALLS = 10;
+/** The reference class against the development core (ARCHITECTURE 1, as the allowance's derivation takes it: request lead-22). */
+const REFERENCE_DERATE = 2.5;
+/** A 120 Hz tick, us. */
+const TICK_US = 1e6 / 120;
 
 interface Pass {
   work: number;
@@ -251,7 +262,10 @@ describe('the bound in cost (request universe-directory-49 C; universe-directory
     const f = await collision(dear, 300);
     const behind = f.passes.filter((p) => p.behind).length;
     report(`step-cost, the same collision with a pair sub-step weighed at 1,000 units: behind in ${behind} of ${f.passes.length} passes, told ${f.told}`);
-    expect(behind, 'passes in which Ann\'s island was behind, a pair sub-step weighed at 1,000 units').toBeGreaterThan(f.passes.length / 2);
+    // (Behind in 97 of the 300 passes since F25's bucket lends a step and a pass short is late first - `host.run`; in more than
+    // half of them before: the island that took its dear steps when its bucket held anything came to its wreck's cheap
+    // steps sooner. What the line holds is that the bound follows the weights: by these the same flight cannot hold real time.)
+    expect(behind, 'passes in which Ann\'s island was behind, a pair sub-step weighed at 1,000 units').toBeGreaterThan(f.passes.length / 4);
     expect(f.told, 'Ann told "Behind"').toBe(true);
     expect(f.passes.some((p) => p.bobBehind)).toBe(false);
     // THE LAW of the bucket, in the rules' units: in any window of N passes her work is at most the N allowances and one step.
@@ -270,6 +284,11 @@ describe('the bound in cost (request universe-directory-49 C; universe-directory
   it(`THE NUMBER: by the rules' counts the review's lattice of ${LATTICE_HOLDS} craft holds real time, one of ${LATTICE_FALLS} falls behind`, () => {
     const rows = [8, LATTICE_HOLDS, LATTICE_FALLS, 20, 30, 60, 100].map((n) => ({ n, work: latticeStep(n) }));
     report(`step-cost, the review's lattice by the rules' weights (the pile's own term ${RULES.contact.workPerPairPass}): ${rows.map((r) => `${r.n} craft ${r.work.toFixed(0)} units a step (${(ALLOWANCE / r.work).toFixed(2)} of real time)`).join('; ')}`);
+    // THE NUMBER ON THE TWO MACHINES (5(c)): the same counts, the cost of each.
+    for (const n of [LATTICE_HOLDS, LATTICE_FALLS]) {
+      const w = rows.find((r) => r.n === n)!.work;
+      report(`step-cost, THE NUMBER: ${n} craft ${w.toFixed(0)} units a step - on the development core ${w.toFixed(0)} us (${((100 * w) / TICK_US).toFixed(1)} % of a tick), on the reference class ${(w * REFERENCE_DERATE).toFixed(0)} us (${((100 * w * REFERENCE_DERATE) / TICK_US).toFixed(1)} % of a tick; the allowance ${(ALLOWANCE * REFERENCE_DERATE).toFixed(0)} us, a quarter)`);
+    }
     expect(rows.find((r) => r.n === LATTICE_HOLDS)!.work, `${LATTICE_HOLDS} craft: a step within a tick's allowance`).toBeLessThanOrEqual(ALLOWANCE);
     expect(rows.find((r) => r.n === LATTICE_FALLS)!.work, `${LATTICE_FALLS} craft: a step over a tick's allowance`).toBeGreaterThan(ALLOWANCE);
   }, 600_000);

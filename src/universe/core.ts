@@ -281,6 +281,21 @@ export class UniverseCore {
   readonly goneIds = new Set<string>();
   /** Every vessel id ever issued: an id is never reused (ARCHITECTURE 3). (No second entry per live row: the row itself says that its id is taken.) */
   readonly issuedIds = { has: (id: string): boolean => this.vessels.has(id) || this.goneIds.has(id) };
+  /**
+   * THE LATEST TICK OF EACH ISLAND ITS HOLDER HAS TOLD THE DIRECTORY OF (a report, a birth, a weld, a dock, an undock: what
+   * the holder says at the island's tick; universe F25). A stepped island reports where it stands at its control ticks and
+   * what is born or welded at the tick it happens: the directory may hold rows of a holder's island up to a control tick past
+   * its last report. A host that is gone is flown again to here before it reports (`hostGone`, `UniverseHost.flyTo`).
+   * Transient: what a restarted process holds of its islands is the store's, and its holders tell it anew.
+   */
+  readonly heard = new Map<string, number>();
+
+  /** The holder of `islandId` has told of it at `tick` (`heard`). */
+  hear(islandId: string, tick: number | undefined): void {
+    if (tick === undefined) return;
+    const was = this.heard.get(islandId);
+    if (was === undefined || tick > was) this.heard.set(islandId, tick);
+  }
   readonly clocks: RecordMap<ClockRec> = new ClockMap(
     (table, key) => this.touch(table, key),
     (id) => this.carryLooks.add(id),

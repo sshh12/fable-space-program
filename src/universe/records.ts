@@ -379,9 +379,11 @@ export interface IslandRec {
    * THE HOST THAT HELD THIS ISLAND IS GONE (15.4; `hostGone.hostGone`): the up-time it was declared gone at, the
    * tick the record stood at then, and the clock its vessels were on (a pilot aboard is on a clock of her own,
    * held, from that moment). Present while the island is held for its host (`heldFor: 'host'`): the report of the
-   * holder that restored it ends it (`hostGone.restoredIsland`). Written with the record.
+   * holder that restored it ends it (`hostGone.restoredIsland`). Written with the record. `heard` (F25): the latest tick of
+   * the island its dead host told the directory of (`UniverseCore.heard`), at least its last report's: where the host that
+   * restores it flies it to before it reports (`UniverseHost.flyTo`).
    */
-  gone?: { upMs: number; tick: number; clockId: string };
+  gone?: { upMs: number; tick: number; clockId: string; heard?: number };
   /** Sequence number of the next directory input of this island. */
   inputSeq: number;
   /** A threshold watch is on (6.2): no commit lag. */

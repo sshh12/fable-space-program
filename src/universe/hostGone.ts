@@ -19,17 +19,23 @@
  *      its islands at one moment, so the rows of its journals, its checkpoints and its own documents that waited
  *      for a batch it can no longer complete are taken out of it. The store holds each island as its last batch
  *      left it: `restoreHost(options, stored, { islands })` makes exactly that island again.
- *   5. THE DIRECTORY FOLLOWS THE ISLAND BACK (`restoredIslands`: the first report of the new holder, with the
+ *   5. THE DIRECTORY FOLLOWS THE ISLAND (`restoredIslands`: the first report of the new holder, with the
  *      new epoch, said once). What the dead host reported after that batch is in the directory's records and in
- *      no journal, so the island that comes back is the truth and the records follow it:
- *        - the island's tick, and every member's state, AT THE TICK THE ISLAND STANDS AT, though it is earlier
- *          than the record's (the one place a head decreases: `UniverseCore.setBack`);
- *        - A MEMBER WITH NO ROW (the dead host reported it gone after the batch: destroyed, burned up, docked
- *          into another) IS ENTERED AGAIN UNDER ITS ID, its removal taken back;
- *        - A ROW THAT IS NO MEMBER (born after the batch: a stage, a fragment, an assembly) IS ROLLED BACK: its
- *          row is a tombstone that names no other (gone for every viewer; a restored island that flies the lost
- *          second again issues the same id again, and the row is reopened then, as after an undock), and it is
- *          told as removed with the reason `rolledBack`;
+ *      no journal. SINCE F25 (review 4 of contact-docking, N2; the lead's law: A RESTORED ISLAND FLIES TO THE
+ *      DIRECTORY'S TICK BEFORE IT REPORTS, AND THE DIRECTORY NEVER HEARS FROM IT A HEAD OLDER THAN THE ONE IT HOLDS)
+ *      the new holder flies the island by its own rule from the batch to the tick its dead host last reported, and
+ *      reports there (`UniverseHost.flyTo`): it flew what the dead host flew, but for the inputs given after the batch
+ *      (lost with that host). The island that comes back is the truth and the records follow it, at that tick:
+ *        - the island's tick, and every member's state, AT THE TICK THE ISLAND STANDS AT (with `flyTo`, the tick the
+ *          dead host last reported; without it, or for an island whose ground was refused, an earlier one: the one
+ *          place a head decreases, `UniverseCore.setBack`);
+ *        - A MEMBER WITH NO ROW (the flight again went otherwise than the dead host's: an input of the lost interval
+ *          that it lacks kept a piece whole that the dead host saw destroyed or docked) IS ENTERED AGAIN UNDER ITS ID,
+ *          its removal taken back;
+ *        - A ROW THAT IS NO MEMBER (born in the lost interval of the dead host's flight and not of the flight again: a
+ *          stage it was told to fire, a fragment, an assembly) IS ROLLED BACK: its row is a tombstone that names no
+ *          other (gone for every viewer; when the island issues the same id later, the row is reopened then, as
+ *          after an undock), and it is told as removed with the reason `rolledBack`;
  *        - a member the directory holds ELSEWHERE by a decision of its own (it went passive, its pilot took it
  *          onto another clock) stays where the directory holds it: the new host gives the vessel to its row;
  *        - THE SEATS: a pilot who lost her craft in the lost second and has taken no other seat is seated where
@@ -120,7 +126,9 @@ export function hostGone(u: UniverseCore, islandIds: readonly string[], unbatche
       const pilots = islandPilots(u, island);
       if (!ruleOff('hostGone.fence')) fenceIsland(u, id);
       if (!ruleOff('hostGone.hold')) island.heldFor.add('host');
-      island.gone = { upMs: u.up, tick: island.tick, clockId: island.clockId };
+      // (How far its dead host had told of it - births and welds at the island's tick come up to a control tick after its
+      // last report: where the island is flown again to before it reports, `UniverseHost.flyTo`.)
+      island.gone = { upMs: u.up, tick: island.tick, clockId: island.clockId, heard: Math.max(island.lastReportTick, u.heard.get(id) ?? island.lastReportTick) };
       // (Its pilots' clock stands from here, with the held text: a clock of their own, so that nobody else's is touched.)
       if (pilots.length > 0 && !ruleOff('hostGone.hold')) fallBehind(u, id, 0, 'host');
     }
@@ -168,6 +176,8 @@ export interface RestoredIsland {
   members: RestoredMember[];
   /** The seats the island holds: `[accountId, vesselId]`. */
   seats: [string, string][];
+  /** How many ticks its new holder flew it, from where its last batch left it to the directory's tick, before this report (`UniverseHost.flyTo`); absent: none. */
+  flown?: number;
 }
 
 /** What the directory made of one restored island. */
@@ -175,8 +185,10 @@ export interface IslandRestored {
   islandId: string;
   /** False: nothing was taken (an old epoch, which is refused and journaled; no such island; an island that is not held for a host that is gone). */
   ok: boolean;
-  /** How far the directory's record went back, ticks: what the dead host had reported after its last batch. */
+  /** How far the directory's record went back, ticks: what the dead host had reported after its last batch that its new holder did not fly again before it reported (0 since `UniverseHost.flyTo`, but for an island that stood ahead of the record). */
   backTicks: number;
+  /** How far its new holder flew it again before it reported, ticks (`RestoredIsland.flown`). */
+  flownTicks: number;
   /** Members that had no row, or a tombstone, and were entered again under their ids. */
   entered: string[];
   /** Rows that are no members (born after the batch): rolled back. */
@@ -201,7 +213,7 @@ export function restoredIslands(u: UniverseCore, islands: readonly RestoredIslan
   const out = new Map<string, IslandRestored>();
   const taken: { said: RestoredIsland; island: IslandRec; answer: IslandRestored }[] = [];
   for (const said of [...islands].sort((a, b) => byId(a.islandId, b.islandId))) {
-    const answer: IslandRestored = { islandId: said.islandId, ok: false, backTicks: 0, entered: [], rolledBack: [], elsewhere: [], closed: false, pilots: [], behindSeconds: 0 };
+    const answer: IslandRestored = { islandId: said.islandId, ok: false, backTicks: 0, flownTicks: said.flown ?? 0, entered: [], rolledBack: [], elsewhere: [], closed: false, pilots: [], behindSeconds: 0 };
     out.set(said.islandId, answer);
     const island = u.islandRec(said.islandId);
     if (!island || island.dissolved) continue;
@@ -422,7 +434,9 @@ function release(u: UniverseCore, island: IslandRec, answer: IslandRestored): vo
   if (pilots.length === 0) return;
   const left = clock.behindOf !== null ? u.clocks.get(clock.behindOf) : undefined;
   const stood = gone ? Math.max(0, u.up - gone.upMs) / 1000 : 0;
-  const again = answer.backTicks / TPS;
+  // (What is flown again: by its new holder before it reported, `UniverseHost.flyTo`, the lost interval up to the directory's
+  // tick - what was given in it after the last batch is lost with the host that died - and what the record went back by.)
+  const again = (answer.backTicks + answer.flownTicks) / TPS;
   answer.behindSeconds = left ? Math.max(0, u.tickOf(left) - island.tick) / TPS : 0;
   const text = `Flight restored: the server that flew it failed. It stood for ${secondsText(stood)}${again > 0 ? `, and its last ${secondsText(again)} are flown again` : ''}. ${
     left ? `You are ${secondsText(answer.behindSeconds)} behind the clock you were on: REJOIN is offered when the flight is next at rest or coasting, and is yours to take or leave` : 'Your clock went on from where the flight was saved'
