@@ -8,6 +8,16 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-15 08:45Z, builder 26, RUNNING (section 31; context: about 150k tokens used): **BEGUN: REQUEST contact-docking-23 - ITEM 1
+  FIRST (a pilot's input addressed to her seat), then C, then B. NO CONTRADICTION OF THE DESIGN BY THE CODE FOUND (31.0).** A
+  LocalSession's pilot ('local') HAS A SEAT in the island whenever she has a craft (the directory's `takeSeat` gives the `seat`
+  input; her PilotSeat's inputs are stamped at the island's tick, applied at once): ONE PATH serves both universes. Every kind
+  `applyNow` resolves by a vessel id, its authors, and where the seats move: 31.0. THREE READINGS I BUILD (not variants; 31.0 says
+  why): an author without a seat is judged as today (every command, lever and reference of hers refused, today's reasons - point
+  2's 'Not aboard' and point 4's 'as today' are one path); a `seat` naming a craft goes to the member that holds it WHATEVER the
+  id names (the design's point 1, wider than -22's "when the vessel is no member"); a command's outcome names the member it was
+  applied to (nobody in the product reads that id). Next: build item 1 in island.ts and api.ts, its case.
+
 - 2026-12-15 08:36Z, builder 25, LAST (section 30; context: about 360k tokens used): **BOTH ITEMS DONE, EACH PROVEN ON ITS COMMIT's
   EXPORT; REQUESTS contact-docking-20 AND -21 RESOLVED.** ITEM 1, 857877c1 - ISLAND CODEC 9: the seat's tick of an outage left the
   island (nothing read it; the socket's two timers change no state); outageNotState red before / green after; the reviewer's
@@ -5105,3 +5115,59 @@ package's three directories 905 passed (`pkg-wt-2.log`).
   `chuteFailed`, a leg's collapse; (4) ruling 3(b): a queued input across a change of its craft's id is refused (30.0) - an
   input that names the seat, to build next round; (5) request universe-directory-50 (the socket's two timers; host.ts:1305's
   "older").
+
+## 31. BUILDER 26 (2026-12-15): REQUEST contact-docking-23 - A PILOT's INPUT IS ADDRESSED TO HER SEAT (1), THE FAMILY TOLD AT ITS TICK (C), A CONTACT WAKES A SLEEPER (B)
+
+Logs and scratch: `out/scratch/contact-docking/b26/` (git-ignored; each file names its command). The order is the lead's: item 1
+whole and proven, then C, then B.
+
+### 31.0 Read from the code before building (src/sim as 7a2cd117, the last commit of src/sim)
+
+WHAT A LocalSession's PILOT IS IN THE ISLAND: A SEAT, whenever she has a craft. Her account is 'local' (`PILOT_ACCOUNT`,
+src/session/api.ts:24). `initialise` (src/session/local.ts 690-697) enters her craft `{ seated: true }` and `u.attach(PILOT_ACCOUNT,
+vessel.id)`; the directory's `takeSeat` (src/universe/sessions.ts 442-503) gives the island her `seat` input (497, `seatInput`
+436-439); an island opened later takes her seat with the vessel (src/universe/host.ts `reseat` 2618-2638: the `add` with its pilot
+makes the helm's seat, island.ts:1294; a seat elsewhere is a `seat` input); `takeVessel` (local.ts 761-810) leaves and attaches
+again. EVERY INPUT OF HERS is made by `PilotSeat.input` (src/sim/view/seat.ts 118-120) and `makeCommands` (src/session/commands.ts
+46-55): stamped AT THE ISLAND's TICK with her account, through the journaled island (`LocalSession.inputs`, local.ts:557) - applied
+at once, never queued; the id named is `LocalSession.active.id`, which the session moves to the piece her seat is in at a dock and
+an undock (`docked`, `undocked`, local.ts 1080-1130). SHE HOLDS NO SEAT only where she has no craft to steer: a universe begun with
+nobody (`initialiseEmpty`: nothing is sent), `noSeat` (a piece nobody can be seated in is followed: `setControls` returns at
+local.ts:736; a command of `makeCommands` is still sent, and refused), `seatWaits` (the levers dropped). SO ONE PATH SERVES BOTH
+UNIVERSES (the design's point 4): the seat is the address of every command, lever and reference she gives.
+
+EVERY KIND `applyNow` RESOLVES BY A VESSEL ID TODAY (island.ts 3859-4138), AND ITS AUTHORS:
+| kind | resolved | its authors (the id they name) |
+|---|---|---|
+| `controls` | `this.rec(input.vesselId)`, refused unless her seat is in it (3877-3878) | the pilot: PilotSeat (seat.ts 109, 131, 147; local.ts 799, 939: the session's `active`); the server from the wire (server/shard/core.ts:770: the directory's `pilot.vesselId` AT ITS TAKE); the universe putting a carried seat's levers back (host.ts:2636, sessionSupport.ts:183); the client's own (netSession.ts:1321: the picture's `activeId` AT HER PRESS); a replica's carried state of another pilot's helm (src/sim/island/wire.ts:77, under that pilot's account) |
+| `reference` | the same, and her seat at its helm (3893) | the same authors (seat.ts:159; core.ts:722; host.ts:2635; sessionSupport.ts:184; netSession.ts:1351; wire.ts:76) |
+| `command` | `this.rec(...)` ('No vessel'), her seat in it (3898-3906) | the pilot: commands.ts:49, seat.ts 110/174/240; core.ts:723 (at its take); netSession.ts 1356/2543 (at her press); carried: wire.ts 72-75 (SAS, RCS, fine control of another's helm) and 96/98 (`stageFired`, `legsToggled`) |
+| `seat` | `this.rec(...)` ('No vessel'), a craft named must be of it ('No such craft', 3929-3934) | the universe, under the pilot's account: sessions.ts:497 (aboard, `craftId` where another account's command craft is aboard), sessions.ts:375 and hostGone.ts:342 (leave), host.ts:2633 (reseat), sessionSupport.ts:182 (restore) |
+| `helm` | `this.rec(...)` (3979) | no sender in the product (tests) |
+| `remove`, `reservation`, `destruct` | `this.rec(...)` | the universe: claims.ts 528/629/668/729, clockPlan.ts:835; claims.ts:119; pads.ts:1033 |
+| `protect` | `this.rec(...)` | the universe's host (host.ts:3700, the directory's account) |
+| `timer` | `this.rec(...)`, and a seat of the account (4074-4077) | the universe UNDER THE PILOT's ACCOUNT: sessions.ts:96 and 374, hostGone.ts:341 |
+| `settle`; `clearing` (two ids) | `this.rec(...)` | the island's own calls (island.ts 1300, 3096) or the host |
+(`add`, `rate`, `mergeAt`, `jump` name no vessel.)
+
+WHERE THE SEATS ARE MOVED: the `seat` input itself (3939-3971); a `timer` 'graceEnd' ends one (4100); A HARD DOCK, `absorbed`
+(4390-4403): every seat in the absorbed member to the base's id before (4393), then `renamed` when the merged vessel took a new id
+(4398); `renamed` (2303-2319): every seat of the old id follows (2310) - a division's id change (`issue` 791-794) and the hard dock;
+A DIVISION, `reseat` (4443-4500): every seat of the divided member to the piece that holds her craft's command part - an undock
+(`divided` 4413-4420, docking.ts:591), a staging or break in the step (2393), parts destroyed (2969, 3011, 4265, 4564), a replica's
+operations (ops.ts 163, 179); a member that leaves takes its seats (`detach`, 1391); an `add` with a pilot makes the helm's seat
+(1294); the decoders (codec.ts:955, state.ts 372-387). A WELD NEVER MOVES ONE: a seated member is no debris (3184) and `replace`
+keeps the id (ops.ts 276-277). NOTHING REWRITES THE QUEUE (30.0 holds).
+
+THREE READINGS I BUILD, EACH SAID HERE BEFORE IT IS BUILT (none contradicts the code; each is where the design leaves a word open):
+1. AN AUTHOR WITHOUT A SEAT (point 2's "refused 'Not aboard'", point 4's "resolved by what the input names, as today"): judged as
+   today - every `command`, `controls` and `reference` of an account with no seat in the island is refused today (each needs her
+   seat), with today's reasons ('Not aboard this vessel'; 'Not at the helm' for a reference or a helm's command; 'No vessel' for a
+   command naming no member). The two points are one path; no reason string changes.
+2. A `seat` (aboard) NAMING A CRAFT goes to the member that holds that craft AT ITS STAMP, WHATEVER THE ID NAMES (the design's
+   point 1 as written; request -22 asked it only where the id is no member): a craft named that no member holds is 'No vessel'
+   ('No such craft' goes). A seat naming no craft, and a seat's leave (aboard false), as today. The `timer` inputs carry the
+   pilot's account but are the universe's own (point 4 names them): resolved as today. (Each is stamped by the directory at the
+   island's tick: sessions.ts 96, 374-375, hostGone.ts 341-342.)
+3. A COMMAND's OUTCOME (`CommandOutcome.vesselId`, in the advance's report) NAMES THE MEMBER IT WAS APPLIED TO, not the id it was
+   given with: nobody in the product reads that id (the client's replica reads account, sequence and `ok`: replica.ts 2352-2356).
