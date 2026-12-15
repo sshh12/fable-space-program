@@ -2,6 +2,18 @@
 
 ## STATE OF ROUND 2 (2026-12-15; read first, the first lines are always true)
 
+- (13:39Z) ITEM 1's COST FLOWN (job vfx-r2-cost, class gpu-quiet, 13:35-13:38Z, log out/scratch/vfx/logs/r2-cost.log;
+  THE GATE's LINE: "gpu-quiet STARTS BESIDE cpu[2] (held for more than 45 min: taken as hung), the machine's load 17.2 %
+  over the last polls - NOT CALM after 2 min at the head of the line (the load is not the gate's jobs)"): the vfx perf
+  spec's three lift-off scenes at 2560 x 1440, pages of a793cf81 (AFTER) and of a793cf81 with src/render/vfx as at the
+  round's start, 85178894 (BEFORE: objects 2f86262c, 644752cb), before, after, before, after. The effects' GPU time,
+  mean (worst window's p99), budget 1.3 ms: WORST CASE 0.531 (0.789), 0.521 (0.732) | 0.550 (0.793), 0.546 (0.787);
+  CHASE AT 150 m 0.736 (1.141), 0.729 (1.093) | 0.751 (1.114), 0.754 (1.137); INSIDE THE CLOUD 0.697 (0.977), 0.697
+  (0.986) | 0.719 (0.971), 0.722 (1.089). THE ROUND's B11 WORK COSTS +0.02 ms OF MEAN (+3 to 4 %): smoke.combine
+  0.044 -> 0.055 (it reads both cuts of every ray now), smoke.sim 0.030-0.040 -> 0.037-0.042 (the light at every step);
+  the p99s within their spread; every line under its budget, none raised. NOW: the look (b11look.spec.ts, class gpu,
+  queued 13:39Z: before = 85178894's effects, after = a793cf81).
+
 - (13:16Z) ITEM 1's CURE COMMITTED (a793cf81) AND PROVEN (job vfx-r2-b11-proof, class gpu-shared, 13:08-13:15Z, log
   out/scratch/vfx/logs/r2-b11-proof.log, records out/screens/vfx-b11-r2/{before,after}-{game,own}/): the core's
   e-plume-night on pages of a793cf81 (AFTER) and of a793cf81 with src/render/vfx as in 2c7ce9e4 (BEFORE, commit object
