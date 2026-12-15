@@ -402,7 +402,13 @@ export class DirectoryCore implements DirectoryDoor {
 
   makeUniverse(): void {
     const defs = this.deps.defs;
-    const deps = { defs, system: createBodySystem(defs), rules: this.rules, time: this.time, storage: this.storage, epochTick: this.deps.settings.epochTick };
+    // THE SERVER's DIRECTORY IS A SHARED UNIVERSE's (request server-persistence-24 part 2, released by the universe's F23 at
+    // 8b1bf1a3; its hosts are shared since a3a91553): what the rules hold only where a universe is shared is read - today
+    // THE RATE CHANGE's LEAD (`time.rateChangeLead`): a change of a clock's rate at or below the physics warp is pending
+    // the lead after it is decided (the clock's word states `pending`, each island's `rate` input is queued at its tick
+    // and carried with `ahead`), and a decision that takes effect at once withdraws it (src/universe/clockPlan.ts
+    // `planClock`). `restoreUniverse` makes the directory from the same deps.
+    const deps = { defs, system: createBodySystem(defs), rules: this.rules, time: this.time, storage: this.storage, epochTick: this.deps.settings.epochTick, shared: true };
     this.universe = this.stored ? restoreUniverse(deps, this.stored) : new Universe(deps);
     this.stored = null;
     this.docs = new DirectoryDocuments(this.universe);

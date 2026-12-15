@@ -152,7 +152,8 @@ async function bench(): Promise<Bench & { defs: Awaited<ReturnType<typeof loadLi
   const time = new SharedTime();
   time.set(0, WALL0);
   const store = new MemoryStore();
-  const u = new Universe({ defs, system: createBodySystem(defs), rules: defs.rules?.default ?? DEFAULT_UNIVERSE_RULES, time, storage: store, epochTick: EPOCH });
+  // (A shared universe's directory, as a shard's core makes it: `DirectoryCore.makeUniverse`, request -24 part 2.)
+  const u = new Universe({ defs, system: createBodySystem(defs), rules: defs.rules?.default ?? DEFAULT_UNIVERSE_RULES, time, storage: store, epochTick: EPOCH, shared: true });
   return { defs, u, time, store, up: 0, vesselId: '', start: 0, passes: 0, record: [] };
 }
 
