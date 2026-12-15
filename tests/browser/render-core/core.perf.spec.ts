@@ -110,10 +110,13 @@ test('core fixed GPU budget at 1440p, 1.5 M triangle scene, CPU frame time', asy
       const rows: string[] = [];
       for (const on of [false, true, false, true]) {
         // (Round picture-stability 4, item 4: `every=<n>` or `mapDelay=<n>` A/Bs a knob of the meter's readback against
-        // its default, 'on' being the value: `__core.setMeterReadback`.)
-        const knob = /^(every|mapDelay)=(\d+)$/.exec(ab);
-        if (knob) await page.evaluate(({ k, v }) => void (globalThis as unknown as { __core: { setMeterReadback(r: Record<string, number>): unknown } }).__core.setMeterReadback({ every: 1, mapDelay: 0, [k]: v }), { k: knob[1]!, v: on ? Number(knob[2]) : knob[1] === 'every' ? 1 : 0 });
-        else await page.evaluate(({ stage, v }) => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages({ [stage]: v }), { stage: ab, v: on });
+        // reading every frame at once (every 1, mapDelay 0), 'on' being the value: `__core.setMeterReadback`. Round 5: knobs
+        // joined by '+' are one arm, e.g. `every=3+mapDelay=2`.)
+        const knobs = ab.split('+').map((part) => /^(every|mapDelay)=(\d+)$/.exec(part));
+        if (knobs.every((k) => k !== null)) {
+          const value = Object.fromEntries(knobs.map((k) => [k![1]!, Number(k![2])]));
+          await page.evaluate((r) => void (globalThis as unknown as { __core: { setMeterReadback(r: Record<string, number>): unknown } }).__core.setMeterReadback(r), on ? { every: 1, mapDelay: 0, ...value } : { every: 1, mapDelay: 0 });
+        } else await page.evaluate(({ stage, v }) => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages({ [stage]: v }), { stage: ab, v: on });
         const raw = await measure(page, 330);
         const m = summarise(raw);
         const c = (k: string): string => (m.core[k] ?? 0).toFixed(3);

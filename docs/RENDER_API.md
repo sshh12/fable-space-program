@@ -1393,6 +1393,26 @@ is untouched):
    same light: a camera move, a canopy, a splash, cloud tops. A converged state is unchanged. Interior
    views keep the old law.
 6. The scale ends at EV100 18 (16.5 with look 1).
+9. *The cabin's brightest tenth is held at or under 0.6 pre-exposed* (lead decision of 2026-12-15, round
+   picture-stability 5, on round 4's proposal; `INTERIOR_TENTH_*`, `histogramQuantile`, `cabinTenthLift`; INTERIOR
+   views, of every look: the one rule of this list for the cabin). The cabin is keyed by the log-mean of the geometry
+   within 8 m, and a cabin by day holds many near-black pixels - the displays' backgrounds, the recesses - that pull
+   that mean down: in the parking orbit (`sweep-cockpit-leo`) the camera opened to EV 3.92, the cabin's 90th
+   percentile stood at 0.85 pre-exposed, the sunlit panel face at 237 of 255, the walls at 217 to 225 and the displays
+   pale. A camera in a sunlit cabin keys the light. So the target is raised until the 90th percentile of the near
+   histogram (every sample above the floor; interpolated in the logarithm within its bin, so that it moves with the
+   counts and not by the bin's eighth of a stop) stands at 0.6 pre-exposed, under the display curve's knee (0.7): the
+   lit paint a light mid-tone, the window's world allowed over. It is a FLOOR ON THE EV, SMOOTH: nothing while the
+   tenth stands a quarter of a stop or more under the line (`INTERIOR_TENTH_SOFT_EV`), all of what it asks from as much
+   over, C1 between; it only stops down, never opens the camera, and a cabin whose brightest tenth is under the line
+   keeps its exposure to the bit. It acts on the target the cabin's other rules have set (the key, the highlights,
+   the bright areas, the window), before the camera's own compensation and floor; the far pixels' gain
+   (`interiorFarGain`) keeps the window's world at its level. On the recorded inputs: `sweep-cockpit-leo` EV 3.92 ->
+   4.39 (its tenth 0.835 -> 0.6), `sweep-app-cockpit` (tenth 0.18) and `lunar-surface-cockpit` (0.11) unchanged. A
+   `MeterInput` states it (`cabinTenth`): one without the member is the meter without the rule; the renderer asks for
+   it by its stage `meterCabinTenth` (on; `__core.setStages({ meterCabinTenth: false })` on a page with `coredebug=1`
+   for the A/B). Unit tests `tests/unit/render-core/exposureCabinTenth.test.ts`. (Rules 7 and 8 and the code's own
+   rule 6 are said in the text of `post/exposure.ts`; this list was not brought up to them.)
 
 Measured (the A/B of 2026-11-17 for the two looks and of 2026-12-01 for the sky rule within its bounds,
 `tests/browser/integration/curve-ab.spec.ts`; sheets under `out/screens/core-support/curve-ab/`, the sky

@@ -248,6 +248,50 @@ export const INTERIOR_OUTSIDE_OVER_FULL = 6;
 export const INTERIOR_OUTSIDE_KEY_EV = 2.25;
 export const INTERIOR_FAR_STOPS = 3;
 /**
+ * RULE 9 OF THE METER: THE CABIN'S BRIGHTEST TENTH IS HELD AT OR UNDER INTERIOR_TENTH_MAX PRE-EXPOSED (round
+ * picture-stability 5; the lead's decision of 2026-12-15 on round 4's proposal). The cabin is keyed by the log-mean of
+ * the geometry within INTERIOR_RANGE, and a cabin by day holds many near-black pixels - the displays' backgrounds, the
+ * recesses - that pull the log-mean down: in the parking orbit (`sweep-cockpit-leo`) the camera opened to EV 3.92, the
+ * cabin's 90th percentile stood at 0.85 pre-exposed, the sunlit panel face at 237 of 255, the walls at 217 to 225 and the
+ * displays pale. A camera in a sunlit cabin keys the light: the lit paint a light mid-tone under the display curve's
+ * knee (0.7 pre-exposed), the window's world allowed over. So the target is raised until the cabin's
+ * INTERIOR_TENTH_PERCENTILE (the near histogram's samples, every one above the floor; the quantile interpolated in the
+ * logarithm within its bin, `histogramQuantile`, so that it moves with the counts and not by the bin's eighth of a stop)
+ * stands at INTERIOR_TENTH_MAX pre-exposed. A FLOOR ON THE EV, SMOOTH (`cabinTenthLift`: none while the tenth stands
+ * INTERIOR_TENTH_SOFT_EV or more under the line, all of it from as much over, C1 between): it only stops down, never
+ * opens the camera, and a cabin whose brightest tenth is under the line keeps its exposure to the bit. It acts on the
+ * target the cabin's other rules have set (the key, the highlights, the bright areas, the window), before the camera's
+ * own compensation and floor. On the recorded inputs of the three cabin checkpoints: `sweep-cockpit-leo` 3.92 -> 4.41,
+ * `sweep-app-cockpit` (its tenth at 0.18) and `lunar-surface-cockpit` (0.10) unchanged; the far pixels' gain
+ * (`interiorFarGain`) puts the window's world where it was. Exterior and map views do not know it. A meter input states
+ * it (`MeterInput.cabinTenth`): one without the member is the meter without the rule.
+ */
+export const INTERIOR_TENTH_PERCENTILE = 0.9;
+export const INTERIOR_TENTH_MAX = 0.6;
+export const INTERIOR_TENTH_SOFT_EV = 0.25;
+/** The `q` quantile (by count) of a histogram's samples, cd/m^2, interpolated in the logarithm within its bin; 0 for an empty histogram. */
+export function histogramQuantile(h: ArrayLike<number>, q: number): number {
+  let total = 0;
+  for (let i = 0; i < HISTOGRAM_BINS; i++) total += h[i]!;
+  if (!(total > 0)) return 0;
+  const want = total * Math.max(0, Math.min(1, q));
+  let acc = 0;
+  for (let i = 0; i < HISTOGRAM_BINS; i++) {
+    const n = h[i]!;
+    if (!(n > 0)) continue;
+    if (acc + n >= want) return 2 ** (HISTOGRAM_MIN_LOG2 + ((i + Math.max(0, Math.min(1, (want - acc) / n))) / HISTOGRAM_BINS) * HISTOGRAM_RANGE_LOG2);
+    acc += n;
+  }
+  return binLuminance(HISTOGRAM_BINS - 1);
+}
+/** Rule 9's soft floor: the EV the target is raised by when the cabin's brightest tenth asks for `over` EV more than it has (0 from INTERIOR_TENTH_SOFT_EV under, `over` from as much over; C1, never negative). */
+export function cabinTenthLift(over: number): number {
+  const k = INTERIOR_TENTH_SOFT_EV;
+  if (over <= -k) return 0;
+  if (over >= k) return over;
+  return ((over + k) * (over + k)) / (4 * k);
+}
+/**
  * The sun in the frame, seen from space (request sky-lighting-10). The histogram holds lit geometry only, so a
  * frame that is mostly night side with the sun and its lit limb arc over the sky pixels was exposed for the
  * night side, the arc burned white and the sun's glare flooded the frame. A camera exposes such a frame for
@@ -488,6 +532,12 @@ export interface MeterInput {
    * `meterEmitterAim`, off until the lead has chosen the shoulder.
    */
   emitterAim?: boolean;
+  /**
+   * Rule 9: an interior view's brightest tenth held at or under INTERIOR_TENTH_MAX pre-exposed (round picture-stability
+   * 5). Absent or false: the cabin's metering without it. The renderer states it from its stage `meterCabinTenth`, on in
+   * the game.
+   */
+  cabinTenth?: boolean;
   /** Unoccluded illuminance of the star at the camera (lux) and the fraction of its disc visible there. */
   sunIlluminance: number;
   sunVisibility: number;
@@ -673,6 +723,9 @@ export interface MeterResult {
  *    undo what each was made for (a daylight flame of a few per cent would release the bounds under the sun, a
  *    thruster's flash would set the exposure, a sea's glints would drop the sunlit sea from the lit range), and
  *    every daylight frame would move.
+ * 9. THE CABIN'S BRIGHTEST TENTH IS HELD AT OR UNDER 0.6 PRE-EXPOSED (round picture-stability 5, the lead's decision of
+ *    2026-12-15): the one rule of this list for INTERIOR views, of every look; INTERIOR_TENTH_* above, where it is said
+ *    in full. A smooth floor on the cabin's target: it never opens the camera.
  */
 export const METER2_EMITTER_OWN_STOPS = 1;
 export const METER2_EMITTER_OWN_FULL = 0.15;
@@ -1178,6 +1231,12 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
       evOutside = underTheSun(Math.max(evMean - exposureCompensationCurve(evMean), Math.log2(far.p99 / (HIGHLIGHT_CAP * MID_GREY * EXPOSURE_K))), sunlitOutside);
       if (evOutside > ev) ev += (evOutside - ev) * outsideWeight;
     }
+  }
+
+  // Rule 9: the cabin's brightest tenth at or under INTERIOR_TENTH_MAX pre-exposed (a smooth floor: it only stops down).
+  if (interior && m.cabinTenth === true) {
+    const tenth = histogramQuantile(m.histogramNear, INTERIOR_TENTH_PERCENTILE);
+    if (tenth > 0) ev += cabinTenthLift(Math.log2(tenth / (EXPOSURE_K * INTERIOR_TENTH_MAX)) - ev);
   }
 
   // The sun in the frame from space (request sky-lighting-10).

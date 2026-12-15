@@ -205,6 +205,11 @@ export interface CoreStages {
    * post/exposure.ts EMITTER_AIM_*). OFF in the game until the lead has chosen the shoulder; on for the A/B on one page.
    */
   meterEmitterAim: boolean;
+  /**
+   * Rule 9: the cabin's brightest tenth held at or under 0.6 pre-exposed (round picture-stability 5; post/exposure.ts
+   * INTERIOR_TENTH_*). On in the game; off for the A/B on one page (the cabin metered as before the rule).
+   */
+  meterCabinTenth: boolean;
 }
 
 export interface HdrPixels {
@@ -884,7 +889,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   let disposed = false;
   let historyReset = true;
   // Stages a measurement page has switched off (CoreDebugHandle.setStages); all on in the game.
-  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true, bloomClip: true, meterSunFromPicture: true, meterDisc: true, meterHistogram: true, meterDrawn: true, meterReadback: true, meterEmitterAim: false };
+  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true, bloomClip: true, meterSunFromPicture: true, meterDisc: true, meterHistogram: true, meterDrawn: true, meterReadback: true, meterEmitterAim: false, meterCabinTenth: true };
   let jitterEnabled = true;
   /** The gain on what an interior view shows beyond its cabin (1 = none), following its target as the exposure does. */
   let farGain = 1;
@@ -1157,6 +1162,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       incidentBound,
       // (Rule 7's aim by night under the hue-true shoulder: round picture-stability 4, item 3; the stage is off in the game.)
       ...(stages.meterEmitterAim ? { emitterAim: true } : {}),
+      // (Rule 9, the cabin's brightest tenth: round picture-stability 5.)
+      ...(stages.meterCabinTenth ? { cabinTenth: true } : {}),
       ...(sunInFrame !== undefined ? { sunInFrame } : {}),
       ...(sunElevationSin !== undefined ? { sunElevationSin } : {}),
       // Where the direct sun is nearly gone the sky is what lights the frame (request atmosphere-clouds-11).
@@ -1854,6 +1861,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
         if (s.meterHistogram !== undefined) stages.meterHistogram = s.meterHistogram;
         if (s.meterDrawn !== undefined) stages.meterDrawn = s.meterDrawn;
         if (s.meterEmitterAim !== undefined) stages.meterEmitterAim = s.meterEmitterAim;
+        if (s.meterCabinTenth !== undefined) stages.meterCabinTenth = s.meterCabinTenth;
         if (s.meterReadback !== undefined) {
           stages.meterReadback = s.meterReadback;
           meter.setReadback({ on: s.meterReadback });

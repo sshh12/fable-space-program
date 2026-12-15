@@ -799,7 +799,8 @@ test('f-sunrise-moon: an orbital sunrise over the Moon, from before the limb to 
  * the exposure from their origin, the effects' particles standing with the simulation's clock). The pictures
  * `<tag>-look<l>.png`, with the exposure, the clipped share (`clippedShare`) and the white areas of each.
  */
-// (An entry `<look>+aim` captures that look with rule 7's aim by night on - item 3, the core's stage meterEmitterAim.)
+// (An entry `<look>+aim` captures that look with rule 7's aim by night on - item 3, the core's stage meterEmitterAim; an
+// entry without it, with the aim off. Round 5: the aim is on in the game, so `4+aim` is the game's and `4` the A/B's arm.)
 const PAIR_LOOKS = (process.env['CURVE_LOOKS'] ?? '3,4').split(',').map((s) => s.trim()).filter((s) => /^[1-6](\+aim)?$/.test(s));
 async function setLook(page: Page, look: number): Promise<void> {
   await page.evaluate((l) => (globalThis as unknown as { __core: { setLook(l: number): void } }).__core.setLook(l), look);
@@ -822,14 +823,13 @@ async function lookPairs(page: Page, tag: string): Promise<void> {
       await page.evaluate(() => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setExposureOverride(null));
       await frames(page, 90);
       await settled(page, 20_000);
-      // (What the meter metered in the live loop and its read-outs, for the replay of its rules: item 3's drawn histogram.)
-      if (look === 3 || aim) {
-        const meter = await page.evaluate(() => {
-          const r = (globalThis as unknown as { __core: { renderer: { meterInput(): unknown; exposureInfo(): unknown } } }).__core.renderer;
-          return { info: r.exposureInfo(), input: r.meterInput() };
-        });
-        fs.writeFileSync(path.join(OUT, `${tag}-meter${aim ? '-aim' : ''}.json`), JSON.stringify(meter));
-      }
+      // (What the meter metered in the live loop and its read-outs, for the replay of its rules: item 3's drawn histogram;
+      // round 5: one file for every entry, <tag>-meter-look<l>[-aim].json.)
+      const meter = await page.evaluate(() => {
+        const r = (globalThis as unknown as { __core: { renderer: { meterInput(): unknown; exposureInfo(): unknown } } }).__core.renderer;
+        return { info: r.exposureInfo(), input: r.meterInput() };
+      });
+      fs.writeFileSync(path.join(OUT, `${tag}-meter-look${look}${aim ? '-aim' : ''}.json`), JSON.stringify(meter));
       await page.evaluate(() => {
         const r = (globalThis as unknown as { __core: CoreHandle }).__core.renderer;
         r.setExposureOverride(r.exposureInfo().ev100);
@@ -847,8 +847,9 @@ async function lookPairs(page: Page, tag: string): Promise<void> {
     console.log(`[curve] ${tag} look ${entry}: ${held.idle ? 'held' : 'NOT HELD (work under way)'}; EV ${ev.toFixed(3)}${app ? ' (the live loop\'s, held)' : ''}; clipped ${JSON.stringify(clippedShare(file))}; white areas ${JSON.stringify(whiteBlobs(file, 3))} -> ${path.relative(repoRoot, file)}`);
     await page.evaluate(() => window.__test!.setDeterministic(false));
   }
-  await page.evaluate(() => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages({ meterEmitterAim: false }));
-  await setLook(page, 3);
+  // (Back to the game's: look 4 since e19f04d5, the aim on since round 5.)
+  await page.evaluate(() => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages({ meterEmitterAim: true }));
+  await setLook(page, 4);
   await page.evaluate(() => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setExposureOverride(null));
   await page.evaluate(() => window.__test!.setPaused(false));
 }
@@ -1087,6 +1088,59 @@ test('c16-giants: the meter beside each giant\'s full disc (request core-16)', a
     console.log(`[core-16] ${giant}: ${JSON.stringify(meter.info)}; hdr ${JSON.stringify(await hdrDistribution(page, 'hdr'))} -> ${path.relative(repoRoot, file)}`);
   }
   await expectNoErrors(page, pageLog);
+});
+
+// ------------------------------------------------------------------------------------------ round 5
+
+/**
+ * ITEM 2 OF ROUND 5 (the aim by night on in the game): the night lift-off's two pairs of round 4 (c4-plume's night half:
+ * bench-pad-dawn after a warp to the night, 5 s after the ignition; the chase camera, then a ground camera 2.8 km from the
+ * pad), each frame held and captured with the aim off and on (CURVE_LOOKS=4,4+aim: the same frame, look 4).
+ */
+test('c5-plume-night: the night lift-off, the chase camera and a ground camera, the aim off | on (round 5, item 2)', async ({ page, pageLog }) => {
+  test.skip(!curveWanted('c5-plume-night'), 'not in STABILITY_SCENES (named whole: c5-plume-night)');
+  await openPage(page, url('scenario=bench-pad-dawn&view=chase'), { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await revealed(page);
+  await warpUntil(page, 9, `${SUN_ELEVATION} < -20`);
+  await frames(page, 120);
+  await ignite(page);
+  await frames(page, 300);
+  await lookPairs(page, 'c5-plume-night-chase');
+  await page.evaluate((pad) => window.__test!.setCinema!({ anchor: { bodyId: 'earth', latDeg: pad.latDeg + 0.018, lonDeg: pad.lonDeg + 0.019, height: 20 }, fov: 16 }), PAD);
+  await page.evaluate(() => window.__test!.setPaused(true));
+  await frames(page, 60);
+  await lookPairs(page, 'c5-plume-night-ground');
+  await expectNoErrors(page, pageLog);
+});
+
+/**
+ * ITEM 1 OF ROUND 5 (the meter's rule 9): THE CABIN THROUGH A SUNRISE IN ORBIT. The parking orbit (qa-leo, the seat's
+ * view; the attitude as the scenario holds it, which at its start lets the sun onto the right panel face - the
+ * checkpoint sweep-cockpit-leo), warped through the night to 0.8 deg before the sun clears the limb, then captured at x1
+ * until it stands 1 deg over it: the window's light arriving. Every frame's exposure and target (blinkMeter), every
+ * sixth the meter's read-outs and the sun's height over the limb; with STABILITY_METER=1 what the meter metered, every
+ * frame (the replay of rule 9 off and on over the flight).
+ */
+const CABIN_SUNRISE_EXTRA = `(() => { const e = globalThis.__core.renderer.exposureInfo(); return { limb: ${SUN_FROM_LIMB}, ev: e.ev100, t: e.targetEv100, lit: e.litFraction, out: e.outsideFraction, farW: e.farWeight, far: e.farGain${METER ? ', m: globalThis.__core.renderer.meterInput()' : ''} }; })()`;
+test('k5-cabin-sunrise: the cabin in the parking orbit through a sunrise, the seat\'s view at x1 (round 5, item 1)', async ({ page, pageLog }) => {
+  test.skip(!curveWanted('k5-cabin-sunrise'), 'not in STABILITY_SCENES (named whole: k5-cabin-sunrise)');
+  const shot: Shot = {
+    id: 'k5-cabin-sunrise',
+    title: 'the seat\'s view of the cabin in the parking orbit (qa-leo) at x1 from 0.8 deg before the sun clears the limb to 1 deg after',
+    url: url('scenario=qa-leo&view=cockpit'),
+    opts: { frames: 2400, extra: CABIN_SUNRISE_EXTRA, extraEvery: METER ? 1 : 6, until: `${SUN_FROM_LIMB} > 1` },
+  };
+  await openPage(page, shot.url, { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await revealed(page);
+  await trailerCam(page);
+  await warpUntil(page, 8, `${SUN_FROM_LIMB} < -10`);
+  await warpUntil(page, 8, `${SUN_FROM_LIMB} > -6`);
+  await warpUntil(page, 7, `${SUN_FROM_LIMB} > -2.2`);
+  await warpUntil(page, 5, `${SUN_FROM_LIMB} > -0.8`);
+  await frames(page, 60);
+  await shoot(page, pageLog, shot);
 });
 
 test('c4-splash: the splashdown (qa-drogues flown down by the pilot) 0.2 s after the splash, the chase camera (item 1)', async ({ page, pageLog }) => {
