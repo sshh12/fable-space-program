@@ -874,20 +874,25 @@ test('F4 uranus: one hue from the centre to the limb; the deck under foot and to
   await expectNoErrors(page, pageLog);
 });
 
-test('F7 neptune: no stains, no ruled line, white clouds', async ({ page, pageLog }) => {
+test('F7 neptune: no stains, no ruled line, white clouds (restated by ruling E: the cloud blocks apart)', async ({ page, pageLog }) => {
   test.setTimeout(600_000);
   await open(page, 'neptune', '&stars=0');
   const out: Record<string, unknown> = {};
   for (const phase of [0, 30]) {
     const s = await shot(page, `F7-neptune-disc-${phase}`, { radii: 20, phaseDeg: phase, fovDeg: 7 });
     const disc = await discOf(page);
-    const stains = M.blockRedOverGreen(s.pic, disc);
     const ruled = M.ruledLines(s.pic, disc);
-    const clouds = M.cloudWhiteness(s.pic, disc);
-    out[`disc-${phase}`] = { ev: s.ev, stains, ruled, clouds };
-    expect.soft(stains.worst, `phase ${phase}: the reddest 16-px block's R/G over the disc's`).toBeLessThanOrEqual(1.25);
+    // RULING E (request planet-render-3): a block is CLOUD where its luminance is at least 1.25 times the median of its
+    // latitude's; cloud blocks are held to "clouds white" (their spread reported: the lead sets the number from the
+    // picture), every other block to the stain line. Both masks over the disc in one picture.
+    const masks = M.cloudAndStainMasks(s.pic, disc);
+    fs.writeFileSync(path.join(DIR, `E-neptune-masks-${phase}.png`), M.encodePng(masks.overlay));
+    // (Round 4's measures, kept beside: the stain line over every block, the clouds by their 64-px surroundings.)
+    const stainsAll = M.blockRedOverGreen(s.pic, disc);
+    const cloudsR4 = M.cloudWhiteness(s.pic, disc);
+    out[`disc-${phase}`] = { ev: s.ev, stains: masks.stains, clouds: masks.clouds, discRG: masks.discRG, ruled, round4: { stainsAll, clouds: cloudsR4 } };
+    expect.soft(masks.stains.worst, `phase ${phase}: the reddest 16-px block that is not cloud, its R/G over the disc's (${masks.stains.blocks} blocks)`).toBeLessThanOrEqual(1.25);
     expect.soft(ruled.longestRunPx, `phase ${phase}: the longest row-to-row step over 2 levels (px)`).toBeLessThanOrEqual(50);
-    expect.soft(clouds.worstSpread, `phase ${phase}: the bright clouds' colour spread (${clouds.clouds} of them)`).toBeLessThanOrEqual(0.1);
   }
   out['ceiling'] = await deckCeiling(page);
   expect.soft((out['ceiling'] as { maxAlbedo: number | null }).maxAlbedo ?? 99, 'the deck\'s largest albedo (the ceiling, 0.97)').toBeLessThanOrEqual(0.97);

@@ -87,8 +87,9 @@ test('the frame with Jupiter\'s deck filling it, the deck without and with its d
       await expectNoErrors(page, pageLog);
     }
   });
-  fs.mkdirSync(path.resolve('out/screens/planet-render/r4'), { recursive: true });
-  fs.writeFileSync(path.resolve('out/screens/planet-render/r4/perf-weather.json'), JSON.stringify(rows, null, 1));
+  // (Round 5: the rows under r5/; round 4's are r4/perf-weather.json.)
+  fs.mkdirSync(path.resolve('out/screens/planet-render/r5'), { recursive: true });
+  fs.writeFileSync(path.resolve('out/screens/planet-render/r5/perf-weather.json'), JSON.stringify(rows, null, 1));
   for (const r of rows.filter((x) => x['arm'] === 'on' && String(x['scene']).includes('fills'))) {
     // Round 4 (request planet-render-2, ruling 2 point 6): the giants' pass with Jupiter's deck filling a 1440p frame at
     // most 0.45 ms p99 (round 2: 0.086; round 3: 0.83 to 0.89).

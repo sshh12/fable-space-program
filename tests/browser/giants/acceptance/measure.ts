@@ -499,6 +499,83 @@ export function cloudWhiteness(p: Picture, disc: Disc, block = 16): { clouds: nu
 }
 
 /**
+ * Round 5, ruling E (request planet-render-3): NEPTUNE's TWO LINES RESTATED. The 16 x 16 blocks wholly inside the disc
+ * (rho < 0.9); a block is CLOUD where its luminance is at least `cloud` (1.25) times the median of its latitude's (its
+ * block row's) blocks. The stain line holds every other block: its R/G (linear) over the disc's (all its blocks). The
+ * clouds' colour spread (max / min of linear R, G, B, less 1): every cloud block's, reported (the lead sets the line
+ * from the picture). `overlay`: the picture with the masks over it - cloud blocks framed white, the other blocks framed
+ * by their stain ratio (green under 1.1, yellow to 1.25, red over), the reddest held block filled red.
+ */
+export function cloudAndStainMasks(p: Picture, disc: Disc, cloud = 1.25, block = 16): { stains: { worst: number; at: [number, number]; blocks: number }; clouds: { count: number; worstSpread: number; medianSpread: number; p90Spread: number }; discRG: number; overlay: Picture } {
+  const { width: w, data } = p;
+  type B = { x: number; y: number; l: number; rg: number; spread: number };
+  const rows = new Map<number, B[]>();
+  let sr = 0;
+  let sg = 0;
+  for (let by = Math.floor(disc.cy - disc.ry); by + block <= disc.cy + disc.ry; by += block) {
+    for (let bx = Math.floor(disc.cx - disc.rx); bx + block <= disc.cx + disc.rx; bx += block) {
+      let inside = true;
+      for (const [x, y] of [[bx, by], [bx + block, by], [bx, by + block], [bx + block, by + block]] as const) if (Math.hypot((x - disc.cx) / disc.rx, (y - disc.cy) / disc.ry) >= 0.9) inside = false;
+      if (!inside) continue;
+      const s = [0, 0, 0];
+      for (let y = by; y < by + block; y++) for (let x = bx; x < bx + block; x++) for (let c = 0; c < 3; c++) s[c]! += LIN[data[(y * w + x) * 4 + c]!]!;
+      sr += s[0]!;
+      sg += s[1]!;
+      const b: B = { x: bx, y: by, l: LUMA[0] * s[0]! + LUMA[1] * s[1]! + LUMA[2] * s[2]!, rg: s[0]! / s[1]!, spread: Math.max(s[0]!, s[1]!, s[2]!) / Math.max(Math.min(s[0]!, s[1]!, s[2]!), 1e-9) - 1 };
+      if (!rows.has(by)) rows.set(by, []);
+      rows.get(by)!.push(b);
+    }
+  }
+  const discRG = sr / sg;
+  const out = new Uint8Array(data);
+  const frame = (b: B, rgb: [number, number, number], fill = false): void => {
+    for (let y = b.y; y < b.y + block; y++) {
+      for (let x = b.x; x < b.x + block; x++) {
+        if (!fill && y !== b.y && y !== b.y + block - 1 && x !== b.x && x !== b.x + block - 1) continue;
+        const o = (y * w + x) * 4;
+        out[o] = rgb[0];
+        out[o + 1] = rgb[1];
+        out[o + 2] = rgb[2];
+      }
+    }
+  };
+  let worst: B | null = null;
+  let held = 0;
+  const spreads: number[] = [];
+  for (const list of rows.values()) {
+    const ls = list.map((b) => b.l).sort((a, b) => a - b);
+    const median = ls.length % 2 ? ls[ls.length >> 1]! : (ls[ls.length / 2 - 1]! + ls[ls.length / 2]!) / 2;
+    for (const b of list) {
+      if (b.l >= cloud * median) {
+        spreads.push(b.spread);
+        frame(b, [255, 255, 255]);
+      } else {
+        held++;
+        const r = b.rg / discRG;
+        frame(b, r > 1.25 ? [255, 40, 40] : r > 1.1 ? [255, 220, 0] : [60, 200, 60]);
+        if (!worst || b.rg > worst.rg) worst = b;
+      }
+    }
+  }
+  if (worst) frame(worst, [255, 0, 0], true);
+  spreads.sort((a, b) => a - b);
+  const q = (f: number): number => (spreads.length ? spreads[Math.min(spreads.length - 1, Math.floor(f * spreads.length))]! : 0);
+  return {
+    stains: { worst: worst ? worst.rg / discRG : 0, at: worst ? [worst.x, worst.y] : [0, 0], blocks: held },
+    clouds: { count: spreads.length, worstSpread: spreads.length ? spreads[spreads.length - 1]! : 0, medianSpread: q(0.5), p90Spread: q(0.9) },
+    discRG,
+    overlay: { width: p.width, height: p.height, data: out },
+  };
+}
+
+/** A picture as PNG bytes. */
+export function encodePng(p: Picture): Buffer {
+  const png = new PNG({ width: p.width, height: p.height });
+  png.data = Buffer.from(p.data);
+  return PNG.sync.write(png);
+}
+
+/**
  * THE CRESCENT'S BELTS (review 1, finding 12): along the crescent's ridge (each row's five brightest pixels, the
  * rows within 0.7 ry of the centre), the luminance over its smooth trend (a quadratic in the row); min / max of that.
  */
