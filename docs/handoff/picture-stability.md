@@ -1,5 +1,13 @@
 # picture-stability: the picture strobes on single frames, the exposure at sunrise and at entry - hand-off, a RUNNING STATE
 
+## ROUND 7 (builder of round 7, 2026-12-15; the lead's list: item 1 the curve's family 10a-10d for the lead's eyes, item 2 requests core-18 then core-19, item 3 the meter's rule for an emitter that lights the scene)
+
+STATE (the newest line is the truth): step 0 (12:16Z) - read the rules, round 6 whole, round 4's item 1, RENDER_API 13,
+STATUS 1-16. NOTHING OF MINE IS QUEUED OR UNCOMMITTED. NEXT: item 1's family as looks 10-13 (`corelook=10a|10b|10c|10d`
+with `coredebug=1`; `__core.setLook(10|11|12|13)`), its CPU twin and unit test, then one job (gpu) for the sheets.
+FOUND: docs/requests/core-20.md (vfx round 2, untracked, against tests/browser/render-core/blinkMeter.ts: the blink
+meter's `period`) - not on the lead's list; after items 1-3 if time allows.
+
 ## ROUND 6 (builder of round 6, 2026-12-15; the lead's list: the curve's second form for the lead's eyes, the giants' requests core-17, -15, -19, -18, a sheet of the night launch at three exposures, RENDER_API 13's list of the meter's rules)
 
 STATE (the newest line is the truth): step 8 (12:08Z) - ITEM 3 FLOWN (j3, class gpu, 12:05-12:07Z, 1 passed; log
