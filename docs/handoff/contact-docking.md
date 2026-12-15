@@ -8,6 +8,14 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-15 10:12Z, builder 26, RUNNING (section 31; context: about 690k tokens used): **heldSteps COMMITTED: fb907dd0
+  (`Island.counters.heldSteps`, one per held member per island step - asleep or in its clamps; not state; 31.3).** Its golden
+  flight and gate RUNNING next. ITEM C (06b35ea5) PROVEN: golden flight 38 of 39 (:526 the tile line); its gate 2,697 passed, 4
+  red - wreckStream's known case, input-route (item 1's, request universe-directory-52), and TWO BY C's LAW: sim-island
+  outcomes.test.ts (mine, restated in 1e9014d9) and tests/universe follow-out.test.ts:150 (request universe-directory-53, filed).
+  "tests/universe 0 red" does NOT hold on 0b2e11a2 and 06b35ea5 until -52 and -53 are restated. Item 1 (0b2e11a2) proven, the
+  client flies on it. NEXT: B (its measure redone in pass.ts, in the tree).
+
 - 2026-12-15 09:52Z, builder 26, RUNNING (section 31; context: about 650k tokens used): **ITEM C COMMITTED: 06b35ea5 (31.2) - the
   family told at its tick.** Red before on 0b2e11a2's export (5 of 5, each kind 2 or 3 ticks late); the golden flight on 06b35ea5's
   export 38 of 39 (:524, :525 green; :526 the tile line). RUNNING: the gate on 06b35ea5's export (`b26/gate-06b35ea5.log`). Item 1
@@ -5296,4 +5304,28 @@ island not the server's between. GREEN WITH C; restTold, followedEnds, restOutco
 RED BEFORE ON 0b2e11a2's EXPORT (`b26/familyTold-before-0b2e11a2.log`: the case from the tree, the export's sources): 5 of 5, as
 above (splashed ..578 told ..580; the canopy ..025/..028 and ..169/..172; the legs ..997/..000 and ..991/..992; the crew
 ..974/..976). PROVEN ON 06b35ea5's EXPORT: THE GOLDEN FLIGHT 38 of 39, :524 and :525 green, :526 the tile line
-(`b26/mission-06b35ea5.log`).
+(`b26/mission-06b35ea5.log`). THE GATE (`b26/gate-06b35ea5.log`): 2,697 passed, 4 red - wreckStream's known link case (the
+transport proxy and headSnapshot passed this time); input-route.test.ts (item 1's, request universe-directory-52); AND TWO BY C's
+LAW: sim-island outcomes.test.ts (mine: "outcome operations only at a control tick" - its capsule's canopies failed outside their
+envelope are written at their tick now; RESTATED in 1e9014d9, green on the tree) and tests/universe follow-out.test.ts:150 (the
+universe's: it asked for an operation stamped with the control tick after Ann's craft is lost, and an outcome of the family is
+written at its own tick now - which one moved I have not traced; REQUEST universe-directory-53). "tests/universe 0 red" does not
+hold on 06b35ea5 until -52 and -53 are restated.
+
+### 31.3 The lead's addition: `heldSteps` (the island counts its held members' steps; not state)
+
+WHY (the lead, 2026-12-15; request lead-26): the universe bounds an island's work a tick by its counts (src/universe/host.ts
+`workBetween`); `freeSteps` counts a member's step on the free path, and a member the step visits and does NOT integrate - held on
+the body - was counted by nothing, so a base of sleeping craft cost the bound nothing and its builder's fits failed on the pad
+scene for that reason alone.
+| what | where |
+|---|---|
+| `HeldStepCounters { heldSteps }`, a type of its own beside `IslandCounters` (as `PairWorkCounters`: src/session/local.ts keeps a literal of the older fields), in `Island.counters` | src/sim/island/api.ts |
+| ONE PER HELD MEMBER PER ISLAND STEP: counted in `postStep` where the member's step took the integrator's 'held' path - its `hold` set: 'asleep' or 'clamps' (whatever holds it). A member on rails is never held (a held member is 'landed'); an Armed member is not visited by a step; a rails advance steps no member | src/sim/island/island.ts `postStep` |
+NOT STATE: not encoded, not hashed, in no codec; a decoded island begins at nought; deterministic (a replica counts what its
+server counts). The golden flight cannot move (nothing of the step reads it).
+THE CASE: tests/unit/docking/heldSteps.test.ts (3; pairWork.test.ts's form): a craft on its pad in its clamps counts 120 held
+steps a second and no free or sub-stepped one, its replica the same, an island decoded at a tick begins at nought and counts on
+what the live one counts, the bytes alike; a lander asleep beside an awake one (12 m off, coming down) - over a second the
+sleeper's 120 in `heldSteps`, the other's 120 in the free and sub-stepped counts, the replica the same; a craft coasting on rails
+counts none.
