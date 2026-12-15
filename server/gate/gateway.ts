@@ -81,6 +81,12 @@ interface Conn {
   accountId: string | null;
   callsign: string;
   token: string;
+  /**
+   * THE TOKEN A RESUME CLAIMS, kept apart until the shard has said it is the account's session (review 2's finding 7): until
+   * then the client's chosen string is no live session's token (`liveToken`, `accountOfToken`) and the session that stands
+   * is not taken over (finding 4: `takeOverFor`). Null for an auth, and once the shard has answered.
+   */
+  claimed: string | null;
   /** What the shard's `opened` answers: an auth or a resume. */
   pending: 'auth' | 'resume' | null;
   /** It has no session yet and is counted among the sockets before their welcome. */
@@ -247,7 +253,7 @@ export class Gateway implements ServerHost {
       host: this,
       config: { build: opts.build, defsHash: opts.defsHash, serverId: opts.serverId, rules: opts.rules, nonce: () => new Uint8Array(randomBytes(16)), standby, withholdPoses: opts.withholdPoses === true },
     });
-    this.conns.set(driver, { driver, address, n: null, accountId: null, callsign: '', token: '', pending: null, waiting: true, open: false, over: false, forward: [] });
+    this.conns.set(driver, { driver, address, n: null, accountId: null, callsign: '', token: '', claimed: null, pending: null, waiting: true, open: false, over: false, forward: [] });
     stats.beforeWelcome++;
     this.waitingBy.set(address, (this.waitingBy.get(address) ?? 0) + 1);
     stats.accepted++;
@@ -330,25 +336,34 @@ export class Gateway implements ServerHost {
   }
 
   private open(conn: Conn, account: { accountId: string; callsign: string }, token: string, kind: 'auth' | 'resume'): void {
-    // One session per account flies at a time: the one that stands is told and closed, and the shard hears of it before the new one.
-    const old = this.byAccount.get(account.accountId);
-    if (old && old !== conn) {
-      old.over = true;
-      this.stats.takenOver++;
-      if (old.open && old.n !== null) this.opts.toShard({ t: 'lost', session: old.n, over: true });
-      old.open = false;
-      old.driver.enter((s) => s.takeOver());
-    }
+    // One session per account flies at a time. AN AUTH (a new session, which the shard always opens) takes the one that
+    // stands over now: it is told and closed, and the shard hears of it before the new one. A RESUME TAKES NOTHING OVER
+    // AND ITS TOKEN IS NOBODY's UNTIL THE SHARD HAS SAID IT IS THE ACCOUNT's SESSION (review 2's findings 4 and 7: a resume
+    // the shard refused had closed the standing session and told the shard it was `over`, leaving the ship flying with
+    // no socket; and the client's chosen string was a live token meanwhile): `opened` ok then takes over (`takeOverFor`).
+    if (kind === 'auth') this.takeOverFor(conn, account.accountId);
     this.welcomed(conn);
     conn.n = this.nextSession++;
     conn.accountId = account.accountId;
     conn.callsign = account.callsign;
-    conn.token = token;
+    conn.token = kind === 'auth' ? token : '';
+    conn.claimed = kind === 'resume' ? token : null;
     conn.pending = kind;
     conn.open = true;
     this.bySession.set(conn.n, conn);
-    this.byAccount.set(account.accountId, conn);
+    if (kind === 'auth') this.byAccount.set(account.accountId, conn);
     this.opts.toShard({ t: 'open', session: conn.n, accountId: account.accountId, callsign: account.callsign, token, resume: kind === 'resume' });
+  }
+
+  /** The account's session that stands, if another than `conn`, is told it is taken over and closed, and the shard hears of it (`over`: another session has the account). */
+  private takeOverFor(conn: Conn, accountId: string): void {
+    const old = this.byAccount.get(accountId);
+    if (!old || old === conn) return;
+    old.over = true;
+    this.stats.takenOver++;
+    if (old.open && old.n !== null) this.opts.toShard({ t: 'lost', session: old.n, over: true });
+    old.open = false;
+    old.driver.enter((s) => s.takeOver());
   }
 
   // ------------------------------------------------------------------------------ the session layer's host
@@ -386,13 +401,17 @@ export class Gateway implements ServerHost {
 
   /** Whether `token` is the token of a session whose socket stands (the publisher: such a request is not anonymous, 13.1). */
   liveToken(token: string): boolean {
-    for (const conn of this.byAccount.values()) if (conn.open && conn.token === token) return true;
-    return false;
+    return this.accountOfToken(token) !== null;
   }
 
-  /** The account of the session whose socket stands with `token` (null: none): the scope of what the API answers a pilot in flight. */
+  /**
+   * The account of the session whose socket stands with `token` (null: none): the scope of what the API answers a pilot in
+   * flight. ONLY A SESSION THE SHARD HAS OPENED (review 2's finding 7: a resume's claimed token is nobody's until the shard
+   * has said it is the account's session, `Conn.claimed`).
+   */
   accountOfToken(token: string): string | null {
-    for (const conn of this.byAccount.values()) if (conn.open && conn.token === token) return conn.accountId;
+    if (token.length === 0) return null;
+    for (const conn of this.byAccount.values()) if (conn.open && conn.pending === null && conn.token === token) return conn.accountId;
     return null;
   }
 
@@ -513,11 +532,20 @@ export class Gateway implements ServerHost {
       case 'opened': {
         const kind = conn.pending;
         conn.pending = null;
+        const claimed = conn.claimed;
+        conn.claimed = null;
         if (!m.ok) {
+          // (A refused resume took nothing over: the account's standing session, if one stands, flies on.)
           conn.open = false;
           if (kind === 'resume') d.resumeResult({ ok: false, reason: 'resume', text: m.text });
           else d.authResult({ ok: false, reason: 'auth', text: m.text });
           return;
+        }
+        if (kind === 'resume') {
+          // THE SHARD SAID THE TOKEN IS THE ACCOUNT's SESSION: now it is taken over, and the token is this session's.
+          this.takeOverFor(conn, conn.accountId!);
+          conn.token = claimed ?? '';
+          this.byAccount.set(conn.accountId!, conn);
         }
         const base = { ok: true as const, accountId: conn.accountId!, callsign: conn.callsign, session: conn.token, liveClock: m.liveClock, serverMs: this.wallMs(), upMs: m.upMs, limits: this.limitsOf(conn.accountId!), budget: this.bucketOf(conn.accountId!) };
         if (kind === 'resume') d.resumeResult({ ...base, seat: m.seat });
