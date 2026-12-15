@@ -35,6 +35,19 @@ STATE (the newest line is the truth; times `date -u`):
   FINDING 3's cure - a request for the island stands with a deadline (1 s and a round trip, doubling to 8 s), is sent again past
   it, a `rateLimited` of the seat window brings it forward, needs folded into the one that stands or kept while the link is down
   (`NetStats.resync`); its case tests/unit/client/resyncDeadline.test.ts. Ruling 3(b)'s probe `b18/probes/seatAddress.test.ts`.
+- 07:52Z ITEM 0 DONE ON THE EXPORT OF 9979c243 (builder 17's wire commit), every line through the gate: THE 18 SOLO FLIGHTS AND
+  THE OBSERVED FLIGHT, EACH STREAM: 18 of 18 completed, 419,991 settled control ticks compared, 0 unexplained, 0 resyncs, 0
+  reversals (`b17/flights-{stated,compact}-b18-9979c243.jsonl`); the observed flight 2 of 2. THE TICK-BY-TICK CHECK
+  (`b17/ticks.sh`): `b17/ticks-{stated,compact}-9979c243.jsonl` ARE BYTE FOR BYTE builder 16's on e7d4c6d6 (`cmp`: identical) -
+  every compared tick of the 18 flights the same, on both streams. SEED 231 (builder 17's probe, never run before;
+  `b18/parts231-{stated,compact}-9979c243.txt`): the frame of ..945 draws 45 parts where the server's island holds 42 - every
+  vessel drawn is a member of the replica's island and one the server posed at that tick (the first stage's wreck `clamp-1`
+  still whole, 4 parts, and the fairing's four panels), 54 / 57 such frames before the second's allowance, stated / compact:
+  REVIEW 2's FINDING 11 TRACE, CONFIRMED (the break-up's operations more than a second late at 300 ms with stalls; no part on
+  two vessels); stated asks once ("a pose out of the correction bounds" of `vela-2v`), compact none. ITEM 0's verdict: every
+  line builder 17 left unflown holds on 9979c243 as builder 16's held on e7d4c6d6; the browser batch (class gpu) waits for the
+  round's end. ALSO SEEN: F22's part B is committed (87f85248: the planner's pending change, OFF wherever no directory is told
+  it is shared - "nobody states it yet"); its lines (pending.test, the two pilots) are queued below.
 
 ## BUILDER 17 (2026-12-08): PROTOCOL 11's WIRE HALF - RUNNING STATE, read this first; it overrides every section below where they differ
 
