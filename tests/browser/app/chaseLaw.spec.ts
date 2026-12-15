@@ -4,10 +4,12 @@
  * pilot from a QA scenario of the game and held by the game's picture stops, in the chase view at the rig's DEFAULT
  * framing (nobody turns the camera), with the HUD as a player has it (the pilot's banner hidden: it is the test's).
  *
- *  - `entry`   /?scenario=qa-entry-day  the capsule five minutes before the entry interface (by day), flown to the splash:
- *              just past the peak of the heating and of the load (the entry's view outside the wake; the recovery
- *              panel through the entry), the drogues at their deploy and +3 s, the mains at their deploy and +8 s,
- *              the splash +1 s and +33 s (the altitude heading and the radar afloat; the canopy on the water);
+ *  - `entry`   /?scenario=qa-entry-day  the capsule five minutes before the entry interface (by day), flown down (it
+ *              lands on land): just past the peak of the heating and of the load (the entry's view outside the wake;
+ *              the recovery panel through the entry), the drogues at their deploy and +3 s, the mains at their deploy
+ *              and +8 s, the touchdown +1 s;
+ *  - `splash`  /?scenario=qa-drogues    the capsule under drogues at 7 km over the recovery zone, flown to the water:
+ *              the mains +8 s, the splash +1 s and +33 s (the altitude heading and the radar afloat; the canopy);
  *  - `descent` /?scenario=qa-powered-descent  the lander from its descent orbit to the lunar surface: 30 m, 10 m
  *              (the engine and the ground under it), the contact.
  *
@@ -47,6 +49,16 @@ const ARM: Record<string, Arm> = {
       { id: 'drogues', trigger: { event: 'chuteDeployed', active: true, match: { mode: 'drogue' } } },
       { id: 'drogues+3s', trigger: { event: 'chuteDeployed', active: true, match: { mode: 'drogue' } }, seconds: 3 },
       { id: 'mains', trigger: { event: 'chuteDeployed', active: true, match: { mode: 'main' } } },
+      { id: 'mains+8s', trigger: { event: 'chuteDeployed', active: true, match: { mode: 'main' } }, seconds: 8 },
+      // (qa-entry-day comes down on land - its first flight on 2e0ecfc5's pages read "Altitude · radar · landed": no
+      // splash. The splash is the `splash` arm's.)
+      { id: 'touchdown+1s', trigger: { event: 'touchdown', active: true }, seconds: 1 },
+    ],
+  },
+  splash: {
+    scenario: 'qa-drogues',
+    limitMs: 12 * 60_000,
+    stops: [
       { id: 'mains+8s', trigger: { event: 'chuteDeployed', active: true, match: { mode: 'main' } }, seconds: 8 },
       { id: 'splash+1s', trigger: { event: 'splash', active: true }, seconds: 1 },
       { id: 'splash+33s', trigger: { event: 'splash', active: true }, seconds: 33 },
