@@ -46,6 +46,9 @@ const SETS: Record<SceneBindingSet, { prelude?: string; slots: Slot[] }> = {
       { key: 'clouds.depth', decl: 'var cloudsDepthTex: texture_2d<f32>;', layout: tex('float') },
       // Last, so that nothing a feature binds after this set moves (request atmosphere-clouds-4).
       { key: 'atmosphere.aerialTransmittance', decl: 'var aerialTransmittanceTex: texture_3d<f32>;', layout: tex('float', '3d') },
+      // The shell's in-scatter for a transparent behind a body's limb (request atmosphere-clouds-16, core-19), after the
+      // others for the same reason; read it at the pixel with `shellScatterAt` of the chunk "transparency".
+      { key: 'atmosphere.shellScatter', decl: 'var shellScatterTex: texture_2d<f32>;', layout: tex('float') },
     ],
   },
   sceneDepth: { slots: [{ key: 'scene.depth', decl: 'var sceneDepthTex: texture_depth_2d;', layout: tex('depth') }] },

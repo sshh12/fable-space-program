@@ -771,6 +771,7 @@ export const TRANSPARENCY_WGSL = /* wgsl */ `
 //   cloudsScreenTex: texture_2d<f32>        ('clouds.screen')
 //   cloudsDepthTex: texture_2d<f32>         ('clouds.depth')
 //   aerialTransmittanceTex: texture_3d<f32> ('atmosphere.aerialTransmittance')
+//   shellScatterTex: texture_2d<f32>        ('atmosphere.shellScatter')
 
 /// Mandatory for everything drawn in drawTransparent. 'uv' = screen UV of the fragment, 'distance' = metres
 /// from the eye, 'colour' = pre-exposed PREMULTIPLIED radiance, 'alpha' = opacity. Adds the in-scatter in
@@ -794,6 +795,16 @@ fn applyAtmosphere(uv: vec2f, distance: f32, colour: vec3f, alpha: f32) -> vec4f
   let behind = smoothstep(span.r, max(span.g, span.r * 1.0001), distance);
   let k = 1.0 + (cloudTrans - 1.0) * behind;
   return vec4f(c * k, alpha * k);
+}
+
+/// The shell's in-scatter along this pixel's whole ray, for a transparent drawn BEHIND a body's limb beyond the aerial
+/// volume's range ('atmosphere.shellScatter', request atmosphere-clouds-16; 'pixel' = the fragment's position.xy): rgb
+/// pre-exposed, a = 1 where the ray crosses a shell. Published only while the camera is outside every shell the
+/// atmosphere draws; (0, 0, 0, 0) everywhere else and with the default resources. The blend's source is then
+/// alpha x (T x colour + S), T the core's farShellTransmittance (a chunk of its own), S this rgb where T < 1.
+fn shellScatterAt(pixel: vec2f) -> vec4f {
+  let size = vec2i(textureDimensions(shellScatterTex));
+  return textureLoad(shellScatterTex, clamp(vec2i(pixel), vec2i(0), size - vec2i(1)), 0);
 }
 `;
 

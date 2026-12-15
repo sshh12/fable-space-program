@@ -264,6 +264,15 @@ export interface SharedResourceMap {
    */
   'atmosphere.aerialTransmittance': GPUTextureView;
   /**
+   * The shell's in-scatter along each pixel's WHOLE ray through the shell, for a camera OUTSIDE the shell (request
+   * atmosphere-clouds-16, for core-19: a transparent behind a body's limb, beyond the aerial-perspective volume's range):
+   * rgba16float at render resolution; rgb = the in-scatter the atmosphere's composite added to the pixel (pre-exposed:
+   * the composite's own `add`, before anything behind the shell), a = 1 where the pixel's ray crosses the shell, 0 where
+   * not. Written only in a frame whose camera is outside every shell the atmosphere draws. A transparent drawn behind the
+   * shell blends alpha x (T x colour + S), T the core's `farShellTransmittance`. Default: rgb 0, a 0 (nothing published).
+   */
+  'atmosphere.shellScatter': GPUTextureView;
+  /**
    * Orthographic cloud map around the camera for near-field cloud shadows, projected along the direction
    * L = cross(axisU, axisV) of its placement (unit, towards the sun; kept a few degrees above the horizon):
    *   r = optical depth of the whole layer along the line through the texel, as the ground sees it: beam

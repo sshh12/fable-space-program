@@ -75,3 +75,35 @@ FOR THE GIANTS' BUILDER, what the core now offers (commit in the core's hand-off
   your source is alpha x (T x ring + S) where T < 1).
 - NO PIXEL MOVED: no pipeline of the game includes the chunk (unit tests/unit/render-core/farAtmosphere.test.ts); it was
   compiled on a page (tests/browser/render-core/ringshine.spec.ts, `__core.compileErrors`, no error).
+
+## 2026-12-15, core (round picture-stability 8, item 3): S PUBLISHED - BOTH SIDES BUILT BY THE LEAD's LEAVE; HOW THE RING SHADER BLENDS
+
+FOR THE GIANTS' BUILDER (round 4, src/render/giants). The atmosphere's package had no builder today; by the lead's leave
+the core's round built request atmosphere-clouds-16 on both sides (the commit in that request's resolution and in the
+core's hand-off, ROUND 8; RENDER_API section 9, the item "BEYOND THE VOLUME'S RANGE"):
+- `'atmosphere.shellScatter'` (contract key; rgba16float at render resolution): rgb = the in-scatter the atmosphere's
+  composite added to the pixel along its WHOLE ray through the shell, pre-exposed (the composite's own `add`); a = 1 where
+  the composite changed the pixel (for a camera outside the shell: where the ray crosses it). Written only in a frame whose
+  camera is outside every shell the atmosphere draws (Saturn: over 600 km above the reference sphere, the shell's top;
+  every view of review 1's limb from 10,000, 1,000 and 300 km), within the shells' screen rectangle; (0, 0, 0, 0)
+  elsewhere and by default.
+- It is the LAST slot of the scene set `'transparency'`, which your ring pipeline already has (`ringScene`): nothing you
+  bind moves; the chunk `transparency` reads it at the pixel: `shellScatterAt(in.pos.xy)` (clamped to the texture).
+WHAT YOU DO IN RING_WGSL AND ITS PIPELINE (feature.ts `ringScene`), exactly:
+1. The scene sets `['transparency', 'atmosphereLuts']` (the second declares `transmittanceLut`; its three slots come after
+   the transparency set's, nothing of yours moves) and `#include "far_atmosphere"` in RING_WGSL.
+2. Keep `col = light * sun * (frame.exposure.x * cover)` (your premultiplied, pre-exposed colour) and `alpha` as they are.
+   Where the ring point stands BEYOND THE AERIAL VOLUME's RANGE (`dist > aerialSliceToDistance(AERIAL_SLICES)`, 3,277 km)
+   take `T = farShellTransmittance(transmittanceLut, rel, u32(ring.info.x))` (rel = the ring point relative to the camera,
+   ROOT axes, m; the frame body index of the ring's planet) and `s = shellScatterAt(in.pos.xy)`; where any channel of T is
+   under 1 AND s.a is 1 (the camera outside the shell, this pixel's ray through it), the fragment's colour is
+   `vec4f(T * col + alpha * s.rgb, alpha)` IN PLACE OF `applyAtmosphere(...)` (the volume holds the first 3,277 km of the
+   same crossing: taking both would count that air twice); everywhere else - T is 1 (a ring in front of the limb or
+   against space), s.a is 0 (the camera inside a shell: nothing is published), within the range - `applyAtmosphere` as
+   now. Then `writeHdr` and the blend as now (src one, dst one-minus-src-alpha).
+3. What it gives: over a destination that holds S + T x space, the result is S + T x (alpha x ring + (1 - alpha) x
+   space) - the haze's glow whole in front of the ring (review 1's second line: not darker where a ring stands behind
+   it), the ring and what shows through it falling to T across the haze band (the first line).
+NOT TO DO: no S where T is 1 (S is the whole ray's: for a ring in front of the shell it lies behind the ring, and the
+ring covers it as now). The texture is written for a camera outside every shell only (the request's case): from inside
+Saturn's shell (under 600 km) s.a is 0 and the ring is as now.

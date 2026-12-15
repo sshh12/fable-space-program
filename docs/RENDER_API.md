@@ -711,7 +711,8 @@ the aerial perspective and hide behind clouds itself:
 
 ```wgsl
 #include "transparency"
-// + createSceneBindings(group, first, ['transparency']):  aerialPerspectiveTex, cloudsScreenTex, cloudsDepthTex
+// + createSceneBindings(group, first, ['transparency']):  aerialPerspectiveTex, cloudsScreenTex, cloudsDepthTex,
+//   aerialTransmittanceTex, shellScatterTex (the last two in that order at the end: what you bind after the set moves by them)
 let c = applyAtmosphere(uv, distanceFromEyeMetres, premultipliedPreExposedRgb, alpha);   // -> vec4f(rgb, alpha)
 return vec4f(writeHdr(c.rgb), c.a);        // blend: src one, dst one-minus-src-alpha
 ```
@@ -734,8 +735,22 @@ return vec4f(writeHdr(c.rgb), c.a);        // blend: src one, dst one-minus-src-
   up to a point OUTSIDE the shell, exact from the transmittance table (the whole crossing where the ray's closest approach
   to the body comes between the eye and the point under the shell's top; the whole way out from an eye inside the shell;
   1 elsewhere and for a body without an atmosphere table). The crossing's in-scatter S, which a ring behind the haze must
-  add (source alpha x (T x ring + S), so that the haze's glow is not darker where the ring stands), is the atmosphere
-  feature's to publish: request `atmosphere-clouds-16`. The chunk was compiled on a page
+  add (source alpha x (T x ring + S), so that the haze's glow is not darker where the ring stands), is published by the
+  atmosphere (request `atmosphere-clouds-16`, built in round picture-stability 8 by the lead's leave):
+  `'atmosphere.shellScatter'`, rgba16float at render resolution, rgb = the in-scatter the atmosphere's composite added
+  to the pixel along its whole ray (pre-exposed: the composite's own `add`), a = 1 where the composite changed the pixel
+  (for a camera outside the shell: where the ray crosses it). It is written only in a frame whose camera is outside every
+  shell the atmosphere draws (Saturn from over 600 km, the Earth from over 100 km), within the shells' screen rectangle;
+  elsewhere and by default (0, 0, 0, 0). It is the LAST slot of the scene set `'transparency'` (`shellScatterTex`), and
+  the chunk `transparency` reads it: `shellScatterAt(position.xy)`. HOW A RING BEHIND THE LIMB BLENDS (premultiplied,
+  src one, dst one-minus-src-alpha, over a destination that already holds S + T x space): with
+  `T = farShellTransmittance(transmittanceLut, ringPosRelCam, bodyIndex)` and `s = shellScatterAt(position.xy)`, beyond
+  the aerial volume's range and where any channel of T is under 1 and s.a is 1, the source is `vec4f(T x c + alpha x
+  s.rgb, alpha)` IN PLACE OF `applyAtmosphere` (whose volume holds the first 3,277 km of the same crossing), with c the
+  ring's premultiplied pre-exposed colour (alpha x ring): that is alpha x (T x ring + S), and the result S + T x (alpha x
+  ring + (1 - alpha) x space) - the haze's glow whole in front of the ring, the ring and what shows through it dimmed by T.
+  Everywhere else (T 1: in front of the limb, against space; s.a 0: the camera inside a shell; within 3,277 km)
+  `applyAtmosphere` as now (request core-19's dated section of round picture-stability 8 says it line by line). The chunk `far_atmosphere` was compiled on a page
   (`tests/browser/render-core/ringshine.spec.ts`); no pipeline of the game includes it yet.
 
 Half-resolution volumes (plumes, smoke, plasma): render in `preTransparent` into
