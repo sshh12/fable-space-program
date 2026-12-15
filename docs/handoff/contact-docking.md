@@ -8,6 +8,10 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-15 08:22Z, builder 25, RUNNING (section 30; context: about 340k tokens used): **ITEM 2's GOLDEN FLIGHT ON 7a2cd117's
+  EXPORT UNMOVED: 38 of 39, :524 and :525 green (596,915 steps, d534fd6218d2189d), :526 the tile line
+  (`b25/mission-7a2cd117.log`).** RUNNING: the gate on 7a2cd117's export (`b25/gate-7a2cd117.log`). Then contact-docking-21's
+  status line, and the last line of this round.
 - 2026-12-15 08:20Z, builder 25, RUNNING (section 30; context: about 320k tokens used): **ITEM 2 COMMITTED: 7a2cd117 (30.4) -
   the sleep and the wake told at their tick, the rest counted on both sides, the wake a rule both run.** restTold.test.ts RED
   BEFORE on 4cd36e38's export (4 of 5, by the rest count; the probe there: the word 1 to 3 ticks late), GREEN on the tree (the
