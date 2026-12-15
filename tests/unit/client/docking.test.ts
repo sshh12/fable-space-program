@@ -458,17 +458,18 @@ describe('two pilots through a hard dock and an undock over the wire, each a Net
     expect(flight.phases, line).toEqual(['away', 'back', 'captured', 'docked', 'stayed', 'left']);
     expect(flight.undocks.map((u) => u.ok), line).toEqual([true, true]);
     expect(dock, line).toBeDefined();
-    // THE WIRE'S RULE FOR A CARRIED INPUT (builder 16; src/net/codec/messages.ts above `islandOpFault`), COUNTED: the inputs carried
-    // to each replica that a control frame alone brought the stream past before a whole frame of the island classified them
-    // (`ReplicaStats.inputs.unframed`) - held, never applied by a guess, released by the next whole frame (the replica is its
-    // server's at every settled tick and asks for nothing: asserted above and below). NOT ASSERTED 0: A CONTROL FRAME OF THE SAME
-    // TAKE MAY REACH A REPLICA BEFORE THE TAKE'S OWN FRAME (traced by builder 16, b16/probes/unframedProbe.test.ts, the compact
-    // stream: Ann's input @..225 and her control frame @..225 in one socket frame, the take's delta @..221 in the next, 33 ms
-    // later - the budget sends a take's records in more than one socket frame): bob's replica held the input between the two.
+    // A CARRIED INPUT'S ROUTE IS STATED (protocol 11, `ahead`; request lead-25): each replica places every input it is carried by
+    // the route its operation states - a queued one into its island's queue where the server's island stood (counted `queued`;
+    // `placedBack` where the replica stood past that tick and replayed from it) - and nothing is held for a frame (protocol 10's
+    // rule and its count are gone). The replica is its server's at every settled tick and asks for nothing: asserted above and
+    // below. ON THE RIG every route the shard stated is the one its island took (`ShardRig.takes.routesWrong` 0) - among them
+    // Bob's seat, taken queued at ..338 and stamped ..369 in a pass that advanced the island to ..369 before the take, which
+    // protocol 10's frame rule read as one taken in the call.
     const inputsOf = (bot: Bot): string => JSON.stringify({ ...bot.session.replica.stats.inputs, refusals: bot.session.replica.stats.inputs.refusals.length });
-    // (On the rig: the shard's takes that carried an input, and how many went on with a whole frame and with a posed one - `ShardRig.takes`.)
-    const takes = (world.server as unknown as { takes?: unknown }).takes;
+    // (On the rig: the shard's takes that carried an input, the routes they stated, and what framed them - `ShardRig.takes`.)
+    const takes = (world.server as unknown as { takes?: { routesWrong: number } }).takes;
     console.log(`[docking] two pilots, the carried inputs at each replica: ann ${inputsOf(ann)}, bob ${inputsOf(bob)}${takes ? `; the shard's takes with an input ${JSON.stringify(takes)}` : ''}`);
+    if (takes) expect(takes.routesWrong, line).toBe(0);
     const [ferry, station] = [seen.ann.flown[1], seen.bob.flown[1]];
     // EACH PILOT IN HER OWN CRAFT: at the start Ann at the pair's helm and Bob aboard IN HIS STATION; apart, each at her own helm; docked, Bob at the helm of the assembly (his station is the base) and Ann aboard in her ferry; at the end each at her own helm again.
     expect(atStart, line).toEqual({ ann: `${f.vesselId}/${crafts[0]} at the helm`, bob: `${f.vesselId}/${crafts[1]} aboard` });

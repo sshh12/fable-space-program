@@ -421,7 +421,7 @@ describe('the stores from the socket, through the real server half', () => {
 
   it('THE CLOCK STATES A PLAYER IS SHOWN are the server own words in the time strip: held, behind with the rejoin that names its clock, guest or bound, the offers after a lost claim, RANGE: CLEARING', async () => {
     const own = bot.session.peek().time;
-    const base = (over: Partial<ClockState>): ClockState => ({ id: own.clockId ?? 'c', kind: 'private', tick0: own.myTick, anchorUpMs: world.scheduler.now(), rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [], ...over });
+    const base = (over: Partial<Omit<ClockState, 'pending'>>): ClockState => ({ id: own.clockId ?? 'c', kind: 'private', tick0: own.myTick, anchorUpMs: world.scheduler.now(), rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [], pending: null, ...over });
     const show = async (clock: ClockState, offers: TimeOffer[] = [], maxRate = 1): Promise<ReturnType<typeof bot.session.peek>['time']> => {
       push({ type: 'clock', role: 'own', clock, maxRate, offers });
       await world.run(0.4);

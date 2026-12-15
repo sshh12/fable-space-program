@@ -124,7 +124,7 @@ async function recordScene(scene: Scene, defs: Awaited<ReturnType<typeof loadLib
   const steps = scene.seconds * 120;
   const first = sim.peek();
   const tick0 = Math.round(first.simUt * 120);
-  out(0, [{ type: 'clock', role: 'own', clock: { id: 'live', kind: 'live', tick0, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [] }, maxRate: 4, offers: [] }]);
+  out(0, [{ type: 'clock', role: 'own', clock: { id: 'live', kind: 'live', tick0, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [], pending: null }, maxRate: 4, offers: [] }]);
   for (let i = 0; i <= steps; i++) {
     const s = sim.peek();
     const v = s.vessels.find((x) => x.id === s.activeVesselId)!;

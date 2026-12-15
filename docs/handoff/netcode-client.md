@@ -3,6 +3,55 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
+## BUILDER 17 (2026-12-08): PROTOCOL 11's WIRE HALF - RUNNING STATE, read this first; it overrides every section below where they differ
+
+STATE (the newest line is the truth):
+- AT THE START (HEAD 4848b971; builder 16's FINAL e8d0ce16): `git status --short` of the package's paths, src/net and
+  src/core/contracts: EMPTY (src/universe/host.ts and src/session/local.ts modified by others at the start, committed by them
+  since; neither touched). The lead's brief: protocol 11 = (1) `ahead` on the `input` body (lead-25), (2) the rules' new fields
+  (`time.rateChangeLead`, lead-20; `contact`'s work bound, lead-22), (3) the clock's pending change (lead-20) - the wire's
+  half, every new field at a value that changes no behaviour. Runners and logs: `out/scratch/netcode-client/b17/`.
+- BUILT IN THE WORKING TREE (the commit after this line, "THE WIRE CHANGES: PROTOCOL 11"): the contract (net.ts: the `input`
+  variant with lead-25's words, `time.rateChangeLead` 0.25, `contact.workPerStep` 4.6 / `workPerFreeStep` 1.8 /
+  `workPerProbeSubstep` 0 / `workPerPairSubstep` 19.3 / `workPerContactPair` 0 / `workPerPairPass` 0 with their derivation,
+  `islandWorkPerTick` STILL 69 and now carried, `ClockState.pending`, WIRE_PROTOCOL_VERSION 11; universe.ts: `clockTickAt` /
+  `clockUpMsAt` read `pending`, a schedule without it or with it null to the bit); the codec (messages.ts: `ahead: uint`
+  appended to the variant, `islandOpFault` refuses a route that names a tick before 0, the encoder one unset; common.ts: the
+  rules' eight new floats appended, `clockState` with `pending` appended and its fault - a change before the anchor or to a
+  negative rate); the corpus tests/unit/net/corpus/protocol11.json (20 frames: the 16 inputs with routes 0 to 20,000, the
+  default rules, two clocks, a welcome) and protocol11.test.ts; the four .fspw fixtures written again (the one `clock` frame
+  of three of them +1 byte, every other frame the same bytes: b17/fixtureDump.ts, fixtureWrite.ts) and the nine transcripts
+  recorded again (only the Hello's version byte, the welcome's and the handshake's clock +1 byte; the handshake's scripted
+  clock gained `"pending": null`); THE REPLICA PLACES BY `ahead` (the frame rule, `classifyCarried`, the hold and
+  `inputs.unframed` GONE, not kept as a guard: a frame and an operation travel in different classes of the session's budget,
+  so a frame made before a take may reach a receiver after its operation - a guard would count false contradictions - and the
+  lead made the frame after a take a courtesy); `inputs.placedBack` counts queued inputs placed by a replay from `tick -
+  ahead` (`placedShort`: from the ring's oldest state where it no longer reaches there - cutRing/jump's rate inputs, carried
+  long after they were queued); a queued carried input no longer opens its stamp. THE CLOCK'S PENDING CHANGE at the client:
+  `PredictingReplica.clockWord` (the word and its pending change, a withdrawn one dropped), NetSession's `tellRate`,
+  `tickOf`/`goalTick` across the change, `clockNow` in force. unframed.test.ts restated (framed, control first, take unframed;
+  the twin 'route wrong'), pending.test.ts new (pending, superseded, measured at the lines' 300 ms, the twin 'no lead'), the
+  rig's `takes.routesWrong`. THE LINES OUTSIDE MY PATHS (each to compile, each true; request universe-directory-49 filed): see
+  the commit. FIRST RUN on the working tree (`b17/unit-wt-1.log`): 13 red - the protocol-7 pin (1,470 -> 1,534 B: moved),
+  my property case's null branch (a tick past `untilTick`), cutRing x2 / jump x6 (a rate input carried long after it was
+  queued placed back beyond the ring: resync - `placedShort` added), unframed's old 'never framed' (control frames 18 ahead
+  every pass teach the replica a schedule the server has not made: schedule replays, not the route - restated as 'take
+  unframed'), pending's twin (its replay is cause 'op'), wreckStream's link case (known red, to be held against the parent).
+  A gpu-quiet job of another package holds every cpu job behind it (13+ min). Context: about 50 % left.
+- **THE CUT (the account's spend limit, 2026-12-08 about 21:52Z; resumed 2026-12-14/15).** WHAT WAS HALF-MADE AT THE CUT: the whole
+  protocol-11 step in the working tree, NOTHING COMMITTED - the contract, the codec, the corpus and protocol11.test, the
+  fixtures and transcripts written again, the replica and the session, unframed.test restated, pending.test new, the rig's
+  routes, the two lines in src/universe (clock.ts, messages.ts), request universe-directory-49 (written, uncommitted), this
+  section. The last run before the cut (`b17/unit-wt-2.log`, the working tree, the cut's own job): tests/unit/client and
+  protocol7/10/11 - 43 FILES, 321 PASSED, 2 SKIPPED, 0 FAILED. At the resume: HEAD 9e1b56ec (7 commits of others since my
+  start, none of my files); `git diff` of src/universe, net.ts, universe.ts, net.test.ts, src/net: my lines only. Beside them
+  other builders' uncommitted work (src/core/contracts/defs.ts, data/defs/render, src/render, src/sim, labs): not touched.
+  AT THE RESUME, on the working tree through the gate: typecheck:paths of the whole tree - one diagnostic, not mine
+  (turns.perf.spec.ts:228, there before); tests/unit/net + src/core/contracts + tests/unit/client + src/client + boundaries
+  (`b17/unit-wt-3.log`): 63 files, 586 passed, 2 skipped, 1 failed - wreckStream's link case (`stateOutcomesLost` 0: the
+  server budget's, on the lead's list of known reds; to be held against the parent's export). COMMITTED AS THE STEP (the
+  commit after this line). Context: about 45 % left.
+
 ## BUILDER 16 (2026-12-08): THE LINES AFTER THE CRASH LAW, THE SEEDS OF netcode-client-13, THE RIG ON THE PRODUCT'S SHARD, THE WIRE'S UNSTATED RULE - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth):

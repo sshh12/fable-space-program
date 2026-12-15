@@ -16,7 +16,7 @@ import { ManualScheduler } from '@/net/time/scheduler';
 import { createLoopbackPair } from '@/net/transport/loopback';
 
 const rules = DEFAULT_UNIVERSE_RULES;
-const live: ClockState = { id: 'live', kind: 'live', tick0: 0, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [] };
+const live: ClockState = { id: 'live', kind: 'live', tick0: 0, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [], pending: null };
 const WALL0 = 1_763_000_000_000;
 const UP0 = 3_600_000;
 const NEUTRAL = { throttle: 0, pitch: 0, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 } as never;

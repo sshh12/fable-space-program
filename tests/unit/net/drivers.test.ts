@@ -29,6 +29,7 @@ const live: ClockState = {
   limitedBy: null,
   members: [],
   proposals: [],
+  pending: null,
 };
 const HELLO: ClientMessage = {
   type: 'hello',

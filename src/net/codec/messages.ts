@@ -553,8 +553,9 @@ const islandOpBody = union<import('@/core/contracts/net').IslandOpBody, 'op'>('o
   pose: { slot: uint, r: vec3, v: vec3, q: poseQuat, w: poseRate },
   // Protocol 9 (appended: every older variant keeps its index and its bytes).
   stepped: { first: tick, count: varUint(MAX_STEPPED_RUN_TICKS) },
-  // Protocol 10 (appended likewise): one island input in the island's own input encoding.
-  input: { input: blob(MAX_ISLAND_INPUT_BYTES) },
+  // Protocol 10 (appended likewise): one island input in the island's own input encoding. Protocol 11: `ahead`, appended to
+  // the variant's fields (every other variant keeps its bytes): how far ahead of the island it was taken, ticks.
+  input: { input: blob(MAX_ISLAND_INPUT_BYTES), ahead: uint },
 });
 
 const checksum = struct<import('@/core/contracts/net').IslandOpChecksum>({ partCount: uint, craftHash: uint, massKg: f64 });
@@ -575,32 +576,20 @@ const islandOpFields = struct<IslandOpFields>({ island: uint, epoch: uint, tick,
  * An `input` (protocol 10) is stamped at the tick its bytes state (`islandInputTick`: the only thing the wire reads of them),
  * names the input's vessel or none ('' allowed for this kind too: an `add`, a `rate` name none), and carries no checksum.
  *
- * THE RULE OF AN `input` THAT NO FIELD STATES (protocol 10 ONLY; netcode-client builder 15 found it, builder 16 wrote it here.
- * The lead's ruling of 2026-12-08: what a replica needs to place a carried input is STATED, not inferred - protocol 11's `ahead`
- * on the `input` body, request lead-25). An island takes an input one of two ways, and applies the two differently: IN THE CALL,
+ * ITS ROUTE IS STATED (protocol 11; request lead-25, the lead's answer of 2026-12-08: what a replica needs to place a carried
+ * input is STATED, not inferred). An island takes an input one of two ways and applies the two differently: IN THE CALL,
  * stamped at or before the tick it stands at (applied there, before the operations its call made; the stream stamps it AT
- * THAT TICK, restamped when it came late: src/universe/messages.ts `inputTaken`), or QUEUED, stamped after it (applied at
- * the head of the advance from its stamp, after the operations of the step that ended there, in the canonical order of the
- * inputs due there). The universe's stream carries a queued one WHEN IT IS QUEUED (universe-directory-43 D), so the
- * operation is the same message either way, and which way it went is told by no field. Both sides follow this instead:
- *   THE SENDER: EVERY TAKE THAT CARRIES AN INPUT IS FOLLOWED, IN THE SAME PART, BY AN ISLAND FRAME WHOSE `tick` IS WHERE THE
- *   SERVER STOOD when the take was made - an `islandKey`, or an `islandDelta` that is not a control frame alone (a delta with
- *   no changed group, `vessels: []`, states the tick too; a control frame alone, `isControlFrame`, is the change's own tick,
- *   which may lie ahead): the shard since the server's 9ece5b03 (`partOf`: a key where the delta would have a control
- *   frame's shape), the client's harness alike. A control frame of the same take may reach the receiver before that frame
- *   (the budget sends a take's records in more than one socket frame): the receiver holds.
- *   THE RECEIVER: a carried input is classified by the first whole frame after it: stamped AFTER that frame's tick, the
- *   island holds it in its queue (QUEUED: the receiver gives it to its own island's queue); AT OR BEFORE it, the island has
- *   applied it (taken in the call, stamped where it stood); until such a frame comes it is applied by neither route (a
- *   control frame alone does not classify it).
- * WHERE THE RULE IS NOT EXACT (no field says so to a receiver): THE FRAME'S TICK IS WHERE THE ISLAND STANDS WHEN THE TAKE IS
- * MADE, NOT WHERE IT STOOD WHEN IT TOOK THE INPUT - an input queued and PASSED by the island in the pass that took it (its lead
- * shorter than that pass's advance) is classified as applied in the call; it differs only where something else stands at its
- * stamp. The client's rig met one on HEAD dd5a2dbe (a seat stamped 31 ticks ahead, the pass brought the island 31 ticks on).
- * Also: a frame of the take replaced in place by a later take's while both wait in the session's budget (`budget.ts`: a delta
- * supersedes the waiting delta of its key) is the same case. THE CURES ASKED (request lead-25, the lead's choice): a field
- * of protocol 11, `ahead` on the `input` body (the stamp's lead over the island's tick at the take, 0 in the call: 1 byte under
- * 128 ticks), or the shard handing a pass's carried inputs with a frame of the island before the pass advances it.
+ * THAT TICK, restamped when it came late), or QUEUED, stamped after it (applied at the head of the advance from its stamp,
+ * after the operations of the step that ended there, in the canonical order of the inputs due there), carried WHEN IT IS
+ * QUEUED (universe-directory-43 D). `ahead` says which and where: the stamp less the island's tick when it took the input -
+ * 0 in the call, k > 0 queued with the island standing at `tick - k` (src/universe/messages.ts `inputTaken`). An `ahead`
+ * that names a tick before 0 (greater than a stamp of 0 or more; any but 0 under a stamp below 0) contradicts the stamp:
+ * the encoder throws, the decoder fails. A sender cannot leave it unset (the encoder refuses a value that is not a whole
+ * number of 0 or more). One varint: 1 byte under 128 ticks (1.07 s at 120 ticks a second), 2 under 16,384, 3 beyond.
+ * (Protocol 10 had no field and a rule of the frames around the operation in its place - a receiver classified a carried
+ * input by the first whole frame of the island after it: inexact where the pass that took a queued input advanced the
+ * island past its stamp before the take was framed, which the client's rig met on HEAD dd5a2dbe. The frame after a take
+ * stays a courtesy of the shard, no longer a rule a receiver rests on.)
  */
 function islandOpFault(m: IslandOpFields): string | null {
   if (m.body.op === 'input') {
@@ -608,6 +597,9 @@ function islandOpFault(m: IslandOpFields): string | null {
     if (stated === null) return `an input of ${m.body.input.length} bytes states no tick (its head is ${ISLAND_INPUT_HEAD_BYTES} bytes: version, kind, tick)`;
     if (stated !== m.tick) return `an input of tick ${stated} is stamped ${m.tick}: its stamp is its tick`;
     if (m.checksum !== null) return 'an input carries a checksum: it is no operation of the island';
+    const ahead = m.body.ahead as unknown;
+    if (typeof ahead !== 'number' || !Number.isSafeInteger(ahead) || ahead < 0) return `an input states no route (ahead ${String(ahead)}): a whole number of ticks, 0 or more`;
+    if (ahead > 0 && ahead > m.tick) return `an input stamped ${m.tick} taken ${ahead} ticks ahead: its island stood before tick 0`;
     return null;
   }
   if (m.body.op === 'stepped') {
@@ -656,6 +648,8 @@ const islandOp: Codec<IslandOpFields> = {
       m.body.input = bytes;
       m.checksum = null;
       if (g.chance(0.3)) m.vesselId = '';
+      // (In the call, or queued up to 20,000 ticks ahead - every width of the varint - where the stamp leaves room.)
+      m.body.ahead = m.tick > 0 && g.chance(0.5) ? g.int(0, Math.min(m.tick, 20_000)) : 0;
     }
     return m;
   },

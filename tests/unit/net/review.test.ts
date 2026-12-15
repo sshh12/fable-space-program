@@ -118,7 +118,7 @@ describe('finding 16: the client against a bad server frame', () => {
     s.transportOpen();
     s.messages([{ type: 'challenge', nonce: new Uint8Array(8), serverId: 'gw' }]);
     s.signed(new Uint8Array(4));
-    s.messages([{ type: 'welcome', session: 't', accountId: 'a', callsign: 'A', rulesId: 'r', rulesVersion: 1, liveClock: { id: 'live', kind: 'live', tick0: 0, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [] }, serverMs: 0, upMs: 0, resumed: null }]);
+    s.messages([{ type: 'welcome', session: 't', accountId: 'a', callsign: 'A', rulesId: 'r', rulesVersion: 1, liveClock: { id: 'live', kind: 'live', tick0: 0, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [], pending: null }, serverMs: 0, upMs: 0, resumed: null }]);
     s.drain();
     return s;
   };

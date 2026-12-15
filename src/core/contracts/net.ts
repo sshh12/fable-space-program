@@ -193,6 +193,21 @@ export interface UniverseRules {
      * (`CensusEntry.thrusting`). Default 1 s.
      */
     censusRefreshInterval: number;
+    /**
+     * U6 (request lead-20, the lead's answer of 2026-12-08; protocol 11): IN A SHARED UNIVERSE A CHANGE OF A CLOCK'S RATE AT OR
+     * BELOW `physicsWarpMax` TAKES EFFECT THIS LONG AFTER IT IS DECIDED, s of up-time: the clock's word states it as its
+     * pending change (`ClockState.pending`) and the island's `rate` input is queued at the decision, stamped at the change's
+     * tick and carried when it is queued, so that a replica holds the change at that tick before its session's clock passes
+     * it. Its reason: a one-way trip of the client's lines (150 ms of a 300 ms round trip, 18 ticks), at most one pass of the
+     * host before the input is in the stream (a control tick, 33 ms) and one flush of the session layer (a frame, 33 ms):
+     * 216 ms; `roundTripAllowance` is 0.25 s for the same trip. Read only where a host is shared (a `LocalSession`'s is not:
+     * its changes take effect where they are decided). No lead: U18's dilation (the island's own pace, applied as it
+     * happens), a stop above the physics warp (it has its `stopWindow`), a held clock and a jump (they change no rate), a
+     * change above the physics warp (no island runs there: the clock's word is the only fact). Default 0.25 s (30 ticks).
+     * (Stated and carried from protocol 11; the universe's planner reads it in its own step, request universe-directory-49:
+     * until then a change takes effect where it is decided and the clock's word states no pending change.)
+     */
+    rateChangeLead: number;
   };
 
   /** Claiming a passive vessel and materialising beside one (ARCHITECTURE U4, U5, 7.3). */
@@ -337,9 +352,43 @@ export interface UniverseRules {
      * `subSteps` x `solverIterations` (`UniverseHost`'s `workOf`). A step is never cut. Default 69: a quarter of a
      * 120 Hz tick on the server's machine class (ARCHITECTURE 1: a Railway vCPU taken as the development core
      * derated 2.5x) at 12.0 us a unit, the dearest unit measured (tools/sim/pileCost.ts's scenes; the universe's
-     * hand-off, section F17). THE AUTHORITATIVE HOST'S, STATED HERE AND NOT CARRIED BY THE `rules` MESSAGE.
+     * hand-off, section F17). THE AUTHORITATIVE HOST'S; CARRIED BY THE `rules` MESSAGE FROM PROTOCOL 11, WITH THE WEIGHTS
+     * BELOW (the bound is what the rules promise a player and an operator). Request lead-22 (the lead's answer of
+     * 2026-12-08) RESTATES IT IN THE WEIGHTS' UNIT: 833 - a quarter of a 120 Hz tick, 2,083 us, on the reference class (the
+     * development core derated 2.5x) - in the universe's step in which `workOf` reads the weights (request
+     * universe-directory-49); until that step it is 69 of the count above, or an ordinary flight would change.
      */
     islandWorkPerTick: number;
+    /**
+     * THE WORK OF A STEP, WEIGHED (request lead-22, the lead's answer of 2026-12-08: A UNIT OF WORK STANDS FOR A STATED COST;
+     * protocol 11). THE UNIT: ONE MICROSECOND OF A STEP ON THE DEVELOPMENT CORE (the machine every measure of the universe's
+     * package was taken on). A weight is what one count of an island's counter (`IslandCounters`) costs there, fitted by
+     * least squares with a term of the step's own to the step's wall time over the ORDINARY SCENES of the universe's probe
+     * (out/scratch/universe-directory/f20/p-weights.test.ts and fit.mjs, builder F20; the table in
+     * docs/requests/contact-docking-18.md: free flight of a station and three ferries; docking one, two, three and four
+     * ferries at one station; a collision of two ferries at 150 m/s and its wreck of 14; a bump at 3 m/s; a lander on the
+     * Moon from 30 m to rest; each scene weighed alike): every ordinary scene's cost predicted within 0.6 to 1.1 of its own.
+     * The counts stay counts (deterministic, the same on every machine and in every replay); only the weights and the
+     * allowance are stated in cost. STATED AND CARRIED FROM PROTOCOL 11 AND READ BY NOTHING YET: the host's `workOf` reads
+     * them in the universe's step that restates `islandWorkPerTick` (request universe-directory-49).
+     * The step itself (`counters.steps`): 4.6 units.
+     */
+    workPerStep: number;
+    /** ... a vessel step on the free path (`counters.freeSteps`): 1.8 units. */
+    workPerFreeStep: number;
+    /** ... a probe sub-step (`counters.probeSubsteps`): 0 - too few in the scenes to fit (0.01 a step, in the lander's). */
+    workPerProbeSubstep: number;
+    /** ... a pair sub-step (`counters.pairSubsteps`): 19.3 units. */
+    workPerPairSubstep: number;
+    /** ... a pair of members in the contact regime of a step (`counters.contactPairs`): 0 - its cost is in its sub-steps. */
+    workPerContactPair: number;
+    /**
+     * ... THE PILE'S OWN TERM: one count of the pair pass's own work - the queries on the pairs of members inside the margin
+     * (closest points, part against part), which no counter names yet (request contact-docking-18 asks the island for the
+     * count). 0 until the count exists and is fitted: the weights above predict 7 to 9 % of a pile's cost (a member of the
+     * review's lattice costs 106 to 176 us a step whatever it counts), so A BOUND OF THESE WEIGHTS DOES NOT HOLD A PILE YET.
+     */
+    workPerPairPass: number;
     /**
      * A PIECE OF DEBRIS in a contact that lasts (`Island.contactTolerance`; request server-persistence-15, the
      * lead's decision of 2026-12-03): how far it may stand from what a replica predicts of it from its last
@@ -691,6 +740,8 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     screenWindowPerRate: 20,
     linkRetryInterval: 300,
     censusRefreshInterval: 1,
+    // (Request lead-20: a quarter of a second, 30 ticks; read only where a host is shared.)
+    rateChangeLead: 0.25,
   },
   claim: {
     joinDistanceBase: 1000,
@@ -752,8 +803,18 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     fragmentMergeMass: 5000,
     fragmentMergeDistance: 5,
     contactPairBudget: 8,
-    // (Request universe-directory-36: the host's bound of an island's work, stated and not carried.)
+    // (Request universe-directory-36: the host's bound of an island's work; carried from protocol 11. Request lead-22 restates
+    // it as 833 units of the weights below in the universe's step that reads them: request universe-directory-49.)
     islandWorkPerTick: 69,
+    // (Request lead-22: the weights of a step's work, units of a microsecond of the development core, fitted by the universe's
+    // F20 to the ordinary scenes; carried from protocol 11, read by nothing until request universe-directory-49.)
+    workPerStep: 4.6,
+    workPerFreeStep: 1.8,
+    workPerProbeSubstep: 0,
+    workPerPairSubstep: 19.3,
+    workPerContactPair: 0,
+    // (The pile's own term: 0 until request contact-docking-18's count exists and is fitted.)
+    workPerPairPass: 0,
     // (Request server-persistence-15: the tolerance of a piece of debris in a lasting contact, stated and not carried.)
     debrisOutcomePositionTolerance: 0.25,
     debrisOutcomeVelocityTolerance: 1,
@@ -1019,7 +1080,7 @@ export interface TimeProposal {
 /**
  * A server clock (ARCHITECTURE 5.2). Server and clients evaluate the same closed form from the same message:
  *   tick(up) = min(untilTick, tick0 + floor(rate x TICKS_PER_SECOND x (up - anchorUpMs) / 1000))
- * where `up` is directory up-time in ms. A client never reports time.
+ * where `up` is directory up-time in ms, up to a pending change of rate (`pending`, protocol 11). A client never reports time.
  */
 export interface ClockState {
   id: string;
@@ -1033,6 +1094,20 @@ export interface ClockState {
   limitedBy: TimeLimit | null;
   members: ClockMember[];
   proposals: TimeProposal[];
+  /**
+   * THE PENDING CHANGE OF RATE (protocol 11; request lead-20, the lead's answer of 2026-12-08): in a shared universe a
+   * change of rate at or below the physics warp takes effect `rules.time.rateChangeLead` after it is decided - the clock
+   * runs at `rate` up to the change and at `pending.rate` from it: it reads `pending.tick` at up-time `pending.upMs` and
+   * goes on from there (`clockTickAt`, `clockUpMsAt` of universe.ts: the old rate up to it, the new one from it, never
+   * past `pending.tick` before `pending.upMs`; `untilTick` bounds both). The island's `rate` input of the change is
+   * queued at the decision, stamped at `pending.tick` and carried when it is queued: the word and the input name one
+   * tick, and a replica takes the word as the announcement of that input. At most one: a second decision before the
+   * first takes effect replaces it (the universe's planner says what becomes of the input queued for the first). A
+   * schedule whose change has taken effect is anchored again at it, `pending` null. Null: no change pending - the
+   * schedule is the closed form above alone (every clock until the universe's planner states one: request
+   * universe-directory-49).
+   */
+  pending: { tick: number; upMs: number; rate: number } | null;
 }
 
 /** An action the time model offers the pilot now (the keys of the time strip and of every echo label). */
@@ -1412,8 +1487,13 @@ export interface CapabilityReport {
  * 10 (2026-12-08, netcode-client; the lead's decision on requests universe-directory-6 and netcode-client-8): `IslandOpBody`
  * gains `input`, ONE island input in the island's own input encoding (a body of a kind a decoder of 9 cannot read: the two
  * ends refuse each other at the hello, as at every step: a build speaks one version). Nothing else moved.
+ * 11 (2026-12-08, netcode-client; the lead's answers to requests lead-25, lead-20 and lead-22): THREE THINGS IN ONE VERSION -
+ * the `input` body states `ahead` (how far ahead of the island it was taken: its route); the rules document carries
+ * `time.rateChangeLead` and the work bound of `contact` (`islandWorkPerTick` and its six weights); `ClockState` states its
+ * `pending` change of rate (the `clock` message and every message that holds a clock). Every new field at a value that
+ * changes no behaviour until the universe's half reads it (request universe-directory-49). Nothing else moved.
  */
-export const WIRE_PROTOCOL_VERSION = 10;
+export const WIRE_PROTOCOL_VERSION = 11;
 
 /**
  * The wire layer's limits as the DEFAULT rules document states them (`DEFAULT_UNIVERSE_RULES.limits`: one
@@ -1967,15 +2047,22 @@ export type IslandOpBody =
    * carries every island input a replica must apply that no other message carries, in place of the island said again): the
    * input IN THE ISLAND'S OWN INPUT ENCODING (`encodeIslandInput` of src/sim/island: its codec version, then the input as an
    * island blob writes a queued one), never a second encoding of it; opaque to the wire but for its head, the codec version
-   * (u16), the kind (u8) and THE TICK (float64, little-endian, bytes 3 to 10). THE STAMP RULE: the message is stamped at
-   * the input's tick (an encoder and a decoder refuse any other, as for `rebase`) - the tick the authoritative island APPLIED
-   * it at (an input applied late is sent restamped there). Its `vesselId` is the input's (`vesselId` of the kinds that name
-   * one) or '' (`add`, `rate`, `mergeAt`, `clearing`); its `checksum` null. At most `MAX_ISLAND_INPUT_BYTES`. A replica
-   * applies it at its stamp in the island's order, `applyInput(decodeIslandInput(input))`, as the authoritative island did;
-   * a kind `INPUT_REPLICATION` marks authoritative-only is refused (src/client/net/replica.ts). What a stream sends as this
-   * operation, and when: docs/requests/universe-directory-43.md.
+   * (u16), the kind (u8) and THE TICK (float64, little-endian, bytes 3 to 10).
+   * THE STAMP RULE: the message is stamped at the input's tick (an encoder and a decoder refuse any other, as for
+   * `rebase`): the tick the authoritative island applies it at (an input applied late is sent restamped there). Its
+   * `vesselId` is the input's (`vesselId` of the kinds that name one) or '' (`add`, `rate`, `mergeAt`, `clearing`); its
+   * `checksum` null. At most `MAX_ISLAND_INPUT_BYTES`.
+   * `ahead` (protocol 11): HOW FAR AHEAD OF THE AUTHORITATIVE ISLAND THE INPUT WAS TAKEN, ticks - 0 when the island took it
+   * in the call (it stood at the stamp), k > 0 when it QUEUED it, standing at `tick - k`. The two routes apply differently:
+   * one taken in the call where its stamp stands among the operations, before those its call made; a queued one at the
+   * head of the advance from its stamp, after the operations of the step that ended there, in the canonical order of the
+   * inputs due there - and a stream carries a queued input WHEN IT IS QUEUED. A replica applies it by the route `ahead`
+   * states, a queued one given to its island's queue where the authoritative island stood (`tick - ahead`); nothing of the
+   * route is inferred from the frames around it. A kind `INPUT_REPLICATION` marks authoritative-only is refused
+   * (src/client/net/replica.ts).
+   * What a stream sends as this operation, and when: docs/requests/universe-directory-43.md; `ahead`, request lead-25.
    */
-  | { op: 'input'; input: Uint8Array };
+  | { op: 'input'; input: Uint8Array; ahead: number };
 
 /**
  * Largest island input an `input` operation carries, bytes (protocol 10). The largest input is an `add`: the vessel's own

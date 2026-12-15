@@ -83,6 +83,8 @@ export function clockState(c: ClockRec, callsignOf: (accountId: string) => strin
     limitedBy: c.limitedBy,
     members,
     proposals: c.proposals.map((p) => ({ id: p.id, kind: p.kind, fromAccountId: p.fromAccountId, fromCallsign: p.fromCallsign, rate: p.rate, toTick: p.toTick, expiresUpMs: p.expiresUpMs })),
+    // (Protocol 11: the planner states no pending change of rate yet - a change takes effect where it is decided; request universe-directory-49.)
+    pending: null,
   };
 }
 

@@ -30,7 +30,7 @@ const code = (r: ReturnType<typeof decodeFrame>) => (r.ok ? 'ok' : r.error.code)
 
 /** The variant index of `input` in the body's union (appended after `stepped`, 11). */
 const INPUT = 12;
-/** An `islandOp` record of an `input` written by hand: island 3, epoch 2, the stamp, seq 4711, the id, the body's bytes, no checksum (or one). */
+/** An `islandOp` record of an `input` written by hand: island 3, epoch 2, the stamp, seq 4711, the id, the body's bytes, `ahead` 0 (protocol 11), no checksum (or one). */
 const handInput = (tick: number, vesselId: string, input: Uint8Array, checksum = false): ReturnType<typeof decodeFrame> => {
   const w = new ByteWriter();
   w.varUint(1);
@@ -43,6 +43,7 @@ const handInput = (tick: number, vesselId: string, input: Uint8Array, checksum =
     w.str(vesselId);
     w.u8(INPUT);
     w.blob(input);
+    w.varUint(0);
     if (!checksum) w.u8(0);
     else {
       w.u8(1);
@@ -56,8 +57,8 @@ const handInput = (tick: number, vesselId: string, input: Uint8Array, checksum =
 const lights = (): IslandInput => ({ kind: 'command', vesselId: 'alpha', command: { kind: 'lights' }, tick: CORPUS_TICK, accountId: 'ann', seq: 3 });
 
 describe('protocol 10', () => {
-  it('the version is 10; an `input` operation of every kind it carries travels as it is, its bytes are the island\'s own encoding of the input, and what each costs is stated', () => {
-    expect(WIRE_PROTOCOL_VERSION).toBe(10);
+  it('the version is 11 (protocol 11 states the route of each: protocol11.test.ts); an `input` operation of every kind it carries travels as it is, its bytes are the island\'s own encoding of the input, and what each costs is stated', () => {
+    expect(WIRE_PROTOCOL_VERSION).toBe(11);
     // THE BOUND: the largest input is an `add`, the vessel's bytes at most a wire blob's and 512 B of its own.
     expect(MAX_ISLAND_INPUT_BYTES).toBe(MAX_BLOB_BYTES + 512);
     const sizes: string[] = [];
@@ -77,17 +78,15 @@ describe('protocol 10', () => {
     expect(encodeMessage(corpusMessage(5).message).length).toBeLessThan(110);
   });
 
-  it('THE CORPUS: the frames the build of the step wrote are read to the same messages and written again to the same bytes', () => {
+  it('THE CORPUS OF PROTOCOL 10 IS NOT READ BY A BUILD OF 11 (one version a build: its `input` body has no `ahead`): every frame is refused, none read to another message; the frames of 11 with each of its inputs: protocol11.test.ts', () => {
     expect(CORPUS.frames.map((f) => f.name)).toEqual(CORPUS_INPUTS.map((c) => c.name));
     for (let i = 0; i < CORPUS.frames.length; i++) {
       const f = CORPUS.frames[i]!;
       const r = decodeFrame(fromHex(f.hex), { source: 'server' });
-      expect(r.ok, f.name).toBe(true);
-      const m = (r.ok ? r.messages[0] : null) as IslandOpMessage;
-      const { input, message } = corpusMessage(i);
-      expect({ ...m, body: null }, f.name).toEqual({ ...message, body: null });
-      expect(m.body.op === 'input' && decodeIslandInput(m.body.input), f.name).toEqual(input);
-      expect(toHex(encodeFrame([m])), f.name).toBe(f.hex);
+      expect(r.ok, f.name).toBe(false);
+      // (Written again by this build the same message is protocol 11's: the old bytes and one varint of the route.)
+      const { message } = corpusMessage(i);
+      expect(toHex(encodeFrame([message])).length, f.name).toBe(f.hex.length + 2);
     }
   });
 
@@ -95,7 +94,7 @@ describe('protocol 10', () => {
     const bytes = encodeIslandInput(lights());
     expect(islandInputTick(bytes)).toBe(CORPUS_TICK);
     expect(islandInputTick(bytes.subarray(0, ISLAND_INPUT_HEAD_BYTES - 1))).toBeNull();
-    const op = (tick: number, input: Uint8Array, over: Partial<IslandOpMessage> = {}): IslandOpMessage => ({ type: 'islandOp', island: 3, epoch: 2, tick, seq: 4711, vesselId: 'alpha', body: { op: 'input', input }, checksum: null, ...over });
+    const op = (tick: number, input: Uint8Array, over: Partial<IslandOpMessage> = {}): IslandOpMessage => ({ type: 'islandOp', island: 3, epoch: 2, tick, seq: 4711, vesselId: 'alpha', body: { op: 'input', input, ahead: 0 }, checksum: null, ...over });
     expect(() => encodeFrame([op(CORPUS_TICK + 1, bytes)])).toThrow(/its stamp is its tick/);
     expect(() => encodeFrame([op(CORPUS_TICK, bytes.subarray(0, 10))])).toThrow(/states no tick/);
     expect(() => encodeFrame([op(CORPUS_TICK, bytes, { checksum: { partCount: 1, craftHash: 2, massKg: 3 } })])).toThrow(/checksum/);

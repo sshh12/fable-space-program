@@ -1249,7 +1249,7 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
         : n === 4 ? { ...base, kind: 'rate', rate: 10 }
         : { ...base, kind: 'helm', vesselId, pilot: 'bob', craftId: null, controlPartKey: null };
       made[n] = i;
-      return op(vesselId, tick, { op: 'input', input: encodeIslandInput(i) });
+      return op(vesselId, tick, { op: 'input', input: encodeIslandInput(i), ahead: 0 });
     };
     const offered: { pump: number; seq: number; what: string }[] = [];
     const left: { pump: number; seq: number; what: string }[] = [];

@@ -18,7 +18,7 @@ import { ServerSession } from '@/net/session/server';
  */
 export const NO_LOAN: BudgetOptions = { structureBorrowSeconds: 0 };
 
-const LIVE: ClockState ={ id: 'live', kind: 'live', tick0: 0, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [] };
+const LIVE: ClockState ={ id: 'live', kind: 'live', tick0: 0, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [], pending: null };
 
 /** One record as it left the budget. */
 export interface Sent {

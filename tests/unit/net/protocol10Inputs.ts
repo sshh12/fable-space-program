@@ -38,9 +38,12 @@ export function wireVesselOf(input: IslandInput): string {
   return 'vesselId' in input ? input.vesselId : '';
 }
 
-/** The input of the corpus named `name`, stamped, and the `input` operation that carries it (island 3, epoch 2, seq 4711). */
-export function corpusMessage(i: number): { input: IslandInput; message: IslandOpMessage } {
+/**
+ * The input of the corpus named `name`, stamped, and the `input` operation that carries it (island 3, epoch 2, seq 4711):
+ * from protocol 11 with `ahead` (default 0: taken in the call; protocol11.test.ts's corpus states a route for each).
+ */
+export function corpusMessage(i: number, ahead = 0): { input: IslandInput; message: IslandOpMessage } {
   const c = CORPUS_INPUTS[i]!;
   const input = { ...c.input, tick: CORPUS_TICK, accountId: c.account, seq: 17 + i } as IslandInput;
-  return { input, message: { type: 'islandOp', island: 3, epoch: 2, tick: CORPUS_TICK, seq: 4711 + i, vesselId: wireVesselOf(input), body: { op: 'input', input: encodeIslandInput(input) }, checksum: null } };
+  return { input, message: { type: 'islandOp', island: 3, epoch: 2, tick: CORPUS_TICK, seq: 4711 + i, vesselId: wireVesselOf(input), body: { op: 'input', input: encodeIslandInput(input), ahead }, checksum: null } };
 }

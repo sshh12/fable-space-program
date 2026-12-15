@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import type { ClientMessage, ClockState, ServerMessage } from '@/core/contracts/net';
 import { ClientSession, CLOSE } from '@/net';
 
-const live: ClockState = { id: 'live', kind: 'live', tick0: 1000, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [] };
+const live: ClockState = { id: 'live', kind: 'live', tick0: 1000, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [], pending: null };
 
 class Link {
   readonly c = new ClientSession({ build: 'b', defsHash: 'd', cpuScore: null, accountId: 'a', random: () => 0.5 });

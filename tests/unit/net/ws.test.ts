@@ -23,7 +23,7 @@ afterEach(async () => {
 });
 
 const HELLO: ClientMessage = { type: 'hello', protocol: WIRE_PROTOCOL_VERSION, build: 'b', defsHash: 'd', cpuScore: null, resume: null };
-const live = { id: 'live', kind: 'live' as const, tick0: 0, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [] };
+const live = { id: 'live', kind: 'live' as const, tick0: 0, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [], pending: null };
 
 interface Gateway {
   url: string;

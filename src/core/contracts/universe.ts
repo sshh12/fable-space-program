@@ -50,24 +50,51 @@ export interface UniverseTimeSource {
  *
  * `up` before the anchor reads `tick0` (a schedule never runs backwards). The product is formed so that a
  * rate of 10,000,000 over a year of up-time stays inside the exact integers of a float64.
+ *
+ * A PENDING CHANGE OF RATE (`ClockState.pending`, protocol 11; request lead-20): the closed form above up to
+ * `pending.upMs` - never past `pending.tick` - and from it the same form anchored at the change:
+ *
+ *   tick(up) = min(untilTick, pending.tick + floor(pending.rate x 120 x (up - pending.upMs) / 1000))   (up >= pending.upMs)
+ *
+ * A schedule without the field (the universe's stored clock until its planner states one) or with it null is the
+ * closed form alone, to the bit.
  */
-export function clockTickAt(clock: Pick<ClockState, 'tick0' | 'anchorUpMs' | 'rate' | 'untilTick'>, upMs: number): number {
+export function clockTickAt(clock: Pick<ClockState, 'tick0' | 'anchorUpMs' | 'rate' | 'untilTick'> & { pending?: ClockState['pending'] }, upMs: number): number {
+  const pending = clock.pending ?? null;
+  if (pending !== null && upMs >= pending.upMs) {
+    const since = upMs - pending.upMs;
+    const after = pending.tick + (since <= 0 || pending.rate <= 0 ? 0 : Math.floor((pending.rate * TICKS_PER_SECOND * since) / 1000));
+    return clock.untilTick !== null && after > clock.untilTick ? clock.untilTick : after;
+  }
   const elapsed = upMs - clock.anchorUpMs;
   const run = elapsed <= 0 || clock.rate <= 0 ? 0 : Math.floor((clock.rate * TICKS_PER_SECOND * elapsed) / 1000);
-  const tick = clock.tick0 + run;
+  let tick = clock.tick0 + run;
+  if (pending !== null && tick > pending.tick) tick = pending.tick;
   return clock.untilTick !== null && tick > clock.untilTick ? clock.untilTick : tick;
 }
 
 /**
  * The up-time at which a running schedule first reads `tick` (the inverse of `clockTickAt`, rounded up to a
  * whole millisecond); null when it never does (rate 0, or the tick lies past `untilTick`). A tick at or
- * before `tick0` is reached at the anchor.
+ * before `tick0` is reached at the anchor. With a pending change (`ClockState.pending`): a tick up to
+ * `pending.tick` by the rate in force before it (at `pending.upMs` at the latest, where the schedule reads
+ * `pending.tick`), a later one by the rate from it.
  */
-export function clockUpMsAt(clock: Pick<ClockState, 'tick0' | 'anchorUpMs' | 'rate' | 'untilTick'>, tick: number): number | null {
+export function clockUpMsAt(clock: Pick<ClockState, 'tick0' | 'anchorUpMs' | 'rate' | 'untilTick'> & { pending?: ClockState['pending'] }, tick: number): number | null {
   if (tick <= clock.tick0) return clock.anchorUpMs;
-  if (clock.rate <= 0) return null;
+  const pending = clock.pending ?? null;
+  if (pending === null) {
+    if (clock.rate <= 0) return null;
+    if (clock.untilTick !== null && tick > clock.untilTick) return null;
+    return clock.anchorUpMs + Math.ceil(((tick - clock.tick0) * 1000) / (clock.rate * TICKS_PER_SECOND));
+  }
   if (clock.untilTick !== null && tick > clock.untilTick) return null;
-  return clock.anchorUpMs + Math.ceil(((tick - clock.tick0) * 1000) / (clock.rate * TICKS_PER_SECOND));
+  if (tick <= pending.tick) {
+    const before = clock.rate <= 0 ? Infinity : clock.anchorUpMs + Math.ceil(((tick - clock.tick0) * 1000) / (clock.rate * TICKS_PER_SECOND));
+    return Math.min(before, pending.upMs);
+  }
+  if (pending.rate <= 0) return null;
+  return pending.upMs + Math.ceil(((tick - pending.tick) * 1000) / (pending.rate * TICKS_PER_SECOND));
 }
 
 // --------------------------------------------------------------------------------------------- storage

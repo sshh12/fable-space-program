@@ -149,7 +149,8 @@ function fly(o: Options): Flown {
       while (server.tick < due) {
         const before = server.tick;
         if (rateInput !== null && before >= rateInput.tick) {
-          send(k, { type: 'islandOp', island: 1, epoch: 1, tick: rateInput.tick, seq: ++seq, vesselId: '', body: { op: 'input', input: encodeIslandInput(rateInput) }, checksum: null });
+          // (Protocol 11's `ahead`: queued where the island stood when the flight began.)
+          send(k, { type: 'islandOp', island: 1, epoch: 1, tick: rateInput.tick, seq: ++seq, vesselId: '', body: { op: 'input', input: encodeIslandInput(rateInput), ahead: rateInput.tick - start }, checksum: null });
           rateInput = null;
         }
         const stepping = server.mustIntegrate();

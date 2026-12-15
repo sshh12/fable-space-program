@@ -728,7 +728,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
    */
   private tellRate(): void {
     const c = this.clockNow();
-    if (c) this.replica.clockRate(c.tick0, c.rate);
+    // (Protocol 11: a pending change of rate is the announcement of the `rate` input stamped at its tick, told with the word.)
+    if (c) this.replica.clockWord(c.tick0, c.rate, c.pending);
   }
 
   refresh(): void {
@@ -817,12 +818,27 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     return this.scheduler.now() + (est ? est.upOffsetMs : this.upOffsetFallback);
   }
 
+  /**
+   * The pilot's clock as the server last stated it (her own, else the live one), IN FORCE NOW: a pending change of rate whose
+   * up-time has come (protocol 11, `ClockState.pending`) is read as the schedule anchored at it - its tick, its up-time, its
+   * rate - until the server states the clock again. With no pending change: the word as it came.
+   */
   private clockNow(): ClockState | null {
-    return this.ownClock ? this.ownClock.clock : this.liveClock;
+    const c = this.ownClock ? this.ownClock.clock : this.liveClock;
+    const p = c ? c.pending : null;
+    if (c === null || p === null || this.upNow() < p.upMs) return c;
+    return { ...c, tick0: p.tick, anchorUpMs: p.upMs, rate: p.rate, pending: null };
   }
 
+  /** The schedule's tick at up-time `upMs`, fractional: the closed form of `clockTickAt` before its floor - with a pending change the old rate up to it (never past its tick), the new one from it. */
   private tickOf(c: ClockState, upMs: number): number {
-    const t = c.tick0 + (c.rate * TICKS_PER_SECOND * (upMs - c.anchorUpMs)) / 1000;
+    const p = c.pending;
+    let t: number;
+    if (p !== null && upMs >= p.upMs) t = p.tick + (p.rate * TICKS_PER_SECOND * (upMs - p.upMs)) / 1000;
+    else {
+      t = c.tick0 + (c.rate * TICKS_PER_SECOND * (upMs - c.anchorUpMs)) / 1000;
+      if (p !== null && t > p.tick) t = p.tick;
+    }
     return c.untilTick === null ? t : Math.min(c.untilTick, t);
   }
 
@@ -868,8 +884,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         if (this.cruiseLost === 'lost') this.endCruiseLoss();
       } else if (c.rate > PHYSICS_WARP_RATE) up = Math.min(up, this.lostAtUpMs);
     }
-    let t = c.tick0 + (c.rate * TICKS_PER_SECOND * (up + lead - c.anchorUpMs)) / 1000;
-    if (c.untilTick !== null) t = Math.min(c.untilTick, t);
+    // (The schedule at the lead's up-time: across a pending change, the new rate from it.)
+    let t = this.tickOf(c, up + lead);
     if (this.stopAt || this.rateAsked || this.railsAsked) this.settleRate();
     if (this.stopAt) t = Math.min(t, this.stopAt.tick);
     return t;
@@ -2010,11 +2026,9 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
             if (kv && dequantizePose(kv, m.tick - key.tick, v.pose, pose)) this.replica.pose(m.tick, v.slot, pose.pos, pose.vel, pose.att, pose.rate);
           }
         }
-        // (A frame of the server of this tick: every operation of the ticks up to it stood before it in the stream. A control
-        // frame alone - one member's control state, no pose: the universe's `controlFrameOf` - may lie ahead of the island by its
-        // input's margin, and does not say where the island stood at the take: `PredictingReplica.frame`'s `whole`.)
-        const controlFrame = m.vessels.length === 1 && m.vessels[0]!.pose === null && m.vessels[0]!.contact === null && m.vessels[0]!.partFast === null && m.vessels[0]!.controls !== null;
-        if (m.island === this.replica.islandNumber) this.replica.frame(m.tick, !controlFrame);
+        // (A frame of the server of this tick: every operation of the ticks up to it stood before it in the stream. Nothing of a
+        // carried input's route is read from it: the `input` operation states it, protocol 11.)
+        if (m.island === this.replica.islandNumber) this.replica.frame(m.tick);
         this.towardsSeat(m.tick);
         return;
       }

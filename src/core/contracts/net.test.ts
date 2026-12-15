@@ -66,7 +66,11 @@ describe('UniverseRules: the default document', () => {
     expect([r.contact.debrisOutcomePositionTolerance, r.contact.debrisOutcomeVelocityTolerance]).toEqual([0.25, 1]);
     // The host's bound of an island's work (request universe-directory-36): work a tick of real time.
     expect(r.contact.islandWorkPerTick).toBe(69);
-    expect(Object.keys(r.contact)).toHaveLength(35);
+    // Its weights (request lead-22, protocol 11): units of a microsecond of a step on the development core - a step, a free vessel step, a probe sub-step, a pair sub-step, a pair in the contact regime, the pair pass's own work (0 until counted).
+    expect([r.contact.workPerStep, r.contact.workPerFreeStep, r.contact.workPerProbeSubstep, r.contact.workPerPairSubstep, r.contact.workPerContactPair, r.contact.workPerPairPass]).toEqual([4.6, 1.8, 0, 19.3, 0, 0]);
+    expect(Object.keys(r.contact)).toHaveLength(41);
+    // The lead of a change of rate on a shared clock (request lead-20, protocol 11): s of up-time.
+    expect(r.time.rateChangeLead).toBe(0.25);
     // The sender's two (the structural loan's cap, the backlog rule's time): seconds.
     expect([r.limits.downstreamStructureBorrow, r.limits.downstreamOutcomeWait]).toEqual([6, 0.25]);
     expect([r.docking.hardDockOffset, r.docking.hardDockAngleDeg, r.docking.hardDockSpeed, r.docking.hardDockDwell]).toEqual([0.003, 0.1, 0.003, 0.5]);
@@ -145,7 +149,7 @@ describe('UniverseRules: the default document', () => {
 
 describe('the types of net.ts are JSON: what is written is what is read', () => {
   it('"no such tick" is null, never Infinity, so a clock and a census entry survive the wire', () => {
-    const clock: ClockState = { id: 'c1', kind: 'private', tick0: 112_588_898_260, anchorUpMs: 5_000, rate: 1000, untilTick: null, limitedBy: null, members: [], proposals: [] };
+    const clock: ClockState = { id: 'c1', kind: 'private', tick0: 112_588_898_260, anchorUpMs: 5_000, rate: 1000, untilTick: null, limitedBy: null, members: [], proposals: [], pending: null };
     const entry: CensusEntry = {
       vesselId: 'v1', craftIds: ['v1'], kind: 'debris', name: 'stage', vehicleId: 'meridian-lunar', ownerIds: [null], ownerCallsigns: [null], bodyId: 'earth', patches: [], landed: null,
       headTick: 112_588_898_260, horizonTick: null, chainEndTick: 112_589_000_000, clockId: null, reservedBy: null, limitTick: null, radius: 4, expiresWallMs: null, thrusting: false, revision: 3,

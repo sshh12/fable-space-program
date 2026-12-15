@@ -364,7 +364,8 @@ export const timeProposal: Codec<TimeProposal> = struct<TimeProposal>({
   expiresUpMs: f64,
 });
 
-export const clockState: Codec<ClockState> = struct<ClockState>({
+type PendingRate = NonNullable<ClockState['pending']>;
+const clockFields = struct<ClockState>({
   id,
   kind: enumOf(CLOCK_KINDS),
   tick0: tick,
@@ -374,7 +375,47 @@ export const clockState: Codec<ClockState> = struct<ClockState>({
   limitedBy: nullable(timeLimit),
   members: array(clockMember, 256),
   proposals: array(timeProposal, 64),
+  // Protocol 11 (request lead-20): the pending change of rate, appended.
+  pending: nullable(struct<PendingRate>({ tick, upMs: f64, rate: f64 })),
 });
+
+/**
+ * What of a clock's schedule contradicts itself, or null (protocol 11): A PENDING CHANGE OF RATE lies at or after the
+ * schedule's anchor - its tick at or after `tick0`, its up-time at or after `anchorUpMs` - and its rate is 0 or more (the
+ * closed form of `clockTickAt` reads the change from there on and never goes back).
+ */
+function clockFault(c: ClockState): string | null {
+  const p = c.pending;
+  if (p === null) return null;
+  if (p.tick < c.tick0 || p.upMs < c.anchorUpMs) return `a pending change of rate at tick ${p.tick}, up ${p.upMs} ms, before the schedule's anchor (tick ${c.tick0}, up ${c.anchorUpMs} ms)`;
+  if (p.rate < 0) return `a pending change to rate ${p.rate}`;
+  return null;
+}
+
+/** A clock: its fields, and the refusal of a schedule that contradicts itself (the encoder throws, the decoder fails with 'badValue'). */
+export const clockState: Codec<ClockState> = {
+  min: clockFields.min,
+  write(w, v) {
+    clockFields.write(w, v);
+    const fault = clockFault(v);
+    if (fault !== null) throw new WireEncodeError(fault);
+  },
+  read(r) {
+    const c = clockFields.read(r);
+    if (!r.failed && clockFault(c) !== null) r.fail('badValue');
+    return c;
+  },
+  random(g) {
+    const c = clockFields.random(g);
+    // (A pending change lies after the anchor: a lead of up to 10 s of up-time and its ticks at the rate before it.)
+    if (c.pending !== null) {
+      const lead = g.int(0, 10_000);
+      const at = c.tick0 + Math.floor((Math.max(0, Math.min(c.rate, 1e6)) * 120 * lead) / 1000);
+      c.pending = { tick: Number.isSafeInteger(at) ? at : c.tick0, upMs: c.anchorUpMs + lead, rate: Math.abs(c.pending.rate) };
+    }
+    return c;
+  },
+};
 
 export const timeOffer: Codec<TimeOffer> = union<TimeOffer, 'kind'>('kind', {
   jump: { toTick: tick, toClockId: nullable(id), vesselId: nullable(id), inPhase: bool, label: text },
@@ -666,10 +707,11 @@ function statedLimits(layout: Codec<LimitsOnTheWire>): Codec<R['limits']> {
  * contact. Nothing is written for them; a receiver reads the default document's values, and no client reads the
  * fields. They join the wire at the next protocol step, with the other rule fields that are stated in the rules
  * and not carried. A key of `UniverseRules['contact']` that is in neither list fails to compile here.
- * (The two before the last: request server-persistence-15, the tolerance of a piece of debris in a lasting contact.
- * The last: request universe-directory-36, the host's bound of an island's work.)
+ * (The last two: request server-persistence-15, the tolerance of a piece of debris in a lasting contact. Protocol 11 carries
+ * the host's bound of an island's work - `islandWorkPerTick`, not carried before, and its weights: request lead-22, by the
+ * lead's word "the rules travel on the wire" - and none of these: the lead's step names three things.)
  */
-const UNSENT_CONTACT_KEYS = ['speculativeMargin', 'sweepSlack', 'contactReach', 'impactTolerance', 'penetrationSlop', 'correctionFraction', 'correctionMaxSpeed', 'impactTime', 'hypervelocityReferenceSpeed', 'explosionReachMinDeltaV', 'restRollingTime', 'outcomePositionTolerance', 'outcomeVelocityTolerance', 'outcomeAngleTolerance', 'outcomeFollowTime', 'fragmentMergeMass', 'fragmentMergeDistance', 'contactPairBudget', 'debrisOutcomePositionTolerance', 'debrisOutcomeVelocityTolerance', 'islandWorkPerTick'] as const satisfies readonly (keyof R['contact'])[];
+const UNSENT_CONTACT_KEYS = ['speculativeMargin', 'sweepSlack', 'contactReach', 'impactTolerance', 'penetrationSlop', 'correctionFraction', 'correctionMaxSpeed', 'impactTime', 'hypervelocityReferenceSpeed', 'explosionReachMinDeltaV', 'restRollingTime', 'outcomePositionTolerance', 'outcomeVelocityTolerance', 'outcomeAngleTolerance', 'outcomeFollowTime', 'fragmentMergeMass', 'fragmentMergeDistance', 'contactPairBudget', 'debrisOutcomePositionTolerance', 'debrisOutcomeVelocityTolerance'] as const satisfies readonly (keyof R['contact'])[];
 type UnsentContactKey = (typeof UNSENT_CONTACT_KEYS)[number];
 type ContactOnTheWire = Omit<R['contact'], UnsentContactKey>;
 /** The default document's values of the contact numbers that are not carried: what every receiver's `rules.contact` holds of them. */
@@ -743,6 +785,8 @@ export const universeRules: Codec<UniverseRules> = struct<R>({
     screenWindowPerRate: f64,
     linkRetryInterval: f64,
     censusRefreshInterval: f64,
+    // Protocol 11 (request lead-20): the lead of a change of rate on a shared clock.
+    rateChangeLead: f64,
   }),
   claim: struct<R['claim']>({
     joinDistanceBase: f64,
@@ -787,6 +831,14 @@ export const universeRules: Codec<UniverseRules> = struct<R>({
     fragmentMassLimit: f64,
     fragmentLifetime: f64,
     defaultCrashTolerance: f64,
+    // Protocol 11 (request lead-22): the host's bound of an island's work and its weights, in the contract's order.
+    islandWorkPerTick: f64,
+    workPerStep: f64,
+    workPerFreeStep: f64,
+    workPerProbeSubstep: f64,
+    workPerPairSubstep: f64,
+    workPerContactPair: f64,
+    workPerPairPass: f64,
     }),
   ),
   docking: struct<R['docking']>({

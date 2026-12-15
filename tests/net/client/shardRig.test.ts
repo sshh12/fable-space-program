@@ -30,11 +30,13 @@ describe(`the solo flights on the product's shard behind the product's gateway: 
       it(`${flight} at ${profile}: completes; every settled control tick compared is the shard's island; nothing reversed, nothing asked again`, async () => {
         const defs = await library();
         let rig: Record<string, unknown> = {};
-        let unframed = -1;
+        let carried = '';
+        let routesWrong = -1;
         const r = await fly(defs, flight, profile, 3, {}, 'rig', (world) => {
           const server = world.server as ShardRig;
           const inputs = world.bots[0]!.session.replica.stats.inputs;
-          unframed = inputs.unframed;
+          carried = `heard ${inputs.heard}, queued ${inputs.queued}, placed back ${inputs.placedBack}`;
+          routesWrong = server.takes.routesWrong;
           rig = { said: Object.fromEntries(server.said), gateway: server.gateway?.stats ?? null, inputsTaken: server.inputsTaken, takes: server.takes, replicaInputs: { ...inputs, refusals: inputs.refusals.length }, fatal: server.fatal };
         });
         const line = lineOf(r);
@@ -48,10 +50,12 @@ describe(`the solo flights on the product's shard behind the product's gateway: 
         expect(r.hashesDifferent, line).toBe(0);
         expect(r.reversals, line).toBe(0);
         expect(r.resyncsAsked, line).toBe(0);
-        // (THE WIRE'S RULE FOR A CARRIED INPUT on the product: the replica's count of inputs held for a whole frame, and the
-        // shard's takes with an input and what framed them, are reported - `rig.takes`, `rig.replicaInputs`; a pilot alone is
-        // carried no input of her own, so these flights carry none: the two pilots are where the rule is met, docking.test.)
-        console.log(`RIG ${flight} at ${profile}: carried inputs held for a whole frame ${unframed}`);
+        // (A CARRIED INPUT'S ROUTE ON THE PRODUCT, protocol 11: every `input` operation the shard handed states the route its
+        // island took - `ahead` against the record's tick of the island at the take, `ShardRig.takes.routesWrong`, none; the
+        // replica's counts are reported. A pilot alone is carried no input of her own, so these flights carry none: the two
+        // pilots are where routes are met, docking.test.)
+        expect(routesWrong, line).toBe(0);
+        console.log(`RIG ${flight} at ${profile}: carried inputs ${carried}`);
       }, 900_000);
     }
   }

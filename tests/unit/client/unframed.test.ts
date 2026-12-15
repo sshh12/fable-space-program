@@ -1,27 +1,30 @@
 /**
- * THE WIRE'S RULE FOR A CARRIED INPUT, AT THE RECEIVER (builder 16; the lead's item 4; the rule is written in the wire's own
- * file, src/net/codec/messages.ts above `islandOpFault`, and asked of the contract by request lead-23). An island applies an
- * input it took IN THE CALL otherwise than one it QUEUED, the stream carries both as the same `input` operation, and no field
- * says which way it went: the receiver reads it from the first WHOLE FRAME of the island after it (a key, or a delta that is
- * not a control frame alone) - stamped after that frame's tick, queued. THE RECEIVER'S HALF OF THE RULE, held here: until such
- * a frame comes the input is applied by NEITHER route - not where a control frame alone (another pilot's lever, stamped ahead
- * of the island by its margin) has brought the stream past its stamp - and the tick is held, counted (`inputs.unframed`), and
- * replayed when the frame comes; a hold that outlives the ring's span of real time asks for the island, never guesses.
+ * A CARRIED INPUT IS PLACED BY THE ROUTE ITS OPERATION STATES (protocol 11, `ahead`; request lead-25 and the lead's answer of
+ * 2026-12-08: "what a replica needs to place a carried input is STATED, not inferred"). An island applies an input it took IN
+ * THE CALL otherwise than one it QUEUED; protocol 10 carried both as the same operation and the receiver read the route from
+ * the first whole frame of the island after it (builder 16's rule: held until such a frame came, counted `unframed`, the
+ * island asked for if none came within the ring's span). Protocol 11's operation states it: `ahead`, the stamp less the tick
+ * the server's island stood at when it took the input. THE RECEIVER'S HALF, held here: the replica gives a queued input to its
+ * island's queue WHERE THE SERVER'S ISLAND STOOD (`tick - ahead`; standing past that tick, it replays from it), so that its
+ * ring holds the input where the server's bytes do, and it holds nothing for a frame - none of the frames around the
+ * operation is read for its route.
  *
- * THE SCENE: a capsule on its orbit under the canonical cut (the server here is the island itself, as in jump.test and
- * cutRing.test, its stream handed to the replica a way late in the stream's order). At a pass the server is given TWO RATES OF
- * ONE STAMP, QUEUED (13 ticks ahead) and GIVEN AGAINST THE CANONICAL ORDER (bob's 3 first, then amy's 2: builder 15's case of
- * carrier.test) - the island applies them in the order (tick, account, sequence), amy's then bob's, and runs on at 3; applied
- * in the call in the order given it would run on at 2. The take that carried them is handed to the replica as:
- *   'framed'        the two inputs, then the take's whole frame (the rule kept);
+ * THE SCENE (builder 16's): a capsule on its orbit under the canonical cut (the server here is the island itself, as in
+ * jump.test and cutRing.test, its stream handed to the replica a way late in the stream's order). At a pass the server is
+ * given TWO RATES OF ONE STAMP, QUEUED (13 ticks ahead) and GIVEN AGAINST THE CANONICAL ORDER (bob's 3 first, then amy's 2:
+ * builder 15's case of carrier.test) - the island applies them in the order (tick, account, sequence), amy's then bob's, and
+ * runs on at 3; applied in the call in the order given it would run on at 2. The take that carried them is handed as:
+ *   'framed'        the two inputs, then the take's whole frame;
  *   'control first' the two inputs, then a control frame alone stamped past their tick, then the replica's frame of the app
- *                   (its prediction past the stamp), then the take's whole frame - the order a two-pilot island hands a take
- *                   in (the universe's control frames before the gateway's own delta);
- *   'never framed'  the two inputs, then control frames alone past their tick at every pass and no whole frame for longer than
- *                   the ring's span of real time.
- * HELD: in the first two the replica is the server's island (its replicated hash) at every settled control tick, the inputs
- * taken for queued, nothing asked; in the second the hold is counted. In the third nothing is applied by a guess (the replica's
- * island never runs at 2) and the island is asked for, with the reason. Every flight is a counted number of real ticks.
+ *                   (its prediction past the stamp), then the take's whole frame - a two-pilot island's take order;
+ *   'take unframed' the two inputs and NO FRAME AFTER THE TAKE (neither whole nor a control frame alone: the replica stands
+ *                   past their stamp before the next pass's frame comes) - protocol 10's hold had nothing to classify them by;
+ *   'route wrong'   THE TWIN: as 'framed', the two inputs stating the route of the call (`ahead` 0) - a replica that places
+ *                   them so runs at 2, and the case says so (it can fail).
+ * HELD in the first three: the replica is the server's island (its replicated hash) at EVERY settled control tick - the ticks
+ * at which the two rates wait in the server island's queue among them (protocol 10's case left those out) - with nothing
+ * held, nothing asked, the inputs queued (placed back: the replica stood past the take's tick when they came), the island
+ * never at 2. Every flight is a counted number of real ticks.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_UNIVERSE_RULES, type IslandOpMessage } from '@/core/contracts/net';
@@ -36,7 +39,7 @@ beforeAll(async () => {
   s = setup(await loadLibrary());
 });
 
-/** Real ticks a second; the flight's real ticks; a pass of the server every `PASS`; the stream's way, ticks of real time; the app's frame period. */
+/** Real ticks a second; a pass of the server every `PASS`; the stream's way, ticks of real time; the app's frame period. */
 const REAL = 120;
 const PASS = 4;
 const WAY = 9;
@@ -50,11 +53,14 @@ const CONTROL_PAST = 4;
 /** The ring's tail, real seconds (the session's). */
 const TAIL_S = 6;
 
-type Variant = 'framed' | 'control first' | 'never framed';
+type Variant = 'framed' | 'control first' | 'take unframed' | 'route wrong';
 
 interface Flown {
   T: number;
+  givenAt: number;
   compared: number;
+  /** Of those, the settled control ticks at which the two rates waited in the server island's queue. */
+  inQueue: number;
   differ: string[];
   asked: string[];
   /** The rates the replica's island ran at, as it stood at each frame of the app after T (the server's: 3). */
@@ -86,16 +92,14 @@ function fly(variant: Variant): Flown {
     for (const op of r.ops) send(k, { tick: op.tick, vesselId: op.vesselId, body: op.body as IslandOpMessage['body'], checksum: op.checksum });
     if (r.stepped) send(k, { tick: r.stepped.first + r.stepped.count, vesselId: '', body: { op: 'stepped', first: r.stepped.first, count: r.stepped.count }, checksum: null });
   };
-  const out: Flown = { T: NaN, compared: 0, differ: [], asked: [], rates: new Set(), replica };
+  const out: Flown = { T: NaN, givenAt: NaN, compared: 0, inQueue: 0, differ: [], asked: [], rates: new Set(), replica };
   const serverAt = new Map<number, string>();
   serverAt.set(server.tick, server.replicatedHash());
+  /** The server's tick at the newest pass whose frames reached the replica (a whole frame or a control frame alone). */
   let heard = -Infinity;
   const compared = new Set<number>();
-  // (Long enough for 'never framed' to outlive the ring's span of real time by a second and a half.)
-  const realTicks = (variant === 'never framed' ? TAIL_S + 3.5 : 4) * REAL;
+  const realTicks = 4 * REAL;
   let due = server.tick;
-  /** The server's tick when the two rates were given (from there to T they wait in its island's queue). */
-  let givenAt = Infinity;
   for (let k = 1; k <= realTicks; k++) {
     if (k % PASS === 0) {
       due += PASS * server.rate;
@@ -110,30 +114,31 @@ function fly(variant: Variant): Flown {
       }
       let control: number | null = null;
       if (k === GIVE_AT) {
-        // TWO RATES OF ONE STAMP, QUEUED, GIVEN AGAINST THE CANONICAL ORDER; carried when queued, stamped at their tick.
+        // TWO RATES OF ONE STAMP, QUEUED, GIVEN AGAINST THE CANONICAL ORDER; carried when queued, stamped at their tick, with
+        // their route: queued AHEAD ticks ahead of the island (the twin: stated as taken in the call).
         const T = server.tick + AHEAD;
         out.T = T;
-        givenAt = server.tick;
+        out.givenAt = server.tick;
         for (const [rate, account] of [[3, 'bob'], [2, 'amy']] as const) {
           const x: IslandInput = input(T, { kind: 'rate', rate }, account);
           expect(server.applyInput(x).accepted, `${account}'s rate`).toBe(true);
-          send(k, { tick: T, vesselId: '', body: { op: 'input', input: encodeIslandInput(x) }, checksum: null });
+          send(k, { tick: T, vesselId: '', body: { op: 'input', input: encodeIslandInput(x), ahead: variant === 'route wrong' ? 0 : T - server.tick }, checksum: null });
         }
-        if (variant !== 'framed') control = T + CONTROL_PAST;
-      } else if (variant === 'never framed' && k > GIVE_AT) control = server.tick + LEAD;
+        if (variant === 'control first') control = T + CONTROL_PAST;
+      }
       const tick = server.tick;
-      const whole = !(variant === 'never framed' && k >= GIVE_AT);
-      queue.push({ at: k + WAY, fn: () => {
-        if (control !== null) {
-          // A CONTROL FRAME ALONE (another pilot's lever, stamped ahead by its margin), and the app's frame before the take's own.
-          replica.frame(control, false);
-          replica.advance(Math.max(replica.tick + 1, control + 1), (k * 1000) / REAL);
-        }
-        if (whole) {
+      // ('take unframed': the take's pass hands its inputs and no frame at all.)
+      if (!(variant === 'take unframed' && k === GIVE_AT)) {
+        queue.push({ at: k + WAY, fn: () => {
+          if (control !== null) {
+            // A CONTROL FRAME ALONE (another pilot's lever, stamped ahead by its margin), and the app's frame before the take's own.
+            replica.frame(control);
+            replica.advance(Math.max(replica.tick + 1, control + 1), (k * 1000) / REAL);
+          }
           replica.frame(tick);
           heard = Math.max(heard, tick);
-        }
-      } });
+        } });
+      }
     }
     for (let n = 0; n < queue.length; ) {
       if (queue[n]!.at <= k) queue.splice(n, 1)[0]!.fn();
@@ -149,11 +154,10 @@ function fly(variant: Variant): Flown {
       replica.needsResync = null;
     }
     if (Number.isFinite(out.T) && replica.tick > out.T) out.rates.add(replica.island!.rate);
-    // THE SETTLED TICKS: every control tick of the server through the newest whole frame heard, once, from the replica's ring -
-    // but those at which the two rates wait in the server island's queue (its bytes hold them there, a replica's ring holds its
-    // own copy at other ticks: the harness's rule, `Bot.compare`'s `queued`).
+    // THE SETTLED TICKS: every control tick of the server through the newest pass heard, once, from the replica's ring - THOSE
+    // AT WHICH THE TWO RATES WAIT IN THE SERVER ISLAND'S QUEUE INCLUDED (`inQueue`).
     for (const [t, theirs] of serverAt) {
-      if (t > heard - LEAD || compared.has(t) || t % CONTROL_TICKS !== 0 || (t >= givenAt && t < out.T)) continue;
+      if (t > heard - LEAD || compared.has(t) || t % CONTROL_TICKS !== 0) continue;
       const bytes = replica.bytesAt(t);
       if (bytes === null) continue;
       compared.add(t);
@@ -161,6 +165,7 @@ function fly(variant: Variant): Flown {
       const ours = mine.replicatedHash();
       mine.dispose();
       out.compared++;
+      if (t > out.givenAt && t < out.T) out.inQueue++;
       if (ours !== theirs) out.differ.push(String(t));
     }
   }
@@ -168,40 +173,32 @@ function fly(variant: Variant): Flown {
 }
 
 const lineOf = (v: Variant, f: Flown): string =>
-  `${v}: T ${f.T}; ${f.compared} settled control ticks compared, differing ${f.differ.length} (first ${f.differ.slice(0, 3).join(', ') || '-'}); the replica's rates after T ${JSON.stringify([...f.rates])}; asked ${f.asked.length} ${JSON.stringify(f.asked.slice(0, 1))}; inputs ${JSON.stringify({ ...f.replica.stats.inputs, refusals: f.replica.stats.inputs.refusals.length })}; held ticks ${f.replica.stats.ticksHeld}`;
+  `${v}: taken at ${f.givenAt}, T ${f.T}; ${f.compared} settled control ticks compared (${f.inQueue} with the rates in the server's queue), differing ${f.differ.length} (first ${f.differ.slice(0, 3).join(', ') || '-'}); the replica's rates after T ${JSON.stringify([...f.rates])}; asked ${f.asked.length} ${JSON.stringify(f.asked.slice(0, 1))}; inputs ${JSON.stringify({ ...f.replica.stats.inputs, refusals: f.replica.stats.inputs.refusals.length })}; held ticks ${f.replica.stats.ticksHeld}; replays ${f.replica.stats.rollbacks} ${JSON.stringify(f.replica.stats.rollbackCauses)}`;
 
-describe('a carried input and the whole frame that classifies it (the wire rule, the receiver)', () => {
-  it('framed: the take\'s whole frame follows its inputs - taken for queued, applied in the canonical order: the server\'s island at every settled control tick, nothing held, nothing asked', () => {
-    const f = fly('framed');
-    console.log(lineOf('framed', f));
-    expect(f.compared, lineOf('framed', f)).toBeGreaterThan(80);
-    expect(f.differ, lineOf('framed', f)).toEqual([]);
-    expect(f.asked, lineOf('framed', f)).toEqual([]);
-    expect(f.replica.stats.inputs.queued, lineOf('framed', f)).toBe(2);
-    expect(f.replica.stats.inputs.unframed, lineOf('framed', f)).toBe(0);
-    expect(f.rates.has(2), lineOf('framed', f)).toBe(false);
-    expect(f.replica.island!.rate, lineOf('framed', f)).toBe(3);
-  });
+describe('a carried input placed by the route its operation states (protocol 11, `ahead`): nothing read from the frames around it', () => {
+  for (const variant of ['framed', 'control first', 'take unframed'] as const) {
+    it(`${variant}: queued where the server's island stood - the server's island at every settled control tick, the queued span among them; nothing held, nothing asked, the island never at 2`, () => {
+      const f = fly(variant);
+      const line = lineOf(variant, f);
+      console.log(line);
+      expect(f.compared, line).toBeGreaterThan(80);
+      expect(f.inQueue, line).toBeGreaterThan(0);
+      expect(f.differ, line).toEqual([]);
+      expect(f.asked, line).toEqual([]);
+      expect(f.replica.stats.inputs.queued, line).toBe(2);
+      expect(f.replica.stats.inputs.placedBack, line).toBe(2);
+      expect(f.replica.stats.ticksHeld, line).toBe(0);
+      expect(f.rates.has(2), line).toBe(false);
+      expect(f.replica.island!.rate, line).toBe(3);
+    });
+  }
 
-  it('control first: a control frame alone brings the stream past the inputs\' stamp before the take\'s whole frame - the tick is held (counted), not applied by a guess, and replayed by the frame: the server\'s island at every settled control tick, nothing asked', () => {
-    const f = fly('control first');
-    console.log(lineOf('control first', f));
-    expect(f.compared, lineOf('control first', f)).toBeGreaterThan(80);
-    expect(f.differ, lineOf('control first', f)).toEqual([]);
-    expect(f.asked, lineOf('control first', f)).toEqual([]);
-    expect(f.replica.stats.inputs.queued, lineOf('control first', f)).toBe(2);
-    expect(f.replica.stats.inputs.unframed, lineOf('control first', f)).toBe(2);
-    expect(f.rates.has(2), lineOf('control first', f)).toBe(false);
-    expect(f.replica.island!.rate, lineOf('control first', f)).toBe(3);
-  });
-
-  it('never framed: no whole frame comes for longer than the ring\'s span - the inputs are never applied by a guess, and the island is asked for, with the reason', () => {
-    const f = fly('never framed');
-    console.log(lineOf('never framed', f));
-    expect(f.replica.stats.inputs.unframed, lineOf('never framed', f)).toBe(2);
-    expect(f.replica.stats.inputs.applied, lineOf('never framed', f)).toBe(0);
-    expect(f.rates.has(2) || f.rates.has(3), lineOf('never framed', f)).toBe(false);
-    expect(f.asked.length, lineOf('never framed', f)).toBeGreaterThan(0);
-    expect(f.asked[0], lineOf('never framed', f)).toMatch(/no whole frame of the island said where the server stood/);
+  it('route wrong (the twin): the same inputs stating the route of the call - the replica applies them in the order given and runs at 2, which the case finds', () => {
+    const f = fly('route wrong');
+    const line = lineOf('route wrong', f);
+    console.log(line);
+    expect(f.replica.stats.inputs.queued, line).toBe(0);
+    expect(f.rates.has(2), line).toBe(true);
+    expect(f.differ.length, line).toBeGreaterThan(0);
   });
 });

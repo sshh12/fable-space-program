@@ -1868,7 +1868,8 @@ export class IslandStream implements HostListener {
     const tick = Math.max(input.tick, h.island.tick);
     const applied: IslandInput = input.tick === tick ? input : { ...input, tick };
     const vesselId = 'vesselId' in applied ? applied.vesselId : '';
-    const message: IslandOpMessage = { type: 'islandOp', island: islandNumber(islandId), epoch: this.port.islands.get(islandId)?.epoch ?? 0, tick, seq: ++h.opSeq, vesselId, body: { op: 'input', input: encodeIslandInput(applied) }, checksum: null };
+    // (Protocol 11, `ahead`: the stamp less the tick the island stood at when it took the input - 0 in the call, the queue's lead otherwise; request universe-directory-49.)
+    const message: IslandOpMessage = { type: 'islandOp', island: islandNumber(islandId), epoch: this.port.islands.get(islandId)?.epoch ?? 0, tick, seq: ++h.opSeq, vesselId, body: { op: 'input', input: encodeIslandInput(applied), ahead: tick - h.island.tick }, checksum: null };
     l.ops.push(message);
     if (input.kind === 'command') this.commandAuthors.set(message, input.accountId);
   }

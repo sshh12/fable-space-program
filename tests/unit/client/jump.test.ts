@@ -129,7 +129,8 @@ function fly(o: Options): Flown {
     const message: IslandOpMessage = { type: 'islandOp', island: 1, epoch: 1, seq: ++seq, ...m };
     queue.push({ at: k + WAY, fn: () => replica.op(message) });
   };
-  const carry = (k: number, x: IslandInput): void => send(k, { tick: x.tick, vesselId: 'vesselId' in x && typeof x.vesselId === 'string' ? x.vesselId : '', body: { op: 'input', input: encodeIslandInput(x) }, checksum: null });
+  // (`takenAt`: the tick the server's island stood at when it took the input - protocol 11's `ahead` is the stamp less it.)
+  const carry = (k: number, x: IslandInput, takenAt: number): void => send(k, { tick: x.tick, vesselId: 'vesselId' in x && typeof x.vesselId === 'string' ? x.vesselId : '', body: { op: 'input', input: encodeIslandInput(x), ahead: x.tick - takenAt }, checksum: null });
   const report = (k: number, r: AdvanceReport): void => {
     for (const op of r.ops) send(k, { tick: op.tick, vesselId: op.vesselId, body: op.body as IslandOpMessage['body'], checksum: op.checksum });
     if (r.stepped) send(k, { tick: r.stepped.first + r.stepped.count, vesselId: '', body: { op: 'stepped', first: r.stepped.first, count: r.stepped.count }, checksum: null });
@@ -160,7 +161,8 @@ function fly(o: Options): Flown {
       while (server.tick < due) {
         const before = server.tick;
         if (rateInput !== null && before >= rateInput.tick) {
-          carry(k, rateInput);
+          // (Queued where the island stood when the flight began.)
+          carry(k, rateInput, start);
           rateInput = null;
         }
         const stepping = server.mustIntegrate();
@@ -180,7 +182,7 @@ function fly(o: Options): Flown {
         const jump: IslandInput = { ...input(S, { kind: 'jump', toTick: T }, HOST), seq: ++inputSeq };
         const receipt = server.applyInput(jump);
         expect(receipt.accepted, 'the jump').toBe(true);
-        carry(k, jump);
+        carry(k, jump, S);
         if (receipt.report) report(k, receipt.report);
         if (o.queued) {
           // AN INPUT QUEUED INSIDE THE SPAN, off the grid: carried when it is queued, stamped at its tick.
@@ -189,7 +191,7 @@ function fly(o: Options): Flown {
           out.M = M;
           const timer: IslandInput = { ...input(M, { kind: 'timer', timer: 'socketLost', vesselId: 'alpha' }, PILOT), seq: ++inputSeq };
           expect(server.applyInput(timer).accepted, 'the queued timer').toBe(true);
-          carry(k, timer);
+          carry(k, timer, S);
         }
         jumped = o.span;
         // (A counted bound: the advance to T, and with a queued input its landing, its step and the advance on.)

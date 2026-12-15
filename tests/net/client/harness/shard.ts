@@ -202,8 +202,12 @@ export class ShardRig implements WorldServer {
    * with A FRAME THAT STATES A POSE (a key, or a delta with a member's pose or contact state). Read from the shard's own frames,
    * decoded with one handle table (the link's handles are the shard's, not a session's: tests/unit/server/rig.ts decodes so);
    * before the gateway's budget (which may still replace a waiting delta).
+   * PROTOCOL 11 (request lead-25): EVERY CARRIED INPUT'S STATED ROUTE AGAINST THE RECORD - its `ahead` must be its stamp less
+   * the tick the island stood at when it took it (`IslandRecord.takenAt`; 0 for one taken in the call): `routesWrong` counts
+   * those that state another (`wrong`: the first few), `routes` the stated ones by route. (`queuedPassed` stays a count of the
+   * takes the frame rule of protocol 10 would have read wrong: no receiver reads the frame for the route now.)
    */
-  readonly takes = { withInput: 0, whole: 0, posed: 0, unframed: [] as string[], inputs: 0, queued: 0, queuedPassed: 0, passed: [] as string[] };
+  readonly takes = { withInput: 0, whole: 0, posed: 0, unframed: [] as string[], inputs: 0, queued: 0, queuedPassed: 0, passed: [] as string[], routes: { inCall: 0, queued: 0 }, routesWrong: 0, routesUnseen: 0, wrong: [] as string[] };
   private readonly handles = new HandleTableIn();
 
   private noteTake(session: number, frame: Uint8Array): void {
@@ -243,6 +247,15 @@ export class ShardRig implements WorldServer {
       this.takes.inputs++;
       const input = decodeIslandInput(x.body.input);
       const at = this.record?.takenAt.get(`${this.islandIdOf(x.island)}|${input.accountId}|${input.seq}|${input.tick}`);
+      if (x.body.ahead > 0) this.takes.routes.queued++;
+      else this.takes.routes.inCall++;
+      // (The record keys an input by its own tick: one taken late, carried restamped at the island's tick, is not found under
+      // the stamp it is carried with - counted `routesUnseen`, its route not held here.)
+      if (at === undefined) this.takes.routesUnseen++;
+      else if (Math.max(0, input.tick - at) !== x.body.ahead) {
+        this.takes.routesWrong++;
+        if (this.takes.wrong.length < 8) this.takes.wrong.push(`session ${session}: ${input.kind} stamped ${x.tick} states ahead ${x.body.ahead}, the island took it standing at ${at}`);
+      }
       if (at === undefined || input.tick <= at) continue;
       this.takes.queued++;
       if (frameTick !== null && frameTick >= input.tick) {

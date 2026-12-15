@@ -224,7 +224,7 @@ export interface RunResult {
 
 /** The live clock of the scripted host: tick 0 at up-time 0, rate 1. */
 function liveClock(): ClockState {
-  return { id: 'live', kind: 'live', tick0: 0, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [] };
+  return { id: 'live', kind: 'live', tick0: 0, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [], pending: null };
 }
 
 // ------------------------------------------------------------------------------------- default client half
