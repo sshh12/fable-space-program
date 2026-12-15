@@ -2,7 +2,21 @@
 
 ## ROUND 8 (builder of round 8, 2026-12-15; the lead's list: item 1 request core-20 (the blink meter's period) and B11's records re-read, item 2 request core-21 (rule 10 inside a planet's shadow), item 3 request atmosphere-clouds-16 and core-19's second half (both sides, by the lead's leave), item 4 the night lift-off told (after vfx-17))
 
-STATE (the newest line is the truth): step 9 (17:05Z) - THE ATMOSPHERE's FUNCTIONAL SUITE ON MY COMMITS (j6a, j6b, class
+STATE (the newest line is the truth): step 10 (17:34Z) - THE LEAD's QUESTION AFTER B11 MEASURED (j8, gpu-shared, 17:28-17:32Z,
+pages of b67e4812; logs/j8-sliver.log; out/screens/picture-stability-8/sliver-{taa,notaa}/): the night lift-off as the
+effects measure their own blinks (e-plume-night, vfxoff=lights), a fresh page each, the resolve as it is | without its
+history (`temporal` off: every frame resolves from itself). Events of 16 px and more per 100 frames at T > 16 / T > 32:
+WITH THE HISTORY 30.2 / 15.0 (of 256 px and more 0.83 / 0.33; the largest 314 px, frame 277, a band 55 x 8 px along the
+ground's lip beside the flame's foot, looked at: top1-f277); WITHOUT IT 245 / 144 (of 256 px and more 25 / 10; the largest
+1,113 px). Both period 8 by the new meter (r 0.37-0.53; the record's own `period` field, the first written by blinkMeter's
+new reading). SO: THE RESOLVE ALREADY REJECTS NINE OF TEN of the effects' one-frame events; what it lets through are
+slivers several pixels TALL, where every pixel's 3 x 3 neighbourhood lies in the sliver - there the variance box (and, over
+ten times white, the box widened to the taps' range) holds only sliver, the dark history is clipped up to it and the
+sliver shows in its first frame. That is the resolve's rule for the core of a NEW SOURCE (an ignition, a hull out of shadow:
+believed at once); rejecting a one-frame region of 8 px would put a frame's lag on every real one. NOT THE RESOLVE's: the
+effects' composite draws the flame's foot over the ground's lip on some jitter phases (their own half-resolution upsample,
+not the core's `upsampleDepthAware`); without the history the drawing itself blinks 245 times a hundred frames.
+Step 9 (17:05Z) - THE ATMOSPHERE's FUNCTIONAL SUITE ON MY COMMITS (j6a, j6b, class
 gpu, 16:41-16:48Z and 17:02-17:05Z, pages of 0b43ba3f and c040b72d, both holding 6331422c; logs/j6{a,b}-atmo.log): 60
 PASSED, 1 FAILED - clouds.spec.ts '2 km/s ascent through a cumulus layer: no ghost trails' (the camera 400 m to 3.4 km up:
 INSIDE the Earth's shell, where item 3 runs nothing - no target, no pass - and the composite's text is the same to the
