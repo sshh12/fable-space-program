@@ -1,7 +1,7 @@
 # server-persistence: hand-off (RUNNING STATE; builder 22 of several; a successor continues from the list below, then section 6)
 
 **STATE OF BUILDER 22 (2026-12-15 from 17:15Z machine time; builder 21's lines below stand where these do not say otherwise).
-THE NEWEST LINE, 17:31Z: ITEM 1 COMMITTED, dbb12ed3 (request universe-directory-45, the shard's side: a launch books its pad,
+THE NEWEST LINE, 17:23Z (first written as "17:31Z", ahead of the clock: a slip): ITEM 1 COMMITTED, dbb12ed3 (request universe-directory-45, the shard's side: a launch books its pad,
 is told `spawnQueued` at 1 with 0 s, and is seated in the pass whose slice leaves the pad's ground warm), PROVEN BEFORE ITS
 COMMIT on b15's overlay of 69255dcb holding exactly its 13 files (b22/i2a.log): typecheck of server, src/net, deploy and the
 suites 0; boundaries + tests/unit/server + tests/unit/net 396 passed, 3 red (wreckStream's three, unmoved), 3 skipped of 402;
