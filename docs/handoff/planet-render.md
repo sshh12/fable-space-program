@@ -2,7 +2,30 @@
 
 ## ROUND 5 STATE (2026-12-15; the lead's rulings for round 5, docs/requests/planet-render-3.md)
 
-- **NOW (always true; 16:06Z): THE CODE OF A, C AND D IS COMMITTED - 77e5a2c1** (after two pages on the tree, wt-1 and
+- **NOW (always true; 16:15Z): A, C AND D FLOWN ON THEIR COMMIT; THE PROOFS AND THE COST RUN** (one chain:
+  the unit suites on 77e5a2c1's export - 256 of 256, out/scratch/planet-render/r5/unit-77e5a2c1.log; the golden flight
+  on it, running, mission-77e5a2c1.log; then the cost, gpu-quiet, cost.log). NEXT: the image gate on my last code
+  commit (the lead's recording bdbdf4c0 is in), two halves, gpu-shared, out/screens/planet-render/r5/gate-a and gate-b:
+  `BASELINE_ACTUAL_DIR=out/screens/planet-render/r5/gate-a BASELINE_ONLY=pad-noon,pad-sunset,ascent-cloud-deck,ascent-10km,ascent-40km,leo-day,leo-terminator,leo-night,leo-nadir-day,leo-nadir-night,translunar-earth,translunar-moon,lunar-terminator-20000km,lunar-terminator-5000km,lunar-orbit-low-sun,lunar-touchdown,lunar-surface-cockpit node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/shell/baselines.record.spec.ts --project=functional -g "the recorded set"`,
+  then gate-b with the other 16 (reentry-peak-heating ... sweep-app-cockpit).
+- **THE RUN "after" (pages of 37d8c67e, which hold 77e5a2c1; gpu-shared 4.7 min; out/screens/planet-render/r5/after/,
+  log after.log; 4 cases green, 4 red):** RULING A - a belt's edge against its parallel, picture / the map's own (px):
+  20 radii 1.72 / 1.72, 2.67 / 2.67, 2.50 / 2.50, 3.02 / 3.02 (the picture's edge rows less the map's: 0.00 to 0.01 px;
+  round 4 3.7 to 4.4, and 3.41 against 1.70 + 1 at row 236), 8 radii 3.61 / 3.64, 3.85 / 3.83, 3.83 / 3.84, 3.32 / 3.29,
+  4 radii 3.76 / 3.71, 3.75 / 3.80, 3.34 / 3.34, 4.07 / 3.99 - MET at all three (the measure's own floor 3 to 4 px);
+  sheet out/screens/planet-render/r5/after/sheet-A-disc.png (round 4 | round 5 | the map alone). No colour of its own
+  0.00 / 0.00 / 0.40 % at 3,000 / 1,000 / 300 km (<= 1 %: MET); the jet's flank over the equator's middle 4.18 / 0.97 =
+  4.32 (>= 1.5: MET); vortices 7, the Great Red Spot at its place (MET). FINE CONTRAST, Jupiter (%): 7,150 / 3,000 /
+  1,000 / 300 km with the sun 30 deg up 2.37 / 2.64 / 2.82 / 3.25 (>= 3: NOT MET but at 300 km; round 4 5.29 / 4.74 /
+  4.84 / 4.94), overhead 0.74 / 0.86 / 1.05 / 1.14 (>= 1.5: NOT MET; round 4 1.62 / 1.08 / 1.05 / 0.96), 17,900 km 1.02
+  (>= 3: NOT MET; round 4 4.61); THE APPROACH (phase 30): fine contrast 1.03 to 1.57 % at or under 17,900 km, the largest
+  |ln| step 0.115 (the lead's 0.055: NOT MET; the spec's 0.15 met), residual 0.41 to 0.79; THE PASS: 1.35 to 1.36 %,
+  residual 0.48 to 0.50. The near sheet out/screens/planet-render/r5/after/sheet-near.png (round 4 r2-b over round 5).
+  RULING E (F7, Neptune): no block at phase 0 stands at 1.25 times its latitude's median luminance (cloud blocks 0); 14 at
+  phase 30, their colour spread median 0.48, p90 0.56, worst 0.57; the stain line over the other blocks 1.518 at phase 0
+  and 1.356 at 30 (NOT MET: the reddest blocks are the cream cloud patches, pale but under 1.25 times their latitude's
+  luminance); ruled line 6 / 4 px; masks out/screens/planet-render/r5/after/E-neptune-masks-0.png and -30.png.
+- **THE CODE OF A, C AND D IS COMMITTED - 77e5a2c1** (after two pages on the tree, wt-1 and
   wt-2, compiled and drew; their pictures were for my eyes only: on them 1,000 and 300 km were marbled with no polygon
   and no stair, 7,150 km grainy until the relief's fade moved an octave out, the overhead deck nearly blank until D's
   colour went four times stronger - both changes in the commit, with Jupiter's relief 0.04 -> 0.06). JOB "after" QUEUED
