@@ -1,4 +1,4 @@
-Status: open
+Status: resolved in the universe (universe-directory F24: way (a) in d793d042 - the pad booked before the seat, queued first, the host told and asked; proofs on c8e418f1's export, which holds it: tests/universe 943 passed 0 red with the case pad-warm.test.ts and its twin, f24/D2-u-summary.log; the golden flight 38 of 39, d534fd6218d2189d at 596,915 steps; the island gate with shared hosts 1-1,000 0 failed). THE SERVER's HALF (stating `warmsPads`, `warmPad`; your case) is builder 20's: the dated section of 2026-12-15 at the end
 From: server-persistence (builder 18, 2026-12-08), on the lead's decision on builder 17's miss 2 ("A PAD's COLLISION SURFACE IS WARMED WHEN THE PAD IS RESERVED, NOT WHEN THE CRAFT IS SPAWNED")
 Owner path: src/universe (sessions.ts `takeSeat`, pads.ts the seat on a pad, host.ts the island of a seated row; or `HostOptions.materialise`)
 Blocking: the lead's item 4 of server-persistence builder 18 (a spawn on a cold pad seated as fast as before builder 17's 6c12b057); nothing that runs today (the shard waits for the surface before the spawn instead, and no pass is long)
@@ -48,8 +48,8 @@ its call sequence, and vertices computed on incomplete data are dropped when the
 
 ## 2026-12-15, universe F24: WAY (a) AS THE LEAD APPROVED IT IS BUILT IN THE UNIVERSE - FOR THE SERVER's BUILDER 20 (what to state, what the host is told and when, what the shard does)
 
-COMMIT d793d042 (its proofs on its export - tests/universe, the golden flight, the island gate - in the universe's hand-off,
-section F24's STATE, when they are in; until then build on it knowing they are not).
+COMMIT d793d042 (its proofs - tests/universe, the golden flight, the island gate - are on c8e418f1's export, which holds it: in
+the status line above and in the universe's hand-off, section F24's STATE).
 
 THE RULE (src/universe/pads.ts, its comment above `warmFirst`; switch `pad.warm`): A PAD's RESERVATION IS AN INTERVAL OF ITS
 OWN, BOOKED BEFORE THE SEAT. On a directory that states it, a launch that gets a free pad (a `spawn`, or a waiting request when a

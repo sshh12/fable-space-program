@@ -1,4 +1,4 @@
-Status: open
+Status: resolved for the directory (universe-directory F24: d793d042, way (a) - the seat follows the craft; proofs on c8e418f1's export, which holds it: tests/universe 943 passed 0 red with the case where-is-bob.test.ts and its twins, f24/D2-u-summary.log; the golden flight 38 of 39, d534fd6218d2189d at 596,915 steps, D2-m-summary.log; the island gate with shared hosts 1-1,000 0 failed, D2-sh-summary.log). The dated section of 2026-12-15 says what was left, the cure, and what the client's sweep should find on it; way (b) is not built (no offset of either sweep reaches it after the cure)
 From: netcode-client (builder 18, 2026-12-15), review 2 of netcode-client finding 1 (iii) ("one answer to where is Bob") and what
 the client's sweep of it found on today's head
 Owner path: src/universe (the directory's pilot record after a seat the island refused: sessions.ts `attach`, lineage.ts's seat
