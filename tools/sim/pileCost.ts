@@ -21,12 +21,18 @@
  * with whatever else runs on it (PACKAGE_RULES 16): the counts beside them are not.
  */
 import { Prng } from '../../src/core/math/hash';
+import { v3 } from '../../src/core/math/vec3';
+import { tickOfInstant } from '../../src/sim/clock';
 import { contactTuning } from '../../src/sim/contact/tuning';
 import { createIsland, type AdvanceReport, type Island } from '../../src/sim/island';
-import { cloneVessel, encodeVessel, identStated, launchedCraftId, separateVessel, type Vessel } from '../../src/sim/vessel';
+import { attitudeAlong } from '../../src/sim/island/scenarioStart';
+import { cloneVessel, encodeVessel, identStated, launchedCraftId, separateVessel, vesselBaseY, type Vessel } from '../../src/sim/vessel';
 import { queryCounters, resetQueryCounters, setPairPreTest } from '../../src/sim/vessel/collide/colliders';
-import { loadLibrary, orbiter, PILOT, protect, setup, TICK0 } from '../../tests/unit/sim-island/helpers';
-import { cloud, debrisOf, EARTH_MU, LEO, shedPieces, wreckRules } from '../../tests/unit/docking/wreckScenes';
+import { controls, input, islandAt, loadLibrary, orbiter, PILOT, protect, setup, TICK0 } from '../../tests/unit/sim-island/helpers';
+import { arm, meet, middle } from '../../tests/unit/docking/dockScenes';
+import { craftOf } from '../../tests/unit/docking/hardFall';
+import { craft, FERRY, lowOrbit, STATION } from '../../tests/unit/docking/scenes';
+import { cloud, debrisOf, EARTH_MU, islandOf, LEO, shedPieces, wreckOfTens, wreckRules } from '../../tests/unit/docking/wreckScenes';
 
 const STEPS = Number(process.env.PILE_STEPS ?? 484);
 const s = setup(await loadLibrary());
@@ -176,6 +182,186 @@ if (process.env.PILE_SCENES === 'ident') {
       `THE WORST MOMENT OF ITS IDENTITY (tick ${worst.tick - (TICK0 - 5)} of the flight): ${worst.bytes} B of IDENT blocks in the bytes of its ${worst.members} members, ${worst.parts} parts alive of which ${worst.stated} state an origin or a count ` +
       `(${worst.parts > 0 ? (worst.bytes / worst.parts).toFixed(1) : '-'} B a part alive); the island's blob then ${worst.blob.length} B`,
   );
+  process.exit(0);
+}
+
+/**
+ * PILE_SCENES=work: WHAT A STEP COSTS, BY COUNTS (request contact-docking-18; builder 24; hand-off 29.2). The universe bounds an
+ * island's work a tick by the counts the island reports (src/universe/host.ts `workOf`, request universe-directory-44); this
+ * flies its scenes and the lead's - the review's lattice of 8, 10, 20, 30, 60, 100 and 200 launched craft 8 m apart (the
+ * universe's F20 probe made them so), one to four ferries docking at one station, two ferries colliding at 150 m/s (30 s), a
+ * bump at 3 m/s, a lander from 30 m to rest, the wreck of tens of outcomes coming to rest, free flight - and gives per scene the
+ * counts a step and the wall time a step (the mean of the middle 80 % of the steps by time), then ONE SET OF NON-NEGATIVE
+ * WEIGHTS of the terms `PILE_TERMS` names (default `step,free,pair,pieceTests`: a constant a step and the counters of
+ * `IslandCounters` and `PairWorkCounters`) fitted to the costs by least squares RELATIVE to each scene's cost, with each scene's
+ * fitted / measured. `PILE_WORK=<substring,...>`: those scenes alone. The times are this machine's with whatever else runs on
+ * it (PACKAGE_RULES 16); the counts are not.
+ */
+if (process.env.PILE_SCENES === 'work') {
+  const COUNTS = ['free', 'probe', 'pair', 'pairs', 'pairSweeps', 'pairAdvances', 'pieceTests', 'pieceMeasures', 'contactPoints'] as const;
+  type Counts = Record<(typeof COUNTS)[number], number>;
+  const countsOf = (island: Island): Counts => {
+    const c = island.counters;
+    return { free: c.freeSteps, probe: c.probeSubsteps, pair: c.pairSubsteps, pairs: c.contactPairs, pairSweeps: c.pairSweeps, pairAdvances: c.pairAdvances, pieceTests: c.pieceTests, pieceMeasures: c.pieceMeasures, contactPoints: c.contactPoints };
+  };
+  interface Scene {
+    name: string;
+    steps: number;
+    members: number;
+    us: number;
+    counts: Counts;
+  }
+  const scenes: Scene[] = [];
+  const only = (process.env.PILE_WORK ?? '').split(',').filter((x) => x.length > 0);
+  const want = (name: string): boolean => only.length === 0 || only.some((o) => name.includes(o));
+  /** `steps` steps (`each` before every one; false ends; the first `skip` not measured): the middle 80 % by time. */
+  const measure = (name: string, island: Island, steps: number, each: (i: number, last: AdvanceReport | null) => boolean | void = () => {}, skip = 0): void => {
+    if (!want(name)) return;
+    const per: { us: number; counts: Counts; members: number }[] = [];
+    let last: AdvanceReport | null = null;
+    for (let i = 0; i < steps; i++) {
+      if (each(i, last) === false) break;
+      const a = countsOf(island);
+      const t0 = process.hrtime.bigint();
+      last = island.step();
+      const us = Number(process.hrtime.bigint() - t0) / 1e3;
+      const b = countsOf(island);
+      if (i < skip) continue;
+      const d = {} as Counts;
+      for (const k of COUNTS) d[k] = b[k] - a[k];
+      per.push({ us, counts: d, members: island.members.length });
+    }
+    const sorted = per.map((p) => p.us).sort((x, y) => x - y);
+    const lo = sorted[Math.floor(sorted.length * 0.1)]!;
+    const hi = sorted[Math.max(0, Math.ceil(sorted.length * 0.9) - 1)]!;
+    const mid = per.filter((p) => p.us >= lo && p.us <= hi);
+    const counts = {} as Counts;
+    for (const k of COUNTS) counts[k] = mid.reduce((n, p) => n + p.counts[k], 0) / mid.length;
+    scenes.push({ name, steps: per.length, members: Math.max(...per.map((p) => p.members)), us: mid.reduce((n, p) => n + p.us, 0) / mid.length, counts });
+    console.log(`  measured: ${name} (${per.length} steps)`);
+  };
+  const orbit = lowOrbit(s.defs, 'earth', 400e3);
+  const freeIsland = islandAt(s, 'earth');
+  freeIsland.add(craft(s.defs, STATION, 'station', orbit, v3.zero()));
+  for (let k = 0; k < 3; k++) freeIsland.add(craft(s.defs, FERRY, `ferry-${k}`, orbit, { x: 0, y: 80 * (k + 1), z: 0 }), { pilot: `pilot-${k}`, attended: true });
+  measure('free flight, a station and 3 ferries', freeIsland, 1200, (i) => {
+    if (i % 4 === 0) freeIsland.applyInput(input(freeIsland.tick, { kind: 'controls', vesselId: 'ferry-0', controls: controls({ pitch: 0.2 }), sasHold: null }, 'pilot-0'));
+  }, 100);
+  for (const n of [1, 2, 3, 4]) {
+    const island = islandAt(s, 'earth');
+    const st = craft(s.defs, STATION, 'station', orbit, v3.zero());
+    island.add(st);
+    for (let k = 0; k < n; k++) {
+      const f = craft(s.defs, FERRY, `ferry-${k}`, orbit, { x: 0, y: 0, z: k % 2 === 0 ? 60 : -60 });
+      const sp = arm(st, `sc-c-port-${k + 1}`);
+      const fp = arm(f, 'sc-port');
+      meet(st, sp, f, fp, middle(sp, fp));
+      island.add(f, { pilot: k === 0 ? PILOT : `pilot-${k}`, attended: true });
+    }
+    let docks = 0;
+    measure(`docking, ${n} at one station`, island, 12 * 120, (_i, last) => {
+      docks += last?.events.filter((e) => e.type === 'docked').length ?? 0;
+      return docks < n;
+    }, 20);
+  }
+  const collision = islandAt(s, 'earth');
+  collision.add(craft(s.defs, FERRY, 'alpha', orbit, v3.zero()), { pilot: PILOT, attended: true });
+  collision.add(craft(s.defs, FERRY, 'beta', orbit, { x: 0, y: 60, z: 0 }, { x: 0, y: -150, z: 0 }));
+  measure('a collision of two ferries at 150 m/s, 30 s', collision, 3600);
+  const bump = islandAt(s, 'earth');
+  bump.add(craft(s.defs, FERRY, 'alpha', orbit, v3.zero()), { pilot: PILOT, attended: true });
+  bump.add(craft(s.defs, FERRY, 'beta', orbit, { x: 0, y: 20, z: 0 }, { x: 0, y: -3, z: 0 }), { pilot: 'pilot-b', attended: true });
+  measure('a bump of two ferries at 3 m/s', bump, 1440, () => {}, 100);
+  {
+    const sc = s.defs.scenarios['qa-powered-descent']!;
+    const island = createIsland(s.deps, { id: 'w', tick: tickOfInstant(sc.startUt, 'qa-powered-descent'), bodyId: 'moon', mode: 'authoritative' });
+    const v = craftOf(s.defs, 'touchdown lander');
+    const up = { x: 0, y: 0, z: 1 };
+    v.q = attitudeAlong(up, v3.anyOrthogonal(up));
+    v.r = v3.scale(up, s.defs.bodies['moon']!.radius + 30 - vesselBaseY(v));
+    v.v = v3.cross(s.system.spin('moon'), v.r);
+    island.add(v, { pilot: PILOT, attended: true });
+    measure('a lander on the Moon from 30 m to rest, 15 s', island, 1800, () => {}, 100);
+  }
+  {
+    const sc = wreckOfTens(s, shedPieces(s));
+    measure('the wreck of tens of outcomes coming to rest', islandOf(s.deps, sc), sc.ticks);
+  }
+  for (const count of [8, 10, 20, 30, 60, 100, 200]) {
+    const island = islandAt(s, 'earth');
+    const light = pieces.filter((p) => p.mp.mass <= 5000);
+    const rng = new Prng(2026);
+    for (let k = 0; k < count; k++) {
+      const at = { x: 8 * (k % 10), y: 60 + 8 * (Math.floor(k / 10) % 10), z: 8 * Math.floor(k / 100) };
+      const dv = { x: 0.6 * (rng.next() - 0.5), y: 0.6 * (rng.next() - 0.5), z: 0.6 * (rng.next() - 0.5) };
+      const spin = { x: 0.2 * (rng.next() - 0.5), y: 0, z: 0.2 * (rng.next() - 0.5) };
+      const v = debrisOf(light[k % light.length]!, `ship${k}`, v3.zero(), dv, spin);
+      v.r = v3.add(orbit.r, at);
+      v.v = v3.add(orbit.v, dv);
+      v.crafts[0]!.parent = null;
+      v.crafts[0]!.craftId = `ship${k}`;
+      island.add(v);
+    }
+    measure(`the review's lattice, ${count} craft`, island, count >= 100 ? 240 : 600, () => {}, 8);
+  }
+  // ONE SET OF NON-NEGATIVE WEIGHTS: least squares relative to each scene's cost (every scene weighs alike, cheap or dear),
+  // an active set for the signs (a term whose weight comes out negative is dropped and the rest fitted again; bounded).
+  const terms = (process.env.PILE_TERMS ?? 'step,free,pair,pieceTests').split(',');
+  const xOf = (sc: Scene): number[] => terms.map((t) => (t === 'step' ? 1 : sc.counts[t as keyof Counts] ?? 0));
+  const solve = (active: number[]): number[] => {
+    const n = active.length;
+    const A = Array.from({ length: n }, () => new Array<number>(n).fill(0));
+    const b = new Array<number>(n).fill(0);
+    for (const sc of scenes) {
+      const x = xOf(sc);
+      const w2 = 1 / (sc.us * sc.us);
+      for (let i = 0; i < n; i++) {
+        b[i]! += w2 * x[active[i]!]! * sc.us;
+        for (let j = 0; j < n; j++) A[i]![j]! += w2 * x[active[i]!]! * x[active[j]!]!;
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      let p = i;
+      for (let k = i + 1; k < n; k++) if (Math.abs(A[k]![i]!) > Math.abs(A[p]![i]!)) p = k;
+      [A[i], A[p]] = [A[p]!, A[i]!];
+      [b[i], b[p]] = [b[p]!, b[i]!];
+      for (let k = i + 1; k < n; k++) {
+        const f = A[k]![i]! / A[i]![i]!;
+        for (let j = i; j < n; j++) A[k]![j]! -= f * A[i]![j]!;
+        b[k]! -= f * b[i]!;
+      }
+    }
+    const x = new Array<number>(n).fill(0);
+    for (let i = n - 1; i >= 0; i--) {
+      let sum = b[i]!;
+      for (let j = i + 1; j < n; j++) sum -= A[i]![j]! * x[j]!;
+      x[i] = sum / A[i]![i]!;
+    }
+    return x;
+  };
+  let active = terms.map((_, i) => i);
+  let weights = new Array<number>(terms.length).fill(0);
+  for (let round = 0; round <= terms.length; round++) {
+    const x = solve(active);
+    const neg = x.findIndex((v) => !(v >= 0));
+    if (neg < 0) {
+      weights = new Array<number>(terms.length).fill(0);
+      active.forEach((t, i) => (weights[t] = x[i]!));
+      break;
+    }
+    active = active.filter((_, i) => i !== neg);
+  }
+  console.log(`THE WEIGHTS (us of this machine's step a count): ${terms.map((t, i) => `${t} ${weights[i]!.toPrecision(4)}`).join(', ')}`);
+  console.log(`| scene | steps | members | ${COUNTS.join(' | ')} | us a step (middle 80 %) | fitted | fitted / measured |`);
+  let lo = Infinity;
+  let hi = 0;
+  for (const sc of scenes) {
+    const fit = xOf(sc).reduce((n, v, i) => n + v * weights[i]!, 0);
+    lo = Math.min(lo, fit / sc.us);
+    hi = Math.max(hi, fit / sc.us);
+    console.log(`| ${sc.name} | ${sc.steps} | ${sc.members} | ${COUNTS.map((k) => sc.counts[k].toFixed(k === 'pieceTests' || k === 'pieceMeasures' || k === 'contactPoints' ? 1 : 2)).join(' | ')} | ${sc.us.toFixed(1)} | ${fit.toFixed(1)} | ${(fit / sc.us).toFixed(2)} |`);
+  }
+  console.log(`fitted / measured: ${lo.toFixed(2)} to ${hi.toFixed(2)} over ${scenes.length} scenes`);
   process.exit(0);
 }
 

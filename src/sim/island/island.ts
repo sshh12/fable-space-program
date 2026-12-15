@@ -19,7 +19,7 @@ import { CONTROL_TICKS, SUN_SAMPLE_TICKS, TICKS_PER_SECOND, ceilTick, utOfTick }
 import { nextGridTick } from './schedule';
 import { nextRadiusCrossing } from '../orbit/events';
 import { rcsTranslationActive } from '../control/allocation';
-import { collidersOf } from '../vessel/collide/colliders';
+import { collidersOf, queryCounters } from '../vessel/collide/colliders';
 import { planCollision, type CollisionPlan } from '../contact/damage';
 import { BLOW_LEVER, makePairPass, motionBound, type PairPass } from '../contact/pass';
 import { contactTuning, debrisOutcomeTolerance, type ContactTuning, type DebrisOutcomeTolerance } from '../contact/tuning';
@@ -89,6 +89,7 @@ import {
   type NascentPair,
   type PairHook,
   type PairRef,
+  type PairWorkCounters,
   type Reach,
   type ReferenceOrbit,
   type ReservationState,
@@ -468,7 +469,7 @@ export class IslandImpl implements Island {
   mergeTick: number | null = null;
   /** THE JUMP IN FORCE (`Island.jumpTo`; the `jump` input, island codec version 7): let go when the island stands at or past it. */
   jumpTo: number | null = null;
-  readonly counters: IslandCounters = { steps: 0, railsAdvances: 0, freeSteps: 0, probeSubsteps: 0, pairSubsteps: 0, contactPairs: 0, armedTests: 0, armedSweeps: 0, debrisDuePosition: 0, debrisDueVelocity: 0, debrisDueStill: 0, debrisDueApart: 0 };
+  readonly counters: IslandCounters & PairWorkCounters = { steps: 0, railsAdvances: 0, freeSteps: 0, probeSubsteps: 0, pairSubsteps: 0, contactPairs: 0, armedTests: 0, armedSweeps: 0, debrisDuePosition: 0, debrisDueVelocity: 0, debrisDueStill: 0, debrisDueApart: 0, pairSweeps: 0, pairAdvances: 0, pieceTests: 0, pieceMeasures: 0, contactPoints: 0 };
 
   readonly frames: BodyFrames;
   readonly policy: TerrainPolicy;
@@ -1690,6 +1691,8 @@ export class IslandImpl implements Island {
       report.held = true;
       return this.end();
     }
+    // (The pair work of the step is counted from here to its end: `PairWorkCounters`.)
+    this.markWork();
     const ut0 = this.ut;
     const dt = PHYSICS_DT;
     const utNew = utOfTick(this.tick + 1);
@@ -1833,7 +1836,37 @@ export class IslandImpl implements Island {
         if (rec.thresholdWatch && rec.mode === 'integrated' && rec.vessel.hold === null && !this.shadows.has(rec) && !this.outcomes.has(rec)) this.shadowFrom(rec, encodeMember(this, rec));
       }
     }
+    this.countWork();
     return this.end();
+  }
+
+  /** Where the pair work of the step under way began: the pass's own counts and the colliders' queries (`PairWorkCounters`). */
+  private readonly workAt = { sweeps: 0, advances: 0, contacts: 0, pieces: 0, parted: 0 };
+  private markWork(): void {
+    const p = this.pass.counters;
+    const w = this.workAt;
+    w.sweeps = p.sweeps;
+    w.advances = p.advances;
+    w.contacts = p.contacts;
+    w.pieces = queryCounters.piecePairs;
+    w.parted = queryCounters.parted;
+  }
+  /**
+   * THE PAIR WORK SINCE `markWork`, into `PairWorkCounters` (request contact-docking-18): what the pass swept, advanced and
+   * solved (its own counters), and the pairs of pieces the distance queries took within reach - every query made between the
+   * two calls is this island's (a step is one synchronous call; the colliders count every query they answer). A count, never
+   * a time: the same on every machine and in every replay of the same ticks.
+   */
+  private countWork(): void {
+    const p = this.pass.counters;
+    const w = this.workAt;
+    const c = this.counters;
+    c.pairSweeps += p.sweeps - w.sweeps;
+    c.pairAdvances += p.advances - w.advances;
+    c.contactPoints += p.contacts - w.contacts;
+    const pieces = queryCounters.piecePairs - w.pieces;
+    c.pieceTests += pieces;
+    c.pieceMeasures += pieces - (queryCounters.parted - w.parted);
   }
 
   /**
@@ -3636,7 +3669,10 @@ export class IslandImpl implements Island {
     this.passedJump();
     this.stampAges();
     this.counters.railsAdvances++;
+    // (The upkeep's pair rules - a nascent pair's clearance, the welds - are pair work too: `PairWorkCounters`.)
+    this.markWork();
     this.upkeep();
+    this.countWork();
     return this.end();
   }
 

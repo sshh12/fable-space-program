@@ -684,6 +684,32 @@ export interface IslandCounters {
   debrisDueApart: number;
 }
 
+/**
+ * THE PAIR WORK OF THE STEPS (request contact-docking-18: the universe bounds an island's work a tick by the counts it reports,
+ * fitted to what a step costs - request universe-directory-44 - and the four of `IslandCounters` do not name what a PILE'S step
+ * spends its time on: the distance queries between members that stand within each other's reach, in the contact regime or not;
+ * contact-docking hand-off 29.2 has the measure and the fit). Counted since the island was made, as `IslandCounters` (not state:
+ * not encoded, not hashed; an island decoded from bytes begins at nought), and DETERMINISTIC: a function of the island's states
+ * and the code alone - the same on every machine and in every replay of the same ticks (the pass keeps nothing between ticks).
+ * A type of its own beside `IslandCounters` (`Island.counters` has both): a literal of the older fields stays one.
+ */
+export interface PairWorkCounters {
+  /** Pairs of Full-tier members the pair pass's broad phase swept over the tick (their bounding spheres), summed over the steps. */
+  pairSweeps: number;
+  /** Of them, the pairs the sweep put within reach, whose colliders were advanced over the tick (the time of impact), or a nascent pair's pieces looked at. */
+  pairAdvances: number;
+  /**
+   * PAIRS OF PART PIECES the step's distance queries took within reach of each other (`walkPairs`: their bounding spheres
+   * met), in the pass's advance and in every sub-step of its solve, and in the island's own pair rules of the step and of its
+   * upkeep (a nascent pair's clearance, the welds of pieces that touch). THE UNIT A PILE'S STEP GROWS IN.
+   */
+  pieceTests: number;
+  /** Of them, the pairs measured (the distance or the overlap of the two hulls), not parted by the pre-test's separating axis. */
+  pieceMeasures: number;
+  /** Contact points the pass's solver took, summed over the pairs and the sub-steps (each solved `solverIterations` times). */
+  contactPoints: number;
+}
+
 /** Distance and time of reach between the island and a point outside it (ARCHITECTURE 6.2 `tau`, 7.3). */
 export interface Reach {
   /** Smallest distance between the point's bounding sphere and a member's, m (negative = overlapping). */
@@ -830,7 +856,8 @@ export interface Island {
    * what a host reads for where its island's next landing of the grid is. (A read: it changes nothing.)
    */
   nextCutTick(): number;
-  readonly counters: Readonly<IslandCounters>;
+  /** The step loop's counters and the pair work of the steps (`IslandCounters`, `PairWorkCounters`): not state. */
+  readonly counters: Readonly<IslandCounters & PairWorkCounters>;
   /**
    * Journal the operations of the steps: with it set, `AdvanceReport.ops` holds every `split` and `destroy`
    * a step executed and, in the authoritative mode, an `outcome` for every member that had a threshold
