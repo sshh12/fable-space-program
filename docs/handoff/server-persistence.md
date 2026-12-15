@@ -1,5 +1,23 @@
 # server-persistence: hand-off (RUNNING STATE; builder 20 of several; a successor continues from the list below, then section 6)
 
+**BUILDER 20's STATE LINE, 14:16Z. ITEM 2's KILL SUITE (holds 5836f1e9): 60 OF 60 - 0-19 on 29a83fd5, 20-39 on
+98339675, 40-59 on 0ecf9322; re-run at most 200 ms (none over 250); twins at the restore's tick and journal place 26, all
+the same; two points read the restore's tick at the next journal place, each another hash (seeds 17 and one of 40-59).
+ITEM 4 TAKEN BACK (ed65338e): 5cbd4c6a's unit suite on its export was red in 21 cases of 9 files - every server case that
+spawns on a pad reads the shard's own seat answer at once, and a booked launch is seated by the directory's effect a pass or
+more later (`seatResult` in the session's frame); restating them is more than I can finish and prove today. THE WORK IS
+KEPT: b20/item4-5cbd4c6a.diff (`warmsPads: true`; the shard's `warmPad` over the widest disc of the vehicles its sessions
+asked to launch; padSurface restated, green on the tree). Between 13:57Z and 14:16Z HEAD held it: stack runs served then
+(the rate flight's second at 14:13Z on 7bbfad8b) spawned on no pad. THE TWO-PILOT RATE FLIGHT's SECOND (7bbfad8b, a ferry
+each): ANN's WORD 54 ms after she asked said `pending` at ..1069 x2 from an anchor at ..1021 (48 ticks: 0.4 s), then 2x
+from ..1069; HER REPLICA DREW 1x to the change and 2x from ..1074; replays: one of cause 'schedule', none of 'rate' or
+'op'; nothing asked again, nothing reversed; BOB (another island, the live clock) no pending word, 1x throughout. RED AT
+ONE LINE: NO `input` OPERATION CARRIED HER RATE CHANGE - her first change forks her ship off the live clock onto a
+private clock (timeRules `setRate`), her island is sent whole (`islandEnter`) with the input in its queue, and the replica's
+`rateWords` count the word neither agreed nor contradicted (FOR THE CLIENT's BUILDER: a pending word whose input came in an
+enter). A third flight adds a second change on her own clock (back to 1x), where the input is carried: queued
+(b20/chain4.sh), with the N2 case and item 3.**
+
 **BUILDER 20's STATE LINE, 13:57Z. ITEM 2's KILL SUITE (29a83fd5 / 98339675, both hold 5836f1e9): seeds 0-19 20 of 20,
 20-39 20 of 20 (re-run at most 200 ms; twins 17, all the same); 40-59 flying on 0ecf9322. SEED 5's READING CONFIRMED BY
 ANOTHER POINT: seed 17 (a claim) on 29a83fd5 had a read at the restore's tick AT THE NEXT JOURNAL PLACE (seq 1569 against
