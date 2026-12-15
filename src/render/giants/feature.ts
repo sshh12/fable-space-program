@@ -20,7 +20,7 @@ import { RENDER_FORMATS, type FrameContext, type RenderContext, type RenderFeatu
 import { mat3, quat, v3, type Vec3 } from '@/core/math';
 import { cameraBasis, coreOf, createSceneBindings, mipCount, type CoreApi, type SceneBindings, type Tracked } from '@/render/core';
 import { giantDataOf, mapOf, ringOf, type GiantData, type MapDescriptor } from './data';
-import { halfTexels, ringMips } from './rings';
+import { halfTexels, ringColours, ringMips } from './rings';
 import { boundingRadius, cameraInSphereSpace, spheroidOf, type Spheroid } from './ellipsoid';
 import { flowBounds, flowPhases, FLOW_LAT_ROWS, zonalRates } from './flow';
 import { LOCAL_CONTRAST_SCALE, NOISE_CELLS, NOISE_SIZE, prng, stretchTable } from './detail';
@@ -307,7 +307,10 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     if (ringStrip && data.rings) {
       const geometry = ringOf(def, ringStrip.desc, ringStrip.file);
       const strip = await decodeRow(`${mapsUrl}/render/${ringStrip.desc.path}`);
-      const levels = ringMips(strip.row, strip.width).map(halfTexels);
+      // The ring's I/F where opaque, per texel, from the published photometry by region (round 3, item 3).
+      const alpha = Array.from({ length: strip.width }, (_, i) => strip.row[i * 4 + 3]! / 255);
+      const colour = ringColours(alpha, strip.width, ringStrip.desc.innerKm!, ringStrip.desc.outerKm!, geometry.opticalDepthScale, data.rings.photometry, data.rings.phase);
+      const levels = ringMips(strip.row, strip.width, colour).map(halfTexels);
       const texture = core.createTextureChecked({
         label: `${id}.rings.${g.id}`,
         format: 'rgba16float',
@@ -438,7 +441,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     const z = quat.rotate(pose.qFixedToRoot, { x: 0, y: 0, z: 1 });
     const c: Vec3 = pose.centerRelCam;
     const phase = r.phase!.phase;
-    g.ringData.set([index, r.inner, r.outer, r.scale, c.x, c.y, c.z, 0, x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, s.R / s.a, s.R / s.c, s.R, 0, phase.backwardG, phase.forwardG, phase.forwardShare, 0, r.strip.width, r.strip.levels.length - 1, ringFilter ? 1 : 0, 0]);
+    g.ringData.set([index, r.inner, r.outer, r.scale, c.x, c.y, c.z, 0, x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, s.R / s.a, s.R / s.c, s.R, 0, phase.backwardG, phase.forwardG, phase.forwardShare, 0, r.strip.width, r.strip.levels.length - 1, ringFilter ? 1 : 0, r.phase!.photometry.tauExponent]);
     device.queue.writeBuffer(g.ringBuffer, 0, g.ringData);
     const version = ringScene.version();
     if (!g.ringGroup || g.ringGroupVersion !== version) {

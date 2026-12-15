@@ -6,6 +6,7 @@
  * as a grey ball.
  */
 import type { BodyDef, DeckRenderDef, RingRenderDef } from '@/core/contracts/defs';
+import type { RingPhotometry } from './rings';
 
 /**
  * The deck's detail below its map (planet-render round 3, item 1; detail.ts): the deck data's `detail` section. Not
@@ -24,7 +25,8 @@ export interface DeckDetail {
 }
 
 export type DeckData = DeckRenderDef & { detail: DeckDetail };
-export type RingData = RingRenderDef;
+/** The rings' data with their photometry (round 3, item 3; rings.ts ringColours; request lead-27 asks for it in the contract). */
+export type RingData = RingRenderDef & { photometry: RingPhotometry };
 export type ZonalWindTable = DeckRenderDef['zonalWind'];
 export type RingPhase = RingRenderDef['phase'];
 
@@ -66,7 +68,29 @@ export function giantDataOf(def: BodyDef): GiantData {
   if (!finite(d.gain) || d.gain < 0) throw new Error(`${file}: detail.gain must be a number >= 0`);
   if (!finite(d.warp) || d.warp < 0 || d.warp > 2) throw new Error(`${file}: detail.warp must lie in [0, 2]`);
   if (!Number.isInteger(d.seed) || d.seed < 0) throw new Error(`${file}: detail.seed must be an integer >= 0`);
-  return { deck: { ...deck, detail: d }, rings: def.render.rings ?? null };
+  const rings = def.render.rings;
+  if (!rings) return { deck: { ...deck, detail: d }, rings: null };
+  return { deck: { ...deck, detail: d }, rings: { ...rings, photometry: ringPhotometryOf(rings, `render/${def.id}.rings.json`) } };
+}
+
+/** The rings' `photometry` section (rings.ts RingPhotometry), checked. */
+function ringPhotometryOf(rings: RingRenderDef, file: string): RingPhotometry {
+  const p = (rings as { photometry?: unknown }).photometry;
+  const fail = (what: string): never => {
+    throw new Error(`${file}: photometry: ${what}`);
+  };
+  if (!isObject(p)) fail('the section is required (the rings\' I/F by region)');
+  const ph = p as unknown as RingPhotometry;
+  if (!finite(ph.phaseDeg) || !Array.isArray(ph.elevationsDeg) || ph.elevationsDeg.length === 0 || !ph.elevationsDeg.every((e) => finite(e) && e > 0 && e <= 90)) fail('phaseDeg and elevationsDeg (0..90) are required');
+  if (!finite(ph.tauExponent) || ph.tauExponent < 0 || ph.tauExponent > 1) fail('tauExponent must lie in [0, 1]');
+  if (!Array.isArray(ph.regions) || ph.regions.length === 0) fail('regions are required');
+  for (const g of ph.regions) {
+    if (typeof g.name !== 'string' || !finite(g.fromKm) || !finite(g.toKm) || !(g.toKm > g.fromKm)) fail('a region needs a name and fromKm < toKm');
+    if (g.iF) {
+      if (!Array.isArray(g.iF) || g.iF.length !== ph.elevationsDeg.length || !g.iF.every((v) => Array.isArray(v) && v.length === 3 && v.every((x) => finite(x) && x > 0 && x < 1))) fail(`region ${g.name}: iF must hold one I/F triple per elevation`);
+    } else if (!g.scaleOf || typeof g.scaleOf.region !== 'string' || !finite(g.scaleOf.factor) || g.scaleOf.factor <= 0) fail(`region ${g.name}: iF or scaleOf is required`);
+  }
+  return ph;
 }
 
 /** One map of a descriptor file (`render/<id>.maps.json`, parsed JSON), checked for what the renderer relies on. */

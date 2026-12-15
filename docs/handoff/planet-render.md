@@ -8,8 +8,31 @@
   reproduce its figures on its own captures - and the photographs' numbers acceptance/references.ts) and FLOWN RED ON
   ROUND 2's PAGES (pages of 955ea69d, gpu-shared, 3.3 min; out/screens/planet-render/r3/red-r2/, log
   out/scratch/planet-render/r3/red-r2.log): 12 cases red, 1 green (below). Requests filed (15ce775c): core-17 (finding 5),
-  core-18 (finding 8), lead-27 (DeckRenderDef.detail). Item 1 is being built (src/render/giants/detail.ts, the deck
-  shader; not yet committed).
+  core-18 (finding 8), lead-27 (DeckRenderDef.detail). ITEM 1 COMMITTED as 9110dea2 (the deck's detail below its map,
+  on by default; the lab's `detail=0` is round 2's deck): its F1 cases on its commit, the approach and the pass, the
+  cost pair and the sheets follow below as they are flown. RULE SLIP: two of the deck files (jupiter, saturn
+  .deck.json) were changed once with `sed -i` (the detail's gain and warp, 09:20Z) instead of the Edit tool; the content
+  was checked line by line before 9110dea2 committed it.
+- **ITEM 2 CANNOT BE MET AS RULED, BY ARITHMETIC (for the lead):** under D1 (a Lambert deck, albedo under its ceiling)
+  the published light leaves no room for PIA04866's belts. Karkoschka 1998's measured albedo spectra (PDS
+  ESO-J/S/N/U-SPECTROPHOTOMETER-4-V2.0, 1995low.tab, SHA-256 d8071e07..., integrated with the CIE 1931 functions
+  (the CIE's file, MD5 as the CIE publishes) under a 5772 K sun into linear sRGB channels: tools/bodies/giant-colours.mjs,
+  not yet committed) give Jupiter p = 0.534 / 0.533 / 0.444 (R / G / B; its render.meanColor has the same
+  chromaticity, R/G 1.00); with Ge et al. 2019's Minnaert k (0.999 / 0.97 / 0.95) the disc-centre I/F is about
+  0.80 / 0.78 / 0.64; through Jupiter's shell (down 0.96 / 0.94 / 0.86, its own I/F 0.02 / 0.04 / 0.07) THE DECK's MEAN
+  ALBEDO OVER THE DISC's CENTRE MUST BE 0.84 / 0.87 / 0.80 - within a tenth of the 0.9 ceiling on AVERAGE. A per-channel
+  transform fitted to PIA04866's belt / zone (0.49 / 0.41 / 0.25) on the map's zonal rows needs zones of albedo 1.2 to
+  1.4 to carry that mean: under the 0.9 ceiling the fit (src/render/giants/unprint.ts, not committed) makes the light
+  0.58 of the target (p(550) about 0.31 against the line's 0.538 +-10 %); and NO per-channel power reaches the light
+  under the ceiling: the flattest the fit can make the map (belt / zone 0.86 / 0.74 / 0.63) carries 0.88 of it, with
+  the 99.9th percentile of the map's blue at the ceiling - round 2's pastel (its soft ceiling pressing most of the map
+  into 0.7-0.9) is what a Lambert deck under this shell has to be to give the published light. (Uranus and
+  Neptune are worse: their light needs a deck albedo over 1 in green and blue - their brightness is the gas column's,
+  which a Lambert deck under a thin shell cannot give.) The lead's two lines (belt / zone within 12 % of PIA04866 AND
+  p(550) within 10 % of 0.538) cannot both hold in this model. Ways out, each the lead's: (a) the light: contrast about
+  0.8, the hue lines cured; (b) the print: PIA04866's contrast, the light a third short (the meter, the far image and the
+  planetshine then disagree with the deck); (c) a deck law brighter at the disc's centre at full phase (a backscattering
+  deck, round 1's P3 alternative, the core's lighting) or a deeper scattering shell. ITEM 2 IS NOT BUILT pending that.
 - **THE LINES ON ROUND 2's PAGES (red-r2), each against the review's own figure:** F1 Jupiter fine contrast 0.60 /
   0.51 / 0.51 / 0.51 / 0.51 % at 1.25 r, 1.1 r, 3,000, 1,000, 300 km (review 0.60 / 0.51 / 0.50 / 0.50 / 0.50; line >= 3);
   Saturn 0.62 / 0.61 / 0.61 / 0.60 / 0.60 (review 0.59-0.68; line >= 1.2); Uranus streaks, anisotropy 2.0 / 3.0 / 3.3 /
@@ -34,6 +57,30 @@
 - **NEXT:** item 1 committed, then flown on its commit (F1 cases, the approach and the pass), the cost pair in one
   gpu-quiet job (tests/browser/giants/detail.perf.spec.ts), the sheets for the lead (out/scratch/planet-render/r3/
   sheets.py); then item 2.
+
+### Round 3 as built (what a maintainer must know)
+
+- **Item 1, the deck's detail below its map** (src/render/giants/detail.ts; the deck shader's `deckDetail`; data
+  `detail` in render/<id>.deck.json, typed and checked in data.ts until the contract has it, request lead-27). The map
+  is drawn no finer than its source's resolution (`resolvedKm`; the mip level of that scale is the floor). Below it,
+  octaves of a tileable 3D noise volume (64^3 rgba8, made once by the map worker from a fixed seed; each giant offset
+  in it by its own `seed`) from twice the resolved scale down to the pixel, each halving the scale and multiplying the
+  amplitude by 0.85, each faded out between four and two pixels of the deck's footprint (the far view is the map
+  exactly: the detail is a zero-mean modulation, never switched on at a distance). The amplitude is the map's own local
+  contrast at the resolved scale (measured once by the worker: an r8 map at half the map's resolution) times `gain`.
+  Each octave's coordinates are displaced by the coarser ones; the noise is sampled at (cos lat cos lon, cos lat sin lon,
+  G(lat)) with G stretched where the zonal wind shears (features up to five times longer east-west on the jets' flanks,
+  round at the poles); the four coarsest octaves also displace the map's own lookup by up to `warp` of their scale. The
+  two flow phases are each detailed and blended keeping the variance. Each channel is scaled by exp(e_c D), e_c from the
+  map's own darkest over brightest zonal row (a darker stroke takes the belts' colour). The detail multiplies the
+  albedo after round 2's ceiling and within 1. Uploads: the noise (1 MB, in z slices) and the contrast map (Jupiter 2 MB)
+  under the frame's byte budget, before the map; the deck shows its mean colour until all are whole. A/B:
+  `createGiantsFeature({ deckDetail: false })`, the lab's `detail=0`.
+- **Item 3, the rings' sunlit face** (rings.ts `ringColours`; data `photometry` in render/saturn.rings.json, checked in
+  data.ts): the strip's colour is replaced at load by the ring's I/F where opaque per texel, calibrated per region so
+  that the rings' own law gives Salo & French 2010's I/F at phase 6 deg over their samples (C, B, A; the Cassini division
+  scaled from the C ring); within a region the opaque I/F goes as (tau / mean tau)^0.3; below the strip's texel the
+  shader modulates the optical depth by radius (ringlets, zero mean, faded under two radial footprints).
 
 ## ROUND 2 (2026-12-08; the lead's decisions D1-D4 on round 1's findings)
 

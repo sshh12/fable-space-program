@@ -254,7 +254,7 @@ struct RingU {
   axisZ: vec4f,    // xyz = the spin axis, the ring plane's normal
   shape: vec4f,    // x = R / a, y = R / c (the sphere space of the planet's shadow), z = R (m)
   phase: vec4f,    // x = backward HG g, y = forward HG g, z = forward share
-  strip: vec4f,    // x = the strip's width (texels at level 0), y = its last mip level, z = 1: filtered over the pixel's footprint (0: round 1's sampling, an A/B switch)
+  strip: vec4f,    // x = the strip's width (texels at level 0), y = its last mip level, z = 1: filtered over the pixel's footprint (0: round 1's sampling, an A/B switch), w = the brightness's exponent on the optical depth (rings.ts ringColours)
 }
 @group(1) @binding(0) var<uniform> ring: RingU;
 @group(1) @binding(1) var ringTex: texture_2d<f32>;
@@ -279,6 +279,23 @@ struct VOut {
 fn ringHg(c: f32, g: f32) -> f32 {
   // Henyey-Greenstein in the cosine of the scattering angle, normalised to 1 over the sphere's 4 pi.
   return (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 1e-5), 1.5);
+}
+
+/// A hash of an integer to [0, 1) (PCG).
+fn ringHash(i: u32) -> f32 {
+  var v = i * 747796405u + 2891336453u;
+  v = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;
+  v = (v >> 22u) ^ v;
+  return f32(v) * (1.0 / 4294967296.0);
+}
+
+/// Smooth value noise along the radius, zero mean, about unit range: x in cells.
+fn ringNoise(x: f32) -> f32 {
+  let i = floor(x);
+  let f = x - i;
+  let u = f * f * (3.0 - 2.0 * f);
+  let n = u32(i);
+  return mix(ringHash(n), ringHash(n + 1u), u) * 2.0 - 1.0;
 }
 
 /// Visible share of the solar disc at a ring point (relative to the planet's centre, m): the ellipsoid as the
@@ -321,7 +338,21 @@ fn ringPlanetShadow(rel: vec3f, sunDir: vec3f) -> f32 {
   let s = textureSampleLevel(ringTex, linearClamp, vec2f(x, 0.5), lod);
   let opacity = s.a;
   let texel = vec4f(s.rgb / max(opacity, 1e-4), opacity);
-  let tau = -log(max(1.0 - opacity, 1e-4)) * ring.info.w;
+  // Ringlets under the strip's texel (round 3): the optical depth modulated by radius, zero mean, octaves from the
+  // texel down by halves, each faded out as it passes under two of the pixel's radial footprints (the far view is the
+  // strip); the brightness follows the optical depth as the strip's colours do (rings.ts ringColours).
+  var fine = 0.0;
+  var sc = texelWidth;
+  var amp = 0.3;
+  for (var k = 0u; k < 8u; k++) {
+    let fade = saturate(log2(sc / dr) - 1.0);
+    if (fade <= 0.0) { break; }
+    fine += fade * amp * ringNoise(r / sc + f32(k) * 37.0);
+    sc *= 0.5;
+    amp *= 0.8;
+  }
+  let ringlet = max(1.0 + fine, 0.2);
+  let tau = -log(max(1.0 - opacity, 1e-4)) * ring.info.w * ringlet;
   if (tau <= 0.0) { discard; }
   let rel = ring.axisX.xyz * in.plane.x + ring.axisY.xyz * in.plane.y;
   let pos = ring.centre.xyz + rel;
@@ -338,7 +369,7 @@ fn ringPlanetShadow(rel: vec3f, sunDir: vec3f) -> f32 {
   let pOpposition = (1.0 - ring.phase.z) * ringHg(-1.0, ring.phase.x) + ring.phase.z * ringHg(-1.0, ring.phase.y);
   // The strip's colour is the reflectance (I/F) of the ring where it is opaque, seen at opposition with the eye and
   // the Sun at one elevation: the layer's single-scattering law is scaled to it (2 mu0 / (mu0 + mu) = 1 there).
-  let k = texel.rgb * (pf / pOpposition) * (2.0 / PI);
+  let k = texel.rgb * pow(ringlet, ring.strip.w) * (pf / pOpposition) * (2.0 / PI);
   var light = vec3f(0.0);
   if (dot(v, nz) * dot(sunDir, nz) > 0.0) {
     // The lit face: single-scattering reflection of the layer.

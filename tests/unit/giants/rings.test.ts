@@ -3,7 +3,7 @@
  * mean transmittance), and the half floats it is written in.
  */
 import { describe, expect, it } from 'vitest';
-import { halfTexels, ringMipCount, ringMips, toHalf } from '@/render/giants/rings';
+import { halfTexels, litFaceIF, ringColours, ringMipCount, ringMips, toHalf, type RingPhotometry } from '@/render/giants/rings';
 
 describe('the ring strip', () => {
   it('has one level per halving down to a texel, and refuses a width that is not a power of two', () => {
@@ -40,5 +40,43 @@ describe('the ring strip', () => {
     expect(toHalf(2 ** -24)).toBe(1);
     expect(toHalf(1 + 2 ** -10)).toBe(0x3c01);
     expect(Array.from(halfTexels(new Float32Array([1, 0.5])))).toEqual([0x3c00, 0x3800]);
+  });
+});
+
+describe('the rings\' sunlit face from published photometry (round 3, item 3)', () => {
+  const phase = { backwardG: -0.35, forwardG: 0.7, forwardShare: 0.08 };
+  // A strip of 64 texels from 0 to 64 km: a thin region (tau 0.1) and an opaque one with structure (tau 1 to 4).
+  const width = 64;
+  const alpha = Array.from({ length: width }, (_, i) => (i < 32 ? 1 - Math.exp(-0.1) : 1 - Math.exp(-(1 + 3 * ((i * 7) % 5) / 4))));
+  const p: RingPhotometry = {
+    phaseDeg: 6,
+    elevationsDeg: [20],
+    tauExponent: 0.3,
+    regions: [
+      { name: 'thin', fromKm: 0, toKm: 32, iF: [[0.06, 0.055, 0.05]] },
+      { name: 'opaque', fromKm: 32, toKm: 64, iF: [[0.52, 0.45, 0.35]] },
+      { name: 'none', fromKm: 64, toKm: 65, scaleOf: { region: 'thin', factor: 2 } },
+    ],
+  };
+  it('gives each region its published I/F at the published geometry, through the rings\' own law', () => {
+    const c = ringColours(alpha, width, 0, 64, 1, { ...p, regions: p.regions.slice(0, 2) }, phase);
+    const mu = Math.sin((20 * Math.PI) / 180);
+    for (const [from, to, want] of [[0, 32, [0.06, 0.055, 0.05]], [32, 64, [0.52, 0.45, 0.35]]] as const) {
+      for (let ch = 0; ch < 3; ch++) {
+        let s = 0;
+        for (let i = from; i < to; i++) s += c[i * 3 + ch]! * litFaceIF(-Math.log(1 - alpha[i]!), mu, 6, phase);
+        expect(s / (to - from)).toBeCloseTo(want[ch]!, 4);
+      }
+    }
+  });
+  it('makes the denser ring the brighter within a region, as (tau / mean tau)^tauExponent', () => {
+    const c = ringColours(alpha, width, 0, 64, 1, { ...p, regions: p.regions.slice(0, 2) }, phase);
+    const tau = (i: number): number => -Math.log(1 - alpha[i]!);
+    const i = 33;
+    const j = 34;
+    expect(c[i * 3]! / c[j * 3]!).toBeCloseTo((tau(i) / tau(j)) ** 0.3, 5);
+  });
+  it('says when a region has neither photometry nor a region to scale', () => {
+    expect(() => ringColours(alpha, width, 0, 64, 1, { ...p, regions: [{ name: 'x', fromKm: 0, toKm: 64, scaleOf: { region: 'y', factor: 1 } }] }, phase)).toThrow(/no photometry/);
   });
 });
