@@ -2,7 +2,19 @@
 
 ## ROUND 8 (builder of round 8, 2026-12-15; the lead's list: item 1 request core-20 (the blink meter's period) and B11's records re-read, item 2 request core-21 (rule 10 inside a planet's shadow), item 3 request atmosphere-clouds-16 and core-19's second half (both sides, by the lead's leave), item 4 the night lift-off told (after vfx-17))
 
-STATE (the newest line is the truth): step 11 (17:43Z) - REQUEST core-23 (the lead's, at the end of my list; the file is
+STATE (the newest line is the truth): step 12 (17:56Z) - THE ROUND ENDS HERE. NOTHING OF MINE IS QUEUED OR UNCOMMITTED.
+THE ATMOSPHERE SUITE's ONE RED IS NOT ITEM 3's (j9, gpu, 17:55-17:56Z, second-site's at.mjs, logs/j9-ghost.log): clouds.spec
+'2 km/s ascent through a cumulus layer: no ghost trails' fails on the commit BEFORE item 3 (947787de: at 1,800 m the pixels
+off by more than 30 % 3.09 %, line 3 %; mean 4.72 %) and on HEAD (5acdf7e3: 3.12 %, 4.80 %) alike - red before my commits,
+the atmosphere's (it has no builder today). THE ROUND's SUM: item 1 done (51aa7810); item 2 done and proven (3728e918;
+EV 4.60 / 4.96 / 4.10 inside Saturn's shadow); item 3 built on both sides (03397631, 6331422c), the gate 30 of 33 clean (the
+three that differ the surf's), the atmosphere's suite 60 of 61 with the one red red before; item 4 flown at rest - rule 11
+moves almost nothing with the effects' own word (the steam's hint holds the exposure: the lead's choice (a) or (b), step 7);
+the lead's B11 question answered (step 10); request core-23 the successor's first item after the lead rules on step 11.
+RENDER-CORE's UNIT SUITE: green on the export of every code commit of the round (346, 347, 349, 351; the later commits are
+documents and specs only). NEXT (the successor): the lead's word on core-23's bound (step 11), then core-23; the lead's
+choice for rule 11 and the steam (step 7), then the night lift-off flown again (j4-night.sh as it is).
+Step 11 (17:43Z) - REQUEST core-23 (the lead's, at the end of my list; the file is
 untracked in the tree, the lead's): NOT BUILT THIS ROUND - THE SUCCESSOR's FIRST ITEM, WITH A FINDING THE LEAD MUST RULE ON
 FIRST. (1) ONLY THE RINGS TELL A SUNLIT SURFACE (giants/feature.ts, `addLitHint`; nothing else in src calls it), and
 JUPITER HAS NO RINGS (data/defs/bodies/jupiter.json: no `rings`), so RULE 10 DOES NOT HOLD JUPITER's DISC: on the sheet's own
