@@ -1,7 +1,14 @@
 # server-persistence: hand-off (RUNNING STATE; builder 22 of several; a successor continues from the list below, then section 6)
 
 **STATE OF BUILDER 22 (2026-12-15 from 17:15Z machine time; builder 21's lines below stand where these do not say otherwise).
-THE NEWEST LINE, 20:09Z (first written "20:12Z", ahead of the clock: a slip): THE KILL SUITE ON 46aac77a, SEEDS 0-19: 13 OF 20 - EVERY RESERVATION POINT (1, 4, 7, 10, 13, 16, 19)
+THE NEWEST LINE, 20:15Z: THE WORKING TREE IS CLEAN OF MY HUNKS. HELD IN SCRATCH, NOT COMMITTED (each waits for its proof):
+item 5's deploy/Dockerfile and deploy/Dockerfile.dockerignore (b22/held/, b22/item5-docker.diff) and the kill test's mended
+BOOKED check (b22/held/kill.test.ts, b22/killcheck.diff). QUEUED, one after the other, all reading the held copies: five pilots
+from pads on HEAD (b22/runs.sh S3 five: waiting for the stack slot behind a gpu-quiet ticket), then `IMAGE_OVERLAY="deploy/
+Dockerfile deploy/Dockerfile.dockerignore" bash out/scratch/server-persistence/b22/image.sh <HEAD>`, then `bash out/scratch/
+server-persistence/b22/chainU.sh B1 killb` (seeds 1, 4, 7, 40 with the held kill test). Each held file goes into a commit only
+if its job is green (copy it back from b22/held/, commit by path).
+THE 20:09Z LINE (first written "20:12Z", ahead of the clock: a slip): THE KILL SUITE ON 46aac77a, SEEDS 0-19: 13 OF 20 - EVERY RESERVATION POINT (1, 4, 7, 10, 13, 16, 19)
 "booked in the store and the resumed session's seat is none" (the resent spawn answered "A launch request of this session is
 already waiting"); the ascents and claims all held (loss max 175 ms). MY TEST's CHECK, NOT THE PRODUCT (read): the kill lands
 0-500 ms after the spawn, inside the booking's warm-up (some 0.8-1.2 s), so most reservation points are now BOOKED; the restored
