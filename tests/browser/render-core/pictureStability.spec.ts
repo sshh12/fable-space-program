@@ -1159,6 +1159,13 @@ test('c6-night-stops: the night lift-off from the ground at 2.8 and 10 km, as th
     }
   }
   await page.evaluate(() => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setExposureOverride(null));
+  // (Round 6, item 1: with CURVE_LOOKS, the looks' pair of the 2.8 km ground view after the stops - c4-plume's night
+  // ground pair, which j4 lost to its time bound; a few seconds of the flight later than the stops' instant.)
+  if (process.env['CURVE_LOOKS']) {
+    await page.evaluate((pad) => window.__test!.setCinema!({ anchor: { bodyId: 'earth', latDeg: pad.latDeg + 0.018, lonDeg: pad.lonDeg + 0.019, height: 20 }, fov: 16 }), PAD);
+    await frames(page, 60);
+    await lookPairs(page, 'c6-plume-night-ground');
+  }
   await expectNoErrors(page, pageLog);
 });
 
