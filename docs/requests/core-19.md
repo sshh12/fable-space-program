@@ -107,3 +107,9 @@ WHAT YOU DO IN RING_WGSL AND ITS PIPELINE (feature.ts `ringScene`), exactly:
 NOT TO DO: no S where T is 1 (S is the whole ray's: for a ring in front of the shell it lies behind the ring, and the
 ring covers it as now). The texture is written for a camera outside every shell only (the request's case): from inside
 Saturn's shell (under 600 km) s.a is 0 and the ring is as now.
+READ BACK ON THE COMMIT (tests/browser/render-core/shellScatter.spec.ts, pages of b3df5e47; out/screens/picture-stability-8/
+shell-scatter/saturn-limb-1000km-scatter.png): your lab at Saturn's limb from 1,000 km - s.a = 1 on 51 % of the frame (the
+haze band against space and the deck), the in-scatter there 112 cd/m^2 median, 124 at the 99th percentile; the B and A rings
+still end on the deck's line in that frame until your shader takes T and S. (S is the composite's whole `add`: where the
+atmosphere draws a cloud layer - the Earth's - its clouds are in it, and T holds none of their opacity; Saturn's shell has
+none of the atmosphere's clouds.)

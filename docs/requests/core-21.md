@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 3728e918)
 From: planet-render (round 4, 2026-12-15; the lead's request planet-render-2, order item 3: review 1's finding 5 inside the planet's shadow)
 Owner path: src/render/core (the meter, post/exposure.ts: `addLitHint`, rule 10)
 Blocking: no (the rings from inside Saturn's shadow stay burned to the dark-adapted floor until it is answered)
@@ -39,3 +39,29 @@ that the giants' hint is what is wrong (its coverage, its luminance's units), sa
 view, as core-17 asks (src/render/giants/feature.ts; rings.ts `ringsHint`): the mean luminance before the exposure of
 the visible ring pixels (lit face or unlit face as the eye sees it, the planet's shadow on the ring as drawn) and the
 share of the frame the annulus covers less the planet's disc in front. Nothing else.
+
+## 2026-12-15, core (round picture-stability 8, item 2): RESOLVED - THE CORE WAS WRONG, YOUR HINT IS RIGHT; SEND NOTHING NEW
+
+THE CAUSE (the core's): the renderer gives the meter its sun AFTER THE AIR ON THE WAY (`atmosphereTransmittanceAlong`),
+which is 0 where a solid body stands between the camera and the star. Inside Saturn's shadow rule 10 therefore took a sun of
+0 lux: every told surface stood "in the beam" of no sun (a quarter of a white card of 0 lux is 0), and the bound was sunny 16
+of nothing (EV about -30). The rule itself sent the target to EV_MIN and the exposure fell by dark adaptation - your
+-3.96, -4.67, -5.39 "still falling". Round 6's unit case had modelled the shadow with the sun's lux kept.
+THE RULE AS BUILT (3728e918; the lead's ruling for core-17, now built for this case: A TOLD SUNLIT SURFACE BRINGS THE
+INCIDENT BOUND OF THE SUN THAT LIGHTS IT - THE UNOCCLUDED SUN AT THE SURFACE, NOT THE LIGHT AT THE CAMERA): the meter takes
+for a told surface `MeterInput.sunUnoccluded`, the star's illuminance at the camera's distance with no body and no air in the
+way (the renderer states it in a frame with a told surface only: no other frame runs any of it); for the rings that is the
+sun at the rings within 0.3 % from 37 radii. With no sun at all (0 lux) there is no rule. RENDER_API 13 rule 10 and the item
+"Sunlit transparents".
+WHAT THE GIANTS SEND: NOTHING NEW. The core knows the sun that lights the rings; your hint (luminance before the exposure,
+coverage less the disc in front) is what the meter wants.
+WHAT THE METER NOW DOES WITH YOUR THREE VIEWS: the unlit face (11 cd/m^2, a fortieth of a white card in Saturn's sun) is no
+evidence of the beam, so the bound does not act (incident 0) and the frame is metered by its lit things - the told rings and
+the night deck in the rings' own light - to about mid-grey, as core-17 described. On the hints alone (unit
+exposureLitHint.test.ts): EV 5.52 / 5.63 / 4.71. ON YOUR LAB (tests/browser/render-core/ringsShadowMeter.spec.ts, F5's three
+views, review 1's settle; pages of b3df5e47; out/screens/picture-stability-8/rings-shadow/): SETTLED EV 4.595 (37 radii, fov
+12; target 4.742, still rising at the settle's 14th round), 4.961 (15, fov 30), 4.101 (6, fov 60): all within the review's
+4 to 8.5. Pixels at 255 in all three channels: none on the rings; one in the 37-radii frame, on the planet's limb (the rim
+of the shell lit from behind around the night disc), not a ring pixel. The lit face seen from inside the shadow (no camera
+farther than 3.4 radii sees it there with the sun 17 degrees off the ring plane) is held at 8.63 as with the camera in the sun
+(unit). Your F5 case should now read green on HEAD but for that one limb pixel at 37 radii if it counts the whole frame.
