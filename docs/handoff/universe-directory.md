@@ -26,7 +26,24 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   1 request -49 C (`workOf` by the six weights, the default `islandWorkPerTick` 69 -> 833 in the same commit, -44's cases, the
   review's probe before | after); 2 -49 A (`ahead`); 3 -49 B (the planner's lead on a shared host); 4 seed 1696's trace; 5
   request -45 (a pad held before the seat, way (a)); 6 the restore lane with shared hosts 501-1,000 and the p-host probe.
-  NOTHING OF IT IS BUILT YET.
+- **REQUEST -49 B, THE THREE "SAY WHICH" ANSWERED BEFORE IT IS BUILT (the build follows C and A):**
+  (1) WHICH `pending.tick`: THE TICK OF THE OLD SCHEDULE AT THE UP-TIME `u + rateChangeLead x 1000` (`clockTickAt` of the
+  schedule as the plan re-anchors it at the decision, `u` and the clock's tick `t` there), and `pending.upMs` = `clockUpMsAt`
+  of that schedule at that tick: the up-time at which the old schedule first reads it - at or before `u + lead`, within one
+  tick of it. So the two name one instant (`clockTickAt(clock, pending.upMs) === pending.tick`), the new segment begins at
+  the start of that tick (no part of a tick is lost at the change), and the `rate` input is stamped at `pending.tick`.
+  (2) THE FIRST CHANGE's QUEUED `rate` INPUT WHEN A SECOND DECISION REPLACES IT: SUPERSEDED, NOT REMOVED - the second
+  decision gives at once a `rate` input STAMPED AT THE FIRST CHANGE's TICK restating the rate the new schedule has there (the
+  rate in force, when the second decision has a lead of its own; its own rate, when it takes effect at once), queued and
+  carried like the first; the island applies both at that tick in its canonical order (one account, the later sequence
+  after: `inputOrder`) and stands at the restated rate there. Nothing is taken out of a queue (an island has no input that
+  takes back a queued one, and a replica holds the first already).
+  (3) THE EXCEPTIONS, WHERE A CHANGE TAKES EFFECT WHERE IT IS DECIDED, AS TODAY: a directory that is not a shared universe's
+  (a `LocalSession`'s: the golden flight cannot move); a change from or to a rate above `physicsWarpMax` (a stop above the
+  physics warp lands at `max(T, committed)` already; above it no island runs and the clock's word is the only fact); a clock
+  that stands (rate 0, or held at its `untilTick`); a plan made at another tick than where the schedule stands (a jump, U8,
+  U9: the clock re-anchors elsewhere); U18's dilation and its return (`behind.ts`: the island's own pace, measured where it
+  stands). A re-plan that keeps the pending change's rate keeps the pending change (no new decision).
 
 ## F21 (2026-12-08): A HAND-OVER CANNOT BE TOLD; THE ISLAND GATE WITH SHARED HOSTS; THE DAY'S REQUESTS. A RUNNING STATE: READ THIS FIRST
 
