@@ -32,6 +32,20 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   committed yet). What t2 still shows: the game's chase at +10 s by the low sun (qa-drogues; sheet out/screens/ocean/
   splashdown/b6-sheets/terms-chase-low-10s-1f14cb18.png) - only the lap at the hull draws there (a thin line at the
   waterline, gone with hullLap off); but that is after the impact was dropped too.
+- JOB d1 (17:56-18:05Z, pages of 2279b738, 3 of 3 passed; logs/b6-d1-after.log). THE SHEET FOR THE LEAD: out/screens/
+  ocean/splashdown/b6-sheets/splash-before-after-2279b738.png (rows +0.2 / +0.5 / +1 / +3 / +10 s; columns the game's
+  chase by the low sun before | after, the far view at sunset before | after, at noon before | after; before = bcd720b2
+  for the far view, 1f14cb18 = bcd720b2 + switches for the game) and its zoom splash-zoom-before-after-2279b738.png.
+  LOOKED AT: THE FIVE BLOBS ARE GONE (noon and sunset, +1 s). The game at +0.2 to +3 s frames the canopies from about
+  120 m (the splash a small ring, both); at +10 s, 8 m from the hull, the patches round the capsule are now lace whose
+  edges fade (before: the camera stood inside a falling canopy at +10 s, no picture of the water). NOT CURED BY 2279b738:
+  at +1 and +3 s the PATCH round the hull is still a broad white area with teal holes and a lobed edge (its thick white
+  reached out to half its reach) - next commit: its film share full from 0.45 of its reach (WRITTEN, not committed,
+  after f1: page check, commit, then `bash out/scratch/second-site/b6/d.sh <it> sunset,noon,chase-low`). THE WHITE CARD
+  (the impact's foam layer / the lit card, max; the far view, the effects off): sunset 0.61 / 0.70 / 0.63 / 0.65 / 0.65,
+  noon 0.85 / 0.85 / 0.84 / 0.85 / 0.85 at +0.2 / +0.5 / +1 / +3 / +6 s - under the card; the whole pixel over the card
+  at noon in 0 to 0.005 % of the foam's pixels. In the game the figures are the crown's spray's (10 to 58: the effects
+  draw in front of the water there and cannot be switched off in the game) - not a measure of the sea.
 - JOB t3 (17:05-17:21Z, pages of 5357f3cc, both halves passed; logs/b6-t3.log). (a) THE SPLASH's TERMS, the impact kept
   (age 1.005 s at +1 s), the far view at noon, the effects off (crops out/screens/ocean/splashdown/b6-sheets/terms-noon-
   1.000s-crops-5357f3cc.png): THE FIVE BLOBS ARE THE REBOUND RIM's LACE - impactRimLace alone draws them and nothing else,
