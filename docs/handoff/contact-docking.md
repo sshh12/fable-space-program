@@ -8,7 +8,16 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
-- 2026-12-15 09:20Z, builder 26, RUNNING (section 31; context: about 420k tokens used): **ITEM 1 (0b2e11a2): THE RED BEFORE IS IN
+- 2026-12-15 09:19Z, builder 26, RUNNING (section 31; context: about 560k tokens used): **THE LEAD's ADDITION TAKEN: `heldSteps`
+  (a counter of the held members' steps beside `freeSteps`, not state) IS NEXT AFTER C, ITS OWN COMMIT, THEN B.** Item 1's sweeps
+  red before on 2803e142 too (Bob seated nowhere from the first offset whose stamp passes the change; the leaver red by the counter
+  alone). RUNNING (queued in the gate's line): the golden flight on 0b2e11a2's export (`b26/mission-0b2e11a2.log`); then its gate.
+  C built in the tree (not committed: after item 1's proofs). B's first draft taken out of island.ts again (kept in
+  `b26/B-wakeByContact.ts.txt`) so that C and `heldSteps` commit alone; ITS MEASURE IS WRONG AS DRAFTED: the closing at the
+  impact `regime` advances to is the first pair of pieces within reach (two legs side by side: 0.0000 m/s) while the struck pair
+  meets at 1.96 m/s (`b26/wakeProbe.txt`) - to be redone. (pass.ts `PairPass.closing` is in the tree, uncommitted.)
+
+- 2026-12-15 09:12Z, builder 26, RUNNING (section 31; context: about 420k tokens used): **ITEM 1 (0b2e11a2): THE RED BEFORE IS IN
   FOR THE TEN FLIGHT CASES (31.1: on 2803e142's export one word loses Bob's commands across the dock on both sides, two words gives
   the review's own symptom - the server accepts what the replica refuses); the client's section is in request -23 (860b5db5).
   WAITING IN THE GATE's LINE** (two of the lead's gpu-quiet jobs hold every later job until a reviewer's cpu job of an hour ends):
