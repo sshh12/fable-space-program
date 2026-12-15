@@ -1856,9 +1856,11 @@ describe('the fake session: dispose (FlightSession.dispose), as the real session
     }
   });
 
-  it('activeVesselId is null exactly when the seat was left (sim.ts): the fake refuses to leave its seat and names its vessel; the real session leaves and names none', async () => {
+  it('activeVesselId is null exactly when the seat was left (sim.ts): the fake refuses to leave its seat and names its vessel; the real session leaves and names none - and A CRAFT THAT HAS NOT CLEARED ITS PAD GOES BACK TO THE HANGAR WHEN ITS PILOT LEAVES IT (request session-switch-14), so on its pad nothing is watched after the leave', async () => {
     const fake = createFakeSession(defs, { scene: 'lowOrbit' });
-    const real = await makeSim(defs, 'lunar-direct', flatTerrain(defs, { earth: 21.62, moon: -1900 }));
+    // RESTATED BY REQUEST session-switch-14 (the real session was lunar-direct, its craft on its pad, and the case held
+    // it in view after the leave - the rule until 2026-12-08). In orbit, as the fake's scene: watched, not seated.
+    const real = await makeSim(defs, 'qa-leo', flatTerrain(defs, { earth: 21.62, moon: -1900 }));
     for (const session of [fake, real]) {
       const seated = session.peek().activeVesselId;
       expect(seated).not.toBeNull();
@@ -1877,6 +1879,18 @@ describe('the fake session: dispose (FlightSession.dispose), as the real session
       if (s.activeVesselId !== null) expect(s.vessels.some((v) => v.id === s.activeVesselId)).toBe(true);
       session.dispose();
     }
+    // ON ITS PAD the real session's craft has not cleared it: left, it goes back to the hangar - no seat, nothing
+    // watched, no such vessel - and the snapshot is whole.
+    const onPad = await makeSim(defs, 'lunar-direct', flatTerrain(defs, { earth: 21.62, moon: -1900 }));
+    const seated = onPad.peek().activeVesselId;
+    expect(seated).not.toBeNull();
+    expect(await onPad.universe!.detach()).toEqual({ ok: true });
+    const gone = onPad.peek();
+    expect([gone.activeVesselId, gone.followedVesselId]).toEqual([null, null]);
+    expect(gone.vessels.some((v) => v.id === seated)).toBe(false);
+    expect(Number.isFinite(gone.readouts.altitudeAsl)).toBe(true);
+    expect(Array.isArray(gone.staging.stages)).toBe(true);
+    onPad.dispose();
     expect((await createFakeSession(defs, { scene: 'lowOrbit' }).universe.detach()).ok).toBe(false);
   });
 
