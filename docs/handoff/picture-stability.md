@@ -2,7 +2,26 @@
 
 ## ROUND 9 (builder of round 9, 2026-12-15; the lead's list: item 1 request core-22 (an interior view has two exposures), item 2 request core-23 as ruled (the giants' deck tells its lit surface; rule 10's seat at sunny 16 + 0.767), item 3 rule 11 (b) (every exterior emitter dimmed), item 4 the critic's deep-space exposures and the stars (review-1 items 15, 9), item 5 the atmosphere suite's one red)
 
-STATE (the newest line is the truth): step 0 (17:59Z) - READ: the rules, round 8 whole, round 7's head, RENDER_API 6, 8, 9
+STATE (the newest line is the truth): step 1 (18:35Z) - ITEMS 1, 2 AND 3 BUILT IN THE WORKING TREE, NOT YET COMMITTED (a
+shader change: its precheck page load and the unit suite come first). Item 1, request core-22 as its dated section of 18:05Z
+says (82fc6d4c): contract `MATERIAL_ID.interior`, `FrameContext.cabinExposure` / `cabinEv100`; gbuffer chunk
+`MATERIAL_INTERIOR`; deferred.ts (RT5 alone, sunlit share 0, an early return); exposure.ts `outsideMeterInput`,
+`cabinMeterInput`, `outsideHints`, `MeterInput.cabinSamples`, `MeterResult.cabin` / `outsideShare`; exposureMeter.ts (the
+cabin's word, the material binding and `MeterMode`, `adaptCabin`); postProcess.ts (the history's class in its alpha, each
+tap by its own ratio; the material binding); renderer.ts (the switch `coretwo` / VITE_CORE_TWO / `twoExposures` / stage
+`meterTwoExposures`, both exposures, `setCabinExposureOverride`, `exposureInfo` fields). Item 2's two halves: the core's
+(`LitHint.geometry`, `addLitHint(l, c, geometry)`, rule 10's seat `TOLD_SEAT_EV` 0.767 that SETS the target from either side)
+and the giants' (src/render/giants/deckHint.ts + its call in feature.ts, by the lead's leave; docs/handoff/planet-render.md).
+Item 3: rule 11 (b) in `emitterLightsWeight`. Unit: exposureTwo.test.ts (6), meterReadback (+1), exposureLitHint restated
+to the seat (+1), exposureEmitterLights (+1, two restated after the replay), giants deckHint.test.ts (3). Typecheck of my
+paths clean (18:31Z); render-core unit on the tree 358 of 360 - the two reds are rule 11's restatements (in hand).
+Specs written: twoExposures.spec.ts (item 1's proof, the five moments + the mission's orbit), deepSpace.spec.ts (item 4),
+ghostAscent.spec.ts (item 5), sheetOf.spec.ts. FOUND IN READING, item 5: clouds.spec's ghost test reads the HDR target
+('hdr', BEFORE the core's temporal resolve) in both the moving and the converged frame - the resolve's history is not in its
+number (ghostAscent.spec.ts shows it with the history on and off). QUEUED: tc2 (cpu: two diagnostics outside my paths,
+rule 11's replays). NEXT: j1pre (gpu-shared, HARNESS_SERVE=worktree), the commits (core, then planet-render), unit on
+their exports.
+Step 0 (17:59Z) - READ: the rules, round 8 whole, round 7's head, RENDER_API 6, 8, 9
 and 13, the requests core-22, core-23 (with the lead's ruling), vfx-17, the critic's items 1, 2, 9, 15, STATUS 1-14. NOTHING
 OF MINE IS QUEUED OR UNCOMMITTED; src/render/core is clean in the tree. NEXT: item 1 - read the meter, the far gain, the
 renderer's interior path and the resolve; then core-22's dated section (what the code allows) BEFORE building.
