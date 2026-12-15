@@ -28,6 +28,17 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   committed yet). What t2 still shows: the game's chase at +10 s by the low sun (qa-drogues; sheet out/screens/ocean/
   splashdown/b6-sheets/terms-chase-low-10s-1f14cb18.png) - only the lap at the hull draws there (a thin line at the
   waterline, gone with hullLap off); but that is after the impact was dropped too.
+- JOB t3 (17:05-17:21Z, pages of 5357f3cc, both halves passed; logs/b6-t3.log). (a) THE SPLASH's TERMS, the impact kept
+  (age 1.005 s at +1 s), the far view at noon, the effects off (crops out/screens/ocean/splashdown/b6-sheets/terms-noon-
+  1.000s-crops-5357f3cc.png): THE FIVE BLOBS ARE THE REBOUND RIM's LACE - impactRimLace alone draws them and nothing else,
+  with it off they are gone; THE FLAT WHITE PATCH AT THE HULL's FOOT IS THE FOOT's CHURN - impactFoot alone: an opaque
+  white ring about 1 m wide with a hard outer edge; the teal ring is the aerated water; the patch alone a pale film with
+  holes. The game at +10 s, 8.0 m from the hull (terms-chase-low-10s-crops-5357f3cc.png): the pale patches with crisp
+  outlines round the capsule are THE IMPACT's PATCH aged to a low coverage (impactPatch alone) - the lace's largest rafts
+  left as islands of flat film. (b) THE POOL ON 5357f3cc (out/screens/second-site/b6-terms/pool-before-after-5357f3cc.png,
+  b5-foam-bcd720b2 | b6-foam-5357f3cc): the flat white sheet GONE, the pool dark water; the smaller pool clean;
+  Madrakah's cliff foot from 100 m and Ka Lae's surf line from 600 m as they were. RESIDUE: a small white patch at the
+  pool's far tip (x ~1,190-1,250, y ~580-600 of foam-kalae-noon-coast-100m.png) - not cured by the shelter there.
 - FINDING 1 - THE "SHEET" PICTURES ARE TWELVE DAYS OLD: out/screens/mission/17-splashdown-splash-plus-{0.2s,1s,3s,10s}-
   chase.png are dated 2026-12-03 (the URL path's run of that day); TODAY's flight through the menu (pages of 32e4dea3)
   wrote out/screens/mission-menu/17-splashdown-*. In today's flight the game's chase camera at its default framing frames
