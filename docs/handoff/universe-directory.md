@@ -28,7 +28,12 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   falls behind in two short passes. The chain on b3f3032c was stopped after its first step. RUNNING: `bash out/scratch/
   universe-directory/f25/chain.sh G2 80270d6b` (the same jobs; f25/G2-chain.log). G2's FIRST STEP: tests/universe ON 80270d6b's
   EXPORT 960 PASSED, 3 SKIPPED, 0 RED (f25/G2-u-summary.log, 15:15-15:19Z; ordinary-contact, kill-between, seat-address in
-  it with their twins). The golden flight next.**
+  it with their twins). THE GOLDEN FLIGHT ON 80270d6b's EXPORT: 38 OF 39, d534fd6218d2189d AT 596,915 STEPS, the one red the
+  tile lines (f25/G2-m-summary.log, 15:23Z). The gate with shared hosts 1-1,000 next. ITEM 4 (-51 way (b)) READ, NOT FLOWN,
+  NOT BUILT: two paths can still refuse a seat the directory took - a seat naming no craft (her own assembly of several craft,
+  its id retired by a dock with another assembly as base, in the gap) and a seat queued in an island its vessel leaves by value
+  in the gap (a queued input is not carried); a craft destroyed in the gap is one answer (the removal unseats and tells her).
+  The dated section of request -51 has it and the cure that would reach both.**
 - **2026-12-15 14:58Z: THE CODE COMMIT IS b3f3032c (items 1, 2 and 3: the bucket lends a step and one pass short is late; THE
   LAW of a restored island, `UniverseHost.flyTo`; -54's `dropQueued`). ITS PROOFS RUNNING ON ITS EXPORT, one job at a time:
   `bash out/scratch/universe-directory/f25/chain.sh G1 b3f3032c` (tests/universe; the golden flight; the gate with shared hosts

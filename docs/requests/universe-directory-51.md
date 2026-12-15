@@ -71,6 +71,26 @@ FOR THE CLIENT (builder 19): your seatSweep.test.ts (harness and rig, each strea
 where the island seats him at every offset, and no offset 'refused'; `OPEN_REFUSED_SEAT_ANN_MOST` then holds nothing - yours to
 restate when you fly it.
 
+## 2026-12-15, universe F25 (the lead's item 4): WHICH PATHS CAN STILL REFUSE A SEAT THE DIRECTORY TOOK - READ FROM THE CODE, NOT FLOWN, NOT BUILT
+After d793d042 a seat names a craft wherever the pilot's vessel has one craft, or a command craft of another's (`seatCraftOf`),
+and the island applies it in the member that holds that craft at the stamp (contact's 0b2e11a2). What can still be refused at
+the stamp, by reading:
+1. A SEAT THAT NAMES NO CRAFT: a vessel of several craft all of the pilot's (her own assembly). Refused when the assembly's id
+   is gone at the stamp: a dock in the gap with ANOTHER assembly that is the dock's base (dock.ts: a base assembly keeps its id
+   and the other's is retired; an assembly docked by a single craft keeps its own), or a break of her assembly in the gap.
+   The directory follows the dock and seats her in the merged vessel; the island holds no seat of hers - TWO ANSWERS. Way (a)
+   reaches it only if such a seat named a craft (her helm craft: the directory does not know which craft holds the helm).
+2. A SEAT QUEUED IN AN ISLAND WHOSE VESSEL LEAVES IT IN THE GAP (a merge or a hand-over by value): the queued `seat` input is
+   the island's queue, and it is not carried with the vessel (a hand-over carries the seats the island holds, `seatsOf`, and
+   an input for a vessel still on its way in, `movingIn`; not an input already queued in the island it leaves). The
+   directory has her aboard the row wherever it went - TWO ANSWERS. Not flown: whether the directory re-gives the seat there.
+3. A CRAFT DESTROYED IN THE GAP: refused by the island, and the directory's removal of the row unseats her and tells her
+   (`expiry.removeVessel`: `seat` null; the range's notice) - ONE ANSWER, none, told. No fault.
+So way (b) still has two paths (1, 2), each a gap of a round trip at most (the stamp lead). THE CURE THAT REACHES BOTH (not
+built): the host tells the directory when its island refuses a `seat` input at its stamp (the island counts it,
+`InputCounters.refusedAtStamp`; a receipt naming the input would be the island's to give), and the directory undoes the seat
+and says it (`seatResult` not ok, a second time). Next after the round's proofs.
+
 ## Requested change
 ONE ANSWER: when the island refuses a `seat` input (it has a receipt: `accepted: false`, 'No vessel'), the directory does not keep
 the pilot seated - either (a) THE SEAT FOLLOWS THE CRAFT: the island (contact-docking-22) seats the account in the member that holds
