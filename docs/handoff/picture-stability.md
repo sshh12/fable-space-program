@@ -2,7 +2,20 @@
 
 ## ROUND 5 (builder of round 5, 2026-12-15; the lead's list: the cabin by day, the aim by night on, the readback's cadence, the sunset splashdown)
 
-STATE (the newest line is the truth): step 4 (08:06Z; first written 08:10Z without asking the clock - a second time
+STATE (the newest line is the truth): step 5 (08:17Z) - ITEM 3 FLOWN AND MADE THE DEFAULT (b523853d). j3 (class
+gpu-quiet, 08:12-08:14Z, 1 passed; pages of 1a68c8f2; log out/scratch/picture-stability-5/logs/j3-perf.log;
+core.perf.spec.ts, the ballast 7.0 ms, each A/B off/on/off/on on one page): THE TONEMAP + EXPOSURE LINE p99, BEFORE
+(every frame at once) | AFTER (every 3, mapped 2 late): 0.060 / 0.060 | 0.059 / 0.059 ms - BOTH UNDER THE 0.2 ms LINE;
+every 3 alone 0.059-0.060 | 0.060; mapped 2 late alone 0.060 | 0.060; the readback off 0.059 | on 0.060; the passes
+p50/p99: histogram 0.017/0.018, tonemap 0.041/0.042 in every arm; core total 0.631-0.636 of 3.0. THE EXCESS OF ROUNDS
+2 AND 3 (0.31 ms, measured in class gpu) IS NOT THERE ON A QUIET MACHINE: it was the machine's load, not the meter.
+The cadence meets the line (and so does reading every frame); by the lead's word it is now the live loop's default
+(METER_READBACK_DEFAULT every 3, mapDelay 2; METER_READBACK_EXACT every 1, mapDelay 0 in deterministic mode: the
+references' metering unchanged). The one-second EV change on recorded flights (cadence5.ts): f-sunrise-moon 2.676 ->
+2.686 / -0.029 -> -0.044, the exposure within 0.098 EV frame by frame; e-plume-night (round 3's and j2's) unchanged to
+0.001, within 0.092; the cabin's sunrise (j1) +0.211 -> +0.209, within 0.021 - round 4's bound (0.05 / 0.15) holds.
+Unit suite on b523853d's export: 30 files, 312 of 312 (unit-b523853d.log). j4 queued (gpu, 08:17Z).
+Step 4 (08:06Z; first written 08:10Z without asking the clock - a second time
 slip, corrected) - ITEM 2's NIGHT FLOWN (j2, class gpu, 07:59-08:06Z, 2 passed;
 pages of 3445176d, which hold 9947b3c1; log out/scratch/picture-stability-5/logs/j2-night.log; pictures
 out/screens/picture-stability-5/j2-night/). THE AIM MOVES NOTHING AT A NIGHT LAUNCH, BY CONSTRUCTION: the plume tells
@@ -82,6 +95,9 @@ cabin's new rule is written as rule 9 in both.
   the three cabin checkpoints' recorded inputs (fixtures/cabinRecords.json, round 3's record) and 400 made-up cabins.
 - ITEM 2 (9947b3c1): the stage `meterEmitterAim` on in the game. It acts only on an emitter whose region the meter
   measures (EmissiveHint.region: today vfx/plasma.ts's sheath alone) and by night only.
+- ITEM 3 (b523853d): post/exposureMeter.ts METER_READBACK_DEFAULT { on, every 3, mapDelay 2 } in the live loop,
+  METER_READBACK_EXACT { on, every 1, mapDelay 0 } in deterministic mode (a frame-exact capture: the references'
+  metering as before). `__core.setMeterReadback` still sets the live knobs for a measurement.
 - Specs: tests/browser/render-core/cabinTenth.spec.ts (the three cabin checkpoints, rule 9 off | on on one load, the
   pre-exposed luminance by box from the resolved HDR image); pictureStability.spec.ts k5-cabin-sunrise, c5-plume-night,
   lookPairs and whiteDiagnosis left on look 4; core.perf.spec.ts CORE_PERF_AB knobs joined by '+' as one arm.
