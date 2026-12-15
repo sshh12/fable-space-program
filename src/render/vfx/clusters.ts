@@ -194,8 +194,15 @@ function finishCluster(c: PlumeCluster, geometry: NozzleGeometry, visibleFractio
   c.coneSlope = slope;
 }
 
+/**
+ * The seconds since an engine was cut, as the drawing is to age its residual flame: given the part, the module's index
+ * and the age the module states (`shutdownAge`, -1 while it runs). The effects pass the universe's seconds
+ * (actuation.ts `ShutdownClock`); without it the stated age is used.
+ */
+export type ShutdownAgeOf = (part: PartSnapshot, moduleIndex: number, stated: number) => number;
+
 /** All exhaust jets of one vessel: engine clusters first, then firing RCS thrusters. */
-export function gatherPlumeClusters(defs: DefLibrary, data: VfxData, vessel: VesselSnapshot, exposure = 0): PlumeCluster[] {
+export function gatherPlumeClusters(defs: DefLibrary, data: VfxData, vessel: VesselSnapshot, exposure = 0, shutdownAgeOf?: ShutdownAgeOf): PlumeCluster[] {
   // What is visible depends on the exposure: 0.002 in the pre-exposed image is the cut-off.
   const fractionOf = (look: PlumeLookDef): number => (exposure > 0 ? 0.002 / (exposure * Math.max(look.core.luminance, 1)) : DEFAULT_VISIBLE_FRACTION);
   const out: PlumeCluster[] = [];
@@ -218,7 +225,8 @@ export function gatherPlumeClusters(defs: DefLibrary, data: VfxData, vessel: Ves
       if (state.type === 'engine' && isEngine(mdef)) {
         const look = data.plumes[mdef.plume];
         if (!look) continue;
-        const es = engineEmissionState(look, state as EngineState);
+        const engine = state as EngineState;
+        const es = engineEmissionState(look, shutdownAgeOf ? { ...engine, shutdownAge: shutdownAgeOf(part, mi, engine.shutdownAge) } : engine);
         if (es.throttle <= 0 && es.residual <= 0) continue;
         const likeEngines = `${mdef.plume}|${part.def}|${mi}`;
         const groupKey = severalCraft ? `${craftIdOf(vessel, part)}|${likeEngines}` : likeEngines;

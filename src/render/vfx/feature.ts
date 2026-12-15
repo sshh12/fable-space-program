@@ -14,7 +14,8 @@ import { coreOf, MAX_LIGHTS, sunVisibilityAt } from '@/render/core';
 import { StableLightChoice } from './lightChoice';
 import { VFX_QUALITY } from './quality';
 import { ChuteSystem } from './chutes';
-import { gatherPlumeClusters, type PlumeCluster } from './clusters';
+import { appliesForce, drawnPlumeClusters, ShutdownClock, statesWouldDraw } from './actuation';
+import type { PlumeCluster } from './clusters';
 import { G, PROBE_FOCUS, PROBE_PAD, VfxCommon } from './common';
 import { loadVfxData, type VfxData } from './data';
 import { EffectDirector } from './director';
@@ -218,6 +219,8 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
   let myLights: LocalLight[] = [];
   /** The frame's lights from the effects, chosen with a memory (round picture-stability 3, B11 at night). */
   const lightChoice = new StableLightChoice();
+  /** The universe's seconds since each engine in view was cut (actuation.ts; request vfx-15 point 2). */
+  const shutdowns = new ShutdownClock();
   /** The measure's switch (VfxDebug.setLightMemory): off = the choice as it was before round 3. */
   let lightMemory = true;
   let dom: DomainFrame | null = null;
@@ -419,6 +422,7 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
   const dropScene = (): void => {
     domain.clear();
     lightChoice.clear();
+    shutdowns.clear();
     dom = null;
     dropDomainThings();
     dust.clear();
@@ -482,27 +486,25 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
       if (frame.animate) noiseTime += simDt;
       const candidates: LightCandidate[] = [];
 
-      // ---- plume clusters of every vessel with something burning
+      // ---- plume clusters of every vessel with something burning - A PLUME IS DRAWN ONLY WHILE THE SIMULATION APPLIES
+      // ITS FORCE (actuation.ts, request vfx-15): nothing of a vessel on rails, whatever its module states read; a
+      // residual flame aged by the universe's seconds since the cut. Everything else of an engine (its light, the
+      // meter's hint, the trail it feeds, the pad's cloud, the dust it raises) follows these clusters.
       placed = [];
+      shutdowns.begin(snap.ut);
+      let held = 0;
       for (const vessel of snap.vessels) {
         // (A vessel that is not presentable is not drawn by the vessel feature, src/core/access/presentable.ts: nothing of it is drawn here either.)
         if (!isPresentableVessel(ctx.defs, vessel)) continue;
-        let burning = false;
-        for (const part of vessel.parts) {
-          for (const m of part.modules) {
-            if (m.type === 'engine' ? m.throttleActual > 0 || m.shutdownAge >= 0 : m.type === 'rcs' && m.enabled) {
-              burning = true;
-              break;
-            }
-          }
-          if (burning) break;
-        }
-        if (!burning) continue;
-        for (const cluster of gatherPlumeClusters(ctx.defs, data, vessel, frame.exposure)) {
+        shutdowns.observe(vessel);
+        if (!appliesForce(vessel) && statesWouldDraw(vessel, data.rcs.minLevel)) held++;
+        for (const cluster of drawnPlumeClusters(ctx.defs, data, vessel, frame.exposure, shutdowns)) {
           const pc = placeCluster(frame, cluster);
           if (pc) placed.push(pc);
         }
       }
+      shutdowns.end();
+      stats.railsHeld = held;
       plumes.update(placed, noiseTime, frame);
       common.setProbe(PROBE_PAD, smoke.update(frame, placed, effectTime, simDt));
       plasma.update(frame, effectTime, noiseTime);
