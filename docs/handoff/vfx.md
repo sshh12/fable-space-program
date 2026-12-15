@@ -2,6 +2,25 @@
 
 ## ROUND 3 STATE (2026-12-15; read first, the first lines are always true)
 
+- (16:47Z) ITEM 1: WHY THE FLIGHT SHOWS NO DUST - FOUND (job vfx-r3-diag1, class gpu-shared, 16:42-16:44Z, log
+  out/scratch/vfx/logs/r3-diag1.log, pictures out/screens/vfx/dev/r3-diag-*.png; pages of HEAD 89567efd, which hold
+  every commit of mine - nothing of mine in src since b3df5e47). THE EFFECTS DRAW THE SHEET AND THE GRAINS AT EVERY
+  MOMENT, LIVE AND HELD ALIKE: the game's own page at qa-lunar-surface (the real sim, the mission's lander, the chase
+  camera), the descent engine on: plume instances 1, dust sheets 1, 1,900-2,500 grains alive on the ground at the lever's
+  12 %, through 3, 10 and 30 m; HELD by the pause (the picture stop's hold) the same counts and the same picture (frozen,
+  not gone). The FakeSim hover of the image gate's kind (10 m, 15 %): the same, live and paused. SO IT IS NOT the
+  picture stop, NOT the throttle (the old height law reached 110 exit radii, 93 m, for this engine), NOT the craft
+  (the mission's lander is the gate's): IT IS THE LOOK - what is drawn is too thin to be seen: a depth of at most 1.6 x
+  strength^1.6 at the scoured spot's edge, a column falling as (r0 / r)^1.5 / (1 + (r / 10 r0)^2), the veil capped at
+  ONE HALF on any line of sight, the reach shrinking as the height falls (40 inner radii, the inner radius 0.35 h) -
+  faint radial lines on the ground at 3 m, nothing to see at 10 and 30 m (r3-diag-moon-30pc-3m-held.png,
+  -10m-live.png). THE GATE's lunar-touchdown REFERENCE SHOWS THE SAME - no dust to see under the lander (I looked:
+  data/baselines/lunar-touchdown.png, cropped out/scratch/vfx/crop-gate-lunar.png); the lead's premise that it has dust
+  is not borne out. Two more facts: the HUD's THR is the LEVER - the mission's "12 %" is 20.7 % of thrust (41.5 kN; the
+  engine's least throttle is 10 %); and the plume of plume.methalox-lander (core 350 cd/m^2, vacuum gain 0.003) is not
+  to be seen by day from the chase camera - as Apollo's was not (the lead: do not invent a flame). THE CURE IS THE
+  SHEET BY THE FILMS (written, uncommitted, below at 16:41Z). NEXT: the cpu checks of my working tree, then a WIP
+  flight (the strip, the game at 3/10/30 m; the entry's wake in the vfx lab before | after).
 - (16:41Z) STILL QUEUED: vfx-r3-diag1 (behind the lead's gpu-quiet lead-sea5-q1). A RULE SLIP, REFUSED: at 16:39Z I ran a
   `node -e` that would have written src/render/vfx/data.ts (two string replacements: the reentry light's new field);
   the permission system refused it, rightly (the lead's rule: tracked files by the Edit and Write tools only); the same
