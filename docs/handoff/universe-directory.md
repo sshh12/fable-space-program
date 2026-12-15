@@ -20,6 +20,21 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F22 (2026-12-15): PROTOCOL 11's UNIVERSE HALF (REQUEST -49: C THE BOUND IN COST, A `ahead`, B THE RATE CHANGE's LEAD), SEED 1696, REQUEST -45. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **AT F22's STOP (2026-12-15 08:02Z; context spent). PROOFS ON EACH COMMIT's EXPORT, class cpu, one job at a time (f22/chain.sh):
+  A 1c3705fe - the golden flight 38 of 39, d534fd6218d2189d at 596,915 steps; tests/universe 925 passed, 3 skipped, 0 red;
+  the island gate with shared hosts 1-1,000 0 failed. B 87f85248 - the golden flight the same; THE DEFINITIONS' HASH
+  f50640891f0509e8 (b0f14cee) -> ed96d88cec8544fd (87f85248: `rateChangeLead` 0.4); tests/universe 929 passed, 3 skipped, 0
+  red; the island gate 1-1,000 0 failed; the client's unit line (src/client, tests/unit/client, boundaries; both streams)
+  384 passed, 1 red - tests/unit/client/pending.test.ts as committed (9979c243) asserts the change 30 ticks out ("expected 48
+  to be 30": written for 0.25 s); the client's builder 18 has that file open in the working tree naming 87f85248 - theirs.
+  NOT DONE: item 4, seed 1696 - REPRODUCED ALONE on 87f85248 without shared hosts (f22/t1696.trace): the stage's row
+  `s5~ascent-stage` enters island i2 FROM THE DIRECTORY, handed over with the commit of the reserved copy s7 (and s7~lyra-a) at
+  tick ..920876 - it was not born in i2; its first wrong row is NOT FOUND YET, so no request to contact-docking. Item 5
+  (request -45, way (a)): NOT BUILT. Item 6: the restore lane with shared hosts 501-1,000 NOT FLOWN (`node
+  out/scratch/universe-directory/f22/gate.mjs sr3 --athead 87f85248 --env HOST_RIG_SHARED=1 --env FUZZ_ISLAND_FROM=501 --env
+  FUZZ_ISLAND_RESTORE_SEQUENCES=250 restoreIslands`, then FROM=751). THE NEXT JOBS, IN ORDER: the lead's decision on lead-26
+  (the fit vs the allowance) and then apply f22/c2-fit.diff or its successor; trace canonical-cut's shared-directory flight
+  (B's held finding) before server-persistence-24 part 2 is released; seed 1696; -45; the restore lane.**
 - **B = 87f85248 (THE RATE CHANGE's LEAD; the lead's two contract lines of 2026-12-15 - `time.rateChangeLead` 0.4 s with its
   reason, `UNIVERSE_RULE_TIMERS['time.rateChangeLead']` 'upTime' - TAKEN INTO B's COMMIT). WHAT A CLIENT SEES CHANGE: NOTHING
   YET - the lead is read only by a directory told it is a shared universe's (`UniverseDeps.shared`), and NO DIRECTORY STATES
