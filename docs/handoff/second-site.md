@@ -6,12 +6,24 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 
 ## STATE OF BUILDER 5 (round terrain-sea 5, from 2026-12-15 11:14Z; read first, the first lines are always true)
 
-- NOW (11:16Z): reading. The lead's list in order: (1) the splashdown's water on the INTEGRATED splash (the crown
-  spec's scene: why the lab and the integrated splash disagree, the impact's foam by the law, the rebound as water;
-  sheets sunset and noon); (2) Madrakah's cliff foot (a mask of where the run-up fires at 100 m / 600 m / 2 km, why
-  nothing shows, the cure); (3) the ceiling's 0.07 ms attributed by bisecting the pages under the old ocean; (4) the
-  Ka Lae pool's enclosure test put back and flown as a pair; (5) B20's caster-bias pair; (6) terrain-render-13 by
-  builder 4's design. Paths clean at the start (last code commit 5964fe17). No job of mine queued or running.
+- NOW (11:30Z): commit 40a0d6a6 (measures only, no picture changes: the impacts in the ocean's debug state, measuring
+  views `impact` 13 and `wall` 14, tests/browser/ocean/splashdown.spec.ts = the crown spec's scene with the ocean's
+  measures, second-site.spec group `wallmask`); page loaded on the tree first (job b5-c1, gpu-shared, worktree: no
+  error). QUEUED, one after the other, class gpu-shared: d1 = `bash out/scratch/second-site/b5/d1.sh 40a0d6a6 before`
+  (the splash named: lab | sunset | noon; logs/b5-d1-splash-before.log; pictures out/screens/second-site/b5-splash-
+  before/), then w1 = `bash out/scratch/second-site/b5/w1.sh 40a0d6a6` (Madrakah's run-up mask at 100 m / 600 m / 2 km;
+  logs/b5-w1-wallmask.log; out/screens/second-site/b5-wall-40a0d6a6/). READ SO FAR (code, before the log): the lab's
+  float is held at its draft and scaled by its stated 2.6 m; the integrated capsule plunges and its impact is scaled by
+  `hullRadius` = the sphere about the vessel's ORIGIN holding its parts (the capsule: up to 3.8 m against a hull of 2 m
+  radius); the rebound is a Gaussian 0.5 R0 high OVER the centre (over a sunk capsule: the dome) and the impact's foam a
+  0.85 plateau with a thick disc to 0.8 of its reach in the first second (the flat sheet) - the same rule the lab draws
+  under its float, seen from 25 m at 7 degrees. To be confirmed by d1's log.
+- THE LEAD's ORDER (11:16Z, amended 11:27Z): (1) the splashdown's water on the INTEGRATED splash; (2) Madrakah's cliff
+  foot; THEN REQUEST terrain-render-17 (ascent-cloud-deck's terrain busy 34-74 s at the page's start: bisect cfb93dac's
+  parent | cfb93dac | HEAD, cure by a per-frame bound, proof three loads before | after and the checkpoint exact three
+  times); (3) the ceiling's 0.07 ms attributed; (4) the Ka Lae pool; (5) B20's caster bias; (6) terrain-render-13 by
+  builder 4's design; then request terrain-render-16 (a view ahead) designed against item 6's walk, built only if 1-3
+  are done. Paths clean at the start (last code commit 5964fe17).
 
 ## STATE OF BUILDER 4 (round terrain-sea 4, from 2026-12-15 05:15Z; read first, the first lines are always true)
 
