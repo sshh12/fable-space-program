@@ -51,13 +51,16 @@ const luma = (c: Rgb): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
  * shoulder's second form (SECOND_FORM; round picture-stability 6, item 1: on a measurement page only, for the lead's
  * eyes). (5 and 6 were round 4's rejected candidates and are not reused.)
  */
-export type Look = 1 | 2 | 3 | 4 | 7;
+export type Look = 1 | 2 | 3 | 4 | 7 | 8 | 9;
 /** The look of the hue-true shoulder (HUE_SHOULDER). */
 export type HueShoulderLook = 4;
 export const isHueShoulderLook = (look: Look): look is HueShoulderLook => look === 4;
 /** The look of the shoulder's second form (SECOND_FORM). */
 export type SecondFormLook = 7;
 export const isSecondFormLook = (look: Look): look is SecondFormLook => look === 7;
+/** The looks of the per-channel shoulder with the hue put back (HUE_KEEP; 9 is 8 at hueKeep 0.5, the sheets' variant). */
+export type HueKeepLook = 8 | 9;
+export const isHueKeepLook = (look: Look): look is HueKeepLook => look === 8 || look === 9;
 /**
  * The game's look: LOOK 4, since the lead's acceptance of 2026-12-15 (round picture-stability 4; the sheets of the 33
  * checkpoints under out/screens/picture-stability-4/curve-sheets/): look 3 to the bit while the brightest inset channel
@@ -253,11 +256,77 @@ export const fromOklab = (c: Rgb): [number, number, number] => {
 const GAMUT_SLACK = 1e-4;
 const outOfGamut = (c: Rgb): boolean => Math.max(c[0], c[1], c[2]) > 1 + GAMUT_SLACK || Math.min(c[0], c[1], c[2]) < -GAMUT_SLACK;
 
+/**
+ * THE PER-CHANNEL SHOULDER WITH THE HUE PUT BACK (round picture-stability 6, item 1, the lead's design after look 7; looks 8
+ * and 9, on a measurement page only). Look 7 held a colour's saturation over the knee, and a colour at the display's
+ * gamut edge then had no room left to brighten (the sunset clouds a flat orange slab); look 3's clouds were the best of
+ * the three because a per-channel curve gives up saturation as it gains brightness - what was wrong with look 3 was only
+ * that it clipped and twisted the hue. So:
+ *   - AT AND UNDER THE KNEE (no inset channel over 0.7): look 3 to the bit, as looks 4 and 7.
+ *   - (1) THE SHOULDER ON EACH CHANNEL: every inset channel over the knee follows look 4's grey shoulder
+ *     (`hueShoulderGrey`: C1 with look 2's line at the knee, under 1 everywhere), every one under it look 2's line, then
+ *     AgX's look and outset: the result's lightness and saturation - a colour gives up saturation as fast as it runs
+ *     out of room, no sooner and no later. Every grey is look 4's.
+ *   - (2) THE HUE PUT BACK: that result keeps its OKLab lightness and chroma and takes the OKLab hue of the scene's colour
+ *     as the display shows it at the knee (the colour scaled until its brightest inset channel stands at the knee, through
+ *     look 3 there) - by `hueKeep` of the way (1: wholly; 0: the per-channel result's own hue), the shorter way round;
+ *     where that leaves the display's gamut, chroma alone is taken (`fitSteps` halvings). (The scene's raw hue differs
+ *     from look 3's at the knee by up to 5.5 deg - AgX's own rendering under the knee, which does not move: taken raw,
+ *     the hue would step at the knee.) Nothing twists: an orange goes pale orange and white, a blue pale blue.
+ * Look 8 is hueKeep 1; look 9 the same at 0.5 (the lead judges by eye whether a flame may go a little toward yellow).
+ */
+export interface HueKeep {
+  knee: number;
+  power: number;
+  /** How much of the way back to the knee colour's hue: 1 wholly, 0 the per-channel result's own. */
+  hueKeep: number;
+  fitSteps: number;
+}
+export const HUE_KEEP: Readonly<HueKeep> = { knee: 0.7, power: 0.4, hueKeep: 1, fitSteps: 12 };
+/** Look 9: look 8 at hueKeep 0.5 (the sheets' variant). */
+export const HUE_KEEP_HALF: Readonly<HueKeep> = { ...HUE_KEEP, hueKeep: 0.5 };
+const hueKeepOf = (look: HueKeepLook): Readonly<HueKeep> => (look === 8 ? HUE_KEEP : HUE_KEEP_HALF);
+
 /** AgX with the pass's look: pre-exposed scene-linear sRGB -> display-linear sRGB (before the OETF). */
 export function agxDisplayLinear(c: Rgb, look: Look = DEFAULT_LOOK): [number, number, number] {
   if (isHueShoulderLook(look)) return agxHueShoulder(c, HUE_SHOULDER);
   if (isSecondFormLook(look)) return agxSecondForm(c, SECOND_FORM);
+  if (isHueKeepLook(look)) return agxHueKeep(c, hueKeepOf(look));
   return agxLook(c, look);
+}
+
+/** Looks 8 and 9: look 3 while no inset channel is over the knee; above, the shoulder on each channel and the hue put back. */
+function agxHueKeep(c: Rgb, s: HueKeep): [number, number, number] {
+  const lin0 = mul(AGX_INSET, [Math.max(c[0], 0), Math.max(c[1], 0), Math.max(c[2], 0)]);
+  const m = Math.max(lin0[0], lin0[1], lin0[2]);
+  if (m <= s.knee) return agxLook(c, 3);
+  const grey: HueShoulder = { knee: s.knee, power: s.power, desaturate: 2 };
+  const p = agxLookAndOutset(lin0.map((x) => (x <= s.knee ? channelCurve(x, 2) : Math.max(hueShoulderGrey(x, grey), 0) ** (1 / AGX_GREY_POWER))));
+  if (!(s.hueKeep > 0)) return p;
+  const k = agxLookAndOutset(lin0.map((x) => channelCurve(x * (s.knee / m), 2)));
+  const lp = toOklab(p);
+  const lk = toOklab(k);
+  const chroma = Math.hypot(lp[1], lp[2]);
+  if (chroma < 1e-9 || Math.hypot(lk[1], lk[2]) < 1e-9) return p;
+  const hp = Math.atan2(lp[2], lp[1]);
+  let d = Math.atan2(lk[2], lk[1]) - hp;
+  if (d > Math.PI) d -= 2 * Math.PI;
+  else if (d < -Math.PI) d += 2 * Math.PI;
+  const h = hp + d * s.hueKeep;
+  const a = chroma * Math.cos(h);
+  const b = chroma * Math.sin(h);
+  let o = fromOklab([lp[0], a, b]);
+  if (outOfGamut(o)) {
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < s.fitSteps; i++) {
+      const mid = 0.5 * (lo + hi);
+      if (outOfGamut(fromOklab([lp[0], a * mid, b * mid]))) hi = mid;
+      else lo = mid;
+    }
+    o = fromOklab([lp[0], a * lo, b * lo]);
+  }
+  return o.map((x) => Math.min(Math.max(x, 0), 1)) as [number, number, number];
 }
 
 /** The shoulder's second form: look 3 while the brightest inset channel is at or under the knee, the form above. */
@@ -605,17 +674,8 @@ fn camLook2(lin: vec3f) -> vec3f {
   v = mix(v, pow(max(camGrey, vec3f(0.0)), vec3f(${f(1 / AGX_GREY_POWER)})), camMix);
 ${held}`;
   if (look === 3) return text.replace(from, toPer).replace(agxHead, helper + agxHead);
-  if (look === 7) {
-    // Look 7 (SECOND_FORM): look 3's statements as they are, then, over the knee only, the second form's value, which is
-    // display-linear already: agx() returns it (the look and the outset are in it, applied to the knee's colour).
-    const q = SECOND_FORM;
-    const rg = 1 - cameraGrey(q.knee);
-    const secondBlock = `  if (camM > ${f(q.knee)}) {
-    // The shoulder's second form (tonemap.ts, SECOND_FORM): hue and saturation held under the display's white, the path to white in OKLab.
-    return secondForm(lin, camM);
-  }
-`;
-    const secondHelpers = `/// AgX's punchy look and outset on the curve's values, to display-linear (the tail of agx(); tonemap.ts, look 7).
+  // AgX's tail and OKLab, for looks 7, 8 and 9 (the text look 7 was flown with).
+  const oklabHelpers = `/// AgX's punchy look and outset on the curve's values, to display-linear (the tail of agx(); tonemap.ts, look 7).
 fn agxTail(c: vec3f) -> vec3f {
   let outset = mat3x3f(1.19687900512017, -0.0528968517574562, -0.0529716355144438,
                        -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
@@ -636,7 +696,58 @@ fn fromOklab(c: vec3f) -> vec3f {
   return mat3x3f(4.0767416621, -1.2684380046, -0.0041960863, -3.3077115913, 2.6097574011, -0.7034186147, 0.2309699292, -0.3413193965, 1.707614701) * (lms * lms * lms);
 }
 fn outOfGamut(c: vec3f) -> bool { return max(c.r, max(c.g, c.b)) > ${1 + GAMUT_SLACK} || min(c.r, min(c.g, c.b)) < ${-GAMUT_SLACK}; }
-/// The shoulder's second form over the knee (tonemap.ts, SECOND_FORM), display-linear: 'lin' on the inset primaries, 'm' its largest.
+`;
+  if (look === 8 || look === 9) {
+    // Looks 8 and 9 (HUE_KEEP): look 3's statements as they are, then, over the knee only, the per-channel shoulder with the
+    // hue put back, display-linear: agx() returns it.
+    const q = hueKeepOf(look);
+    const rg = 1 - cameraGrey(q.knee);
+    const keepBlock = `  if (camM > ${f(q.knee)}) {
+    // The shoulder on each channel with the hue put back (tonemap.ts, HUE_KEEP).
+    return hueKeepForm(lin, camM);
+  }
+`;
+    const keepHelpers = `${oklabHelpers}/// The shoulder on each channel with the hue put back over the knee (tonemap.ts, HUE_KEEP, hueKeep ${q.hueKeep}), display-linear.
+fn hueKeepForm(lin: vec3f, m: f32) -> vec3f {
+  // (1) Each inset channel: look 4's grey shoulder over the knee, look 2's line under it; then AgX's look and outset.
+  let dGrey = vec3f(1.0) - ${f(rg)} * pow(vec3f(1.0) + max(lin - vec3f(${f(q.knee)}), vec3f(0.0)) * ${f(CAMERA_GAIN / (q.power * rg))}, vec3f(${f(-q.power)}));
+  let pc = agxTail(select(camLook2(lin), pow(max(dGrey, vec3f(0.0)), vec3f(${f(1 / AGX_GREY_POWER)})), lin > vec3f(${f(q.knee)})));
+  // (2) Its OKLab lightness and chroma, the hue of the scene's colour as the display shows it at the knee.
+  let lp = toOklab(pc);
+  let lk = toOklab(agxTail(camLook2(lin * (${f(q.knee)} / m))));
+  let chroma = length(lp.yz);
+  if (chroma < 1e-9 || length(lk.yz) < 1e-9) { return pc; }
+  let hp = atan2(lp.z, lp.y);
+  var d = atan2(lk.z, lk.y) - hp;
+  if (d > 3.141592654) { d -= 6.283185307; } else if (d < -3.141592654) { d += 6.283185307; }
+  let h = hp + d * ${f(q.hueKeep)};
+  let ab = chroma * vec2f(cos(h), sin(h));
+  var o = fromOklab(vec3f(lp.x, ab));
+  if (outOfGamut(o)) {
+    var lo = 0.0;
+    var hi = 1.0;
+    for (var i = 0; i < ${q.fitSteps}; i++) {
+      let mid = 0.5 * (lo + hi);
+      if (outOfGamut(fromOklab(vec3f(lp.x, ab * mid)))) { hi = mid; } else { lo = mid; }
+    }
+    o = fromOklab(vec3f(lp.x, ab * lo));
+  }
+  return clamp(o, vec3f(0.0), vec3f(1.0));
+}
+`;
+    return text.replace(from, toPer + keepBlock).replace(agxHead, helper + keepHelpers + agxHead);
+  }
+  if (look === 7) {
+    // Look 7 (SECOND_FORM): look 3's statements as they are, then, over the knee only, the second form's value, which is
+    // display-linear already: agx() returns it (the look and the outset are in it, applied to the knee's colour).
+    const q = SECOND_FORM;
+    const rg = 1 - cameraGrey(q.knee);
+    const secondBlock = `  if (camM > ${f(q.knee)}) {
+    // The shoulder's second form (tonemap.ts, SECOND_FORM): hue and saturation held under the display's white, the path to white in OKLab.
+    return secondForm(lin, camM);
+  }
+`;
+    const secondHelpers = `${oklabHelpers}/// The shoulder's second form over the knee (tonemap.ts, SECOND_FORM), display-linear: 'lin' on the inset primaries, 'm' its largest.
 fn secondForm(lin: vec3f, m: f32) -> vec3f {
   // (a) The knee's colour (look 2 there), every channel by one factor: the grey's shoulder put on its brightest display channel.
   let k = agxTail(camLook2(lin * (${f(q.knee)} / m)));

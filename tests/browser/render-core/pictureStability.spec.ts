@@ -801,8 +801,9 @@ test('f-sunrise-moon: an orbital sunrise over the Moon, from before the limb to 
  */
 // (An entry `<look>+aim` captures that look with rule 7's aim by night on - item 3, the core's stage meterEmitterAim; an
 // entry without it, with the aim off. Round 5: the aim is on in the game, so `4+aim` is the game's and `4` the A/B's arm.)
-// (Round 6: look 7, the shoulder's second form, on the measurement handle.)
-const PAIR_LOOKS = (process.env['CURVE_LOOKS'] ?? '3,4').split(',').map((s) => s.trim()).filter((s) => /^[1-47](\+aim)?$/.test(s));
+// (Round 6: looks 7, 8 and 9 - the shoulder's second form, the per-channel shoulder with the hue put back at hueKeep 1
+// and 0.5 - on the measurement handle.)
+const PAIR_LOOKS = (process.env['CURVE_LOOKS'] ?? '3,4').split(',').map((s) => s.trim()).filter((s) => /^[1-46-9](\+aim)?$/.test(s));
 async function setLook(page: Page, look: number): Promise<void> {
   await page.evaluate((l) => (globalThis as unknown as { __core: { setLook(l: number): void } }).__core.setLook(l), look);
 }

@@ -32,6 +32,8 @@ const only = list(process.env['CURVE_ONLY']);
 const GAME = Number(process.env['CURVE_GAME'] ?? 4);
 const NEW = Number(process.env['CURVE_NEW'] ?? 7);
 const BEFORE = process.env['CURVE_BEFORE'] === 'none' ? null : Number(process.env['CURVE_BEFORE'] ?? 3);
+/** CURVE_ALSO=a,b: further looks captured on the same load for the sheets (round 6: 9, look 8 at hueKeep 0.5). */
+const ALSO = list(process.env['CURVE_ALSO']).map(Number).filter((l) => l > 0);
 const OUT = path.join(repoRoot, 'out', 'screens', process.env['CURVE_ROUND'] ?? 'picture-stability-6', 'curve');
 /** The knee's level for a grey (tonemap.ts: 0.7 pre-exposed, 217.0) and the thresholds of the measure. */
 const UNDER = [215, 216, 217];
@@ -89,7 +91,7 @@ for (const name of names) {
     await runBaselineSteps(page, entry.setup ?? [], 180_000);
     const reference = fs.readFileSync(path.join(repoRoot, manifest.dir, entry.file!));
     const setLook = (look: number): Promise<void> => page.evaluate((l) => (globalThis as unknown as { __core: { setLook(l: number): void } }).__core.setLook(l), look);
-    const looks = [GAME, NEW, ...(BEFORE === null ? [] : [BEFORE])];
+    const looks = [GAME, NEW, ...(BEFORE === null ? [] : [BEFORE]), ...ALSO];
     const out: Record<string, unknown> = { name, exact: entry.exact === true, looks };
     for (const look of looks) {
       await setLook(look);
