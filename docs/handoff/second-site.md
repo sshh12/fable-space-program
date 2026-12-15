@@ -40,8 +40,19 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   ceiling on today's tree (builder 2's g3 read 0.715 on 2d62ea15, under load): +0.07 ms came from outside the ocean or
   from the machine, not attributed. WHY j8 RAN THE WRONG SPEC: at.mjs runs Playwright through a shell that joins the
   arguments unquoted, so `-g "GPU budget"` was `-g GPU` plus a file filter `budget`; k1 greps `ocean.GPU.budget`.
-- ITEM 2 READY: k2 (splash pair at +0.2/+1/+3/+6/+10 s, B20 on dd5e7a3a; class gpu) and k3 (exact + pops; gpu-shared) =
-  builder 3's j6 split under 20 min (`out/scratch/second-site/b4/k2.sh`, `k3.sh`); splash.spec takes +6 s (e2e98f7f).
+- ITEM 2, JOB b4-k2 (class gpu, 07:10-07:2xZ, `logs/b4-k2-splash-b20.log`): THE SPLASHDOWN'S SHEET (for the lead's eyes)
+  `out/screens/second-site/b4-splash-sheet.png` (+0.2 / +1 / +3 / +6 s; left 254be65b's ocean, right f5baee34 = builder
+  3's cure 19c98964 + this round's lace rule for thick foam; single pictures in `b4-splash-{before,after}/`). Looked at:
+  before - flat white ovals on the open sea and flat white blobs round the capsule to +3 s; after - no white oval on the
+  open sea at +0.2 / +1 s (one small white whitecap at +6 s, right), a thin lace ring about the hull at +1 s, white
+  streaks at +3 s, nearly nothing at +6 s. SPLASH.SPEC RED ON THE AFTER ARM: the foam in front of the float at +1 s
+  0.271 against its line "> 0.3" (before 0.711); +3 s 0.059, +6 s 0.013, +10 s 0.000. NOT loosened: the lead's to judge
+  from the sheet (is the impact's churn now too little?). B20 NAMED (`out/screens/second-site/b4-b20-crops.png`, crops
+  of `b3-b20-f5baee34/`): the speckled shadows in the lee of the ridges on `lunar-orbit-low-sun` are THE TERRAIN'S OWN
+  CASTERS IN THE CORE'S SUN CASCADES - with the terrain's casting off they are gone (21,137 px differ, over the lower
+  half), with the core's contact shadow off nothing changes there (968 px elsewhere, x 2-808). Mine (the casters) until
+  shown otherwise: whether the caster's bias (terrain) or the receiver's lookup (core) makes them speckle is the next
+  pair (the terrain's caster slope bias raised); no request to core.
 - ITEM 3 WRITTEN, NOT COMMITTED (waits for the ocean unit suite, which may not run beside a gpu-quiet job): src/render/
   ocean foamMap.ts, shaders/surfaceWgsl.ts, oceanFeature.ts; spec second-site.spec.ts. FOUND: BUILDER 3's 10 s SEQUENCE
   COULD NOT SHOW A WHITECAP AGE - every frame-exact picture ran the ocean's resetTemporal (the foam map started anew
