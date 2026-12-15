@@ -6,6 +6,24 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 20 (2026-12-15): THE PACKAGE's LINES UNDER THE COMPARISON's LAW ON A COMMIT, FINDING 2 ON THE ISLAND's COMMIT, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 13:31Z STOP (context spent). fca6bf4b's UNIT SUITE ON ITS EXPORT (`b20/logs/unit-{stated,compact}-fca6bf4b.log`): 48 FILES,
+  402 PASSED, 2 SKIPPED, 3 RED, EACH STREAM - A LINE BROKEN BY MY COMMIT, said: cruise.test's two commands answered "applied" and
+  then "The craft left its island before the command was applied" (the craft gone to the cruise: THE SERVER's WORD TRUE), and
+  relaunch.test (5 resyncs, "an own command differs: own sas stamped 112624036049", UNEXPLAINED 0). THE CAUSE IS MINE: ruling
+  3(c) as built in fca6bf4b (`PredictingReplica.ownAnswerDiffers`, `NetSession.commandResult`) judges the server's word THE
+  MOMENT IT ARRIVES, while the replica has not yet heard what made the server's island not apply it (the craft leaving the
+  island): its own outcome is not settled, so it keeps a command the server truly never applied and asks for the island. THE
+  CURE (next, first): judge at the SETTLED stamp - at the word, mark the entry; in `advance`, once no replay is pending and the
+  stream has passed the stamp (`heard >= late ?? stamp`), take it out as before where the replica's island did not apply it, and
+  count + ask only where it still did; then fly cruise, relaunch and commandAddress (undock every 5: universe-directory-54's
+  false word must still be counted). My proof chain was STOPPED by me after the unit suite (rig, red-before and ticks NOT FLOWN).
+  NEXT, IN ORDER: (1) the 3(c) cure above, then `bash out/scratch/netcode-client/b20/proof.sh <sha> unit rig red` (one gated job
+  at a time; `red` lays the case over 2803e142, the parent of 0b2e11a2); (2) F9 (compact: Bob's own rcs(false) stamped ..905177,
+  refused by his replica before it held the merge and never applied again - `b20/probes/dockCmds.test.ts` with -t "every 7",
+  NET_CONTACT=compact,withhold: find why the replay after the merge does not re-apply it); (3) `bash
+  out/scratch/netcode-client/b20/proof.sh <sha> ticks` and the lines (`b19/lines.sh <sha> flights rig rigdock`) on the cured
+  commit - every unexplained tick of item 1 was F8's kind and should read 0; (4) item 3's untraced findings: F2, F4/F5, F3, the
+  82.3 m; (5) finding 11; (6) the browser batch.
 - 13:24Z ITEM 1 DONE ON acf72049's EXPORT (`b20/lines-acf72049.out`, logs `b19/logs/*-acf72049.log`), OLD (builder 18 on 9979c243,
   the old comparison) | NEW (the law): THE UNIT SUITE stated 388/2 skipped | 396/2, compact 388 | 396 - green; THE RIG's DOCKING
   CASES 3 files green | 2 RED each stream (F7 on the rig `i1@112588898564`, relaunch `i4@112624183840` seat throttle: F8's kind;
