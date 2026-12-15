@@ -43,7 +43,7 @@ ${sceneBindings}
 @group(2) @binding(2) var oceanDisp: texture_2d_array<f32>;
 @group(2) @binding(3) var oceanDispPrev: texture_2d_array<f32>;
 @group(2) @binding(4) var oceanDeriv: texture_2d_array<f32>;
-@group(2) @binding(5) var oceanFoam: texture_2d_array<f32>;   // the foam map (foamMap.ts): r = breaker, g = what it left
+@group(2) @binding(5) var oceanFoam: texture_2d_array<f32>;   // the foam map (foamMap.ts): r = breaker, g = what it left, b = the roller
 @group(2) @binding(6) var oceanWake: texture_2d<f32>;
 @group(2) @binding(7) var oceanSampler: sampler;   // trilinear, repeat, 4x anisotropic
 @group(2) @binding(8) var oceanField: texture_2d<f32>; // roughness field of brdf_water, baked over the near field (fieldWgsl.ts)
@@ -93,6 +93,15 @@ const OCEAN_SURF_DRIFT_MPS = 1.2;
 const OCEAN_SURF_FILMY = 0.7;
 // - the mean of what a bore leaves (boreLeft below, over its phase): what a pixel that does not resolve the bores sees.
 const OCEAN_BORE_MEAN = 0.255;
+// THE WHITECAPS' ROLLER (round terrain-sea 4; foamMap.ts FOAM_ROLLER_SIGMA): a band of about a metre on the crest line,
+// its thickness faded to the lace's mean where the pixel's footprint grows from the first to the second of these (m).
+const OCEAN_ROLLER_SEEN_M = vec2f(0.5, 2.0);
+// THE SWELL AGAINST A STEEP ROCK FACE over deep water (round terrain-sea 4): the band (m of horizontal way from the face)
+// where the run-up's foam lies, the width next to the face where it is thick when a crest arrives, and the height (m)
+// over sea level the face lets the run-up carry before it breaks into white.
+const OCEAN_WALL_BAND_M = 6.0;
+const OCEAN_WALL_THICK_M = 1.5;
+const OCEAN_WALL_CARRY_M = 0.1;
 
 /// Vertical water depth (m, below sea level) of the opaque surface seen at screen uv 'uv' with reversed depth
 /// 'd' along the ray of a water point at eye distance 'waterDist'; OCEAN_DEEP where it says nothing (sky,
@@ -359,7 +368,7 @@ fn oceanBedBeside(px: vec2i) -> vec3f {
 
 /// The foam map of level 'layer' at texture coordinate uv, reconstructed with a cubic B-spline (four bilinear taps):
 /// a level whose texels are larger than the pixel is magnified into smooth rounded patches, not texel squares.
-fn oceanFoamSample(uv: vec2f, layer: i32) -> vec2f {
+fn oceanFoamSample(uv: vec2f, layer: i32) -> vec3f {
   let st = uv * OCEAN_FOAM_SIZE - 0.5;
   let i = floor(st);
   let f = st - i;
@@ -373,10 +382,10 @@ fn oceanFoamSample(uv: vec2f, layer: i32) -> vec2f {
   let g1 = w2 + w3;
   let h0 = (i - 0.5 + w1 / g0) / OCEAN_FOAM_SIZE;
   let h1 = (i + 1.5 + w3 / g1) / OCEAN_FOAM_SIZE;
-  let a = textureSampleLevel(oceanFoam, linearClamp, vec2f(h0.x, h0.y), layer, 0.0).rg;
-  let b = textureSampleLevel(oceanFoam, linearClamp, vec2f(h1.x, h0.y), layer, 0.0).rg;
-  let c = textureSampleLevel(oceanFoam, linearClamp, vec2f(h0.x, h1.y), layer, 0.0).rg;
-  let d = textureSampleLevel(oceanFoam, linearClamp, vec2f(h1.x, h1.y), layer, 0.0).rg;
+  let a = textureSampleLevel(oceanFoam, linearClamp, vec2f(h0.x, h0.y), layer, 0.0).rgb;
+  let b = textureSampleLevel(oceanFoam, linearClamp, vec2f(h1.x, h0.y), layer, 0.0).rgb;
+  let c = textureSampleLevel(oceanFoam, linearClamp, vec2f(h0.x, h1.y), layer, 0.0).rgb;
+  let d = textureSampleLevel(oceanFoam, linearClamp, vec2f(h1.x, h1.y), layer, 0.0).rgb;
   return g0.y * (g0.x * a + g1.x * b) + g1.y * (g0.x * c + g1.x * d);
 }
 
@@ -913,9 +922,10 @@ struct FsOut {
   var laceShift = vec2f(0.0);   // the lace's drift with the water (lace uv), surf foam only
   var density = 0.0;   // share of the surface covered around the point
   var mapped = 0.0;    // how far the whitecaps are those of the foam map (the rest: the statistical coverage)
+  var wcFilm = 0.0;    // the whitecaps' share of the surface covered that is not their roller: lace, a film of bubbles
   let foamOn = (prof & 2u) == 0u;
   if (detail > 0.0 && foamOn) {
-    var wc = vec2f(0.0);
+    var wc = vec3f(0.0);
     // Finest level first: a finer level overrides the coarser ones by its weight, so once one covers the pixel
     // fully the coarser are not read.
     var rest = 1.0;
@@ -930,7 +940,7 @@ struct FsOut {
       // One bilinear tap; magnified (texels larger than the pixel) and near foam: the B-spline. (Nearly all of the
       // sea holds no foam: the tap says so, and the four of the spline are saved. The spline's faint outermost
       // fringe, beyond where the tap sees anything, is below the density that shows.)
-      var fs = textureSampleLevel(oceanFoam, linearClamp, fuv, l, 0.0).rg;
+      var fs = textureSampleLevel(oceanFoam, linearClamp, fuv, l, 0.0).rgb;
       if (fpTex < lv.z && max(fs.x, fs.y) > 0.002) { fs = oceanFoamSample(fuv, l); }
       wc += fs * (w * rest);
       mapped += w * rest;
@@ -940,10 +950,16 @@ struct FsOut {
     mapped *= detail;
     // Shallow water damps the chop that breaks.
     wc *= oceanTma(1u, seaDepth) * mapped;
-    breaker = wc.x;
+    // THE WHITECAPS BY THE SURF'S LAW (the lead's verdict, round terrain-sea 4: from 100 m and 600 m they were flat
+    // white ovals with a hard outline - the whole breaker, a plateau of the map's r, drawn thick at a density of 0.95).
+    // Thick, opaque foam is the ROLLER alone (foamMap.ts FOAM_ROLLER_SIGMA: the crest line where it breaks now, gone a
+    // quarter second after the crest has passed), faded to its mean where the pixel is wider than such a band
+    // (OCEAN_ROLLER_SEEN_M); what the breaker covers and leaves is lace that keeps its holes (OCEAN_SURF_DENSITY, the
+    // surf's) and is a film of bubbles past the roller (wcFilm, counted into filmy below as the surf's old foam is).
+    breaker = wc.z * (1.0 - smoothstep(OCEAN_ROLLER_SEEN_M.x, OCEAN_ROLLER_SEEN_M.y, fpTex));
     // What a breaker left stays dense and loses AREA as it ages (it tears and shrinks; it does not thin to dust).
-    // (Never quite solid: a breaker is torn water, with holes where the lace is thinnest.)
-    density = min(saturate(wc.x + oceanU.foam.x * smoothstep(0.25, 0.6, wc.y) * (1.0 - wc.x)), 0.95);
+    density = min(saturate(wc.x + oceanU.foam.x * smoothstep(0.25, 0.6, wc.y) * (1.0 - wc.x)), OCEAN_SURF_DENSITY);
+    wcFilm = density * (1.0 - saturate(1.6 * breaker));
   }
   // Surf, where the water is shallower than the swell can stand in:
   //  - bores run shoreward at sqrt(g h) (lines of equal travel time to the shore, a sharp front with the foam it
@@ -960,11 +976,29 @@ struct FsOut {
   // lies level with the sea it passes in patches where the bed stands at or above the water point (the film
   // seaDepth + height is none there); the edge took a film of none for its thinnest and laid flat white over those
   // patches - on Ka Lae's coastal lava flats sheets of it, trees standing in them (wet: from 3 mm of film).
-  if (seaDepth < oceanU.surf.x && detail > 0.0 && foamOn) {
+  // THE SWELL AGAINST ROCK (the lead's verdict on Madrakah, round terrain-sea 4: a cliff that drops into water deeper
+  // than the surf had no white at its foot at all - the surf above needs a shallow bed). Where the eye ray, past the
+  // water point, meets a STEEP face of the bed within OCEAN_WALL_BAND_M of horizontal way (a face the swell runs up and
+  // falls back from), the water there is surf of its own: the swell's run-up against the rock breaks over the
+  // OCEAN_WALL_CARRY_M that the face lets it carry, its thick white only within OCEAN_WALL_THICK_M of the rock, the lace
+  // it leaves carried off the rock by the backwash, in stretches along the face. The way is the ray's: the band is
+  // drawn on the side of a face the eye looks at (the side it can see). Not over a shallow bed: that is the surf's.
+  var wall = 0.0;
+  var wallX = OCEAN_DEEP;
+  if (seabedPix && detail > 0.0 && foamOn && seaDepth > 0.75 * oceanU.surf.x) {
+    let down = -dot(posRel, upR) / max(dist, 1e-6);
+    wallX = max(column + in.height, 0.0) * sqrt(max(1.0 - down * down, 0.0)) / max(down, 1e-3);
+  }
+  let surfHere = (seaDepth < oceanU.surf.x || wallX < OCEAN_WALL_BAND_M) && detail > 0.0 && foamOn;
+  var bedSlope = 0.0;
+  if (surfHere) {
+    bedSlope = oceanBedSlope(vec2i(pix), upR);
+    wall = (1.0 - smoothstep(0.3 * OCEAN_WALL_BAND_M, OCEAN_WALL_BAND_M, wallX)) * smoothstep(1.0, 2.5, bedSlope) * smoothstep(0.75 * oceanU.surf.x, oceanU.surf.x, seaDepth);
+  }
+  if (surfHere && (seaDepth < oceanU.surf.x || wall > 0.0)) {
     let film = seaDepth + in.height;
     let dyn = max(film, 0.0);
     let wet = smoothstep(0.0, 0.003, film);
-    let bedSlope = oceanBedSlope(vec2i(pix), upR);
     let lip = wet * (1.0 - smoothstep(0.0, min(0.025, bedSlope * OCEAN_LIP_BAND_M) + 0.003, dyn));
     let swashFilm = wet * 0.3 * (1.0 - smoothstep(0.0, min(oceanU.shore.x, bedSlope * OCEAN_SWASH_BAND_M) + 0.003, dyn));
     let cu = oceanCascadeUv(0u, in.planeF);
@@ -991,7 +1025,8 @@ struct FsOut {
     // OCEAN_SURF_LIFE_S), gathering into the wind's streaks, then nothing. It fades in over the deepest quarter of the
     // surf's depth (no line along the depth where the surf begins). (Before: fresh white over every stretch of water the
     // crest stood over, and what it left at full density: flat white sheets with the outline of the depth.)
-    let carry = 0.3 * max(seaDepth, 0.0) + 0.12;
+    // (Against a steep face: what the face lets the run-up carry, blended in with the band's weight.)
+    let carry = mix(0.3 * clamp(seaDepth, 0.0, oceanU.surf.x) + 0.12, OCEAN_WALL_CARRY_M, wall);
     let e0 = oceanSwellHeightBack(deltaF, 0.0) - carry;
     let e1 = oceanSwellHeightBack(deltaF, 0.35) - carry;
     let e2 = oceanSwellHeightBack(deltaF, 0.8) - carry;
@@ -1001,9 +1036,11 @@ struct FsOut {
     // (How hard it breaks: the crest's highest excess in the 3 s; and how far it stands over that depth now.)
     let hard = smoothstep(0.0, 0.25, max(max(max(e0, e1), max(e2, e3)), e4));
     let rise = smoothstep(0.0, 0.15, e0);
-    let fresh = rise * (1.0 - smoothstep(0.1, 0.6, ages.x));
-    let young = rise * (1.0 - smoothstep(0.3, 3.0, ages.x));
     let shallow = 1.0 - smoothstep(0.75 * oceanU.surf.x, oceanU.surf.x, seaDepth);
+    // (The share of this pixel's surf that is the rock face's alone: its thick white only next to the rock.)
+    let wallOnly = wall * (1.0 - shallow);
+    let fresh = rise * (1.0 - smoothstep(0.1, 0.6, ages.x)) * mix(1.0, 1.0 - smoothstep(0.3, OCEAN_WALL_THICK_M, wallX), wallOnly);
+    let young = rise * (1.0 - smoothstep(0.3, 3.0, ages.x));
     let carried = smoothstep(0.003, OCEAN_SURF_CARRY_M, film);
     // The swell's direction (the amplitude-weighted direction of its trains, in the plane's axes): where the foam
     // drifts. (A pool behind a rim of lava has the swell drawn over it as the shore has, and its crests make foam there:
@@ -1016,8 +1053,11 @@ struct FsOut {
       drift += oceanU.swellAmpPhase[i].x * vec2f(dot(dk.xyz, e), dot(dk.xyz, f));
     }
     let dl = length(drift);
-    drift = select(vec2f(0.0), drift / dl, dl > 1e-6);
-    let broken = OCEAN_SURF_DENSITY * hard * shallow * mix(OCEAN_SURF_HELD, 1.0, young) * exp(-ages.y / OCEAN_SURF_LIFE_S) * (1.0 - smoothstep(2.4, 3.0, ages.y)) * carried;
+    // (Off a rock face the backwash carries it out, against the swell.)
+    drift = select(vec2f(0.0), drift / dl, dl > 1e-6) * (1.0 - 2.0 * wallOnly);
+    // Where the surf is: the shallows, and the band at a steep face in stretches along it (not a line of even white).
+    let reach = max(shallow, wall * (0.35 + 0.65 * stretch));
+    let broken = OCEAN_SURF_DENSITY * hard * reach * mix(OCEAN_SURF_HELD, 1.0, young) * exp(-ages.y / OCEAN_SURF_LIFE_S) * (1.0 - smoothstep(2.4, 3.0, ages.y)) * carried;
     let bored = bore * carried;
     // The foam drifts shoreward with the water, along the swell: its lace is that of the place it was made, moved by
     // OCEAN_SURF_DRIFT_MPS times its age - the age since the crest left (while a crest stands over it, the foam rides
@@ -1087,7 +1127,7 @@ struct FsOut {
   // (Before the lap and the dissolve below: how far the foam here is an impact's old foam, or the surf's - whose thick
   // part, its fresh band, comes in by surfBreaker - and how far it is the surf's, which brdf_water lights as a layer
   // that takes no more light than falls on it.)
-  let filmy = saturate((splashOld + OCEAN_SURF_FILMY * surfFoam) / max(density, 1e-4));
+  let filmy = saturate((splashOld + OCEAN_SURF_FILMY * (surfFoam + wcFilm)) / max(density, 1e-4));
   let surfShare = saturate((surfFoam + impactFoam) / max(density, 1e-4));
   // The lap at a hull: where the water lies thin over something that floats in it (the eye ray meets the hull
   // within decimetres of the surface), the water works against it and froths: a ragged white ring at the waterline.
@@ -1129,8 +1169,10 @@ struct FsOut {
     // (An impact's old foam is a film of bubbles, never a thick layer: no solid cores, and half the film's opacity.)
     // (The surf's fresh foam is thick where the lace is well inside it, and thins at its edges and around its holes
     // like any foam: drawn solid, a front or a swash's edge read as paper laid on the water, request ocean-24.)
-    let surfThick = saturate(1.6 * surfBreaker) * smoothstep(0.0, 0.15, laceT - (1.0 - density));
-    thick = max(max(saturate(1.6 * breaker), surfThick), saturate((laceT - (1.0 - density)) / 0.3) * (1.0 - 0.85 * filmy));
+    // (Every fresh, thick foam likewise - the whitecaps' roller, the wake's churn, an impact's throw, the lap at a hull:
+    // the law of round terrain-sea 4, no white thing on the water is a flat area with a hard outline.)
+    let inLace = smoothstep(0.0, 0.15, laceT - (1.0 - density));
+    thick = max(saturate(1.6 * max(breaker, surfBreaker)) * inLace, saturate((laceT - (1.0 - density)) / 0.3) * (1.0 - 0.85 * filmy));
     foamOpaque = cover * mix(0.32 * (0.75 + 0.5 * (laceFine - 0.5)) / 0.75 * (1.0 - 0.45 * filmy), 1.0, thick);
     foamShade = 0.9 + 0.2 * (laceFine - 0.5);
     // (A foam 3 cm thick where T is 0.3 above the threshold; the solid core is flatter, bubbles only.)
@@ -1192,6 +1234,16 @@ struct FsOut {
     s.param = mix(round(enc * 255.0) / 255.0, enc, detail);
   }
 
+  // THE DEBUG VIEWS OF THE FOAM'S MEASURE (whiteCard, foamRadiance, surfAge) ARE TAKEN WHERE THEIR INPUTS ARE AT HAND,
+  // into one value (dbgEarly): read in the switch at the end, their inputs kept registers alive through the whole
+  // shading of every pixel, with no debug view drawn - they were the round's +0.23 ms of the near pass at the
+  // splashdown (+0.34 above the coast; job b4-k1b, round terrain-sea 4: compiled out, the pass was as before the round).
+  let view = (oceanU.counts.w >> 8u) & 15u;
+  var dbgEarly = vec3f(0.0);
+  // The foam, on the display's scale (0.6 = 1): its coverage of the pixel (all foam), the surf's share of the surface,
+  // the surf foam's mean age (0..3 s). (Its fresh band: the foamMap view's red.)
+  if (view == 12u) { dbgEarly = vec3f(waterFoamCoverage(s), surfFoam, surfAge / 3.0) * (0.6 / max(frame.exposure.x, 1e-30)); }
+
   // ---- lighting: the deferred pass's terms, through the same brdf_water
   let r = b.center.w + s.altitude;
   var lit = vec3f(0.0);
@@ -1252,6 +1304,19 @@ struct FsOut {
   waterCloudIn = vec4f(0.0, 0.0, 0.0, 1.0);
   if ((prof & 256u) == 0u) { waterCloudIn = waterCloudFromGrid(textureSampleLevel(oceanCloudGrid, linearClamp, uv, 0.0), sunAboveCloud, muS, skyHorizontal); }
   amb.skyIrradiance = (skyHorizontal * mix(0.35, 1.0, cl.x) + cloudBase) * (0.5 + 0.5 * dot(s.n, s.up));
+  // THE LIT WHITE REFERENCE of this pixel (cd/m^2): a white Lambertian card square to the sun, in the sun (no shadow),
+  // under this pixel's air, cloud and sky - the brightest any diffuse white can be in this light.
+  if (view == 10u) { dbgEarly = (sunAboveCloud * cl.x + skyHorizontal * mix(0.35, 1.0, cl.x) + cloudBase + frame.sunIlluminance.rgb * frame.misc.x) / PI; }
+  // The foam layer's own radiance: what this pixel would show wholly covered by its foam (its albedo, its normal, its sun
+  // with the shadow, its sky), the water's terms left out. (brdf_water's foam terms with a coverage of 1, written out: a
+  // second inlined copy of the whole ambient term in this pass would weigh on every pixel's registers.)
+  if (view == 11u) {
+    var foamOnly = s;
+    foamOnly.clearcoatRoughness = max(foamOnly.clearcoatRoughness, 1.0);
+    var nF = normalize(waterPoint(s).n + s.up);
+    if (foamOnly.clearcoatRoughness > 0.5) { nF = s.t; }
+    dbgEarly = waterFoamAlbedo(foamOnly) / PI * (waterFoamCos(foamOnly, nF, sunDir) * sunEff + amb.skyIrradiance);
+  }
   if ((prof & 512u) == 0u) { lit += brdfWaterAmbient(s, amb); }
   if (seeBottom) { bottomFar += waterBodyAmbient(s, amb).bottom; }
   var receiver = MAX_BODIES;
@@ -1465,7 +1530,6 @@ struct FsOut {
   }
 
   // Debug views (OCEAN_DEBUG_VIEWS): one term at a time, same exposure.
-  let view = (oceanU.counts.w >> 8u) & 15u;
   if (view != 0u) {
     var d = vec3f(0.0);
     let pt = waterPoint(s);
@@ -1487,23 +1551,8 @@ struct FsOut {
       case 8u: { d = vec3f(conf, min(seaDepth, 10.0) * 0.1, hitDepth * 0.1) * 2000.0; }
       // Surf inputs, on the display's scale: depth of the bed below sea level (0..3 m), the swell's height (-1.5..1.5 m), the film of water over the bed (0..1 m).
       case 9u: { d = vec3f(saturate(seaDepth / 3.0), saturate(swHeight / 3.0 + 0.5), saturate(seaDepth + in.height)) * (0.6 / max(frame.exposure.x, 1e-30)); }
-      // THE LIT WHITE REFERENCE of this pixel (cd/m^2): a white Lambertian card square to the sun, in the sun (no shadow),
-      // under this pixel's air, cloud and sky - the brightest any diffuse white can be in this light.
-      case 10u: { d = (sunAboveCloud * cl.x + skyHorizontal * mix(0.35, 1.0, cl.x) + cloudBase + frame.sunIlluminance.rgb * frame.misc.x) / PI; }
-      // The foam layer's own radiance: what this pixel would show wholly covered by its foam (its albedo, its normal,
-      // its sun with the shadow, its sky), the water's terms left out.
-      case 11u: {
-        // (brdf_water's foam terms with a coverage of 1, written out: a second inlined copy of the whole ambient term in
-        // this pass would weigh on every pixel's registers.)
-        var foamOnly = s;
-        foamOnly.clearcoatRoughness = max(foamOnly.clearcoatRoughness, 1.0);
-        var nF = normalize(pt.n + s.up);
-        if (foamOnly.clearcoatRoughness > 0.5) { nF = s.t; }
-        d = waterFoamAlbedo(foamOnly) / PI * (waterFoamCos(foamOnly, nF, sunDir) * sunEff + amb.skyIrradiance);
-      }
-      // The foam, on the display's scale (0.6 = 1): its coverage of the pixel (all foam), the surf's share of the surface,
-      // the surf foam's mean age (0..3 s). (Its fresh band: the foamMap view's red.)
-      case 12u: { d = vec3f(cov, surfFoam, surfAge / 3.0) * (0.6 / max(frame.exposure.x, 1e-30)); }
+      // whiteCard, foamRadiance, surfAge: taken where their inputs were at hand (dbgEarly).
+      case 10u, 11u, 12u: { d = dbgEarly; }
       default: { d = lit; }
     }
     lit = d;

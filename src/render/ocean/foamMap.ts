@@ -9,8 +9,10 @@
  * Because the smooth part is long-crested and band-limited, its rare excursions above the threshold are bars along
  * the dominant crests a few metres long, not the round specks that the excursions of the short chop alone are.
  *   breaking = max(ramp(c - threshold), breaking of the texel or a neighbour a frame ago x ramp(c - (threshold - hold)))
- *   active   = max(active x e^(-dt / tauA), breaking)                 the breaker itself: thick, bright
+ *   active   = max(active x e^(-dt / tauA), breaking)                 the breaker and its short trail: dense lace
  *   residual = max(residual x e^(-dt / tauR), active)                 what it leaves behind: thins out into lace
+ *   roller   = max(roller x e^(-dt / FOAM_ROLLER_S), breaking x ramp(c - threshold over FOAM_ROLLER_SIGMA))
+ *                                                                     the thick white on the crest line
  * A crest that has begun to break goes on breaking while it stays nearly as steep (the lower threshold), and the
  * breaking runs along it: so a whitecap is a bar along its crest, as long as the crest stays steep, that travels
  * with the crest for a second or two and leaves a streak of thinning foam behind, not a round patch that flashes
@@ -48,6 +50,17 @@ export const FOAM_LEVEL_REACH = 2.5;
  * criterion (sqrt(g lambda / 2 pi) = 2.8-6.2 m/s), used where a texel has no history of its own.
  */
 export const FOAM_CREST_SPEED = 4.5;
+/**
+ * THE ROLLER (the lead's verdict on the whitecaps, round terrain-sea 4: "never a flat white area with a hard outline;
+ * thick only in a narrow band, thinning into lace with holes"): the white water riding a breaking crest, the one part
+ * of a whitecap that is thick, opaque foam. It is where the crest breaks NOW, in the share of it that stands this many
+ * sigmas of the criterion past the threshold (the crest line of a bar, not the whole bar: a bar that only just breaks
+ * has a thin roller or none), and it is gone FOAM_ROLLER_S (s) after the crest has passed (at the crests' speed about
+ * a metre behind it). Everything else a breaker makes (breaker, left) is drawn as lace that thins: surfaceWgsl.ts.
+ * Stored in the map's b (until this round the criterion, which nothing read).
+ */
+export const FOAM_ROLLER_SIGMA = 0.8;
+export const FOAM_ROLLER_S = 0.25;
 
 export const foamTexel = (level: number): number => FOAM_TEXEL * FOAM_RATIO ** level;
 
@@ -66,7 +79,7 @@ struct FoamParams {
   rates: vec4f,     // x = factor on active foam over this frame, y = on residual foam, z = threshold, w = ramp (criterion sigmas)
   weights: vec4f,   // long-wave layer, cascade 0, cascade 1 low-passed, fine part
   misc: vec4f,      // x = mip of cascade 1's low-pass, y = threshold drop for a crest that already breaks (sigmas), z = threshold drop of the old-foam proxy, w = its density
-  sigma: vec4f,     // 1 / standard deviation of the criterion at levels 0..2
+  sigma: vec4f,     // xyz = 1 / standard deviation of the criterion at levels 0..2, w = factor on the roller over this frame
   trail: vec4f,     // xy = velocity of the breaking crests (plane axes, m/s), z = decay rate of active foam, w = of residual foam (1/s)
   levels: array<vec4f, ${FOAM_LEVELS}>,   // xy = plane offset of texel (0, 0)'s centre from the reference point (m), z = texel (m), w = 0 no update / 1 new history / 2 with history
   shifts: array<vec4i, ${FOAM_LEVELS}>,   // xy = texels the window moved since the level's previous update
@@ -130,11 +143,14 @@ fn foam(@builtin(global_invocation_id) id: vec3u) {
   let p = lv.xy + vec2f(id.xy) * lv.z;
   let c = foamCriterion(p, lv.z, id.z);
   let fresh = saturate((c - fm.rates.z) / fm.rates.w);
+  // How far past its threshold the crest breaks here: the roller's share of what breaks (FOAM_ROLLER_SIGMA).
+  let rollerShare = saturate((c - fm.rates.z) / ${FOAM_ROLLER_SIGMA.toFixed(2)});
   let src = vec2i(id.xy) + fm.shifts[id.z].xy;
   var breaker = fresh;
   var left = fresh;
   // How far the crest is breaking here now (stored in a: what the neighbours read next frame).
   var breaking = fresh;
+  var roller = fresh * rollerShare;
   if (lv.w > 1.5 && all(src >= vec2i(0)) && all(src < vec2i(${FOAM_SIZE}))) {
     let prev = textureLoad(foamPrev, src, id.z, 0);
     // A crest that broke here or next to here a frame ago goes on breaking while it stays nearly as steep.
@@ -147,6 +163,7 @@ fn foam(@builtin(global_invocation_id) id: vec3u) {
     breaking = max(fresh, was * saturate((c - (fm.rates.z - fm.misc.y)) / fm.rates.w));
     breaker = max(prev.r * fm.rates.x, breaking);
     left = max(prev.g * fm.rates.y, breaker);
+    roller = max(prev.b * fm.sigma.w, breaking * rollerShare);
   } else {
     // Without a history (a level starting, a texel scrolling in): what the breakers of the last few seconds would
     // have left here. A crest that breaks now at p + v t passed over p t seconds ago (as it is now: the shape of a
@@ -166,7 +183,7 @@ fn foam(@builtin(global_invocation_id) id: vec3u) {
       left = max(left, was * exp(-fm.trail.w * age));
     }
   }
-  textureStore(foamOut, vec2i(id.xy), id.z, vec4f(breaker, left, c, breaking));
+  textureStore(foamOut, vec2i(id.xy), id.z, vec4f(breaker, left, roller, breaking));
 }
 `;
 
@@ -279,7 +296,7 @@ export class OceanFoamMap {
     f.set([Math.exp(-t.foamDecay * dt), Math.exp(-t.foamResidualDecay * dt), sigma, t.foamRampSigma], 0);
     f.set([FOAM_WEIGHTS.long, FOAM_WEIGHTS.c0, FOAM_WEIGHTS.c1, FOAM_WEIGHTS.fine], 4);
     f.set([this.lowLod, t.foamHoldDrop, t.foamOldDrop, t.foamOldDensity], 8);
-    f.set([1 / this.sigma[0]!, 1 / this.sigma[1]!, 1 / this.sigma[2]!, 0], 12);
+    f.set([1 / this.sigma[0]!, 1 / this.sigma[1]!, 1 / this.sigma[2]!, Math.exp(-dt / FOAM_ROLLER_S)], 12);
     // Breaking crests travel downwind at about the phase speed of the waves that carry the criterion.
     f.set([Math.sin(t.windDir) * FOAM_CREST_SPEED, Math.cos(t.windDir) * FOAM_CREST_SPEED, t.foamDecay, t.foamResidualDecay], 16);
     const out: FoamLevelFrame[] = [];

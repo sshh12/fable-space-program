@@ -243,6 +243,8 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
   let chopScale = 1;
   let debugView = 0;
   let timeOffset = 0;
+  /** The time offset the foam map's last update ran with (its history runs on the sea's clock). */
+  let foamOffset = 0;
   let refractionScale = 1;
   let reactiveScale = 1;
   let profileSkip = 0;
@@ -1143,7 +1145,12 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
         });
       }
       // The foam map follows the camera's nadir; a level no pixel resolves is not updated.
-      const foamLevels = waves ? ensureFoam(body).prepare(ref.x, ref.y, chart, nadirFootprint, dt, foamSigmaOverride ?? t.foamSigma) : [];
+      // (Its history runs on the sea's clock: a time offset moved on a held page - debug.setTimeOffset, the sequence of
+      // pictures - ages the whitecaps by as much. Until round terrain-sea 4 it did not, and a whitecap that broke in such
+      // a sequence stood where it broke for the rest of it.)
+      const foamDt = dt + Math.max(0, timeOffset - foamOffset);
+      foamOffset = timeOffset;
+      const foamLevels = waves ? ensureFoam(body).prepare(ref.x, ref.y, chart, nadirFootprint, foamDt, foamSigmaOverride ?? t.foamSigma) : [];
       // Field texture: covers fadeEnd plus a margin around the reference; re-centred when the reference has
       // moved a quarter of the margin (every few km of flight), or the chart or the body changed.
       const margin = 0.25 * t.fadeEnd;

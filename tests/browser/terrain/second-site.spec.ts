@@ -162,6 +162,14 @@ interface FoamMeasure {
   layerMean: number;
   pixelMax: number;
   pixelP999: number;
+  /**
+   * The same over the WHITECAPS alone (round terrain-sea 4): the foam pixels where the surf has no share (the surfAge
+   * view's green under 0.01) - the open sea's breakers, the wake, an impact.
+   */
+  wcPx: number;
+  wcLayerMax: number;
+  wcLayerP999: number;
+  wcPixelMax: number;
 }
 async function foamMeasure(page: Page): Promise<FoamMeasure | null> {
   type Handle = { debug: { setDebugView(v: string): void; setTimeOffset?(s: number): void } };
@@ -213,6 +221,8 @@ async function foamMeasure(page: Page): Promise<FoamMeasure | null> {
     let layerSum = 0;
     const layer: number[] = [];
     const pixel: number[] = [];
+    const wcLayer: number[] = [];
+    const wcPixel: number[] = [];
     for (let i = 0; i < P.length; i += 4) {
       if (P[i] === A[i] && P[i + 1] === A[i + 1] && P[i + 2] === A[i + 2]) continue;
       waterPx++;
@@ -224,10 +234,28 @@ async function foamMeasure(page: Page): Promise<FoamMeasure | null> {
       layerSum += l;
       layer.push(l);
       pixel.push(Y(P, i) / card);
+      if (A[i + 1]! / 0.6 < 0.01) {
+        wcLayer.push(l);
+        wcPixel.push(Y(P, i) / card);
+      }
     }
     const q = (v: number[], p: number): number => (v.length === 0 ? 0 : [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(p * v.length))]!);
     const n = layer.length;
-    return { pixels: P.length / 4, waterPx, foamPx: n, covMean: n ? covSum / n : 0, layerMax: q(layer, 1), layerP999: q(layer, 0.999), layerMean: n ? layerSum / n : 0, pixelMax: q(pixel, 1), pixelP999: q(pixel, 0.999) };
+    return {
+      pixels: P.length / 4,
+      waterPx,
+      foamPx: n,
+      covMean: n ? covSum / n : 0,
+      layerMax: q(layer, 1),
+      layerP999: q(layer, 0.999),
+      layerMean: n ? layerSum / n : 0,
+      pixelMax: q(pixel, 1),
+      pixelP999: q(pixel, 0.999),
+      wcPx: wcLayer.length,
+      wcLayerMax: q(wcLayer, 1),
+      wcLayerP999: q(wcLayer, 0.999),
+      wcPixelMax: q(wcPixel, 1),
+    };
   });
   // (Every pixel of the frame a water pixel: the four renders were not at one exposure - no measure.)
   if (m.waterPx >= m.pixels) throw new Error(`foamMeasure: every pixel differs between the picture and the surfAge view (ev100 ${ev}): the renders were not at one exposure`);
@@ -368,17 +396,59 @@ test('the second site: Madrakah and Ka Lae from the same cameras, the shelf sea 
           }
         }
       }
-      // The surf in motion: Ka Lae from 100 m at noon for 10 s, a frame every third of a second (the sea's clock moved
-      // by the ocean's time offset; the session stays held). On pages without the offset: not taken.
-      if (wants('foamseq') && s === KALAE) {
-        await place(page, s, coast[0]!, NOON);
-        const has = await page.evaluate(() => typeof ((window as Window & { __integration?: IntegrationLab }).__integration!.handles['ocean.createOceanFeature'] as OceanHandle).debug.setTimeOffset === 'function');
-        console.log(`[foamseq] ${has ? '30 frames' : 'not taken: these pages have no ocean time offset'}`);
-        for (let k = 0; has && k < 30; k++) {
-          await page.evaluate((t) => ((window as Window & { __integration?: IntegrationLab }).__integration!.handles['ocean.createOceanFeature'] as OceanHandle).debug.setTimeOffset!(t), k / 3);
-          await shot(page, `foamseq-kalae-coast-100m-${String(k).padStart(2, '0')}`);
+      // THE FOAM IN MOTION, 10 s at noon, a frame every third of a second (the sea's clock moved by the ocean's time
+      // offset; the session stays held): `foamseq` Ka Lae's coast from 100 m, `foamseqmad` Madrakah's cliff foot from
+      // 100 m, `foamseqsea` the open sea from 100 m, 1.5 km out from Ka Lae's shore. ROUND TERRAIN-SEA 4: the clock is
+      // moved a frame at a time (a thirtieth of a second), after 3 s of it before the first picture, and the ocean's
+      // histories are KEPT through the frame-exact captures (debug.setTemporalReset(false)): until then every picture
+      // started the whitecaps' foam map anew (resetTemporal) and none of it aged between the pictures - a whitecap
+      // seen in one stood in every later one. On pages without the offset: not taken.
+      const sequences: [string, Cam][] = [];
+      if (wants('foamseq') && s === KALAE) sequences.push(['foamseq-kalae-coast-100m', coast[0]!]);
+      if (wants('foamseqmad') && s === MADRAKAH) sequences.push(['foamseq-madrakah-coast-100m', coast[0]!]);
+      if (wants('foamseqsea') && s === KALAE) {
+        const out = (D: number, turn: number): [number, number] => [S[0]! + D * Math.sin(a + turn), S[1]! + D * Math.cos(a + turn)];
+        sequences.push(['foamseq-kalae-sea-100m', { name: 'sea-100m', fovDeg: 50, from: [s.pad, ...out(1500, 0), -shoreAt.h0 + 100], to: [s.pad, ...out(1800, 0.3), -shoreAt.h0] }]);
+      }
+      for (const [name, c] of sequences) {
+        await place(page, s, c, NOON);
+        type SeqHandle = { debug: { setTimeOffset?(s: number): void; setTemporalReset?(on: boolean): void } };
+        const has = await page.evaluate(() => {
+          const d = ((window as Window & { __integration?: IntegrationLab }).__integration!.handles['ocean.createOceanFeature'] as SeqHandle).debug;
+          return typeof d.setTimeOffset === 'function' && typeof d.setTemporalReset === 'function';
+        });
+        console.log(`[${name}] ${has ? '30 frames' : 'not taken: these pages have no ocean time offset'}`);
+        if (!has) continue;
+        const stepTo = (from: number, to: number): Promise<void> =>
+          page.evaluate(
+            async ([a0, a1]) => {
+              const d = ((window as Window & { __integration?: IntegrationLab }).__integration!.handles['ocean.createOceanFeature'] as SeqHandle).debug;
+              for (let j = 1; j <= 10; j++) {
+                d.setTimeOffset!(a0 + ((a1 - a0) * j) / 10);
+                await window.__test!.waitFrames(1);
+              }
+            },
+            [from, to] as const,
+          );
+        await page.evaluate(() => ((window as Window & { __integration?: IntegrationLab }).__integration!.handles['ocean.createOceanFeature'] as SeqHandle).debug.setTemporalReset!(false));
+        for (let k = 0; k < 9; k++) await stepTo(k / 3, (k + 1) / 3);
+        for (let k = 0; k < 30; k++) {
+          if (k > 0) await stepTo(3 + (k - 1) / 3, 3 + k / 3);
+          await shot(page, `${name}-${String(k).padStart(2, '0')}`);
         }
-        if (has) await page.evaluate(() => ((window as Window & { __integration?: IntegrationLab }).__integration!.handles['ocean.createOceanFeature'] as OceanHandle).debug.setTimeOffset!(0));
+        // The whitecaps against the lit white card at the sequence's last frame (its own measure: the histories held).
+        if (name === 'foamseq-kalae-sea-100m') {
+          const m = await foamMeasure(page);
+          if (m) {
+            measures.push({ view: name, ...m });
+            console.log(`[foamMeasure] ${name}: ${JSON.stringify(m)}`);
+          }
+        }
+        await page.evaluate(() => {
+          const d = ((window as Window & { __integration?: IntegrationLab }).__integration!.handles['ocean.createOceanFeature'] as SeqHandle).debug;
+          d.setTimeOffset!(0);
+          d.setTemporalReset!(true);
+        });
       }
     }
     // THE MEASURES, in a pass of their own after every picture: the exposure they pin is not given back to the meter for
