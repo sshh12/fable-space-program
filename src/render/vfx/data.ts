@@ -200,6 +200,8 @@ export interface VfxData {
        * raise dust from about 30 m: 2.3 Pa). The work is sqrt(q / onset) - 1 (none under the onset).
        */
       onsetPressure: number;
+      /** In air the jet mixes and spends itself: the work falls as (1 - h / (airReachRe x the exit radius))^2 to none at that height. */
+      airReachRe: number;
       /** Grains thrown a second per unit of the work (the particles: the brightest of the grains), at most `rateMaxWork` units. */
       rate: number;
       rateMaxWork: number;
@@ -451,6 +453,7 @@ const ROOT: Schema = {
     maxSpawnPerFrame: 'i',
     dust: {
       onsetPressure: 'p',
+      airReachRe: 'p',
       rate: 'n',
       rateMaxWork: 'p',
       speed: 'r',

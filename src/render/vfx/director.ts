@@ -211,11 +211,14 @@ export class EffectDirector {
         // the pressure the grains begin to fly at. The jet is no narrower than its own nozzles.
         const hEff = Math.max(h, 2 * reEff);
         const pressure = (c.thrust * cosDown) / (2 * Math.PI * hEff * hEff);
-        const work = c.look.ground.dust * dustWork(pressure, P.dust.onsetPressure);
+        // Without air the grains fly ballistic: a sheet along the ground. In air the same grains billow (the particles do
+        // that) - and the jet itself mixes with the air and spends itself within some hundred radii (`airReachRe`): a
+        // booster a kilometre up raises nothing from the ground, whatever its thrust.
+        const thin = Math.max(0, 1 - air / 0.02);
+        const airReach = Math.max(0, 1 - h / (P.dust.airReachRe * reEff)) ** 2;
+        const work = c.look.ground.dust * dustWork(pressure, P.dust.onsetPressure) * (thin + (1 - thin) * airReach);
         if (work <= 0) continue;
         const hit = v3.addScaled(origin, axis, h);
-        // Without air the grains fly ballistic: a sheet along the ground. In air the same grains billow (the particles do that).
-        const thin = Math.max(0, 1 - air / 0.02);
         const depth = Math.min(P.dust.sheetMaxDepth, P.dust.sheetDepthPerWork * work);
         if (thin > 0) out.dustSheets.push({ pos: hit, innerRadius: 0.35 * h + 1.5 * reEff, depth: depth * thin, seed: hashSeed('sheet', c.key) });
         const f = Math.min(1, work / P.dust.rateMaxWork);

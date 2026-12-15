@@ -157,6 +157,7 @@
     "maxSpawnPerFrame": 32768,
     "dust": {
       "onsetPressure": 2.0,
+      "airReachRe": 110,
       "rate": 400,
       "rateMaxWork": 5,
       "speed": [30, 500],
