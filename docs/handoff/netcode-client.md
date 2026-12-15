@@ -22,6 +22,19 @@ STATE (the newest line is the truth; times `date -u`):
   1 RESYNCED). THE RIG'S THREE SOLO FLIGHTS, EACH STREAM: ascent 6,623, entry 124,684, touchdown 26,353 settled ticks, 0
   unexplained (entry: 1 at an operation, 19 under the rest count; touchdown 275 under the rest count - the kind review 2's
   finding 5 is about). Running: the 18 solo flights, then the tick check, then seed 231.
+- 07:10Z THE LEAD (message of this round): request netcode-client-16 (contact's builder 24: a tick whose state an outcome not yet
+  delivered, or replaced in the session's budget, will still change is NOT SETTLED) is GRANTED and goes with ruling 4: the 20,
+  22 and 26 m landings flown again under it on both streams, and the lead's question answered - does any product flight's link
+  hold a whole outcome back for seconds under a burst of 0, or only that scene's rules. WRITTEN, NOT COMMITTED (laid over HEAD
+  before any commit, `b18/ov.sh`): FINDING 1's cure - `NetSession.active` null until a vessel of hers is in view (it was never
+  set: undefined, which the view reads as "present"), THE SEAT AS A NAMED STATE (`SeatState`: none / awaiting / seated / refused
+  / gone / detached / ended; `NetSession.seatState`, `NetStats.seat`, `seatsRefused`; a seat input the island refused at its
+  stamp, settled when the server's frames passed it, is said once by a line of the feed, she sits in no vessel and nothing is
+  told the view as "lost"; `PredictingReplica.seatInput`, `heardTick`); its case tests/unit/client/seatSweep.test.ts (the
+  reviewer's sweep round the undock AND the same round a hard dock); the docking scene moved to tests/unit/client/dockScene.ts.
+  FINDING 3's cure - a request for the island stands with a deadline (1 s and a round trip, doubling to 8 s), is sent again past
+  it, a `rateLimited` of the seat window brings it forward, needs folded into the one that stands or kept while the link is down
+  (`NetStats.resync`); its case tests/unit/client/resyncDeadline.test.ts. Ruling 3(b)'s probe `b18/probes/seatAddress.test.ts`.
 
 ## BUILDER 17 (2026-12-08): PROTOCOL 11's WIRE HALF - RUNNING STATE, read this first; it overrides every section below where they differ
 
