@@ -14,9 +14,14 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   REFERENCES ALONG THE SURF since builder 5's last two commits (4a744df7, bcd720b2) and are not re-recorded until the
   pool behind Ka Lae's shore rocks (a flat white patch with a hard outline, foam-kalae-noon-coast-100m.png lower right)
   is cured: those three reading different is the sea's, known - do not hunt it.
-- NOW (16:32Z): job b6-c2 QUEUED (16:29Z, behind the lead's q1; the page check on the tree of the pool's cure,
-  worktree, gpu-shared). The pool's cure WRITTEN, NOT COMMITTED (surfaceWgsl.ts oceanSurfSheltered). NEXT, one job on
-  its commit: the splash's terms again (t2.sh) and the coasts' foam views (pool.sh), then the cost pair (k1.sh).
+- NOW (16:51Z): THE POOL's CURE COMMITTED, 5357f3cc (oceanSurfSheltered; the spec's two faults fixed); job b6-c2 (page
+  on the tree, 16:49Z): no error. QUEUED: job b6-t3 (gpu-shared, from 16:50Z; logs/b6-t3.log): `bash out/scratch/
+  second-site/b6/t3.sh 5357f3cc` - the splash's terms (far view noon +0.83 / +1 s, the game +10 s) and the coasts' foam
+  views (out/screens/second-site/b6-foam-5357f3cc/, beside b5-foam-bcd720b2/). NEXT, in order: k1 (gpu-quiet, the
+  shelter's cost: `bash out/scratch/second-site/b6/k1.sh 5357f3cc 1f14cb18`), then item 3's page check and commit (the
+  near pass's local lights, WRITTEN in surfaceWgsl.ts, not committed) and its proof `bash out/scratch/second-site/b6/
+  g1.sh 5357f3cc <its commit>` (gpu-shared), then item 2's profile `bash out/scratch/second-site/b6/f1.sh <HEAD> "home
+  pad"` (gpu-quiet).
 - JOB t2 (16:22-16:29Z, 2 passed) - ITS SPLASH TERMS ARE VOID, MY SPEC's FAULT: the frame-exact captures restart the
   features' temporal state and the ocean's reset drops the impacts it has seen ("impacts: none" from the first terms
   capture at +0.83 s on); the measure keeps them (setTemporalReset(false)), flyTerms did not - fixed in the spec (not
