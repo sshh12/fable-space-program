@@ -1,7 +1,14 @@
 # server-persistence: hand-off (RUNNING STATE; builder 22 of several; a successor continues from the list below, then section 6)
 
 **STATE OF BUILDER 22 (2026-12-15 from 17:15Z machine time; builder 21's lines below stand where these do not say otherwise).
-THE NEWEST LINE, 19:42Z: REQUEST -25's FOUR LINES FLOWN on 63d9e61b (its dated section of 19:41Z; b22/m-63d9e61b.lines): (b) MET
+THE NEWEST LINE, 19:47Z: A FAULT OF MINE ON HEAD SINCE 63d9e61b (19:11Z): IT ADDED SCHEMA MIGRATION 4 (the journal chunk's
+`build`) AND LEFT `SCHEMA_VERSION` AT 3, so `migrate` refuses the schema it has just made ("schema ... is at version 4, newer
+than this build's 3") - EVERY GAME PROCESS ON A STACK OF A COMMIT FROM 63d9e61b ON FAILS AT ITS START (the store suite on
+14568ceb: 17 of 18 red, all this). Found by the store suite (the unit suite has no Postgres). THE MEND (`SCHEMA_VERSION = 4`,
+and a unit case that holds it equal to the newest migration's) is being proven on the overlay and committed at once; a stack
+run of another lane between 19:11Z and that commit that failed at the game's start is this, not theirs. My stack chain was
+stopped; it flies again on the mend's commit. (The 19:42Z line below was written as "19:42Z" at about 19:41Z: a slip.)
+THE 19:42Z LINE: REQUEST -25's FOUR LINES FLOWN on 63d9e61b (its dated section of 19:41Z; b22/m-63d9e61b.lines): (b) MET
 both streams (dock 0.0033 m, pile 0.0487 m); (c) MET with its case; (d) the picture 0.0000 m from a second after the contact
 (compact pile: 29 state forms let go, all superseded, the longest 1,100 ms from the offer; compact dock: 1 of 2 not superseded
 before the flight's end); (a) NOT MET - the own craft's POSITIONS wait at a spent loan (compact pile 633 ms, stated dock 1,267
