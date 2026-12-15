@@ -251,6 +251,15 @@ test('ocean GPU budget at 1440p: splashdown, pad-like coast, ascent at 10 km, LE
     });
     const coast = await measure(page);
     await saveScreenshot(page, 'ocean', 'perf-coast-1440p');
+    // OCEAN_BUDGET_NEAR=1: the two near-field scenes alone and their lines (an A/B of the near pass, several pairs of
+    // pages in one quiet job; round terrain-sea 4). Nothing else is measured or asserted.
+    if (process.env.OCEAN_BUDGET_NEAR === '1') {
+      console.log(`splashdown : ${fmt(splash)}`);
+      console.log(`coast 60 m : ${fmt(coast)}`);
+      console.log(`[near] splashdown near pass p50 ${splash.waterP50.toFixed(3)} ms (ceiling 0.73), coast 60 m near pass p50 ${coast.waterP50.toFixed(3)} ms (ceiling 0.94)`);
+      await expectNoErrors(page, pageLog);
+      return;
+    }
     await page.evaluate(() => window.__ocean!.applyPreset('alt10k'));
     const high = await measure(page);
     await saveScreenshot(page, 'ocean', 'perf-10km-1440p');
