@@ -4,6 +4,15 @@ Builder of the packages `terrain-render` (src/render/terrain) and `ocean` (src/r
 `second-site` (2026-12-08). Requests: `terrain-render-14` (the ground at Madrakah), `ocean-23` (the shelf sea),
 then `terrain-render-13` if context carries. The first lines (STATE) are always true.
 
+## STATE OF BUILDER 5 (round terrain-sea 5, from 2026-12-15 11:14Z; read first, the first lines are always true)
+
+- NOW (11:16Z): reading. The lead's list in order: (1) the splashdown's water on the INTEGRATED splash (the crown
+  spec's scene: why the lab and the integrated splash disagree, the impact's foam by the law, the rebound as water;
+  sheets sunset and noon); (2) Madrakah's cliff foot (a mask of where the run-up fires at 100 m / 600 m / 2 km, why
+  nothing shows, the cure); (3) the ceiling's 0.07 ms attributed by bisecting the pages under the old ocean; (4) the
+  Ka Lae pool's enclosure test put back and flown as a pair; (5) B20's caster-bias pair; (6) terrain-render-13 by
+  builder 4's design. Paths clean at the start (last code commit 5964fe17). No job of mine queued or running.
+
 ## STATE OF BUILDER 4 (round terrain-sea 4, from 2026-12-15 05:15Z; read first, the first lines are always true)
 
 - FINAL (08:35Z, context spent): TREE CLEAN in my paths, nothing half-made; last code commit 5964fe17 (the three
