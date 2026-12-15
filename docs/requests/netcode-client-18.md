@@ -20,6 +20,13 @@ the default document's `d.time.rateChangeLead` is 0.25: RED from that commit (th
    `new UniverseHost({ ..., shared: true })`; with it a pilot's change of rate at or below the physics warp is pending 0.4 s
    after its decision - `ClockState.pending` in the clock's word, the island's `rate` input queued at `pending.tick` and carried
    with `ahead` > 0 - and the schedule is anchored again at it (src/universe/clockPlan.ts `planClock`, `onClockChange`).
+   NOT YET: held as the server's is (request server-persistence-24, part 2) until the universe has traced a replica that is not
+   its island in one flight with every directory shared (tests/universe/canonical-cut.test.ts, rate 1,000 then 50).
+
+## The commit to fly the client's lines on
+87f85248 (the universe's -49 B; C's bound in cost is b0f14cee, A's case 1c3705fe). On it a client sees NO CHANGE of the stream
+while no directory states `shared` (none does: the server's is held, server-persistence-24 part 2) - but the rules message
+carries `rateChangeLead` 0.4 and `islandWorkPerTick` 833 (from b0f14cee).
 
 ## What a client sees change (the universe's commit of -49 B, on a shared universe)
 - A clock word with `pending: { tick, upMs, rate }` at a decision, and a second word with `pending: null` and the schedule anchored

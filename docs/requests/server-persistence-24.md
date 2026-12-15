@@ -19,13 +19,19 @@ LINES OF tests/unit/server/stepBound.test.ts THAT STATE THE OLD UNIT (red on the
 - the header's "about 3,500 units of work a step against the rules' 69 a tick".
 REQUESTED: the lines restated as the universe's: the pile's step weighs more than two ticks' allowance (`> 2 * perTick`), and its
 steps are fewer than half the ticks its passes asked; `perTick` 833. The twin (the universe's `host.work.rules` off) is unchanged.
+DONE BY THE UNIVERSE (F22, 7585c25b), BY THE LEAD's LEAVE OF 2026-12-15 (the server's lane has no builder): exactly these lines,
+the rule's sentence in the case's name, the law's sums compared within 1e-6; on an overlay of 87f85248 1 of 1 (f22/c7).
 
 ## 2. THE SERVER's DIRECTORY IS A SHARED UNIVERSE's (request universe-directory-49 B)
 The rate change's lead (`time.rateChangeLead`, 0.25 s; the lead's answer to request lead-20) is read by a directory that is told it
 is a shared universe's: `UniverseDeps.shared` (src/universe/core.ts, new, default false - a `LocalSession` states nothing and keeps
 every change where it is decided). The shard's hosts are shared since your a3a91553; the directory is not told yet.
-REQUESTED: server/shard/directory.ts `makeUniverse`, the `deps` literal: `shared: true` (one field; `restoreUniverse` takes the
-same deps). Then on the server a change of a clock's rate at or below the physics warp is pending a lead after it is decided -
+REQUESTED, BUT NOT YET - HELD BY THE UNIVERSE (F22, 2026-12-15): server/shard/directory.ts `makeUniverse`, the `deps` literal:
+`shared: true` (one field; `restoreUniverse` takes the same deps). DO NOT STATE IT until the universe says so in this file: with
+every rig directory shared, tests/universe/canonical-cut.test.ts's flight 'RATE 1,000, THEN 50' (passes of 37 strides) found
+Bob's replica not the island at tick ..716000 after the prelude's 2x was pending when the 1,000 was decided - untraced. The
+planner's lead is built and proven on its own case (tests/universe/rate-lead.test.ts); it is off wherever no directory states
+`shared`, which is everywhere today. Then on the server a change of a clock's rate at or below the physics warp is pending a lead after it is decided -
 the clock's word (`ClockState.pending`) and the carried `rate` input (queued at the change's tick) name one tick - and the
 schedule is anchored again at it (src/universe/clockPlan.ts `planClock`, `onClockChange`).
 NOT CHANGED by either: a server's ordinary flight log with the bound on stays word for word the log with it off (the dearest step

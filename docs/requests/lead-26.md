@@ -62,6 +62,18 @@ in 0 of 300 passes of 100 ms by the rules; under F17's count and 69 it was behin
    for it (three times; it is never behind). Until then the case holds what is true: five times for every other scene, three for
    the wreck of tens, said so in the case.
 
+## AFTER YOUR WORD OF 2026-12-15 (one fit over every scene, the two lines): THE FIT IS MADE AND HOLDS BOTH LINES; IT IS NOT
+## COMMITTED, BECAUSE WITH IT AND 833 -44 ITEM 2's LINES BREAK - YOUR DECISION
+One job of `PILE_SCENES=work tools/sim/pileCost.ts` on b0f14cee's export (out/scratch/universe-directory/f22/fit-1.log), the
+fit f22/fit.mjs. Plain relative least squares (step / free step / pair sub-step / piece measure / contact point): 7.25 / 1.42 /
+19.6 / 3.40 / 0.679 - free flight predicted 0.62 (the 0.8 line broken). Held by both lines: 8.41 / 2.10 / 19.1 / 3.31 / 0.732,
+every scene 0.80 (free flight) to 1.47 (the bump), ordinary and pile alike (the table: the universe's hand-off F22, STATE).
+WITH THOSE DEFAULTS (f22/c5, an overlay; kept as f22/c2-fit.diff): the wreck of tens' DEAREST step weighs 1,400 units - over a
+tick's 833 (its mean 312); the collision's 180.7 (4.6 times, not five); the lattice of 9 craft holds, 10 falls behind (the
+cost's "some 7" agreed). So either the allowance is raised (the wreck of tens' dearest step five times: 7,001; once: 1,401), or
+-44's "five times the largest step" is restated (to the mean step, or the dearest second), or a second term - each yours. Until
+then the defaults stay F20's (b0f14cee) and the six comment lines of this request's item 2 stand as asked.
+
 ## Workaround in place
 None needed: the bound in cost is in force with the default weights as stated; the case `THE NUMBER` holds the number the rules
 in force promise, and the wreck of tens' room as it is.

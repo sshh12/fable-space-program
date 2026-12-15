@@ -20,12 +20,49 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F22 (2026-12-15): PROTOCOL 11's UNIVERSE HALF (REQUEST -49: C THE BOUND IN COST, A `ahead`, B THE RATE CHANGE's LEAD), SEED 1696, REQUEST -45. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
-- **COMMITS SO FAR: C = b0f14cee (the bound in cost, `islandWorkPerTick` 833), A = 1c3705fe (`ahead` owned, its case). B is
-  in the working tree, not committed (with the lead's two contract lines of 2026-12-15 - `time.rateChangeLead` 0.25 -> 0.4 s
-  with its reason, `UNIVERSE_RULE_TIMERS['time.rateChangeLead']` 'upTime' - TAKEN INTO B's COMMIT, not one of their own).
-  C's PROOFS RUNNING (f22/chainC.sh b0f14cee 74ccbd6b, one job at a time): the golden flight, the definitions' hash before |
-  after, tests/universe at-head, the review's p-host before | after, the server's stepBound and net.test.ts, the island
-  gate with shared hosts 1-1,000. A's golden flight: after C's chain.**
+- **B = 87f85248 (THE RATE CHANGE's LEAD; the lead's two contract lines of 2026-12-15 - `time.rateChangeLead` 0.4 s with its
+  reason, `UNIVERSE_RULE_TIMERS['time.rateChangeLead']` 'upTime' - TAKEN INTO B's COMMIT). WHAT A CLIENT SEES CHANGE: NOTHING
+  YET - the lead is read only by a directory told it is a shared universe's (`UniverseDeps.shared`), and NO DIRECTORY STATES
+  IT (the server's request server-persistence-24 part 2 is HELD: with every rig directory shared, canonical-cut.test.ts's
+  'RATE 1,000, THEN 50' found Bob's replica not the island at tick 112589716000 - UNTRACED). Where it is stated (its case,
+  tests/universe/rate-lead.test.ts): the clock's word carries `pending: { tick, upMs, rate }` at a decision (tick = the old
+  schedule's at the decision + 0.4 s, upMs = the first instant of that tick), the islands' `rate` input queued at that tick
+  (carried, `ahead` > 0), a second word with `pending: null` and the schedule anchored at the change; a second decision
+  replaces the first and SUPERSEDES its queued input by one of the same stamp restating the rate in force. Client's lines on
+  87f85248: for the client's builder 18 to fly (netcode-client-18 names it). C = b0f14cee, A = 1c3705fe.**
+- **THE LEAD's FIT OF PART C (2026-12-15): MADE, BOTH ITS LINES HOLD - AND IT IS NOT COMMITTED, FOR THE LEAD: WITH ITS WEIGHTS
+  AND THE ALLOWANCE OF 833, -44 ITEM 2's LINES BREAK** (tests/universe on an overlay of 87f85248 with the fitted defaults,
+  f22/c5, c5-stepcost.report; the fitted edits kept as f22/c2-fit.diff - net.ts's six defaults and their comments, host.ts's
+  `workPerContactPair` x `contactPoints`): THE WRECK OF TENS' DEAREST STEP WEIGHS 1,400.2 UNITS, OVER A TICK's ALLOWANCE (its
+  mean step 312: a burst of piece measures as its pairs meet); the collision of two ferries' dearest step 180.7 (4.6 times
+  within 833, not five); docking 1-4 49.9/72.3/94.7/117.1, a bump 57.3, a lander 10.5 (7.1 times at the least); the
+  review's lattice of 8 craft 403 units a step and of 9 405 (hold), of 10 1,142 (falls behind) - THE NUMBER BY COUNTS
+  THEN AGREES WITH THE COST's "some 7"; the review's collision on a shared host behind in 0 of 300; step-work.test.ts's
+  per-pass check (a pass's work within its allowance and its MEAN step) red at a pass of the wreck. THE DECISION IS THE
+  LEAD's: the allowance raised (the wreck of tens' dearest step x 5 = 7,001; x 1 = 1,401), or -44's line restated to the
+  mean step, or a second term. Until then the defaults stay F20's (b0f14cee) and `workPerContactPair` multiplies
+  `contactPairs` (weight 0). The server's case is restated to them (7585c25b, by the lead's leave). THE FIT's JOB: `PILE_SCENES=work tools/sim/pileCost.ts` on b0f14cee's export, class cpu, nothing else of mine
+  running (f22/fit-1.log, 07:08Z); the fit f22/fit.mjs. THE PLAIN FIT (relative least squares, non-negative; terms step,
+  free step, pair sub-step, piece measure, contact point): 7.25 / 1.42 / 19.6 / 3.40 / 0.679 - BREAKS THE 0.8 LINE: free
+  flight of a station and three ferries predicted 0.62 of its 21.0 us. THE FIT HELD BY BOTH LINES (the broken line weighed
+  in until it held; one linear model, non-negative, no floor, no second term): A STEP 8.41, A FREE STEP 2.10, A PAIR SUB-STEP
+  19.1, A PIECE MEASURE 3.31 (`workPerPairPass`), A CONTACT POINT 0.732 (`workPerContactPair`, which now multiplies
+  `contactPoints`), a probe sub-step 0. PREDICTED / MEASURED: ORDINARY - free flight 0.80, docking 1/2/3/4 0.91/1.01/1.04/
+  0.91, a bump 1.47, a lander 1.19; PILES AND WRECKS - the collision and its wreck 1.41, the wreck of tens 1.28, the lattice
+  of 8/10/20/30/60/100/200 craft 1.05/1.00/0.97/0.99/0.93/0.97/0.90. BOTH LINES HOLD, AT THEIR EDGE (free flight 0.80, the
+  bump 1.47) on one run's times. NOT IN THE TOOL'S SCENES: a craft at rest on its pad (not fitted, not measured here).
+- **C's PROOFS ON b0f14cee's EXPORT (f22/chainC.sh, class cpu, one job at a time, 06:47-07:07Z):** THE GOLDEN FLIGHT (m1)
+  38 of 39, d534fd6218d2189d at 596,915 steps, the one red the tile lines. THE DEFINITIONS' HASH 89b74b7d8b1cc2d0 (74ccbd6b)
+  -> f50640891f0509e8 (b0f14cee; f22/h-before.log, h-after.log: the three rules documents' `islandWorkPerTick` 69 -> 833).
+  tests/universe (u1) 924 passed, 3 skipped, 0 red. THE ISLAND GATE WITH SHARED HOSTS, SEEDS 1-1,000 (sh1, 697 s): 0 FAILED.
+  THE REVIEW's PROBE p-host (out/scratch/contact-docking-review-3/p-host.test.ts flown as it is but for its import of the
+  rig, which named 302569c9's export, now the tree's own, and its output file: f22/p-host.test.ts, p-host.before.out.txt,
+  p-host.after.out.txt), BEFORE (74ccbd6b, 69 of the count) | AFTER (b0f14cee, 833 in cost): ONE COLLISION, 900 passes of
+  100 ms - behind in 870 passes, 3,663 ticks short at the end, Ann told "Behind" (the review: 867, 3,681) | behind in 0,
+  0 short, steps a pass median 7 | 12 of 12 asked, the pass's wall time median 1.8 | 1.8 ms; SEVEN COLLISIONS (64 members)
+  behind in 56 of 120 | 0; FIFTEEN (135 to 210 members) behind in 114 of 120 | 0 (its pass median 6.3 ms, p99 31 ms of
+  its 100); Bob never behind in either. The server's lines on b0f14cee (sb-after): net.test.ts:68 and stepBound.test.ts:221
+  red on 69 as said (requests lead-26, server-persistence-24); stepBound's twin green.
 - C's FINDINGS (step-cost.test.ts on the overlay, f22/c2-stepcost.report): ordinary contact by the rules' weights - the
   dearest step of a collision of two ferries and its wreck 64.8 units (12.9 times within 833), docking 1/2/3/4 ferries
   43.2/62.5/81.8/101.1 (8.2 times at four), a bump 43.2, a lander to rest 6.4; A WRECK OF TENS (contact-docking's
