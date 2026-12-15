@@ -14,8 +14,18 @@ fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F24, FOLLOW NEWEST FIRST: 
 F20's, F19's, F18's, F17's and F16's under it hold what F24 did not touch (F15 was
 cut off at its start by the account's spend limit and left nothing); section 0.00000000000000000 (F14) holds the state
 it builds on; section 0.000000000000000 (F12) holds THE TRANSPORT CONTRACT of the directory seam for the server's
-builder (F13's and F14's sections say what they add to it); THE DIRECTORY SEAM after F8's section is the answer to
+builder (F13's and F14's sections say what they add to it); SECTION F25 IS THE STATE NOW, F24's under it; THE DIRECTORY SEAM after F8's section is the answer to
 the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
+
+## F25 (2026-12-15): THE WORK BOUND's FLOWN LINES (lead-26, the lead's first answer 5: (a), (b), (c)), REVIEW 4's N2 (THE FOLLOW-BACK IN A WRECK AFTER A HOST DIES BETWEEN BATCHES), REQUEST -54, REQUEST -51 WAY (b). A RUNNING STATE: READ THIS FIRST
+
+**STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 14:16Z, BEGUN (HEAD 2f43d1ff; src/universe, tests/universe and my documents clean against HEAD; no commit in
+  src/universe, src/sim, src/core or tests since f82c6ce7, so its export is the code of today's HEAD for my lines). F24's
+  last code commit f82c6ce7 is proven (D4, F24's STATE below). THE LEAD's LIST, IN ORDER: (1) lead-26 5(a), (b), (c), then the
+  review's p-host on my commit and lead-26 resolved; (2) review 4's N2 traced and cured; (3) request -54; (4) -51's way (b).
+  RUNNING: item 1's probe out/scratch/universe-directory/f25/p-ordinary.test.ts (F23's probe, with each pass's due tick read)
+  on f82c6ce7's export, passes of a control tick (the shard's), allowances 833 and 208 (f25/p-ordinary.f82-pass4.out.txt).**
 
 ## F24 (2026-12-15): REQUEST -51 (ONE ANSWER TO "WHERE IS BOB"), THE WORK BOUND's WEIGHTS BY THE LEAD's SECOND ANSWER IN lead-26 (WHEN `heldSteps` IS COMMITTED), REQUEST -45 WAY (a), C5's RESULTS. A RUNNING STATE: READ THIS FIRST
 
