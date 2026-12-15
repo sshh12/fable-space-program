@@ -346,17 +346,17 @@ export interface UniverseRules {
     /**
      * THE HOST'S BOUND OF AN ISLAND'S WORK (request universe-directory-36, the lead's decision of 2026-12-08): on a
      * host of a SHARED universe (the server's; never a single player's own machine, `LocalSession`) an island may do
-     * at most this much WORK for every tick of real time it is asked to go in one call of the host's executor; more,
-     * and it is behind (U18). Its work is counted by the island itself, never by a clock: its vessel steps (free,
-     * probe and pair-sub-stepped) plus, for every pair of members in the contact regime of a step, the pair solver's
-     * `subSteps` x `solverIterations` (`UniverseHost`'s `workOf`). A step is never cut. Default 69: a quarter of a
-     * 120 Hz tick on the server's machine class (ARCHITECTURE 1: a Railway vCPU taken as the development core
-     * derated 2.5x) at 12.0 us a unit, the dearest unit measured (tools/sim/pileCost.ts's scenes; the universe's
-     * hand-off, section F17). THE AUTHORITATIVE HOST'S; CARRIED BY THE `rules` MESSAGE FROM PROTOCOL 11, WITH THE WEIGHTS
-     * BELOW (the bound is what the rules promise a player and an operator). Request lead-22 (the lead's answer of
-     * 2026-12-08) RESTATES IT IN THE WEIGHTS' UNIT: 833 - a quarter of a 120 Hz tick, 2,083 us, on the reference class (the
-     * development core derated 2.5x) - in the universe's step in which `workOf` reads the weights (request
-     * universe-directory-49); until that step it is 69 of the count above, or an ordinary flight would change.
+     * at most this much WORK for every tick of real time it is asked to go, kept in a bucket from call to call of the
+     * host's executor; more, and it is behind (U18). Its work is counted by the island itself, never by a clock, and
+     * WEIGHED IN UNITS OF COST by the six weights below (`UniverseHost`'s `workBetween`, request universe-directory-49):
+     * ONE UNIT IS ONE MICROSECOND OF A STEP ON THE DEVELOPMENT CORE. A step is never cut. Default 833: a quarter of a
+     * 120 Hz tick, 2,083 us, on the server's machine class (ARCHITECTURE 1: a Railway vCPU taken as the development core
+     * derated 2.5x) - what one island may take of a pass (request lead-22, the lead's answer of 2026-12-08). WHAT IT
+     * PROMISES: ordinary contact never behind, with some eight times the room (the dearest ordinary step of the fit,
+     * four ferries docking at one station, weighs about 101); the review's pile of 200 craft behind and its pilot told,
+     * every other island on its clock. THE AUTHORITATIVE HOST'S; CARRIED BY THE `rules` MESSAGE FROM PROTOCOL 11, WITH
+     * THE WEIGHTS BELOW (the bound is what the rules promise a player and an operator). (Until the universe read the
+     * weights it was 69 of F17's count: a vessel step one, a pair in the contact regime `subSteps` x `solverIterations`.)
      */
     islandWorkPerTick: number;
     /**
@@ -803,9 +803,10 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     fragmentMergeMass: 5000,
     fragmentMergeDistance: 5,
     contactPairBudget: 8,
-    // (Request universe-directory-36: the host's bound of an island's work; carried from protocol 11. Request lead-22 restates
-    // it as 833 units of the weights below in the universe's step that reads them: request universe-directory-49.)
-    islandWorkPerTick: 69,
+    // (Request universe-directory-36: the host's bound of an island's work; carried from protocol 11. Restated by request
+    // lead-22 in units of the weights below - a quarter of a 120 Hz tick on the reference class - in the universe's step that
+    // reads them, request universe-directory-49; 69 of F17's count until that step.)
+    islandWorkPerTick: 833,
     // (Request lead-22: the weights of a step's work, units of a microsecond of the development core, fitted by the universe's
     // F20 to the ordinary scenes; carried from protocol 11, read by nothing until request universe-directory-49.)
     workPerStep: 4.6,

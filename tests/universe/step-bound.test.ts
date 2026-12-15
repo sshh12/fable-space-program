@@ -7,14 +7,15 @@
  * THE SCENES are the review's two of finding [5] (tools/sim/pileCost.ts `PILE_SCENES=review`), entered by value on a
  * host 60 m ahead of Ann's capsule: its 400 pieces of debris 8 m apart (the 10 m panels in each other: the island's
  * own backstop welds them at a control tick), and its 200 pieces each LAUNCHED AS A CRAFT (nobody's debris: nothing
- * may be welded; about 3,500 units of work a step against the rules' 69 a tick, 276 a pass). Bob flies his ferry 30
+ * may be welded; about 2,540 units of cost a step against the rules' 833 a tick, 3,332 a pass - request universe-directory-49
+ * C; it was about 3,500 of F17's count against 69 a tick). Bob flies his ferry 30
  * km away: a second island with a pilot. Passes at the server's control rate (4 ticks: 33.3 ms), the rules' number
  * as it stands, nothing passed by the caller.
  *
  *   on time         Bob's island stands at its due tick after every pass and is never behind (counts, no clock)
  *   THE LAW         in ANY window of N passes the work of Ann's island is at most the N passes' allowances and one
- *                   step (the larger of a pass's allowance and its dearest step); the pile steps once in many passes,
- *                   it is behind and told, and its lag is stated
+ *                   step (the larger of a pass's allowance and its dearest step); the 200 craft step at most once a
+ *                   pass (a quarter of real time), the 400 pieces once in many passes; behind and told, the lag stated
  *   replay          the island replayed from its checkpoint and journal is the live island
  */
 import { describe, expect, it } from 'vitest';
@@ -107,21 +108,25 @@ async function flight(scene: 'pieces' | 'craft', passes: number): Promise<Flight
     const hb = rg.host.islands.get(b.islandId)!;
     const planB = plans.find((p) => p.islandId === b.islandId)!;
     out.passes.push({ before, tick: h.island.tick, due: plan.dueTick, work: workOf(h.island, contact) - work, steps: h.island.counters.steps - steps, allowance, members: h.island.members.length, behind: h.behind, bob: { tick: hb.island.tick, due: planB.dueTick, behind: hb.behind } });
+    // HER CLOCK ON THE WIRE WHILE HER ISLAND IS BEHIND (request universe-directory-42 (2)): an island of more than 64 vessels
+    // that fell behind named every one in its clock's limit, and the wire's `TimeLimit` carries 64 at most - the shard's pass
+    // threw encoding it. Taken at the last pass that leaves the island behind (in the rules' units of cost a pile of 200 that
+    // steps once a pass holds real time again between two of its steps: `behind` alternates, as ./step-work.test.ts says).
+    if (h.behind) {
+      const own = clockMessageOf(rg.u, 'ann', 'own');
+      out.clock.limitedBy = own?.clock.limitedBy?.kind ?? null;
+      out.clock.vessels = own?.clock.limitedBy?.vesselIds.length ?? 0;
+      try {
+        if (own) encodeMessage(own);
+        out.clock.encodes = 'encodes';
+      } catch (e) {
+        out.clock.encodes = String(e);
+      }
+    }
   }
   // WHAT ANN IS TOLD (U18): the notice of her island's falling behind, as the directory said it to her.
   const told = (rg.seen as readonly { kind: string; notice?: string; text?: string; accountIds?: readonly string[] }[]).find((e) => e.kind === 'notice' && e.notice === 'behind' && e.accountIds?.includes('ann'));
   out.clockText = told?.text ?? null;
-  // HER CLOCK ON THE WIRE (request universe-directory-42 (2)): an island of more than 64 vessels that fell behind named
-  // every one in its clock's limit, and the wire's `TimeLimit` carries 64 at most - the shard's pass threw encoding it.
-  const own = clockMessageOf(rg.u, 'ann', 'own');
-  out.clock.limitedBy = own?.clock.limitedBy?.kind ?? null;
-  out.clock.vessels = own?.clock.limitedBy?.vesselIds.length ?? 0;
-  try {
-    if (own) encodeMessage(own);
-    out.clock.encodes = 'encodes';
-  } catch (e) {
-    out.clock.encodes = String(e);
-  }
   const h = rg.host.islands.get(a.islandId)!;
   out.live = h.island.hash();
   out.replayed = replayJournal(rg.host.islandDeps, checkpoint.bytes, rg.host.journalOf(a.islandId, checkpoint.journalIndex), { canonicalCut: h.island.canonicalCut }).hash();
@@ -144,7 +149,8 @@ function holds(f: Flight): number {
     given.push(given[given.length - 1]! + p.allowance);
   }
   for (let i = 0; i < f.passes.length; i++) {
-    for (let j = i + 1; j <= f.passes.length; j++) expect(work[j]! - work[i]!, `passes ${i} to ${j - 1}: the work within the allowances and one step`).toBeLessThanOrEqual(given[j]! - given[i]! + step);
+    // (+1e-6: the work is in the rules' units of cost, sums of weighed counts in floating point.)
+    for (let j = i + 1; j <= f.passes.length; j++) expect(work[j]! - work[i]!, `passes ${i} to ${j - 1}: the work within the allowances and one step`).toBeLessThanOrEqual(given[j]! - given[i]! + step + 1e-6);
   }
   expect(f.replayed).toBe(f.live);
   return step;
@@ -164,10 +170,15 @@ describe('the rules\' bound of an island\'s work on a host of a shared universe 
     // AN ISLAND OF MORE THAN 64 VESSELS BEHIND: its clock's limit is its own situation and names no vessel; the clock
     // message encodes (request universe-directory-42 (2): it named all 201, and the wire's 64 threw the shard's pass).
     expect(f.clock).toEqual({ limitedBy: 'held', vessels: 0, encodes: 'encodes' });
-    const step = holds(f);
-    // NO FLOOR OF A STEP A PASS: a step of the pile is more than ten passes' allowance, and it steps no oftener.
-    expect(step).toBeGreaterThan(10 * Math.max(...f.passes.map((p) => p.allowance)));
-    expect(f.passes.reduce((n, p) => n + p.steps, 0)).toBeLessThan(f.passes.length / 5);
+    holds(f);
+    // THE PILE IS HELD BY ITS COST (request universe-directory-49 C: the weights' units, 833 a tick): a step of the pile
+    // weighs more than two ticks' allowance (about 2,540 units: 4.6 for the step, 1.8 for each of its free vessel steps,
+    // 19.3 for each on the pair path), so it makes at most one step in a pass of four ticks - it holds a quarter of real
+    // time. (Under F17's count and 69 a tick it was more than ten passes' allowance, and stepped once in many passes.)
+    const pileStep = Math.max(...f.passes.map((p) => (p.steps > 0 ? p.work / p.steps : 0)));
+    expect(pileStep, 'the pile\'s step in units of cost').toBeGreaterThan(2 * f.perTick);
+    const asked = f.passes.reduce((n, p) => n + Math.max(0, p.due - p.before), 0);
+    expect(f.passes.reduce((n, p) => n + p.steps, 0), `the pile's steps against the ${asked} ticks its passes asked`).toBeLessThan(asked / 2);
   }, 600_000);
 
   rule(['host.work.rules', 'host.work.bucket'], 'THE REVIEW\'S 400 PIECES BESIDE A SECOND ISLAND: the pile steps once in many passes until the island\'s own backstop welds it, then oftener; Ann\'s island is behind and told while Bob\'s is at its due tick after every pass, and in any window of N passes her work is at most N allowances and one step; the replay is the live island', async () => {

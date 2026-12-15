@@ -10,7 +10,9 @@
  *
  * THE SCENE (tests/universe/weld-rows.test.ts's): Ann's ferry is hit at 150 m/s by another and both break into a
  * wreck of fourteen members, which then costs 14 vessel steps a tick where the two ferries cost 2; Bob sits in his
- * ferry 30 km away. Passes of 100 ms, each island given 6 a tick.
+ * ferry 30 km away. Passes of 100 ms, each island given 20 units a tick (in the rules' units of cost since request
+ * universe-directory-49 C, `workBetween`: the two ferries' step weighs 8.2 - the step 4.6 and two free vessel steps of
+ * 1.8 - the wreck's at least 29.8; it was 6 of F17's count, a vessel step one).
  *
  *   the bound        before the hit Ann's island holds its clock; from the hit it is behind, every call's work
  *                    within its allowance and one step more (a step is never cut), and it is told so; Bob's
@@ -20,11 +22,12 @@
  *                    the live one.
  */
 import { describe, expect } from 'vitest';
+import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
 import { replayJournal, workOf } from '@/universe/host';
 import { FERRY, hostRig } from './hostRig';
 import { rule } from './mutation';
 
-const WORK_PER_TICK = 6;
+const WORK_PER_TICK = 20;
 const PASSES = 30;
 
 interface Flight {
@@ -77,11 +80,13 @@ describe('an island\'s step is bounded by its host by counts (request universe-d
     // island never stands at the live clock again.)
     expect(one.passes.slice(fell).every((p) => p.tick < p.live)).toBe(true);
     expect(one.clockText).toBe('Behind: this island cannot hold real time');
-    // EVERY CALL WITHIN ITS ALLOWANCE AND ONE STEP: the wreck's step is 14 vessel steps (and the solver's work of its
-    // pairs in contact, `workOf`); the allowance a call is WORK_PER_TICK a tick asked. Behind, it goes fewer ticks than it is asked.
+    // EVERY CALL WITHIN ITS ALLOWANCE AND ONE STEP: the wreck's step is the step and 14 vessel steps, each at least a free
+    // one (and its pair sub-steps dearer, `workBetween`); the allowance a call is WORK_PER_TICK a tick asked. Behind, it
+    // goes fewer ticks than it is asked.
     const stepWork = Math.max(...one.passes.map((p) => (p.steps > 0 ? p.work / p.steps : 0)));
-    expect(stepWork).toBeGreaterThanOrEqual(14);
-    for (const [k, p] of one.passes.entries()) expect(p.work, `pass ${k}`).toBeLessThanOrEqual(WORK_PER_TICK * Math.max(1, p.due - p.before) + stepWork);
+    const contact = DEFAULT_UNIVERSE_RULES.contact;
+    expect(stepWork).toBeGreaterThanOrEqual(contact.workPerStep + 14 * contact.workPerFreeStep);
+    for (const [k, p] of one.passes.entries()) expect(p.work, `pass ${k}`).toBeLessThanOrEqual(WORK_PER_TICK * Math.max(1, p.due - p.before) + stepWork + 1e-6);
     const last = one.passes[one.passes.length - 1]!;
     expect(last.tick).toBeLessThan(last.live);
     expect(one.bobBehind).toBe(false);

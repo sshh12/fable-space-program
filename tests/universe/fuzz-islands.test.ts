@@ -838,8 +838,25 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
   // throws when `UniverseHost.restoredInexact` names an island.)
   const RESTORES = Number(process.env.FUZZ_ISLAND_RESTORE_SEQUENCES ?? 12);
   const LANE_RULES = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
+  /**
+   * THE WORK BOUND AS IT STOOD WHEN SEEDS 29, 126, 201 AND 485 WERE FOUND (F19 to F21): F17's count - a vessel step one, a pair
+   * in the contact regime `subSteps` x `solverIterations` - against 69 a tick. Request universe-directory-49 C weighs the counts
+   * in units of cost against 833 a tick, under which the lane's piles of seven or eight craft no longer fall behind: the faults
+   * those seeds found (an island that falls behind or holds again between two control ticks; a bucket a restore lost) are
+   * flown as they were found, the rule `host.work.cost` off and the allowance 69, so that each case still says its rule.
+   */
+  const F17_BOUND: RuleSwitch[] = ['host.work.cost'];
+  const F17_RULES = { ...LANE_RULES, contact: { ...LANE_RULES.contact, islandWorkPerTick: 69 } };
+  const underF17 = async <T>(fn: () => Promise<T>): Promise<T> => {
+    const back = switchRulesOff(F17_BOUND);
+    try {
+      return await fn();
+    } finally {
+      back();
+    }
+  };
   /** One seed of the lane: the first difference between the run that was killed and restored and the one that never stopped ('' when there is none), and how many restores it held. */
-  async function restoreLane(seed: number, shared?: boolean): Promise<{ difference: string; kills: number; operations: number }> {
+  async function restoreLane(seed: number, shared?: boolean, rules = LANE_RULES): Promise<{ difference: string; kills: number; operations: number }> {
     const fresh = (): Pick<Model, 'denials' | 'counts' | 'pads' | 'notAsked'> => ({ denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
     const every = 3 + (seed % 9);
     const stayed: Trace = { lines: [], batches: [], restores: 0 };
@@ -847,7 +864,7 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
     // (A seed that fails an invariant of the lane, which is the lane's own finding, must fail both runs at the same place.)
     const failure = async (trace: Trace, restore: boolean): Promise<string> => {
       try {
-        await sequence(seed, await hostRig(LANE_RULES, shared === undefined ? {} : { shared }), fresh(), { every, restore }, trace);
+        await sequence(seed, await hostRig(rules, shared === undefined ? {} : { shared }), fresh(), { every, restore }, trace);
         return '';
       } catch (error) {
         return (error as Error).message.split('\n')[0]!;
@@ -895,18 +912,18 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
   // of 4 - steps at once from an empty bucket (`HostedIsland.work` was transient), where the host that never stopped
   // waited for its bucket: there its clock c15 fell behind the island in each of the 20 passes of the next `wait`, here
   // not, and i16 stood 3 ticks apart after it. The bucket is written beside the island since (`hosted/<island>`).
-  rule('restore.work', 'seed 29 on hosts of a shared universe goes on as the one that never stopped: the bucket of the work bound is restored as it stood at the batch', async () => {
-    expect((await restoreLane(29, true)).difference).toBe('');
+  rule('restore.work', 'seed 29 on hosts of a shared universe goes on as the one that never stopped: the bucket of the work bound is restored as it stood at the batch (the bound as it stood when the seed was found)', async () => {
+    expect((await underF17(() => restoreLane(29, true, F17_RULES))).difference).toBe('');
   }, 600_000);
 
   // SEED 126 ON HOSTS OF A SHARED UNIVERSE (the island gate with HOST_RIG_SHARED=1, never flown before F20: 25 of seeds
   // 1-1,000 failed, every one "island iN is 2 (or 3) ticks ahead of its clock"): island i2, stepping under the work bound,
   // fell behind between two control ticks; the clock c10 the directory made for its pilot was anchored at the island's
   // last report, two ticks behind where it stood. The island is reported where it stands before it falls behind.
-  rule('behind.report', 'seed 126 on hosts of a shared universe holds every invariant (an island that falls behind between two control ticks: the clock made for it begins where it stands)', async () => {
+  rule('behind.report', 'seed 126 on hosts of a shared universe holds every invariant (an island that falls behind between two control ticks: the clock made for it begins where it stands; the bound as it stood when the seed was found)', async () => {
     let failed: string | null = null;
     try {
-      await sequence(126, await hostRig(LANE_RULES, { shared: true }), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
+      await underF17(async () => sequence(126, await hostRig(F17_RULES, { shared: true }), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() }));
     } catch (error) {
       failed = (error as Error).message.split('\n')[0]!;
     }
@@ -919,11 +936,11 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
   // control ticks its clock was re-anchored at the island's last report (201: ..628, the island at ..630; 485: the same
   // two ticks, Bob's clock at 3x) - the fall's own fault on the way back. NOT the rate change's lead (request lead-20):
   // no rate decision is in either step. The island is reported where it stands before it holds again.
-  rule('behind.holdsReport', 'seeds 201 and 485 on hosts of a shared universe hold every invariant (an island that holds real time again between two control ticks: its clock runs on from where it stands)', async () => {
+  rule('behind.holdsReport', 'seeds 201 and 485 on hosts of a shared universe hold every invariant (an island that holds real time again between two control ticks: its clock runs on from where it stands; the bound as it stood when the seeds were found)', async () => {
     const failed: string[] = [];
     for (const seed of [201, 485]) {
       try {
-        await sequence(seed, await hostRig(LANE_RULES, { shared: true }), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
+        await underF17(async () => sequence(seed, await hostRig(F17_RULES, { shared: true }), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() }));
       } catch (error) {
         failed.push(`${seed}: ${(error as Error).message.split('\n')[0]!}`);
       }

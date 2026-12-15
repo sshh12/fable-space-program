@@ -197,7 +197,8 @@ export interface RunOptions {
   /** The deferred lane's slice, ticks (default: the rules' `time.deferredSlice`). */
   deferredTicks?: number;
   /**
-   * The WORK an island is given for every tick of the caller's up-time (`workOf`), kept in a bucket from call to call
+   * The WORK an island is given for every tick of the caller's up-time, in units of cost (`workBetween`: a unit is a
+   * microsecond of a step on the development core), kept in a bucket from call to call
    * (`HostedIsland.work`): it steps only while the bucket covers its next step, and a step is never cut. None: the
    * rules' `contact.islandWorkPerTick` on a host of a shared universe (`HostOptions.shared`), else not bounded.
    * Switch `host.work`.
@@ -234,16 +235,54 @@ const sameCrafts = (a: readonly { craftId: string }[], b: readonly { craftId: st
 /** The operations of an island a touch makes (`UniverseHost.firstTouch`): what names a copy among them commits it. */
 const TOUCH_OPS: ReadonlySet<string> = new Set(['split', 'destroy', 'merge', 'capture', 'release', 'outcome']);
 
+/** The rules' fields an island's work is weighed by (`workOf`): the six weights, and the solver's two of F17's count. */
+export type WorkWeights = Pick<UniverseRules['contact'], 'subSteps' | 'solverIterations' | 'workPerStep' | 'workPerFreeStep' | 'workPerProbeSubstep' | 'workPerPairSubstep' | 'workPerContactPair' | 'workPerPairPass'>;
+
 /**
- * The work an island has done (its counters, cumulative; read as differences): the vessel steps it integrated on the
- * free, the probe and the pair-sub-stepped paths, AND FOR EVERY PAIR OF MEMBERS IN THE CONTACT REGIME OF A STEP THE
- * PAIR SOLVER'S `subSteps` x `solverIterations` (`counters.contactPairs`). Measured (the universe's hand-off, F17): a
- * vessel step alone costs 3.7 to 8 us on the development core, a pile's step 175 to 250 us a vessel step - its cost
- * is its pairs; with the pairs so counted a unit costs 3.7 to 12.0 us in every scene, so one number bounds both.
- * Switch `host.work.pairs` (off: the vessel steps alone, as F16 counted them).
+ * The counts an island's work is weighed from, as its counters stand (cumulative, whole numbers): its steps, its vessel
+ * steps on the free, the probe and the pair-sub-stepped paths, its pairs of members in the contact regime, and the pair
+ * pass's measures of part pieces (`pieceMeasures`, request contact-docking-18's count). The host weighs the DIFFERENCE of
+ * two of them (`workBetween`): whole numbers, exact, whatever the island counted before - an island decoded from bytes
+ * begins at nought, and a step costs the same units on a host that restored it as on the one that never stopped.
  */
-export const workOf = (island: Island, contact: Pick<UniverseRules['contact'], 'subSteps' | 'solverIterations'>): number =>
-  island.counters.freeSteps + island.counters.probeSubsteps + island.counters.pairSubsteps + (ruleOff('host.work.pairs') ? 0 : island.counters.contactPairs * contact.subSteps * contact.solverIterations);
+export type WorkCounts = readonly [steps: number, freeSteps: number, probeSubsteps: number, pairSubsteps: number, contactPairs: number, pieceMeasures: number];
+
+export const workCounts = (island: Island): WorkCounts => {
+  const c = island.counters;
+  return [c.steps, c.freeSteps, c.probeSubsteps, c.pairSubsteps, c.contactPairs, c.pieceMeasures];
+};
+
+/**
+ * THE WORK OF AN ISLAND BETWEEN TWO OF ITS COUNTS, IN UNITS OF COST (request universe-directory-49 C; the lead's answers to
+ * requests lead-22 and universe-directory-44: A UNIT OF WORK STANDS FOR A STATED COST - ONE MICROSECOND OF A STEP ON THE
+ * DEVELOPMENT CORE): every count weighed by the rules' weight of that count - a step `workPerStep`, a vessel step on the
+ * free path `workPerFreeStep`, a probe sub-step `workPerProbeSubstep`, a vessel step on the pair-sub-stepped path
+ * `workPerPairSubstep`, a pair of members in the contact regime `workPerContactPair`, and one measure of two part pieces by
+ * the pair pass `workPerPairPass` (the pile's own term: contact-docking-18's `pieceMeasures`, the queries a pile's step
+ * spends its time in; 0 in the default rules until the lead states its fitted weight). The counts stay counts (the same on
+ * every machine and in every replay); only the weights and the allowance (`contact.islandWorkPerTick`) are stated in cost.
+ * Switches: `host.work.cost` (off: F17's count, as the bound stood until protocol 11's universe half - a vessel step one, a
+ * pair in the contact regime `subSteps` x `solverIterations` - against the same allowance); `host.work.pairs` (off: the
+ * steps and the vessel steps alone, every vessel step weighed as a free one, no term of a pair).
+ */
+export const workBetween = (from: WorkCounts, to: WorkCounts, w: WorkWeights): number => {
+  const [steps, free, probe, pairSub, pairs, measures] = [to[0] - from[0], to[1] - from[1], to[2] - from[2], to[3] - from[3], to[4] - from[4], to[5] - from[5]];
+  if (ruleOff('host.work.cost')) return free + probe + pairSub + (ruleOff('host.work.pairs') ? 0 : pairs * w.subSteps * w.solverIterations);
+  if (ruleOff('host.work.pairs')) return steps * w.workPerStep + (free + probe + pairSub) * w.workPerFreeStep;
+  return steps * w.workPerStep + free * w.workPerFreeStep + probe * w.workPerProbeSubstep + pairSub * w.workPerPairSubstep + pairs * w.workPerContactPair + measures * w.workPerPairPass;
+};
+
+const NO_WORK: WorkCounts = [0, 0, 0, 0, 0, 0];
+
+/** The work an island has done since it was made (or decoded), in units of cost (`workBetween`): read as differences. */
+export const workOf = (island: Island, w: WorkWeights): number => workBetween(NO_WORK, workCounts(island), w);
+
+/**
+ * What the host takes an island's first step to cost before it has stepped on its host (`HostedIsland.work.step`): the
+ * step and a vessel step of each member on the free path, in units of cost (`workBetween`; F17's count: a vessel step
+ * each member).
+ */
+const firstStepWork = (members: number, w: WorkWeights): number => workBetween(NO_WORK, [1, members, 0, 0, 0, 0], w);
 
 export interface HostOptions {
   /** The directory, through its port (./port.ts): in process the `Universe` itself, in a worker a mirror of it. */
@@ -4365,11 +4404,12 @@ export class UniverseHost {
       const from = h.island.tick;
       let steps = 0;
       // THE WORK THIS ISLAND MAY DO (`RunOptions.workPerTick`; the lead's decision of 2026-12-08): A BUCKET, counted in
-      // what the island reports, never in time. Each pass gives it `workPerTick` for every tick of up-time since it was
+      // what the island reports, never in time, and weighed in units of cost (`workBetween`, request -49 C). Each pass
+      // gives it `workPerTick` for every tick of up-time since it was
       // last given (from the caller's up-time, a function of the call), kept up to a cap: the larger of the pass's
       // allowance and the work of the step it is about to make. NO FLOOR OF A STEP A PASS: the island steps only while
-      // its bucket covers its next step, which is taken to cost what its last step cost (its counters' differences; its
-      // members, a vessel step each, before its first), and the step's work is taken from the bucket. So an island
+      // its bucket covers its next step, which is taken to cost what its last step cost (its counters' differences; the
+      // step and a free vessel step of each member before its first), and the step's work is taken from the bucket. So an island
       // whose one step costs k passes' allowance steps once in k passes, and in ANY window of N passes its work is at
       // most N allowances and one step (and what a step cost beyond the last one). Switch `host.work.bucket` (off:
       // F16's per-call allowance, at least one step a call).
@@ -4378,7 +4418,7 @@ export class UniverseHost {
         const now = Math.floor((budget.upMs * TPS) / 1000);
         // (The up-time of the pass that gave: what the buckets beside the islands are written against, `hostedDoc`.)
         this.passUpTick = now;
-        const w = (h.work ??= { bucket: 0, at: now - Math.max(1, plan.dueTick - from), step: h.island.members.length });
+        const w = (h.work ??= { bucket: 0, at: now - Math.max(1, plan.dueTick - from), step: firstStepWork(h.island.members.length, contact) });
         // A CALL THAT GIVES NOTHING TAKES NOTHING (request universe-directory-42): a call at the up-time of the last
         // refill, or before it - `runAwaited`'s next round after a terrain answer, the shard's trailing lane behind its
         // real-time lane - leaves the bucket as the last refill left it. (Capped there to its next step, it cut what the
@@ -4391,7 +4431,7 @@ export class UniverseHost {
           w.at = now;
         }
       }
-      const work0 = workPerTick !== null ? workOf(h.island, contact) : 0;
+      const work0 = workPerTick !== null ? workCounts(h.island) : NO_WORK;
       const workLimit = workPerTick !== null && !bucketed ? workPerTick * Math.max(1, plan.dueTick - from) : Infinity;
       // (Every turn of this loop is a landing of the island, `PASS_LANDINGS`: at the bound its pass ends where it stands.)
       let landings = 0;
@@ -4446,12 +4486,12 @@ export class UniverseHost {
           }
           if (this.advanceTo(h.id, stop) !== null) continue;
         }
-        if (steps >= maxSteps || (workLimit !== Infinity && workOf(h.island, contact) - work0 >= workLimit)) break;
+        if (steps >= maxSteps || (workLimit !== Infinity && workBetween(work0, workCounts(h.island), contact) >= workLimit)) break;
         if (bucketed && h.work!.bucket < h.work!.step) break;
-        const before = bucketed ? workOf(h.island, contact) : 0;
+        const before = bucketed ? workCounts(h.island) : NO_WORK;
         const stepped = this.step(h.id);
         if (bucketed && this.islands.get(plan.islandId) === h) {
-          const spent = workOf(h.island, contact) - before;
+          const spent = workBetween(before, workCounts(h.island), contact);
           h.work!.bucket -= spent;
           if (spent > 0) h.work!.step = spent;
         }
