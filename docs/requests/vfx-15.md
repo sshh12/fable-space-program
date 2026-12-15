@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 80b6ac9f; proof flown in jobs r1-after and r1-before, class gpu, pages of 80b6ac9f; the white disc NOT reproduced: back to the fleet-pads lane)
 From: fleet-pads (builder 4, 2026-12-08; the lead's item 1: "the engine's nozzle is a pure white disc with the engine off",
 out/screens/mission-menu/12-moon-soi-exit-chase.png - the lunar stack's ascent stage seen from behind, coasting home on
 rails at x10, five days into the flight)
@@ -84,3 +84,31 @@ module state that happens to stand at a value.
    (the coast home at the Moon's sphere exit, the lead's picture `12-moon-soi-exit-chase`) pictured again, where the
    centred white disc and the lit dome are gone - if the disc is NOT gone, it was not the trim's jets, and its cause
    goes back to the fleet-pads lane with that picture.
+
+## Resolution
+
+vfx builder, round 2026-12-15, commit 80b6ac9f (src/render/vfx/actuation.ts; clusters.ts, feature.ts, index.ts).
+
+1. ON RAILS NOTHING FIRES AND NOTHING IS DRAWN FIRING, PER VESSEL: the snapshot already says it -
+   `VesselSnapshot.translationMode === 'rails'` (src/sim/view/host.ts: an island member 'rails' or 'armed', an object
+   outside the island on its conic). No contract request was needed; `warp.onRails` is not read (the viewer's clock; the
+   fake session states it whenever the throttle is closed). A vessel on rails gives no plume cluster, so no residual
+   flame, plume light, meter hint, trail, pad cloud or dust either. `VfxDebug.stats().railsHeld` counts the vessels on
+   rails whose states would have drawn.
+2. A RESIDUAL FLAME FADES BY THE UNIVERSE'S SECONDS SINCE THE CUT (`ShutdownClock`): the cut's instant taken where it is
+   first seen (`SimSnapshot.ut` less the stated `shutdownAge`), never less than the simulation's own count, kept for every
+   engine in view on rails too - the clock the vehicle package's nozzle heat cools by (`snapshot.ut` frame to frame). The
+   two packages keep their own copy of "the universe's time since the cut"; the proposal of one copy (src/core/access, or
+   the simulation's own instant on the day the golden flight is re-recorded) is in docs/handoff/vfx.md's STATE.
+3. A THRUSTER OVER 0 OFF RAILS ON A TICK THE SIMULATION DID NOT FIRE IT: not found by reading (the integrated step writes
+   every level and applies its force in the same step; a held vessel's levels are zeroed; a craft sleeps only with
+   thrust 0). The Reduced tier (debris) stands its module states still: its shutdownAge is aged by 2.
+5. PROOF (tests/browser/vfx/rails.spec.ts, the fleet-pads flight; logs out/scratch/vfx/logs/r1-after.log and
+   r1-before.log): before `plume instances 1 [rcs:plume.rcs:0.055]` at 0 s, 5 s, 60 s, 1 h and 1 d on rails; after
+   `plume instances 0` at all five (the session still states 0.055). The pair with | without the effects a day on rails:
+   out/screens/vfx/rails/sheet-rails-1d-before-after-novfx.png - the same stage (the 10,035 px that differ lie on the
+   self-shadow's edges and the rims: two loads' attitudes). The game's own page (qa-trans-earth, chase view, HUD):
+   sheet-moment-before-after.png, sheet-moment-crop.png - the lit puff at the rim and its light on the hull gone. THE
+   CENTRED WHITE DISC WAS NOT REPRODUCED, before or after; the effects draw each RCS thruster as a cluster of its own at
+   its port, never one merged jet over the engine, so the disc is not the trim's jets: it goes back to the fleet-pads
+   lane with these pictures. The mission's own flight to the sphere exit (38 min of a browser mission) was not flown.
