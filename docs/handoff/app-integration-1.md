@@ -6,6 +6,18 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-15 ~11:40Z, BUILDER 7, STOPPING WITH A CLEAN TREE (src/app, tests/browser/app). RUN q7, THE FINAL BUILD ("THE
+  PAGE: the build of commit a74efbafa935"; gpu-quiet in the stack, the candidate boot pack, not deployed, 50 Mbit/s,
+  packcache=1; log b7-q7-final-quiet.log): "CHOOSE A CRAFT" TO THE CRAFT DRAWN, COLD: the Pathfinder 2.23 / 0.91 /
+  1.78 s, the lunar stack 1.54 / 2.07 / 2.10 s - THE 3 s LINE MET IN SIX OF SIX (q5 of b6: 12.94 / 14.32); the pack
+  reader's bytes during each cold wait 3.9 to 9.1 MB (the ground under the pad); warm 0.05 to 1.03 s and once 6.46 s
+  (the lunar stack's third warm visit, 57.5 MB through the reader meanwhile: not explained); every arrival one held
+  cover and one cross-fade, no frame of a wait offered the craft's keys. THE PATHFINDER'S LEGS: 0 INTERVALS OF 33 ms in
+  every leg (q4's 50 ms in the transit did not recur). T1 / T2 are q4's (the asks behind the first frame did not move
+  the key; T1's +0.75 s is the warm's 22 synchronous pipelines, not this package's). ITEM 5 NOT FLOWN: the gate never
+  showed no holder while this list ran. OPEN: requests terrain-render-16 (a view ahead: the planet would stay live
+  under the arrival instead of frozen under the cover) and terrain-render-17 (ascent-cloud-deck's terrain idle).
+
 - 2026-12-15 ~11:10Z, BUILDER 7. ITEM 2 FLOWN GREEN (tests/browser/app/glideRetarget.spec.ts, gpu-shared, PAGES OF
   a2ffa945, which hold 6859323b; log b7-a2-glide.log): the craft changed on the same pad a third of the way into a glide
   (Pelican -> Kestrel LF): the eye's steps 2.5 to 7.3 m before and after, no jump over the bound (3 x the neighbours');
