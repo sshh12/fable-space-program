@@ -59,6 +59,20 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   under it, or the measure (g3: the whole budget spec, class gpu under load; k1 / k1d: OCEAN_BUDGET_NEAR=1, gpu-quiet).
   THE FIRST JOB (q1, gpu-quiet, near scenes): today's pages with the ocean of 31a3927b | today's pages with the ocean of
   254be65b | 31a3927b's own pages and ocean.
+- REQUEST terrain-render-16 (a view ahead), DESIGNED, NOT BUILT (with item 6's walk: one design). `prepareView(bodyId,
+  eyeFixed, forwardFixed, upFixed, fovY, aspect): ViewAhead` registers an extra observer that DRAWS NOTHING: each frame
+  (or only when the tree's `version` moved) prepare runs, after the camera's own selection and before the prefetch passes,
+  the same `select` walk with the view's frustum, horizon and observer and the camera's K and cap, in a request-only mode
+  (no draw items, no fading, no node stamps the camera's drawing reads; its `wanted` entered at a priority below every
+  camera tile and above every prefetch tile, so the planet on screen is never starved), pins what it wants against the
+  streamer's eviction (a pin count per node, dropped at `release()` and re-taken at each walk), and asks its material
+  scales (askMaterials). `ready` = every wanted tile resident and scalesShown >= scalesNeeded. With item 6's incremental
+  walk the view is a second record (its own snapshot and slack cache): an unmoving turntable eye replays its subtree at
+  no walk cost. COST: one selection walk per frame while held (the camera's select is 0.13-0.18 ms p50 at a pad in
+  builder 2's g3; a turntable view of a pad at 1-2 km is of that order), nothing once its version stands; memory: its
+  tiles in the same cache (a pad view some 200-400 tiles). PROOF per the request: a unit test with the camera on the far
+  side of the body and the view's eye on a pad - `ready` true without moving the camera, then a frame drawn from that eye
+  wanting no tile it does not hold (`residency()`), the camera's own wanted list unchanged in order and priority.
 - THE LEAD's ORDER (11:16Z, amended 11:27Z): (1) the splashdown's water on the INTEGRATED splash; (2) Madrakah's cliff
   foot; THEN REQUEST terrain-render-17 (ascent-cloud-deck's terrain busy 34-74 s at the page's start: bisect cfb93dac's
   parent | cfb93dac | HEAD, cure by a per-frame bound, proof three loads before | after and the checkpoint exact three
