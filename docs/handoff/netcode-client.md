@@ -6,6 +6,18 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 21 (2026-12-15): THE THREE REDS, FINDING 2 RED-THEN-GREEN ON A COMMIT, F9, EVERY LINE AGAIN, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 14:42Z ITEM 1 DONE ON c0ff4a8c's EXPORT (`b20/proof.sh c0ff4a8c unit rig`, logs `b20/logs/{unit,rig}-*-c0ff4a8c.log`; the cpu line
+  stood 11 minutes behind other lanes' jobs, said): THE UNIT SUITE 48 FILES, 405 PASSED, 2 SKIPPED, 0 RED, EACH STREAM; THE RIG
+  (docking, seatSweep, relaunch, commandAddress) 4 FILES, 15 PASSED, 2 SKIPPED, EACH STREAM. FINDING 2, BY MEMBER AT EVERY SETTLED
+  TICK: 0 TICKS NAMING A SWITCH for every pilot of every flight, on the harness (4a998369, unchanged in this) AND THE RIG, BOTH
+  STREAMS (red before, the case over 2803e142 on the harness: Bob's dock 46 / 472 / 0 / 88 stated, her undock 37 / 55 / 80); what
+  is left unexplained in the dock flights is F2 alone (rig stated 52-162, compact 294-314 a pilot, under OPEN_DOCK's 600), with
+  1 (stated) / 2 (compact) ticks a flight of F2's SAS answer (`f2Driven`); her undock flights 0 unexplained; the host's false
+  'dropped' (request universe-directory-54) counted and asked once where it comes (her undock every 5 and 7 on the rig, Bob's
+  dock every 3 and 7). The server's `pending` change of rate (server-persistence builder 20's 5836f1e9) is IN c0ff4a8c: the rig's
+  two-pilot lines above are flown on it, green; tests/unit/client/pending.test.ts is in the unit suite, green - it flies the
+  harness's server, NOT the shard (no rig flight of a rate change with two pilots exists in the package: not flown, said).
+  RUNNING: the wire's suites, then `b20/proof.sh c0ff4a8c ticks`, then `b19/lines.sh c0ff4a8c flights rig rigdock landings`.
 - 14:13Z COMMITTED c0ff4a8c: THE RIG's FAULT CURED (item 1). THE CAUSE, TRACED (`b21/probes/enterLoses.test.ts` on the rig,
   `b21/logs/probe-enterLoses-stated-39cb05f4.log`; my 14:02Z guess named it, a first attempt that only let `inQueue` go did not
   cure it): the island the resync brought at ..898789 HELD ANN's LIGHTS TOGGLE STAMPED ..898797 IN ITS QUEUE (the server's copy,
