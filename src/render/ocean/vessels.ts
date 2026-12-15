@@ -69,6 +69,17 @@ interface Ripple {
   /** The vessel that entered the water (an event is taken once per vessel and time). */
   vesselId: string;
   amplitude: number;
+  /** The entry speed the event reported (m/s): for the debug state. */
+  speed: number;
+}
+
+/** An impact the water still answers (OceanDebug.state): its age (s), the hull radius it is scaled by (m), its strength (0..1), the entry speed (m/s). */
+export interface OceanImpactInfo {
+  vesselId: string;
+  ageS: number;
+  hullRadius: number;
+  strength: number;
+  speed: number;
 }
 
 interface WetState {
@@ -236,7 +247,7 @@ export class OceanVessels {
         if (!Number.isFinite(r0) || !Number.isFinite(speed) || !Number.isFinite(e.ut) || !Number.isFinite(xy.x) || !Number.isFinite(xy.y)) continue;
         // Once: a snapshot that is drawn for several frames (time standing still) brings its events every frame.
         if (!this.ripples.some((r) => r.ut0 === e.ut && r.vesselId === e.vesselId)) {
-          this.ripples.push({ x: xy.x, y: xy.y, ut0: e.ut, vesselId: e.vesselId, amplitude: r0 + 0.0099 * Math.min(1, Math.max(0, speed / 6)) });
+          this.ripples.push({ x: xy.x, y: xy.y, ut0: e.ut, vesselId: e.vesselId, amplitude: r0 + 0.0099 * Math.min(1, Math.max(0, speed / 6)), speed });
         }
         const w = this.wet.get(v.id) ?? { maxLevel: -Infinity, lastSplashUt: e.ut };
         w.lastSplashUt = e.ut;
@@ -362,6 +373,15 @@ export class OceanVessels {
       this.wakeOrigin = null;
     }
     return out;
+  }
+
+  /** The impacts the water still answers at `ut` (the debug state). */
+  impacts(ut: number): OceanImpactInfo[] {
+    return this.ripples.map((r) => {
+      const c = r.amplitude * 100;
+      const r0 = Math.floor(c + 0.004);
+      return { vesselId: r.vesselId, ageS: ut - r.ut0, hullRadius: r0 / 100, strength: Math.min(1, Math.max(0, (c - r0) / 0.99)), speed: r.speed };
+    });
   }
 
   /**

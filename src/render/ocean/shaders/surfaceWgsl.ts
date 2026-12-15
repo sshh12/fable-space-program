@@ -30,8 +30,8 @@ export const LACE_FINE = 9;
 export const LACE_TILES = 97;
 
 /**
- * `measure`: the pass with the three debug views of the foam's measure (whiteCard, foamRadiance, surfAge; round
- * second-site 3). THEY ARE NOT IN THE PASS THAT IS DRAWN (round terrain-sea 4, job b4-k1b): their code in the shader,
+ * `measure`: the pass with the debug views of the foam's measure (whiteCard, foamRadiance, surfAge; round
+ * second-site 3; impact, round terrain-sea 5). THEY ARE NOT IN THE PASS THAT IS DRAWN (round terrain-sea 4, job b4-k1b): their code in the shader,
  * drawn or not, made the near pass of every pixel 0.23 ms dearer at the splashdown (0.34 above the coast) - compiled
  * out, the round's pass cost what it cost before the round; taken where their inputs were at hand instead (job b4-k1c)
  * it cost as much again. The feature makes the measuring pipeline only when one of them is asked for (oceanFeature).
@@ -1249,7 +1249,26 @@ ${
   var dbgEarly = vec3f(0.0);
   // The foam, on the display's scale (0.6 = 1): its coverage of the pixel (all foam), the surf's share of the surface,
   // the surf foam's mean age (0..3 s). (Its fresh band: the foamMap view's red.)
-  if (view == 12u) { dbgEarly = vec3f(waterFoamCoverage(s), surfFoam, surfAge / 3.0) * (0.6 / max(frame.exposure.x, 1e-30)); }`
+  if (view == 12u) { dbgEarly = vec3f(waterFoamCoverage(s), surfFoam, surfAge / 3.0) * (0.6 / max(frame.exposure.x, 1e-30)); }
+  // Where an impact acts (round terrain-sea 5, the splashdown's measure), on the display's scale: its foam's density,
+  // the rebound's height here over its hull radius (the cavity's depth reads 0), the aerated water under the surface.
+  if (view == 13u) {
+    var dome = 0.0;
+    for (var i = 0u; i < min(oceanU.counts.z, OCEAN_MAX_RIPPLES); i++) {
+      let rp = oceanU.ripples[i];
+      if (rp.z <= 0.0 || rp.z >= 1.0) { continue; }
+      let im = oceanImpact(rp.w);
+      dome = max(dome, oceanImpactCentre(rp.z, length(in.planeF - rp.xy), im).x / max(im.x, 0.01));
+    }
+    dbgEarly = vec3f(impactFoam, saturate(dome), aerated) * (0.6 / max(frame.exposure.x, 1e-30));
+  }
+  // Where the swell's run-up against a steep face fires (round terrain-sea 5, Madrakah's cliff foot), on the display's
+  // scale: the rule's weight (the band x the slope test x the depth test), the band's geometry alone (how near the eye
+  // ray meets the bed past the water point), the surf's foam where the rule fires.
+  if (view == 14u) {
+    let band = 1.0 - smoothstep(0.3 * OCEAN_WALL_BAND_M, OCEAN_WALL_BAND_M, wallX);
+    dbgEarly = vec3f(wall, band, surfFoam * step(1e-3, wall)) * (0.6 / max(frame.exposure.x, 1e-30));
+  }`
     : ''
 }
 
@@ -1564,7 +1583,7 @@ ${
       case 8u: { d = vec3f(conf, min(seaDepth, 10.0) * 0.1, hitDepth * 0.1) * 2000.0; }
       // Surf inputs, on the display's scale: depth of the bed below sea level (0..3 m), the swell's height (-1.5..1.5 m), the film of water over the bed (0..1 m).
       case 9u: { d = vec3f(saturate(seaDepth / 3.0), saturate(swHeight / 3.0 + 0.5), saturate(seaDepth + in.height)) * (0.6 / max(frame.exposure.x, 1e-30)); }
-${measure ? '      // whiteCard, foamRadiance, surfAge: the measuring pipeline\'s (dbgEarly).\n      case 10u, 11u, 12u: { d = dbgEarly; }' : ''}
+${measure ? '      // whiteCard, foamRadiance, surfAge, impact: the measuring pipeline\'s (dbgEarly).\n      case 10u, 11u, 12u, 13u, 14u: { d = dbgEarly; }' : ''}
       default: { d = lit; }
     }
     lit = d;

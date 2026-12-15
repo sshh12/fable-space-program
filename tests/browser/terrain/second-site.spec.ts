@@ -310,7 +310,7 @@ test('the second site: Madrakah and Ka Lae from the same cameras, the shelf sea 
       await shot(page, `probe-${s.id}-${c.name}`);
     }
   }
-  if (wants('foam') || wants('foamdiag') || wants('foamseq')) {
+  if (wants('foam') || wants('foamdiag') || wants('foamseq') || wants('wallmask')) {
     // Request ocean-24: the near-shore water at both sites from 100 m, 600 m and 2 km (a camera along the coast and a
     // little out to sea, looking at the shoreline the shore camera's march finds), and the two views of the request
     // (Madrakah's row from 2 km, Ka Lae's row from 600 m), each at noon, in a low sun over the sea and in a low sun
@@ -391,6 +391,26 @@ test('the second site: Madrakah and Ka Lae from the same cameras, the shelf sea 
               await ocean(v, k);
               await waitIdle(page, 30, 120_000);
               await shot(page, `foam-${s.id}-${c.name}-${tagged}`);
+            }
+            await ocean('none', 0);
+          }
+        }
+      }
+      // WHERE THE RUN-UP RULE FIRES (round terrain-sea 5, the lead: Madrakah's cliff foot shows no surf from 600 m or 2 km
+      // and thin closed outlines from 100 m): `wallmask` - at Madrakah's three coast cameras, at noon and with the low sun
+      // over the sea, the picture, the ocean's `wall` view (red the rule's weight, green the band's geometry alone, blue
+      // the foam it makes) and its `surf` view (the bed's depth, the swell's height, the film). Pages without the view:
+      // the pictures only.
+      if (wants('wallmask') && s === MADRAKAH) {
+        for (const [light, sun] of lights.slice(0, 2)) {
+          for (const c of coast) {
+            await place(page, s, c, sun);
+            await oceanDrawing(page);
+            await shot(page, `wall-${s.id}-${light}-${c.name}`);
+            for (const v of ['wall', 'surf'] as const) {
+              await ocean(v, 0);
+              await waitIdle(page, 30, 120_000);
+              await shot(page, `wall-${s.id}-${light}-${c.name}-${v}`);
             }
             await ocean('none', 0);
           }

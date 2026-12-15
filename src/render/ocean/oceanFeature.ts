@@ -40,7 +40,7 @@ import { REACTIVE_WGSL } from './shaders/reactiveWgsl';
 import { OCEAN_LOD_CUT, READBACK_WGSL, SURFACE_PIPELINE_WGSL } from './shaders/surfaceWgsl';
 import type { OceanTables, OceanTablesAnswer, OceanTablesRequest } from './tables';
 import { packOceanUniforms, type OceanFrameData } from './uniforms';
-import { OceanVessels, type VesselFrame } from './vessels';
+import { OceanVessels, type OceanImpactInfo, type VesselFrame } from './vessels';
 
 export const OCEAN_FEATURE_ID = 'ocean';
 /** Debug views of the near-field surface: one shading term each (lab diagnostics). */
@@ -48,9 +48,12 @@ export const OCEAN_FEATURE_ID = 'ocean';
  * The near field's debug views (surfaceWgsl.ts, the end of the fragment). whiteCard: the lit white reference of each
  * pixel, a white Lambertian card square to the sun in the sun under that pixel's air, cloud and sky (cd/m^2, through
  * the exposure as the picture is); foamRadiance: what the pixel would show wholly covered by its foam; surfAge: the
- * surf's fresh band, its coverage and its mean age (request ocean-24).
+ * surf's fresh band, its coverage and its mean age (request ocean-24); impact: where an impact acts - its foam's
+ * density, the rebound's height over the hull radius, the aerated water (round terrain-sea 5: the splashdown's measure);
+ * wall: where the swell's run-up against a steep face fires (the rule's weight, the band's geometry, the foam it makes).
+ * The five last are the measuring pipeline's alone.
  */
-export const OCEAN_DEBUG_VIEWS = { none: 0, skyReflection: 1, body: 2, sunSpecular: 3, foam: 4, normal: 5, roughness: 6, foamMap: 7, refraction: 8, surf: 9, whiteCard: 10, foamRadiance: 11, surfAge: 12 } as const;
+export const OCEAN_DEBUG_VIEWS = { none: 0, skyReflection: 1, body: 2, sunSpecular: 3, foam: 4, normal: 5, roughness: 6, foamMap: 7, refraction: 8, surf: 9, whiteCard: 10, foamRadiance: 11, surfAge: 12, impact: 13, wall: 14 } as const;
 /**
  * Profiling of the near pass (debug.setProfileSkip): each bit switches one term of the forward water pass off, so
  * a perf run can measure what the term costs (tests/browser/ocean/ocean.perf.spec.ts, "profile"). 0 = the pass
@@ -181,6 +184,8 @@ export interface OceanDebug {
     vesselZones: number;
     ripples: number;
     wetSlots: number;
+    /** The impacts the water answers now: age, the hull radius that scales them, strength, entry speed. */
+    impacts: OceanImpactInfo[];
   };
 }
 
@@ -758,6 +763,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
         vesselZones: a?.vf.zones.length ?? 0,
         ripples: a?.vf.ripples.length ?? 0,
         wetSlots: lastWetSlots,
+        impacts: vessels ? vessels.impacts(lastUt) : [],
       };
     },
   };

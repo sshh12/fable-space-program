@@ -217,15 +217,22 @@ fn oceanRipples(p: vec2f, prev: bool) -> vec3f {
     o.y += -a * k * sin(ph) * dir.x;
     o.z += -a * k * sin(ph) * dir.y;
     if (age < 1.0) {
-      let c0 = r0 * im.y * (-0.3 * (1.0 - smoothstep(0.25, 0.45, age)) + 0.5 * smoothstep(0.35, 0.55, age) * (1.0 - smoothstep(0.75, 1.0, age)));
-      let g = exp(-sq(dist / (0.9 * r0)));
-      let dg = c0 * g * (-2.0 * dist / sq(0.9 * r0));
-      o.x += c0 * g;
-      o.y += dg * dir.x;
-      o.z += dg * dir.y;
+      let c = oceanImpactCentre(age, dist, im);
+      o.x += c.x;
+      o.y += c.y * dir.x;
+      o.z += c.y * dir.y;
     }
   }
   return o;
+}
+
+/// The cavity and the rebound of an impact (im: oceanImpact) at distance dist from its centre, age (s) under 1:
+/// height (x, m) and its derivative along the distance (y).
+fn oceanImpactCentre(age: f32, dist: f32, im: vec2f) -> vec2f {
+  let r0 = im.x;
+  let c0 = r0 * im.y * (-0.3 * (1.0 - smoothstep(0.25, 0.45, age)) + 0.5 * smoothstep(0.35, 0.55, age) * (1.0 - smoothstep(0.75, 1.0, age)));
+  let g = exp(-sq(dist / (0.9 * r0)));
+  return vec2f(c0 * g, c0 * g * (-2.0 * dist / sq(0.9 * r0)));
 }
 
 /// Cascade texture coordinates of plane offset p.
