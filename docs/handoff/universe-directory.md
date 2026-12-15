@@ -26,7 +26,9 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   withdrawn change (one pass short at 8 units a tick left Ann's island late, not behind). CURED in 80270d6b: a bucket that lends
   its step is kept up to a pass's allowance (the law is then exactly a window's allowances and one step); the rate-lead case
   falls behind in two short passes. The chain on b3f3032c was stopped after its first step. RUNNING: `bash out/scratch/
-  universe-directory/f25/chain.sh G2 80270d6b` (the same jobs; f25/G2-chain.log).**
+  universe-directory/f25/chain.sh G2 80270d6b` (the same jobs; f25/G2-chain.log). G2's FIRST STEP: tests/universe ON 80270d6b's
+  EXPORT 960 PASSED, 3 SKIPPED, 0 RED (f25/G2-u-summary.log, 15:15-15:19Z; ordinary-contact, kill-between, seat-address in
+  it with their twins). The golden flight next.**
 - **2026-12-15 14:58Z: THE CODE COMMIT IS b3f3032c (items 1, 2 and 3: the bucket lends a step and one pass short is late; THE
   LAW of a restored island, `UniverseHost.flyTo`; -54's `dropQueued`). ITS PROOFS RUNNING ON ITS EXPORT, one job at a time:
   `bash out/scratch/universe-directory/f25/chain.sh G1 b3f3032c` (tests/universe; the golden flight; the gate with shared hosts
