@@ -2,7 +2,19 @@
 
 ## ROUND 8 (builder of round 8, 2026-12-15; the lead's list: item 1 request core-20 (the blink meter's period) and B11's records re-read, item 2 request core-21 (rule 10 inside a planet's shadow), item 3 request atmosphere-clouds-16 and core-19's second half (both sides, by the lead's leave), item 4 the night lift-off told (after vfx-17))
 
-STATE (the newest line is the truth): step 7 (16:10Z; first written as 16:16Z without reading the clock - a time slip) - ITEMS 2 AND 4 FLOWN, ITEM 3 READ BACK ON THE COMMIT; chain2 RUNNING
+STATE (the newest line is the truth): step 8 (16:30Z) - THE IMAGE GATE COMPARED, NOT RECORDED (j5a, j5b, gpu-shared,
+16:10-16:28Z, against the lead's references bdbdf4c0 + 07127a84; pages of fd33f398 (half a) and ab25c29d (half b), both
+holding 3728e918, 03397631 and 6331422c; logs/j5{a,b}-gate.log; actuals out/screens/picture-stability-8/gate-{a,b}/):
+30 OF 33 CLEAN - every exact one 0 px, the tolerance ones within (lunar-touchdown 2.49 % as recorded) - among them every view
+where the shell's in-scatter is now written (the camera outside the Earth's shell: leo-day, -terminator, -night, -nadir-day,
+-nadir-night, translunar-earth, ocean-climb-400km, sweep-hud-leo, sweep-cockpit-leo, sweep-separation-debris: 0 px) and
+every view with the grown 'transparency' set (the plume, the cabin, the sky's flare). THREE DIFFER, NONE BY MY COMMITS - the
+surf, as the lead said it would until the sea's builder 6 cures Ka Lae's white pool: pad-noon 607 px (up to 14 levels; box
+x 0-731, y 214-297), pad-sunset 240 px (24; x 2-729, y 210-308), shoreline 4,636 px (72; x 0-1278, y 302-568; the diff looked
+at: the coastline's surf line alone). QUEUED: chain2's j6a, j6b (the atmosphere's suite, gpu), then j8 (gpu-shared: the
+lead's question of the flame's foot over the ground's lip - e-plume-night with vfxoff=lights, the resolve as it is | without
+its history; out/scratch/picture-stability-8/j8-sliver.sh).
+Step 7 (16:10Z; first written as 16:16Z without reading the clock - a time slip) - ITEMS 2 AND 4 FLOWN, ITEM 3 READ BACK ON THE COMMIT; chain2 RUNNING
 (logs/chain2.log: j5a, j5b - the gate's 33 against bdbdf4c0, gpu-shared - then j6a, j6b - the atmosphere's suite, gpu).
 - ITEM 2 PROVEN (j2, gpu-shared, 16:02Z, pages of b3df5e47 which hold 3728e918; logs/j2-rings.log; out/screens/
   picture-stability-8/rings-shadow/shadow-r{37,15,6}.png, measures.json): F5's three views from inside Saturn's shadow,
