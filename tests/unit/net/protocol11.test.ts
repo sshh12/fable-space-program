@@ -159,7 +159,10 @@ describe('protocol 11', () => {
     // (0.25 s when protocol 11 was cut; the lead's restatement of 2026-12-15 made it 0.4 s - universe-directory's 87f85248,
     // request netcode-client-18. A default's value: the wire carries it as the document states it, whatever it is.)
     expect(d.time.rateChangeLead).toBe(0.4);
-    expect([d.contact.workPerStep, d.contact.workPerFreeStep, d.contact.workPerProbeSubstep, d.contact.workPerPairSubstep, d.contact.workPerContactPair, d.contact.workPerPairPass]).toEqual([4.6, 1.8, 0, 19.3, 0, 0]);
+    // (4.6 / 1.8 / 0 / 19.3 / 0 / 0 when protocol 11 was cut; the lead's accepted medians since the universe's f82c6ce7 -
+    // the contract's defaults, src/core/contracts/net.ts `DEFAULT_UNIVERSE_RULES.contact`: the wire carries them as the
+    // document states them, whatever they are.)
+    expect([d.contact.workPerStep, d.contact.workPerFreeStep, d.contact.workPerProbeSubstep, d.contact.workPerPairSubstep, d.contact.workPerContactPair, d.contact.workPerPairPass]).toEqual([8.977, 1.836, 0, 18.372, 0, 3.968]);
     const other: UniverseRules = {
       ...d,
       time: { ...d.time, rateChangeLead: 0.5 },
