@@ -501,7 +501,7 @@ export class Gateway implements ServerHost {
       this.opts.timed?.('gate.down.push', performance.now() - t1);
       return;
     }
-    if (m.t !== 'opened' && m.t !== 'clock' && m.t !== 'ownSlot' && m.t !== 'debris' && m.t !== 'keyMembers' && m.t !== 'ack' && m.t !== 'drop' && m.t !== 'seat' && m.t !== 'cmd') return;
+    if (m.t !== 'opened' && m.t !== 'clock' && m.t !== 'ownSlot' && m.t !== 'debris' && m.t !== 'closing' && m.t !== 'keyMembers' && m.t !== 'ack' && m.t !== 'drop' && m.t !== 'seat' && m.t !== 'cmd') return;
     const conn = this.bySession.get(m.session);
     if (m.t === 'ack') {
       this.closedInputs.acks++;
@@ -533,6 +533,10 @@ export class Gateway implements ServerHost {
         return;
       case 'debris':
         d.enter((s) => s.setDebris(m.ids));
+        return;
+      case 'closing':
+        // (The outcomes that ended a following: each a record in the session's budget, request server-persistence-25.)
+        d.enter((s) => s.setClosing(m.marks));
         return;
       case 'keyMembers':
         d.enter((s) => s.setKeyMembers(m.ids));

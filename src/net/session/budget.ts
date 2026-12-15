@@ -131,6 +131,24 @@
  * beyond its cap by is what waited in the lane ahead of it, and the frames repay it like the rest
  * (`stats.carriedForced`).
  *
+ * RECORDS AND POSITIONS (request server-persistence-25; the lead's decision of 2026-12-15, points 1 and 2). A WHOLE
+ * outcome is one of two things, and the session says which (`OfferInfo.record`, src/net/session/server.ts):
+ *   - A RECORD: WHAT ENDS OR CHANGES WHAT A MEMBER IS - an outcome that names a kind that changes the member (a
+ *     break, a part destroyed, a crew lost, a canopy failed, a splashdown confirmed, a sleep or a wake), the first
+ *     outcome of a vessel a split made, and the last outcome of a member before the island's word on it goes null
+ *     (the end of a following: the shard says which, `ServerSession.setClosing`). It is RELIABLE AND IN ORDER: kept
+ *     in the operations' lane in the order offered, never replaced (a later outcome of the member is a new turn),
+ *     never let go by the backlog rule, and PAID AS A CARRIED INPUT IS - the bucket, the structure reserve, the loan,
+ *     and when nothing else pays the lane's head it leaves with what must precede it whatever the loan stands at
+ *     (`forceCarried`): it leaves in the flush of its offer (`stats.recordsForced`). A position of the member that
+ *     still waits for its turn is older than it and goes (a later whole member takes a position's place). An outcome
+ *     the shard names a record after it was offered (`promote`) leaves the latest-wins lane for the operations' lane.
+ *   - A POSITION: WHAT ONLY SAYS WHERE A MEMBER IS NOW - every other whole outcome (a contact's difference beyond the
+ *     tolerances, the member after the island no longer knew what a replica holds of it, a touchdown or a splash):
+ *     LATEST-WINS at the outcomes' floor, as "OPERATIONS AND OUTCOMES" below says. The floor is not raised: no share of
+ *     the sustained rate carries a whole member per control interval for every member in contact.
+ * A state-form outcome is reliable already (`offerStateOutcome`) and is neither.
+ *
  * THE ACCOUNT'S PART (`BudgetAccount`, `adopt`): the bucket, the burst intervals and the draws on the structure
  * reserve belong to the account and outlive the socket.
  *
@@ -214,6 +232,8 @@ interface Waiting {
   capHeld: boolean;
   /** A CARRIED INPUT (`OfferInfo.carried`): a control record of the operations' lane, never held for the loan's cap. */
   carried: boolean;
+  /** A RECORD (`OfferInfo.record`, `promote`): a whole outcome that ends or changes what its member is - in the operations' lane, never replaced, paid as a carried input. */
+  asRecord: boolean;
 }
 
 export interface BudgetStats {
@@ -262,6 +282,12 @@ export interface BudgetStats {
   /** CARRIED INPUTS (`OfferInfo.carried`) that left when the ordinary rules and the loan as far as any record may draw it did not pay the lane's head, with what had to precede them (each record counted), and their bytes. */
   carriedForced: number;
   carriedForcedBytes: number;
+  /** RECORDS (`OfferInfo.record`): whole outcomes taken into the operations' lane as records (those named after their offer, `promote`, among them), the positions of their members a record took the place of, and the records (with what had to precede them) that left when nothing else paid the lane's head, with their bytes. */
+  records: number;
+  recordsPromoted: number;
+  positionsTaken: number;
+  recordsForced: number;
+  recordsForcedBytes: number;
 }
 
 export interface BudgetOptions {
@@ -315,6 +341,12 @@ export interface OfferInfo {
    * `op` only.
    */
   carried?: boolean;
+  /**
+   * A RECORD (request server-persistence-25, the lead's decision point 1): a WHOLE `outcome` that ends or changes what its
+   * member is - reliable and in order in the operations' lane, never replaced, never let go, paid as a carried input
+   * ("RECORDS AND POSITIONS" in the module comment). An outcome without it is a POSITION (latest-wins). With `op` only.
+   */
+  record?: boolean;
 }
 
 /** Records released, in the order to send them, each with the key a sender queue may still supersede it under. */
@@ -443,7 +475,7 @@ export class DownstreamBudget {
     this.acct.tokens = this.bucket;
     this.censusCredit = this.bucket * this.floorShare;
     this.outcomeCredit = this.bucket * this.outcomeShare;
-    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0, framesDropped: 0, framesPinned: 0, nearDropped: 0, outcomesFromReserve: 0, outcomeReserveBytes: 0, posesWithheld: 0, stateOutcomes: 0, stateOutcomesLost: 0, outcomesDeadAtEnter: 0, ownAhead: 0, ownForced: 0, ownForcedBytes: 0, loanBytes: 0, loanPeakBytes: 0, capHeld: 0, carriedForced: 0, carriedForcedBytes: 0 };
+    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0, framesDropped: 0, framesPinned: 0, nearDropped: 0, outcomesFromReserve: 0, outcomeReserveBytes: 0, posesWithheld: 0, stateOutcomes: 0, stateOutcomesLost: 0, outcomesDeadAtEnter: 0, ownAhead: 0, ownForced: 0, ownForcedBytes: 0, loanBytes: 0, loanPeakBytes: 0, capHeld: 0, carriedForced: 0, carriedForcedBytes: 0, records: 0, recordsPromoted: 0, positionsTaken: 0, recordsForced: 0, recordsForcedBytes: 0 };
   }
 
   /** The account's balance, bytes: what the bucket holds (negative: in debt) less the structural loan outstanding. */
@@ -560,7 +592,7 @@ export class DownstreamBudget {
         }
       }
     }
-    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false, frameOf: info.frame && info.island !== undefined ? info.island : null, reserve: false, rank: info.rank ?? 0, round: 0, state: false, member: null, opIsland: info.op ? info.island ?? null : null, opTick: info.op ? info.tick ?? null : null, own: cls === 1 && info.op !== null && info.op !== undefined && info.own === true, names: null, seq: ++this.offers, capHeld: false, carried: cls === 1 && info.op !== null && info.op !== undefined && info.op.outcomeOf === null && info.carried === true };
+    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false, frameOf: info.frame && info.island !== undefined ? info.island : null, reserve: false, rank: info.rank ?? 0, round: 0, state: false, member: null, opIsland: info.op ? info.island ?? null : null, opTick: info.op ? info.tick ?? null : null, own: cls === 1 && info.op !== null && info.op !== undefined && info.own === true, names: null, seq: ++this.offers, capHeld: false, carried: cls === 1 && info.op !== null && info.op !== undefined && info.op.outcomeOf === null && info.carried === true, asRecord: false };
     // AN ISLAND SENT WHOLE AT A TICK MAKES ITS OLDER OUTCOMES DEAD WEIGHT (the lead's word of 2026-12-03, from the
     // client's line: nine islands were sent again in a run, and each whole member that still waited from before
     // was paid for nothing and arrived after the island it no longer belonged to): the outcomes of that island
@@ -585,6 +617,7 @@ export class DownstreamBudget {
     }
     if (cls === 1 && info.op) {
       if (info.op.outcomeOf !== null && info.stateOutcome) this.offerStateOutcome(w, info.op.outcomeOf, nowMs);
+      else if (info.op.outcomeOf !== null && info.record) this.offerRecord(w, info.op.outcomeOf);
       else this.offerOperation(w, info.op, info.island ?? null);
       return;
     }
@@ -822,12 +855,13 @@ export class DownstreamBudget {
    */
   private forceCarried(nowMs: number, out: Released[]): boolean {
     if (this.loanCap <= 0) return false;
-    const k = this.ops.findIndex((o) => o.carried);
-    return k >= 0 && this.forceAt(k, nowMs, out, true, 'carried');
+    // (A RECORD is paid as a carried input is: "RECORDS AND POSITIONS" in the module comment.)
+    const k = this.ops.findIndex((o) => o.carried || o.asRecord);
+    return k >= 0 && this.forceAt(k, nowMs, out, true, this.ops[k]!.asRecord ? 'record' : 'carried');
   }
 
-  /** `forceOwn` for the own craft's record at `k` of the lane (`forceCarried`: a carried input's, `why` 'carried'); `beyondCap`: paid on the loan whatever it stands at. */
-  private forceAt(k: number, nowMs: number, out: Released[], beyondCap: boolean, why: 'own' | 'carried' = 'own'): boolean {
+  /** `forceOwn` for the own craft's record at `k` of the lane (`forceCarried`: a carried input's or a record's, `why` 'carried' or 'record'); `beyondCap`: paid on the loan whatever it stands at. */
+  private forceAt(k: number, nowMs: number, out: Released[], beyondCap: boolean, why: 'own' | 'carried' | 'record' = 'own'): boolean {
     let ahead = 0;
     while (ahead < this.control.length && this.control[ahead]!.seq < this.ops[k]!.seq) ahead++;
     const needed: number[] = [k];
@@ -863,6 +897,9 @@ export class DownstreamBudget {
       if (why === 'carried') {
         this.stats.carriedForced++;
         this.stats.carriedForcedBytes += o.cost;
+      } else if (why === 'record') {
+        this.stats.recordsForced++;
+        this.stats.recordsForcedBytes += o.cost;
       } else {
         this.stats.ownForced++;
         this.stats.ownForcedBytes += o.cost;
@@ -871,6 +908,48 @@ export class DownstreamBudget {
     for (const c of this.control.splice(0, ahead)) forced(c, 'loan');
     needed.forEach((i, n) => forced(this.ops[i]!, fromReserve[n] ? 'reserve' : 'loan'));
     for (let n = needed.length - 1; n >= 0; n--) this.ops.splice(needed[n]!, 1);
+    return true;
+  }
+
+  /**
+   * A RECORD ("RECORDS AND POSITIONS" in the module comment): a whole outcome that ends or changes what its member is
+   * goes into the operations' lane in the order offered - THE OWN CRAFT's ahead of the other members' outcomes that wait
+   * there, as its state form does - and nothing replaces it. A POSITION of the member that still waits for its turn is
+   * the member at an earlier stamp: this whole member takes its place (it goes, as a later outcome of the member would
+   * have replaced it). Paid as a carried input (`forceCarried`).
+   */
+  private offerRecord(w: Waiting, member: string): void {
+    w.key = null;
+    w.outcome = true;
+    w.member = member;
+    w.reserve = true;
+    w.asRecord = true;
+    const i = this.outcomes.findIndex((x) => x.key === member);
+    if (i >= 0) {
+      this.outcomes.splice(i, 1);
+      this.stats.superseded[1]++;
+      this.stats.positionsTaken++;
+    }
+    this.stats.records++;
+    this.ops.splice(w.own ? this.aheadOfOthers(this.ops.length, [member]) : this.ops.length, 0, w);
+  }
+
+  /**
+   * THE HOST NAMES A WAITING OUTCOME A RECORD after its offer (the last outcome of a following whose end the island
+   * told after it: `ServerSession.setClosing`): the whole outcome of `member` stamped `tick` that waits for its turn
+   * leaves the latest-wins lane for the operations' lane, at its end, as a record. Nothing offered after it of the
+   * member waits there (an operation, a state form or a record of the member would have taken it in or its place).
+   * False: no such outcome waits (it has left, or a later outcome of the member - a new turn - has taken its place).
+   */
+  promote(member: string, tick: number): boolean {
+    const i = this.outcomes.findIndex((x) => x.key === member && x.opTick === tick);
+    if (i < 0) return false;
+    const o = this.outcomes.splice(i, 1)[0]!;
+    o.key = null;
+    o.asRecord = true;
+    this.stats.records++;
+    this.stats.recordsPromoted++;
+    this.ops.splice(o.own ? this.aheadOfOthers(this.ops.length, [member]) : this.ops.length, 0, o);
     return true;
   }
 

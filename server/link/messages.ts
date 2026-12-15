@@ -234,6 +234,12 @@ export type FromShard =
   | { t: 'ownSlot'; session: number; slot: number | null }
   /** These vessels are debris or wrecks by the directory's rows (said before the frame that carries an outcome of one: the session ranks their outcomes after every other member's, `ServerSession.setDebris`). */
   | { t: 'debris'; session: number; ids: string[] }
+  /**
+   * These outcomes ENDED A FOLLOWING (request server-persistence-25; server/shard/closing.ts): each the last outcome its island
+   * reported of the member before its word on it went null - said before the frame that may carry one; the session sends
+   * each as a RECORD (`ServerSession.setClosing`; src/net/session/budget.ts, "RECORDS AND POSITIONS"). `island` is the wire's.
+   */
+  | { t: 'closing'; session: number; marks: { island: number; vesselId: string; tick: number }[] }
   /** The vessel id of each entry of the key in the frame that follows (`KeyFrame.vesselIds`): the session withholds and ranks by id (`ServerSession.setKeyMembers`; request server-persistence-8). */
   | { t: 'keyMembers'; session: number; ids: string[] }
   /** Input `seq` of the session (the client's own number) was applied at `tick` and is durable. */

@@ -378,7 +378,8 @@ describe('the budget against real frames, per scenario', () => {
       const FROM = 30;
       const t = run(SECONDS, SPENT, (k, gw) => {
         pushIsland(gw, sc.island(k));
-        if (breaking && k % 2 === 0) gw.push({ type: 'islandOp', island: ISLAND, epoch: 1, tick: 1_000_000 + 2 * k, seq: k + 1, vesselId: SCENE_CRAFT, body: { op: 'outcome', slot: 0, outcomes: ['partDestroyed'], member: blob }, checksum: null });
+        // (POSITIONS, latest-wins: a member's outcome at every control tick says where it is - request server-persistence-25.)
+        if (breaking && k % 2 === 0) gw.push({ type: 'islandOp', island: ISLAND, epoch: 1, tick: 1_000_000 + 2 * k, seq: k + 1, vesselId: SCENE_CRAFT, body: { op: 'outcome', slot: 0, outcomes: [], member: blob }, checksum: null });
       });
       const outcomes = t.ops.filter((o) => o.atS >= FROM).reduce((n, o) => n + encodeMessage(o.op).length, 0) / (SECONDS - FROM);
       const nearHz = mean(t.near, FROM);
@@ -560,11 +561,14 @@ describe('the budget against real frames, per scenario', () => {
           // burst spent or not; the operations that are no outcome at once.
           expect(Math.min(...near)).toBeGreaterThanOrEqual(FLOOR);
           expect(wait((op) => op.body.op !== 'outcome')).toBeLessThanOrEqual(0.05);
-          // What the break-up's OPERATIONS AND PINNED OUTCOMES draw is a part of the reserve: the margin of the rule's
-          // value. The outcomes that wait their turn draw its other half and no more (the lead's decision of
-          // 2026-12-03: the reserve covers contact outcomes; src/net/session/budget.ts, level 1b).
+          // What the break-up's OPERATIONS, PINNED OUTCOMES AND RECORDS draw is within the reserve. The outcomes that wait
+          // their turn draw its upper half and no more (the lead's decision of 2026-12-03: the reserve covers contact
+          // outcomes; src/net/session/budget.ts, level 1b). (Until request server-persistence-25's records the operations
+          // and pinned outcomes of this break-up drew within half of it, 27.0 kB; its outcomes that name a break are
+          // RECORDS now, paid as operations are, and that class draws 27.5 kB: within the reserve, past its half.)
           expect(t.budget.stats.outcomeReserveBytes).toBeLessThanOrEqual(reserve / 2);
-          expect(drawn - t.budget.stats.outcomeReserveBytes).toBeLessThanOrEqual(reserve / 2);
+          expect(drawn - t.budget.stats.outcomeReserveBytes).toBeLessThanOrEqual(reserve);
+          lines.push(`    the reserve: operations, pinned outcomes and records ${kB(drawn - t.budget.stats.outcomeReserveBytes, 1)} kB, waiting outcomes ${kB(t.budget.stats.outcomeReserveBytes, 1)} kB, of ${kB(reserve, 1)} kB; records ${t.budget.stats.records} (forced ${t.budget.stats.recordsForced})`);
           // Past the burst the budget holds: the sustained rate, what was drawn of the reserve AND WHAT THE STRUCTURAL
           // LOAN LENT (budget.ts: the inelastic records of a break-up that neither the bucket nor the reserve pays
           // leave at their offer; the loan is bounded by the rules' cap), no more; and the loan is repaid when the
@@ -578,8 +582,13 @@ describe('the budget against real frames, per scenario', () => {
       console.log(lines.join('\n'));
     });
 
-    it('the most the island may journal, one outcome per member per control tick for a minute: the near members keep 10 Hz, every member has its turn, and the final outcome arrives within the stated time (lead decision 1 (b), (c))', () => {
-      const largestOf = (steps: readonly FlownStep[]): IslandOpMessage => steps.flatMap((st) => st.ops).filter((op) => op.body.op === 'outcome').reduce((a, b) => (encodeMessage(b).length > encodeMessage(a).length ? b : a));
+    it('the most the island may journal, one outcome per member per control tick for a minute - EACH A POSITION, latest-wins (request server-persistence-25: a record, what ends or changes what a member is, comes a handful of times a member and is never replaced): the near members keep 10 Hz, every member has its turn, and the final outcome arrives within the stated time (lead decision 1 (b), (c))', () => {
+      // (The flights' largest outcome as a POSITION: its kinds dropped. Until the lead's decision of 2026-12-15 every whole
+      // outcome was latest-wins, and these samples kept the kinds they were journaled with.)
+      const largestOf = (steps: readonly FlownStep[]): IslandOpMessage => {
+        const op = steps.flatMap((st) => st.ops).filter((o) => o.body.op === 'outcome').reduce((a, b) => (encodeMessage(b).length > encodeMessage(a).length ? b : a));
+        return op.body.op === 'outcome' ? { ...op, body: { ...op.body, outcomes: [] } } : op;
+      };
       // The stack while it is whole journals no outcome in these flights; its member is 7,656 B in the island's own
       // measurement (490 kB for 64 of them, docs/handoff/island-core.md), carried here as that many opaque bytes.
       const big = largestOf(stack);

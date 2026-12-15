@@ -64,6 +64,17 @@ export type ServerPhase = 'awaitHello' | 'challenged' | 'verifying' | 'resuming'
 const ACK_MAX_DELAY_MS = (CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
 /** How many vessel names a session remembers as debris (`ServerSession.setDebris`). */
 const DEBRIS_KEPT = 4096;
+/** How many ends of followings named ahead of their outcome a session remembers (`ServerSession.setClosing`), and how many vessels a split made (`noteOperation`). */
+const CLOSING_KEPT = 1024;
+const NEWBORN_KEPT = 1024;
+/**
+ * THE KINDS OF A THRESHOLD OUTCOME THAT CHANGE WHAT A MEMBER IS (request server-persistence-25, the lead's decision point
+ * 1; src/sim/island api.ts `ThresholdOutcome`): a part destroyed and a joint broken (a break), a crew lost, a canopy
+ * failed, a splashdown confirmed, a sleep and a wake (the family the island tells at its tick). A whole outcome that
+ * names one is a RECORD (budget.ts, "RECORDS AND POSITIONS"). `touchdown` and `splash` are events that change nothing of
+ * the member: an outcome that names only those says where the member is - a POSITION.
+ */
+const RECORD_KINDS: ReadonlySet<string> = new Set(['partDestroyed', 'jointBroken', 'crewLost', 'chuteFailed', 'splashed', 'asleep', 'awake']);
 /** The ranks of the outcomes (`OfferInfo.rank`): the tier's base plus the member's distance from the pilot's own vessel, m; a member whose distance is not known is behind those of its tier whose is. */
 const RANK_TIER = OUTCOME_TIER;
 const RANK_UNKNOWN_DISTANCE = 1e12;
@@ -207,6 +218,10 @@ export class ServerSession {
   private readonly outcomesOffered = new Map<string, { island: number; slot: number }>();
   /** The vessels the host called debris (`setDebris`): their outcomes take their turn after every other member's. */
   private readonly debris = new Set<string>();
+  /** Outcomes the host named the ends of followings before they were offered (`setClosing`): `island:vesselId@tick`. */
+  private readonly closing = new Set<string>();
+  /** Vessels a `split` made, `island:vesselId`, with the split's stamp: the first outcome of each within a control tick of it is a record (`noteOperation`). */
+  private readonly newborn = new Map<string, number>();
   /** Drops per kind waiting for their one `rateLimited` answer, and when the window ends. */
   private readonly drops = new Map<RateLimitedMessage['what'], { count: number; ids: number[]; until: number }>();
 
@@ -391,6 +406,23 @@ export class ServerSession {
   setDebris(vesselIds: readonly string[]): void {
     if (this.debris.size + vesselIds.length > DEBRIS_KEPT) this.debris.clear();
     for (const id of vesselIds) this.debris.add(id);
+  }
+
+  /**
+   * THE ENDS OF FOLLOWINGS (request server-persistence-25, the lead's decision point 1): each named outcome - an island's
+   * number, a member, a stamp - is THE LAST OUTCOME THE ISLAND REPORTED OF THE MEMBER BEFORE ITS WORD ON IT WENT NULL,
+   * and is a RECORD (budget.ts, "RECORDS AND POSITIONS"). The host says it before it pushes the frame that may carry
+   * the outcome; one that waits in the budget already (the word went null after it was offered) is named a record
+   * there (`DownstreamBudget.promote`); one not yet offered is a record when it is. The names are the session's and
+   * bounded (`CLOSING_KEPT`).
+   */
+  setClosing(marks: readonly { island: number; vesselId: string; tick: number }[]): void {
+    for (const c of marks) {
+      const member = `${c.island}:${c.vesselId}`;
+      if (this.budget.promote(member, c.tick)) continue;
+      if (this.closing.size >= CLOSING_KEPT) this.closing.clear();
+      this.closing.add(`${member}@${c.tick}`);
+    }
   }
 
   /**
@@ -706,7 +738,7 @@ export class ServerSession {
     if (m.type === 'ships' && m.removed !== undefined) m = { ...m, removed: this.boundRemoved(m.removed) };
     if (m.type === 'islandOp') {
       const noted = this.noteOperation(m);
-      this.offer(m, supersedeKey(m), noted.rank, noted.alsoNames, noted.own);
+      this.offer(m, supersedeKey(m), noted.rank, noted.alsoNames, noted.own, noted.record);
       // A member whose state-form outcomes the budget let go (too many waited): the host tells the island, whose
       // next outcome of the member is whole (request server-persistence-9: "deliver each, or call `replicaLost`").
       for (const member of this.budget.takeLost()) {
@@ -767,22 +799,35 @@ export class ServerSession {
    * returned in `alsoNames`, so that the budget pins that outcome before the operation as it pins the first's
    * (an operation applies to the state the waiting outcome of EVERY member it names establishes).
    */
-  private noteOperation(m: Extract<ServerMessage, { type: 'islandOp' }>): { rank?: number; alsoNames?: string[]; own?: boolean } {
+  private noteOperation(m: Extract<ServerMessage, { type: 'islandOp' }>): { rank?: number; alsoNames?: string[]; own?: boolean; record?: boolean } {
     const body = m.body;
     const view = this.keyView !== null && this.keyView.island === m.island ? this.keyView : null;
     if (body.op === 'outcome') {
       // (What is remembered by slot is forgotten when its outcome has gone: here, where the host names its keys' members and nothing else looks.)
       if (this.outcomesOffered.size >= 256) for (const member of this.outcomesOffered.keys()) if (!this.budget.outcomeWaits(member)) this.outcomesOffered.delete(member);
-      this.outcomesOffered.set(`${m.island}:${m.vesselId}`, { island: m.island, slot: body.slot });
+      const member = `${m.island}:${m.vesselId}`;
+      this.outcomesOffered.set(member, { island: m.island, slot: body.slot });
+      // A RECORD OR A POSITION (budget.ts, "RECORDS AND POSITIONS"): what ends or changes what the member is - a kind that
+      // changes it, the first outcome of a vessel a split made (within a control tick of the split: the island writes a
+      // new vessel's outcome at the control tick after its step), the end of a following the host named.
+      const bornAt = this.newborn.get(member);
+      if (bornAt !== undefined) this.newborn.delete(member);
+      const born = bornAt !== undefined && m.tick - bornAt <= CONTROL_TICK_STEPS;
+      const closing = this.closing.delete(`${member}@${m.tick}`);
+      const record = born || closing || body.outcomes.some((k) => RECORD_KINDS.has(k));
       // (BY THE VESSEL'S ID where the host named the last key's members: a slot is the member order's at the
       // operation's tick, and the order changes with every member that leaves.)
       if (view !== null && view.ids !== null) {
-        if (m.vesselId === view.ownId) return { rank: 0, own: true };
-        return { rank: (this.debris.has(m.vesselId) ? 2 : 1) * RANK_TIER + (view.distById.get(m.vesselId) ?? RANK_UNKNOWN_DISTANCE) };
+        if (m.vesselId === view.ownId) return { rank: 0, own: true, record };
+        return { rank: (this.debris.has(m.vesselId) ? 2 : 1) * RANK_TIER + (view.distById.get(m.vesselId) ?? RANK_UNKNOWN_DISTANCE), record };
       }
-      if (this.ownSlot !== null && body.slot === this.ownSlot) return { rank: 0, own: true };
+      if (this.ownSlot !== null && body.slot === this.ownSlot) return { rank: 0, own: true, record };
       const distance = view !== null ? view.dist.get(body.slot) : undefined;
-      return { rank: (this.debris.has(m.vesselId) ? 2 : 1) * RANK_TIER + (distance ?? RANK_UNKNOWN_DISTANCE) };
+      return { rank: (this.debris.has(m.vesselId) ? 2 : 1) * RANK_TIER + (distance ?? RANK_UNKNOWN_DISTANCE), record };
+    }
+    if (body.op === 'split') {
+      if (this.newborn.size + body.newVesselIds.length > NEWBORN_KEPT) this.newborn.clear();
+      for (const id of body.newVesselIds) if (id !== m.vesselId) this.newborn.set(`${m.island}:${id}`, m.tick);
     }
     // AN OPERATION OF THE PILOT'S OWN CRAFT (a part of it destroyed, it split, it was captured): by the vessel's id
     // where the host named the last key's members, else by the slot the body names. The budget never holds it
@@ -885,8 +930,8 @@ export class ServerSession {
     this.keyView = { island: key.island, tick: key.tick, far, dist, cut: new Set(), ids, distById, ownId: ids !== null && this.ownSlot !== null ? ids.get(this.ownSlot) ?? null : null };
   }
 
-  /** Encode a message (against the session's handles) and offer it to the budget under `key`; `rank`: the turn of an outcome among the waiting ones; `alsoNames`: members an operation names beyond those its message states (`noteOperation`). */
-  private offer(m: ServerMessage, key: string | null, rank?: number, alsoNames?: string[], own?: boolean): void {
+  /** Encode a message (against the session's handles) and offer it to the budget under `key`; `rank`: the turn of an outcome among the waiting ones; `alsoNames`: members an operation names beyond those its message states (`noteOperation`); `asRecord`: a whole outcome that is a RECORD (budget.ts, "RECORDS AND POSITIONS"). */
+  private offer(m: ServerMessage, key: string | null, rank?: number, alsoNames?: string[], own?: boolean, asRecord?: boolean): void {
     const record = encodeMessage(m, this.handles);
     const handles = this.handles.takePending();
     if (handles) this.budget.offer(encodeMessage(handles), 0, null, this.now);
@@ -899,7 +944,7 @@ export class ServerSession {
     const stateOutcome = m.type === 'islandOp' && m.body.op === 'outcome' && isStateOutcome(m.body.member);
     // (A CARRIED INPUT, protocol 10's `input` operation: a control record of the operations' lane, never held for the cap: budget.ts.)
     const carried = m.type === 'islandOp' && m.body.op === 'input';
-    this.budget.offer(record, budgetClassOf(m), key, this.now, { obsoletes: obsoletedKeys(m), islandEnter: m.type === 'islandEnter', contact: m.type === 'islandDelta' && m.vessels.some((v) => v.contact !== null), op, island, frame, controlFrame, nearOrigin: m.type === 'nearOrigin', rank, stateOutcome, ...(own ? { own: true } : {}), ...(carried ? { carried: true } : {}), ...(m.type === 'islandOp' || m.type === 'islandEnter' ? { tick: m.tick } : {}) });
+    this.budget.offer(record, budgetClassOf(m), key, this.now, { obsoletes: obsoletedKeys(m), islandEnter: m.type === 'islandEnter', contact: m.type === 'islandDelta' && m.vessels.some((v) => v.contact !== null), op, island, frame, controlFrame, nearOrigin: m.type === 'nearOrigin', rank, stateOutcome, ...(own ? { own: true } : {}), ...(carried ? { carried: true } : {}), ...(asRecord === true && !stateOutcome ? { record: true } : {}), ...(m.type === 'islandOp' || m.type === 'islandEnter' ? { tick: m.tick } : {}) });
   }
 
   /** Release what the budget allows now (`closing`: everything, the socket is about to close). */

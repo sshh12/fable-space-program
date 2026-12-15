@@ -248,11 +248,13 @@ describe('blocker 2: floods', () => {
     expect(b.closes).toEqual([CLOSE.slowConsumer]);
   });
 
-  it('a member that breaks for a minute at the most the island may journal (an outcome of 7.7 kB every control tick) does not close the socket: the latest outcome replaces the waiting one, and the stale near tier is no queue', () => {
+  it('a member that grinds for a minute at the most the island may journal (a POSITION of 7.7 kB every control tick: request server-persistence-25) does not close the socket: the latest outcome replaces the waiting one, and the stale near tier is no queue', () => {
     const g = gateway(new ManualScheduler(), true);
     online(g);
     g.received.length = 0;
-    const outcome = (k: number): ServerMessage => ({ type: 'islandOp', island: 1, epoch: 1, tick: 1000 + 4 * k, seq: k + 1, vesselId: 'k7x2m9q4b1zt', body: { op: 'outcome', slot: 0, outcomes: ['partDestroyed'], member: new Uint8Array(7656).fill(k & 0xff) }, checksum: null });
+    // (A POSITION: no kind that changes the member. What ends or changes what a member is, is a RECORD that is never replaced
+    // - and is bounded by the member's structure, never one a control tick for a minute: tests/unit/net/records.test.ts.)
+    const outcome = (k: number): ServerMessage => ({ type: 'islandOp', island: 1, epoch: 1, tick: 1000 + 4 * k, seq: k + 1, vesselId: 'k7x2m9q4b1zt', body: { op: 'outcome', slot: 0, outcomes: [], member: new Uint8Array(7656).fill(k & 0xff) }, checksum: null });
     const near = (k: number): ServerMessage => ({ type: 'near', band: 'near', tick: 1000 + 4 * k, vessels: [] });
     const CONTROL_TICKS = 60 * 30;
     for (let k = 0; k < CONTROL_TICKS; k++) {
@@ -309,7 +311,8 @@ describe('blocker 2: floods', () => {
     }));
     online(g);
     stalled = true;
-    const outcome = (k: number): ServerMessage => ({ type: 'islandOp', island: 1, epoch: 1, tick: 1000 + 4 * k, seq: k + 1, vesselId: 'k7x2m9q4b1zt', body: { op: 'outcome', slot: 0, outcomes: ['partDestroyed'], member: new Uint8Array(3000).fill(k & 0xff) }, checksum: null });
+    // (POSITIONS, latest-wins: request server-persistence-25 - a record is never replaced, and none comes a control tick for a minute.)
+    const outcome = (k: number): ServerMessage => ({ type: 'islandOp', island: 1, epoch: 1, tick: 1000 + 4 * k, seq: k + 1, vesselId: 'k7x2m9q4b1zt', body: { op: 'outcome', slot: 0, outcomes: [], member: new Uint8Array(3000).fill(k & 0xff) }, checksum: null });
     const from = sch.now();
     let closedAt = -1;
     let waitingMost = 0;

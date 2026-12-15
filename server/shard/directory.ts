@@ -32,6 +32,7 @@ import { restoreUniverse, Universe } from '@/universe/universe';
 import type { SessionInput, StoreBatch } from '../db/store';
 import type { HostGone } from '@/universe/hostGone';
 import type { CensusAnswer, FromShard, LiveAnswer, LobbyFacts, StatusAnswer } from '../link/messages';
+import type { ClosingMark } from './closing';
 import { encodeBounded } from './wireBound';
 
 /** What of a shard's settings the directory's half reads. */
@@ -137,6 +138,8 @@ export interface IslandPart {
   stream: StreamTake;
   /** Vessels of an outcome in the take that are debris or wrecks by their rows and were not said so yet. */
   debris: string[] | null;
+  /** The outcomes that ended a following since the last pass (./closing.ts): said to the session before its frame, each a record (request server-persistence-25). */
+  closing: ClosingMark[] | null;
   /** The frame of the pass: a key with the ids of its members (and the slot of the session's own vessel when it changed), or a delta. */
   key: { message: IslandKeyMessage; ids: string[]; ownSlot: number | null; ownSlotChanged: boolean } | null;
   delta: IslandDeltaMessage | null;
@@ -788,6 +791,8 @@ export class DirectoryCore implements DirectoryDoor {
       out.push(m);
     }
     if (part.debris !== null) this.say({ t: 'debris', session, ids: part.debris });
+    // (The outcomes that ended a following, said before the frame that may carry them: each is a record.)
+    if (part.closing !== null) this.say({ t: 'closing', session, marks: part.closing });
     // The clocks as they stand, when the session was last sent another (the end of the resume window moves the
     // live clock's schedule without an effect of its own): a client stamps by them, so it is told at once.
     // (EVERY SESSION, EVERY PASS: each of the two messages is made once here and its clock put into text once, for

@@ -56,6 +56,7 @@ import type { DirectoryPort, PortVessel } from '@/universe/port';
 import type { Effect, VehicleFacts } from '@/universe/records';
 import type { SessionInput } from '../db/store';
 import type { FromShard, IslandLine, ShardMetrics, ToShard } from '../link/messages';
+import { ClosingWatch, type ClosingMark } from './closing';
 import { decodeSweep, type DecodeSweepReport } from './decodeSweep';
 import { DirectoryCore, rulesOfSettings, type DirectoryDoor, type IslandPart, type SessionPart } from './directory';
 import { homeGround, ShardGround, type PadGround } from './ground';
@@ -255,6 +256,9 @@ export class ShardCore {
   private readonly carried = new Set<string>();
   /** Members a gateway session was not sent a state-form outcome of, told to their island (`ToShard` `replicaLost`: `Island.outcomeLost`). */
   private replicasLost = 0;
+  /** THE ENDS OF FOLLOWINGS of the host's islands (`watch`, ./closing.ts), and the marks of this pass that every session is told before its frame (`partOf`). */
+  private closing: ClosingWatch | null = null;
+  private closingMarks: ClosingMark[] = [];
   /** What a pad is asked to take of each vehicle on each launch body (`spawn`): measured once. */
   private readonly vehicleFacts = new Map<string, VehicleFacts>();
   /** The collision disc under a craft of a vehicle on a pad (`padDisc`), by `<vehicle>@<site>/<pad>`; null: nothing to build there (no terrain). Made once. */
@@ -617,10 +621,17 @@ export class ShardCore {
     // caller that replays it, `journalOf`. Nothing of a shard does: the rows go to the store, and until builder 9
     // every row of every island stayed in the isolate for the island's life as well.)
     host.retainJournal = false;
+    // THE ENDS OF FOLLOWINGS (request server-persistence-25 point 1; ./closing.ts): read where the islands are stepped,
+    // told to every session before its frame (`partOf`), each outcome that ends one sent as a record.
+    const closing = new ClosingWatch((id) => host.islands.get(id)?.island ?? null);
+    this.closing = closing;
     host.taps.push({
-      advanced: (_islandId, report) => {
+      advanced: (islandId, report) => {
         if (report.flushNow) this.flushNowAsked = true;
+        closing.advanced(islandId);
       },
+      ops: (islandId, ops) => closing.ops(islandId, ops),
+      islandClosed: (islandId) => closing.closed(islandId),
     });
   }
 
@@ -1033,7 +1044,7 @@ export class ShardCore {
    */
   private partOf(s: Session, second: boolean, half: boolean): IslandPart {
     const u = this.port;
-    const part: IslandPart = { stream: this.stream.take(s.accountId, s.key ? { key: s.key, quantise: quantizePose } : null), debris: null, key: null, delta: null, near: [], slow: null, second: null };
+    const part: IslandPart = { stream: this.stream.take(s.accountId, s.key ? { key: s.key, quantise: quantizePose } : null), debris: null, closing: this.closingMarks.length > 0 ? this.closingMarks : null, key: null, delta: null, near: [], slow: null, second: null };
     for (const { message: m } of part.stream.entries) {
       // The island sent whole (entered, moved, a new epoch, asked for again by `resync`): the replica made from
       // it holds no key, so the frame of this pass is a KEY, never a delta against the key of the replica it replaces.
@@ -1293,6 +1304,8 @@ export class ShardCore {
     // holder of its vessel has (its crew, the delta-v it has left) are made here for the rows it names (request
     // universe-directory-30), that session's frame leaves with them, and the sessions after it are told on.
     const parts: SessionPart[] = [];
+    // (The ends of followings the islands told since the last pass: every session is told them before its frame.)
+    this.closingMarks = this.closing?.take() ?? [];
     for (const s of this.sessions.values()) parts.push({ session: s.n, part: this.partOf(s, second(s), half(s)) });
     if (parts.length > 0) for (let due = this.dir.tellAll(parts); due !== null; due = this.dir.tellShips(due.session, shipFiguresOf(this.host, due.ids)));
     this.totals.tellMs += this.deps.now() - tTell;

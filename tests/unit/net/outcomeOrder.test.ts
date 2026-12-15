@@ -59,8 +59,13 @@ const key = (tick: number, members = MEMBERS): Key => ({ type: 'islandKey', isla
 const delta = (tick: number, keyTick: number, members = MEMBERS): Delta => ({ type: 'islandDelta', island: ISLAND, tick, keyTick, vessels: Array.from({ length: members }, (_, k) => ({ slot: k, pose, controls: null, partFast: null, contact: null })) });
 let opSeq = 0;
 const op = (vesselId: string, tick: number, body: IslandOpBody): Op => ({ type: 'islandOp', island: ISLAND, epoch: 0, tick, seq: ++opSeq, vesselId, body, checksum: null });
-/** The whole member, 1,000 bytes of it. */
-const outcome = (k: number, tick: number, bytes = 1000): Op => op(idOf(k), tick, { op: 'outcome', slot: k, outcomes: ['partDestroyed'], member: new Uint8Array(bytes).fill(k + 1) });
+/**
+ * The whole member, 1,000 bytes of it: A POSITION (no kind that changes the member - request server-persistence-25, the lead's
+ * decision of 2026-12-15: what only says where a member is now is latest-wins by these rules; what ends or changes what a
+ * member is, is a RECORD that leaves by its own rule, tests/unit/net/records.test.ts). Until that decision these cases named
+ * `partDestroyed`, and every whole outcome was latest-wins.
+ */
+const outcome = (k: number, tick: number, bytes = 1000): Op => op(idOf(k), tick, { op: 'outcome', slot: k, outcomes: [], member: new Uint8Array(bytes).fill(k + 1) });
 
 /** What left, in order, as text: `outcome:<slot>`, `key@<tick>[slots]`, `delta@<tick>[slots]`, `op:<kind>`. */
 function names(sent: Sent[]): string[] {
