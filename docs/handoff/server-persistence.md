@@ -1,4 +1,32 @@
-# server-persistence: hand-off (RUNNING STATE; builder 20 of several; a successor continues from the list below, then section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 21 of several; a successor continues from the list below, then section 6)
+
+**STATE OF BUILDER 21 (2026-12-15 from 15:25Z machine time; builder 20's lines below stand where these do not say
+otherwise). THE NEWEST LINE, 15:41Z: REQUEST -25 POINT 5 ANSWERED - WHY BUILDER 20's PILE DID NOT END: NOT THE SHARD,
+NOT THE RIG, NOT THE TAP's HOOKS: ITS SUMMARY'S ARITHMETIC (b20/burstSummary.ts). The budget stamps every record with the
+gateway's WALL clock (`ServerDriver` ticks its session with `wallMs()`: on the rig 1.9e12 ms + up-time, on the harness's
+server the same), and builder 20's test took the first break on the world's UP-TIME (about 1,170 ms): the summary's loop
+"second by second from the first break" (`for s < ceil((windowEnd - t0) / 1000)`, each turn filtering every offered
+record) ran some 1.9e9 times - for ever, whatever the watch (the 10 s watch on the tree too). FLOWN (b21/pileCut.test.ts,
+c5ea09fc's export, the pile from 20 m, three arms in one run, each profiled): with a 2 s watch the product's shard behind
+the gateway ends in 0.9 s of wall time without the tap and 0.6 s under it, the harness's server 0.4 s; WITH THE 45 s WATCH
+3.5 s under the tap for the world's 46.2 s (pumps 1.8 s of it), 2.9 s without, the harness's server 2.0 s; reversals 0,
+resyncs 0 in each. BUILDER 20's OWN TEST, UNCHANGED, ON ITS COMMIT 8add94dd with a probe beside its tap
+(b21/b20probe.ts): the flight to the world's 24 s in 2.9 s of wall time, then NOTHING for minutes after the last pump (the
+summary) - stopped by me (its pid tree). A SHARD THAT TAKES MINUTES FOR A PILE: NOT FOUND (the shard's pump 1.6 to 1.8 s
+for 1,386 passes of the pile). RUNNING: builder 20's test with that one line changed (b21/b20pileWall.test.ts: its clock
+read as the budget's) on c5ea09fc's export: the pile at 20 m, burst spent, watch 20 s - the "before" of point 4.
+IN THE WORKING TREE, NOT COMMITTED (point 1, not yet proven): a RECORD in the budget (`OfferInfo.record`, `offerRecord`,
+`promote`; paid as a carried input), the session's rule (`RECORD_KINDS`, a split's new vessels, `setClosing`), the
+shard's watch of followings (server/shard/closing.ts; link message `closing`).
+THE LEAD's LIST, IN ORDER: (1) request -25, the lead's decision: FIRST point 5 (why b20's pile under the tap did not end;
+tap, rig or shard), then point 1 built (a record: what ends or changes what a member is), every kind of whole form placed,
+point 4's lines on both streams (the server's defaults for that stream NOT changed); (2) universe-directory-45's shard side
+from b20/item4-5cbd4c6a.diff with the server cases restated to a booked launch's `seatResult`, proven on the tree's export
+BEFORE its commit; (3) wreckStream's two new reds bisected (7bf04878, 9c586d49, eea6fa04, 7d197a60), protocol11's
+"THE RULES' NEW FIELDS travel" restated to the contract's weights; (4) the restore lane's seeds 31, 54, 249 on a commit
+holding c8e418f1; (5) a stack entered by value that passed through Ann's ferry: its smallest reproduction and its owner;
+(6) request -23 part (1). Scratch: out/scratch/server-persistence/b21/ (`step.sh <name> -- <command>`: one gated cpu step,
+a line in b21/cpu.log).**
 
 **BUILDER 20 AT ITS STOP, 15:22Z (the newest line; nothing of this builder's runs: chain4 and its orphaned measurement
 stopped by me at 15:21Z; every path of this package committed but scratch). FOR THE CLIENT's BUILDER 19: `shared: true`
