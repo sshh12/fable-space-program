@@ -11,7 +11,36 @@
   contract's and loader's `detail` (largestKm, share, calm, turnoverHours, vortices), the decks' `$weather` data; unit
   suites 177 of 177 (tests/unit/giants with weather.test.ts, src/core/defs, the boundaries), the type check clean.
   NEXT: ruling 1's figures and sheets; ruling 2's page check, commit, its acceptance run and sheets; the cost job.
-- **PICTURES FOR THE LEAD's EYES:** none yet.
+- **PICTURES FOR THE LEAD's EYES (ruling 1 as first committed; pages of 94763ed6, which hold 37bdda6e; run r1-a):**
+  out/screens/planet-render/r4/r1-a/sheets/ - sbs-jupiter-disc.png (round 3 | ruling 1 | PIA02873 | PIA04866): WHAT I
+  SEE - the salmon is gone, the belts read tan to grey-tan and the Great Red Spot orange; the zones cream; but the disc
+  is still high-key and the belts weak against the photographs, the high latitudes grey with a green cast, and the limb
+  far brighter than PIA02873's. sbs-neptune-disc.png: the pink stains are cream-white blotches now, but the disc turned
+  mint-green (its blue short under the ceiling: fixed in the tree since, below). sbs-uranus-disc.png,
+  sbs-saturn-disc.png, sbs-jupiter-crescent.png, sbs-rings-lit.png (the rings unchanged).
+- **RULING 1 ON ITS COMMIT (run r1-a: pages of 94763ed6; gpu-shared 1.3 min; out/screens/planet-render/r4/r1-a/, log
+  out/scratch/planet-render/r4/r1-a.log), line | before (red-r3) | after:** JUPITER - the ceiling (the deck's largest
+  albedo) 0.97 | 0.90 (round 3's detail multiplied after it, up to 1) | 0.970 (7.9e-5 of the area scaled down to it);
+  THE LIGHT, centre I/F over the table within 10 % | 1.125 / 1.116 / 1.091 | 1.055 / 1.018 / 1.022 MET; p(550) within 10 %
+  of 0.538 | 0.496 | 0.454 NOT MET (the table's Minnaert k 0.8, from memory, puts the centre at 1.3 p; the render's
+  near-Lambert disc at 1.57 p: both lines hold only in a window 1.3 % wide; Ge et al. 2019's k, which review 1 read,
+  would raise the table 12 % and flatten the belts - the lead's choice); BELT / ZONE at most 0.85 / 0.75 / 0.60 |
+  0.980 / 0.640 / 0.513 | 0.674 / 0.632 / 0.516 MET, ordered red > green > blue (1.38 / 1.53 / 2.08 of PIA04866's); THE
+  ZONE red over green >= 1 | 1.005 | 1.052 MET, green over red >= 0.93 | 0.995 | 0.951 MET, blue under both | MET | MET;
+  in the HDR R/G >= 1 | 0.973 | 1.002 MET; NO CYAN (bluest 16-px block B/R <= 1.05): disc 1.037 | 1.156 NOT MET, 2 radii
+  1.084 | 1.151 NOT MET, 1.5 radii 1.059 | 1.010 MET; THE BELT's OKLab hue within 8 deg of PIA04866's 71.3 | 64.9 | 91.8
+  NOT MET (too yellow: one power for the three channels pulled the belt's hue toward the zone's). Both cured in the
+  tree (not yet flown): the aim taken up by one factor (the belt's colour against the zone kept) and no texel's I/F
+  with blue over 0.95 of its red. THE CRESCENT (F12) <= 0.85 | 0.939 | 0.904 NOT MET (the probe on these pages: 0.900
+  with the shell, 0.616 without it - the shell's haze and Rayleigh column on the crescent's slant paths). URANUS (F4):
+  centre R/G 0.65-0.80 | 0.81 | 0.744 / 0.782 (phase 0 / 30) MET; rim over centre within 15 % | 0.54 | 1.025 / 1.033 MET;
+  the deck under foot and toward the horizon | 0.67 | 1.090 MET; stains <= 1.25 | 1.19 / 1.26 | 1.07 / 1.10 MET. NEPTUNE
+  (F7): stains <= 1.25 | 2.20 (round 3) | 1.51 / 1.38 NOT MET (the blocks found are the whitened clouds - white on a cyan
+  disc is "redder" by R/G: the line and "its clouds white" cannot both hold for a cloud filling a 16-px block); ruled line
+  <= 50 px | 83 | 9 / 8 MET; clouds' spread <= 0.10 | 0.64 | 0.62 NOT MET. SATURN (F9): G/R 0.72-0.82 | 0.676 | 0.802
+  MET; bands <= 0.78 | 0.90 | 0.880 NOT MET (the ceiling holds red and green; Saturn's multiple-scattering term not
+  measured). THE RINGS (F2): every line as round 3's (C 0.062 / 0.056 / 0.052, B 0.530 / 0.461 / 0.352, A 0.358 /
+  0.318 / 0.254, A/B 0.690, structure 0.179): kept. The worker's fit and write: 3.5 s for Jupiter's 4096 x 2048 map.
 - **RULE SLIPS:** 35f9d8c0's STATE carried the time "12:40Z" written without reading `date -u` (it was about 12:16Z);
   corrected at 12:30Z.
 - **THE RED RUN (pages of 9a9c68d1, which hold round 3's code and 4edc6d05's spec; gpu-shared, 5.6 min;
