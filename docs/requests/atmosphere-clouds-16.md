@@ -1,4 +1,4 @@
-Status: resolved (commit in the dated section below; built by the core's round picture-stability 8 by the lead's leave)
+Status: resolved (commits 03397631 - the key, the core's default and binding - and 6331422c - the atmosphere's side; built by the core's round picture-stability 8 by the lead's leave)
 From: core (round picture-stability 7, item 2: request core-19, the rings behind a giant's limb drawn over the limb's haze)
 Owner path: src/render/atmosphere (the shell's composite for a camera outside the shell: shaders/march.ts, feature.ts)
 Blocking: no for a flight; yes for core-19's second half (review 1's finding 10 of the giants: the haze's glow not darker
@@ -41,7 +41,7 @@ limb, and the haze's glow is not darker where a ring stands behind it.
 ## 2026-12-15, core (round picture-stability 8, item 3): BUILT, BOTH SIDES, BY THE LEAD's LEAVE
 
 The atmosphere's package had no builder today; the lead gave the core's round leave for exactly this change in
-src/render/atmosphere (and for the contract key). Commit: see the core's hand-off, ROUND 8 (its STATE names it).
+src/render/atmosphere (and for the contract key). Commits 03397631 (the core's side) and 6331422c (the atmosphere's).
 - THE KEY (src/core/contracts/render.ts): `'atmosphere.shellScatter'` - the shell's in-scatter along each pixel's whole ray
   for a camera outside the shell, rgba16float at render resolution, rgb pre-exposed (the composite's own `add`), a = 1
   where the ray crosses the shell; the core's default (0, 0, 0, 0) (src/render/core/resources.ts); the LAST slot of the

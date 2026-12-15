@@ -2,7 +2,16 @@
 
 ## ROUND 8 (builder of round 8, 2026-12-15; the lead's list: item 1 request core-20 (the blink meter's period) and B11's records re-read, item 2 request core-21 (rule 10 inside a planet's shadow), item 3 request atmosphere-clouds-16 and core-19's second half (both sides, by the lead's leave), item 4 the night lift-off told (after vfx-17))
 
-STATE (the newest line is the truth): step 4 (14:47Z) - QUEUED at 14:46Z behind lead-record-10b-3 (in the gpu slot since
+STATE (the newest line is the truth): step 5 (15:10Z) - ITEM 3 COMMITTED: 03397631 (the core's side: the key
+'atmosphere.shellScatter', the default, the last slot of 'transparency', `shellScatterAt`; core-19's dated section for the
+giants: how the ring blends) and 6331422c (`atmosphere: (picture-stability 8, by the lead's leave)`: the composite's text in
+the mode 'scatter' into its own target for a camera outside every shell; the composite's other modes the same to the byte).
+ITS PRECHECK (j3pre, gpu-shared, HARNESS_SERVE=worktree - my desk only, no number of it leaves it, 15:06-15:07Z, 1 passed):
+the giants' lab at Saturn's limb from 1,000 km, leo-day and pad-noon loaded with no error; published from outside the shell
+(Saturn, LEO), nothing from inside it (pad). RUNNING: chain1 (logs/chain1.log): the unit suite on 03397631 and 6331422c
+(cpu) -> j2 + j7 on HEAD (gpu-shared) -> j4 (gpu). THE LEAD's RECORDING: the third stretch ended about 14:58Z; the manifest's
+commit not yet in (58524713 still the last at 15:08Z): the gate compare (j5) waits for it.
+Step 4 (14:47Z) - QUEUED at 14:46Z behind lead-record-10b-3 (in the gpu slot since
 14:45Z, the last stretch): j3pre (gpu-shared, HARNESS_SERVE=worktree, item 3's precheck; log logs/j3pre.log). Item 3 still
 uncommitted until it has loaded its pages. Then j2 + j7 on the commit, j4, the gate (after the lead's manifest commit), j6.
 Step 3 (14:17Z) - ITEM 3 BUILT ON BOTH SIDES, NOT YET COMMITTED (a shader change:
