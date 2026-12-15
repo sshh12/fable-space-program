@@ -1277,6 +1277,22 @@ The round's running state is the ROUND STATE at the head of this file; this sect
 - On the upper panel right of the annunciator: the earth landing system's manual deploy switches, DROGUE and MAIN,
   guarded, WORKING (bound to the drogues' and the mains' deployment, as the lamps DROGUES and MAINS beside them):
   the backup a crew throws when the sequencer fails, beside the lamps that tell it.
+- NOT FILLED: the upper panel above and below the annunciator, the centre section under MFD 2 (the event timer's
+  strip), the left section's corner left of the attitude indicator (the hand controller's mount is not on the
+  console in this layout).
 - Beside MFD 2, in the centre section's strips (x +-0.205, u +-0.06): four rotary selectors - EVENT TMR (UP /
   HOLD / DN, for the event timer under MFD 2), MFD 2 BRT (its brightness), AUDIO VOL, ANNUN (the annunciator's
   DIM / BRT); inert.
+
+### 14.4 The cabin's light with form (item 2(e)): NOT DONE this round - what is known
+- Where the panel's light comes from by day (the cockpit's own transport, section 2): the window polygons (the
+  outside through each well, per vertex with its baked visibility), the floods (standby 0.3 of 120 lm each, through
+  their shadow maps), the screens, and the bounce (the probe's SH). The console faces the crew and the windows stand
+  above and behind its plane: the face plates take the windows' light at grazing incidence or not at all, and are
+  lit mostly by the bounce of the Earth-lit walls - an even light, so an even grey (run B2: the console face 3.3
+  cd/m^2 at sweep-cockpit-leo's view, the walls near the windows over 200). Their form comes today from the baked
+  occlusion (contact darkening under bezels and guards, on the 1.4 cm grid) and the floods' maps.
+- What the mission's flatness was: mostly exposure (06's EV 6.1 with the walls clipped); rule 9 (core) and C3's
+  dimmer screens (EV 3.54 at sweep-cockpit-leo) leave the panel a mid-grey with its shadows (runB2-c3 pictures).
+- What would give it a direction: the forward floods brighter by day (floodStandby), or the bounce's directional
+  part (the SH's linear band is there; the shaded face sees its gradient only weakly). Neither tried: the next round's.
