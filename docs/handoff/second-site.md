@@ -6,10 +6,19 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 
 ## STATE OF BUILDER 4 (round terrain-sea 4, from 2026-12-15 05:15Z; read first, the first lines are always true)
 
-- NOW (05:50Z): ITEM 1 NOT MET, the term being found - job b4-k1b QUEUED (gpu-quiet; `b4/k1b.sh`, log
-  `logs/b4-k1b-terms.log`): the near scenes alone (OCEAN_BUDGET_NEAR=1, 29904296) on four pages, one change each: A
-  254be65b's ocean, B dd5e7a3a, C = B without the debug views whiteCard / foamRadiance / surfAge (variant 44606d7f), D = C
-  with waterBrdf.ts as in 254be65b (variant 053addc1).
+- NOW (06:30Z): the cure of item 1 and item 3 written together in my tree, the ocean unit suite queued (cpu, waiting
+  behind another builder's gpu-quiet); then ONE commit, then job k1c (gpu-quiet, near scenes): B dd5e7a3a | X 111db274
+  (= B with the cure alone, a variant) | Y the commit (cure + item 3) - the cure's effect and item 3's cost in one job.
+- ITEM 1, THE TERM FOUND - job b4-k1b (gpu-quiet, 06:06-06:14Z, `logs/b4-k1b-terms.log`; near scenes alone,
+  OCEAN_BUDGET_NEAR=1 of 29904296), near pass p50 splashdown | coast 60 m, ms: A 254be65b's ocean 0.778 | 1.021; B the
+  round's (dd5e7a3a) 1.012 | 1.356; C = B with the three debug views of the foam's measure (whiteCard, foamRadiance,
+  surfAge) compiled out (variant 44606d7f) **0.782 | 1.016**; D = C with waterBrdf.ts as in 254be65b (053addc1) 0.788 |
+  1.023. THE ROUND'S FOAM COSTS NOTHING MEASURABLE; ITS DEBUG VIEWS COST ALL OF THE +0.23 / +0.34 ms: read in the switch
+  at the end of the pass, their inputs (the sun above the cloud, the sky's irradiance, the cloud's base, the foam's
+  ambient, the surf's age) stayed live through the whole shading of every pixel. THE CURE (no change of any picture):
+  the three are computed where their inputs are at hand into one value read at the end (surfaceWgsl.ts `dbgEarly`).
+  NOT CURED BY IT: A itself (0.778) is over the 0.73 ceiling on today's tree - not attributed (outside the ocean or the
+  machine; builder 2's g3 read 0.715 on 2d62ea15 under load). The ceiling is not raised, the foam not thinned.
 - ITEM 1, JOB b4-k1 (class gpu-quiet, ran alone 05:37-05:43Z; pages of dd5e7a3a that differ by src/render/ocean alone;
   `logs/b4-k1-budget.log`): THE CEILING IS NOT MET, AND NOT BY THE ROUND ALONE. Near pass p50 | p99, ms:
   | | splashdown (ceiling 0.73) | coast 60 m (ceiling 0.94) | whole ocean splash / coast p50 |
