@@ -3,6 +3,36 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
+## BUILDER 21 (2026-12-15): THE THREE REDS, FINDING 2 RED-THEN-GREEN ON A COMMIT, F9, EVERY LINE AGAIN, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
+
+STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 13:45Z COMMITTED 4a998369: RULING 3(c) JUDGED AT THE SETTLED STAMP (replica.ts `ownDropped` marks, `judgeDropped` judges after
+  every `advance`, `streamEndedBy`, `takeDropped`; netSession.ts counts a reversal of a taken-out structural command when it is
+  judged; `ReplicaStats.ownDropped` {marked, out, left, gone}). F9 TRACED AND CURED BY IT (item 2): the host's FALSE 'dropped'
+  (request universe-directory-54: Bob's rcs was taken naming his station, an id the dock retires) reached Bob's replica BEFORE it
+  held the merge; fca6bf4b judged it on arrival, found his island had not applied it (his station alone: no command authority)
+  and TOOK IT OUT - so the replay the merge brought had nothing to re-apply (stated: the merge's outcome states the assembly whole
+  and hid it). Judged at the settled stamp it is applied to the assembly by the merge's replay, as on the server, and the false
+  word is counted once (`ownInputs.differs` 1, one resync). THE OVERLAY ON e8ee0d64 (`b21/logs/ov-cure1-*.log`; NOT a proof):
+  cruise 3/3, relaunch 1/1, commandAddress 9/9, EACH STREAM; compact Bob's dock 580 | 99-100 unexplained (F2 alone), 14 | 0 ticks
+  naming a switch. commandAddress.test.ts tightened: compact held at OPEN_DOCK and 0 switch ticks (F9's allowance gone). SLIP:
+  one `npx vitest run tools/dev/boundaries.test.ts` asked outside the gate, REFUSED by the permission system (not run; it is in
+  the gated unit suite). RUNNING (`b21/chain1.sh 4a998369`, out `b21/chain1-4a998369.out`): `b20/proof.sh 4a998369 unit rig red`,
+  F9's red before (the tightened case over fca6bf4b, compact, the dock flights), `b20/proof.sh 4a998369 ticks`, `b19/lines.sh
+  4a998369 flights rig rigdock` - one gated job at a time.
+- 13:37Z AT THE START: HEAD e8ee0d64 (the lead's STATUS; builder 20's last code commit fca6bf4b, its STATE edd90434); `git status
+  --short` of src/client, labs/net, tests/net/client, tests/unit/client, this file: EMPTY (src/core/contracts has another's
+  uncommitted edits: not mine, not touched). Gate: cpu[2] held by the reviewer's stuck probe (pid 54768, not mine), cpu[0] and
+  cpu[1] free. Runners and logs: `out/scratch/netcode-client/b21/` (builder 20's `proof.sh` writes into `b20/logs/`). ITEM 1 FIRST:
+  the cause read from the code and the logs - BOTH REDS ARE A CRUISE (cruise.test's two cases, and relaunch.test's descent, whose
+  mission pilot warps to the descent burn: her `sas` stamped ..036049 given just before the warp). Above the physics warp the craft
+  is no island's and THE STREAM OF HER ISLAND ENDS WITHOUT A WORD (the wire has no "island left"): the server's "dropped" is TRUE
+  and the replica can never hear a frame past the stamp - so builder 20's cure as written ("judge once `heard` passes the stamp")
+  would hold the mark to the cruise's end and show SAS on through it (cruise.test line 137). The cure built: judged at the settled
+  stamp, where SETTLED is the stream past the stamp (a frame heard at or after it, the replica there, no replay pending) OR THE
+  STREAM ENDED BEFORE IT (the clock's word puts the island above the physics warp at or before the stamp: the craft left at that
+  tick; or the island's stream ended with her craft, `streamEnds`) - the second takes the word as the truth (out, as before).
+
 ## BUILDER 20 (2026-12-15): THE PACKAGE's LINES UNDER THE COMPARISON's LAW ON A COMMIT, FINDING 2 ON THE ISLAND's COMMIT, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
