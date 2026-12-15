@@ -8,6 +8,16 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-15 12:09Z, builder 26, LAST (section 31; context: about 920k tokens used): **REQUEST contact-docking-23 RESOLVED - ITEM 1
+  0b2e11a2 (the client flies its two-pilot lines on it), ITEM C 06b35ea5, ITEM B eea6fa04; heldSteps fb907dd0 (the lead's
+  addition, the universe's next builder reads it here); REVIEW 4's N4 7d197a60 (+ restatement 7bf04878); the dock of two
+  assemblies born of splits ab122ae1.** Each code commit proven on its export: the red before, THE GOLDEN FLIGHT 38 of 39 (596,915
+  steps, d534fd6218d2189d; :526 the tile line) - B's flown over fb907dd0 before its commit too, unmoved, so no switch - and the
+  gate. MISSES: "tests/universe 0 red" did not hold on 0b2e11a2 (input-route, by the law: request universe-directory-52, resolved
+  by F24) nor on 06b35ea5 and fb907dd0 (follow-out, by C's law: request -53, open; green on eea6fa04's gate); N4's gate had two of
+  mine red by N4 (restated in 7bf04878; the package's three directories 932 of 932 on its export); one `sed -i` on my own new case
+  before its first commit. Open: 31.6. Clean tree of mine.
+
 - 2026-12-15 11:52Z, builder 26, RUNNING (section 31; context: about 880k tokens used): **REQUEST contact-docking-23 RESOLVED: ITEM
   1 0b2e11a2, ITEM C 06b35ea5, ITEM B eea6fa04, each proven on its export (red before, golden flight 38 of 39 d534fd6218d2189d,
   gate); heldSteps fb907dd0; REVIEW 4's N4 COMMITTED: 7d197a60 (the helm's account out of the vessel's state, its byte kept as
@@ -5408,3 +5418,33 @@ ID, the absorbed one's is borne by nobody), then Ann undocks her ferry from it. 
 (every vessel id and craft id once, an assembly id exactly for a vessel of more than one craft, every pilot in the vessel that holds
 her capsule, the helm's pilot seated in its member, idGuard 0), the island decoded from its bytes is the same bytes, and the
 island-level replica holds the same members and agrees at a control tick. GREEN on the tree; nothing to cure.
+N4 COMMITTED: 7d197a60. RED BEFORE on eea6fa04's export (`b26/n4-before-eea6fa04.log`: the handed vessel's bytes 12 longer - the
+account). THE GOLDEN FLIGHT on its export 38 of 39, :524 and :525 green, :526 the tile line (`b26/mission-7d197a60.log`). THE GATE
+(`b26/gate-7d197a60.log`): 2,723 passed, 5 red - wreckStream x3 (red on B's parent too, not mine) and TWO OF MINE BY N4 ITSELF:
+sim-island fixtureV5.test.ts (its second blob's queued `helm` input stated alpha's helm's account in the writing commit's vessel:
+alpha's state hash is now the same vessel's without it, 825384087579696b -> ed1708b038cc064f, nothing else of the record moves)
+and sim-vessel crafts.test.ts (the assembled helm's literal) - RESTATED in 7bf04878 (tests only); the package's three
+directories on 7bf04878's export 932 of 932 (`b26/pkg-7bf04878.log`).
+
+### 31.6 What was not run, and what is open
+
+- NOT RUN: tests/net (the stack's suites); the client's own two-pilot flights on its harness and rig on 0b2e11a2 (its builder's,
+  ruling 3(a)'s; the client's section in request -23 says what its replica may stop doing); the browser; tests/unit/fleet; the
+  package's three directories on the tree as one job after each change (each commit's gate on its export ran them instead).
+- OPEN FOR THE LEAD:
+  1. THE STATED `vesselId` of a pilot's command, levers and reference is now the sender's belief and decides nothing while she has
+     a seat; it leaves the input's bytes with the next protocol step (the lead's word; not done here). A command's outcome names
+     the member it was applied to (31.0's reading 3).
+  2. A SEAT's LEAVE AND THE TIMERS are still addressed by the vessel they name (the design names `seat` aboard only; the
+     directory stamps them at the island's tick, so no id changes between their take and their stamp).
+  3. B's MEASURE is an estimate from the states: the fastest closing of any pair of pieces that can touch within the tick, times
+     (1 + restitution) and the awake member's share of the masses - no lever arms, no turn the blow would give. It wakes the
+     sleeper at the tick the struck pair enters the contact regime in both landers' scenes; by the mass share a light piece
+     drifting into a heavy sleeper at a few cm/s would not wake it - NO CASE FLIES THAT, nor a piece of a wreck coming to rest on
+     a sleeping one.
+  4. N4's BYTE: the vessel codec's slot of the helm's account is written as none until the codec's next version.
+  5. REQUEST universe-directory-52 (input-route.test.ts): RESOLVED by the universe's F24 (d793d042). REQUEST -53
+     (follow-out.test.ts:150): STILL OPEN - red on 06b35ea5's and fb907dd0's gates, green on eea6fa04's; whether it was restated or
+     passes by another cause I have not traced.
+  6. RULE SLIP OF MINE: I edited my own new, uncommitted case file inputAddress.test.ts once with `sed -i` (an import line) before
+     its first commit; every other edit with the Edit and Write tools.
