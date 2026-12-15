@@ -11,9 +11,17 @@ STATE (the newest line is the truth; times `date -u`):
   (universe-directory) committed request -49's A (1c3705fe, `ahead` owned) and C (b0f14cee, the bound in cost,
   `islandWorkPerTick` 69 -> 833 in net.ts); its part B (the rate change's lead, `ClockState.pending` set by the planner) NOT
   YET. Runners and logs: `out/scratch/netcode-client/b18/` (builder 17's runners write into b17/ with TAG=b18).
-- 06:55Z ITEM 0 QUEUED (`b18/item0.sh 9979c243`, one gated cpu job at a time; all three cpu slots held by others at the
+- 06:49Z ITEM 0 QUEUED (`b18/item0.sh 9979c243`, one gated cpu job at a time; all three cpu slots held by others at the
   launch): `b17/final.sh 9979c243 dock rigdock landings rev rig flights` (logs `b17/<step>-b18-9979c243.log`), then
   `b17/ticks.sh 9979c243`, then seed 231's probe on each stream (`b18/parts231-*`). Meanwhile: reading for finding 1.
+- 07:06Z ITEM 0 ON THE EXPORT OF 9979c243, AS IT CAME OUT (logs `b17/<step>-b18-9979c243.log`): THE TWO PILOTS, COMPACT (the line
+  builder 17 left): 0 of 3,219 / 3,202 / 3,196 settled ticks unexplained, 0 resyncs; carried inputs ann heard 3 queued 3 placed
+  back 3, bob 6/6/6 - builder 16's counts (stated again: the same). THE RIG (`rigdock`), EACH STREAM: 0 of 6,530 / 6,482 / 6,476;
+  the shard's takes 9 inputs, every one queued, `routesWrong` 0, `queuedPassed` 1 (Bob's seat). THE LANDING LINE: 7 of 7 each
+  stream. SEEDS 0 TO 99: 100 runs, 0 with a fault, each stream (stated: 5 staging runs asked for their island 6 times; compact 0,
+  1 RESYNCED). THE RIG'S THREE SOLO FLIGHTS, EACH STREAM: ascent 6,623, entry 124,684, touchdown 26,353 settled ticks, 0
+  unexplained (entry: 1 at an operation, 19 under the rest count; touchdown 275 under the rest count - the kind review 2's
+  finding 5 is about). Running: the 18 solo flights, then the tick check, then seed 231.
 
 ## BUILDER 17 (2026-12-08): PROTOCOL 11's WIRE HALF - RUNNING STATE, read this first; it overrides every section below where they differ
 
