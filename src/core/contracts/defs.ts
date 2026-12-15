@@ -301,6 +301,8 @@ export interface DeckRenderDef {
     share: number;
     calm: number;
     turnoverHours: number;
+    /** Dimensionless, 0..1: THE RELIEF (the lead's word on round 4) - the cloud tops' height from the same flow, relief x A x the octave's scale an octave, whose slope tilts the deck's normal (0: none). */
+    relief: number;
     /** Integer >= 0: the body's place in the shared noise volume and the seed of its procedural vortices. */
     seed: number;
     /**

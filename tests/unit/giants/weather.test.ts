@@ -115,10 +115,10 @@ describe('vortices are things: a sparse seeded set, each a rotation of the looku
 
 describe('the displacement is a flow: each octave the curl of a potential, a share of its scale, faded under the pixel', () => {
   const { amplitude } = shearProfile(rates, FLOW_LAT_STEP_DEG, 0.25);
-  const params = (largest: number): WeatherParams => ({ radius: A, largest, share: 0.5, offset: [0.37, 1.91, 4.2], stretch: stretchTable(rates, FLOW_LAT_STEP_DEG), amplitude, stepDeg: FLOW_LAT_STEP_DEG });
-  /** One octave alone (the footprint a quarter of its scale), at (lat, lon). */
+  const params = (largest: number): WeatherParams => ({ radius: A, largest, share: 0.5, relief: 0.04, offset: [0.37, 1.91, 4.2], stretch: stretchTable(rates, FLOW_LAT_STEP_DEG), amplitude, stepDeg: FLOW_LAT_STEP_DEG });
+  /** One octave alone (the footprint an eighth of its scale), at (lat, lon). */
   const one = (p: WeatherParams, lat: number, lon: number): [number, number] => {
-    const d = weatherDisplacement(volume, p, lat, lon, p.largest / 4);
+    const d = weatherDisplacement(volume, p, lat, lon, p.largest / 8);
     expect(d.octaves.length).toBe(1);
     return [d.east, d.north];
   };
@@ -150,7 +150,7 @@ describe('the displacement is a flow: each octave the curl of a potential, a sha
     expect(rms(divs) / rms(curls)).toBeLessThan(0.1);
     expect(rms(gdivs)).toBeGreaterThan(5 * rms(divs));
   });
-  it('each octave moves the lookup by a share of its own scale (RMS about share x scale x A), and fades out under two pixels', () => {
+  it('each octave moves the lookup by a share of its own scale (RMS about share x scale x A), and fades out from eight pixels to four', () => {
     const s = 1.0e6;
     const p = params(s);
     const mags: number[] = [];
@@ -165,12 +165,22 @@ describe('the displacement is a flow: each octave the curl of a potential, a sha
     const ratio = rms(mags) / (0.5 * s * rms(amps));
     expect(ratio).toBeGreaterThan(0.4);
     expect(ratio).toBeLessThan(2.5);
-    // Under two pixels an octave is gone; at four it is whole; the far view is the near view's mean (no octave appears).
-    expect(weatherDisplacement(volume, p, 0.3, 1.0, s / 2).octaves.length).toBe(0);
+    // THE RELIEF (the lead's word on round 4): the slope of the same octaves' height, of the order of `relief`, nil
+    // where no octave is drawn.
+    const slopes: number[] = [];
+    for (let i = 0; i < 200; i++) {
+      const d = weatherDisplacement(volume, p, ((-40 + ((i * 37) % 80)) * Math.PI) / 180, ((i * 53) % 360) * (Math.PI / 180), s / 64);
+      slopes.push(Math.hypot(d.slopeE, d.slopeN));
+    }
+    expect(rms(slopes)).toBeGreaterThan(0.2 * 0.04);
+    expect(rms(slopes)).toBeLessThan(20 * 0.04);
+    expect(weatherDisplacement(volume, p, 0.3, 1.0, s / 4).slopeE).toBe(0);
+    // Under four pixels an octave is gone; at eight it is whole; the far view is the near view's mean (no octave appears).
+    expect(weatherDisplacement(volume, p, 0.3, 1.0, s / 4).octaves.length).toBe(0);
     const near = weatherDisplacement(volume, p, 0.3, 1.0, s / 64);
-    // (Scales 64 to 4 footprints: five octaves, each whole.)
-    expect(near.octaves.length).toBe(5);
+    // (Scales 64 to 8 footprints: four octaves, each whole.)
+    expect(near.octaves.length).toBe(4);
     expect(near.octaves[0]!.fade).toBe(1);
-    expect(near.octaves[4]!.fade).toBe(1);
+    expect(near.octaves[3]!.fade).toBe(1);
   });
 });

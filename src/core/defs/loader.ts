@@ -416,6 +416,7 @@ function validateDeckAndRings(b: BodyDef): void {
     if (!finite(d.share) || d.share < 0 || d.share > 2) fail('render.deck.detail.share must lie in [0, 2]');
     if (!finite(d.calm) || d.calm < 0 || d.calm > 1) fail('render.deck.detail.calm must lie in [0, 1]');
     if (!finite(d.turnoverHours) || d.turnoverHours <= 0) fail('render.deck.detail.turnoverHours must be a positive number of hours');
+    if (!finite(d.relief) || d.relief < 0 || d.relief > 1) fail('render.deck.detail.relief must lie in [0, 1]');
     if (!Number.isInteger(d.seed) || d.seed < 0) fail('render.deck.detail.seed must be an integer >= 0');
     const vx = d.vortices;
     if (!vx || !Array.isArray(vx.named) || !Array.isArray(vx.bands)) fail('render.deck.detail.vortices needs the lists named and bands');

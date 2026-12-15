@@ -15,7 +15,7 @@
     "$detail": "ROUND 3's DETAIL, REPLACED IN ROUND 4 by the weather ($weather: its gain and warp are gone, resolvedKm stays as said here): THE DECK'S DETAIL BELOW ITS MAP (planet-render round 3, item 1; src/render/giants/detail.ts). resolvedKm: 105 km, the equatorial pixel of the map's source (the Cassini ISS RGB global map, 3601 pixels around the equator: tools/bake/planet/bodies/saturn.json). gain: the detail's amplitude over the map's own local contrast at that scale (median 0.0026 on this map: Saturn's bands are smooth); 46 is a fit, not a published number: it puts the frame's fine contrast close to the deck at about Saturn's full-disc photographs, 1.2 to 3.4 % (review 1's measures; 28 gave 0.93 to 1.03 % on 9110dea2, 40 gave 1.17 to 1.33 % on b35f2623). warp 1.2 of an octave's scale; seed: the body's place in the shared noise.",
     "$weather": "THE DECK CLOSE UP IS WEATHER (planet-render round 4, ruling 2; jupiter.deck.json's $weather states it): octaves from 2,400 km, share 0.5 where Saturn's zonal wind shears hardest, calm 0.25, turnover 10 h; no named vortex (none held to its place here); seeded white ovals near +-40 and +-60 planetocentric, this renderer's counts and sizes, the hemisphere's senses. Saturn's map is bland (its local contrast a tenth of Jupiter's): the weather moves what colour it has and adds none.",
     "detail": {
-      "resolvedKm": 105, "largestKm": 2400, "share": 0.5, "calm": 0.25, "turnoverHours": 10, "seed": 2,
+      "resolvedKm": 105, "largestKm": 2400, "share": 0.5, "calm": 0.25, "turnoverHours": 10, "relief": 0.04, "seed": 2,
       "vortices": {
         "named": [],
         "bands": [

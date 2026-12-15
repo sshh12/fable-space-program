@@ -10,7 +10,8 @@
  *      (`potentialVolume`: one fetch an octave, the curl from the stored gradient), q_k the deck's point in cells of the
  *      octave's scale s_k (the latitude stretched where the wind shears, as round 3's detail: detail.ts stretchTable);
  *      a_k makes the octave's displacement `share` x s_k x A where A = 1, so that the far view is the near view's mean
- *      and nothing appears at a distance: each octave is always there, faded out only as it passes under two pixels.
+ *      and nothing appears at a distance: each octave is always there, faded out only as it passes from eight pixels to four (at two to four pixels the
+ *      displaced map read as a scaly texture over the whole disc: round 4's first pictures).
  *      Octaves from `largestKm` down by halves; each octave read where the coarser ones have moved the point (the
  *      cascade that folds the colours into eddies and filaments).
  *   3. IT IS STRONGEST WHERE THE PLANET SHEARS: A(lat) = calm + (1 - calm) |du/dlat| / max |du/dlat| (`shearProfile`,
@@ -297,6 +298,8 @@ export interface WeatherParams {
   /** The coarsest octave's scale (m) and each octave's displacement as a share of its scale where A = 1. */
   largest: number;
   share: number;
+  /** The relief: an octave's height is relief x A x its scale x psi (its slope tilts the deck's normal). */
+  relief: number;
   /** The noise's offset of this body and phase cycle (cells). */
   offset: [number, number, number];
   /** The stretched latitude G (detail.ts stretchTable), the strength A (shearProfile), their rows' step (deg). */
@@ -310,15 +313,17 @@ export interface WeatherParams {
  * for a pixel footprint (m), the octaves cascaded; with `octaves` the field of each octave at the point it was read
  * at (for the tests: each is a curl).
  */
-export function weatherDisplacement(volume: Uint8Array, p: WeatherParams, lat: number, lon: number, footprint: number): { east: number; north: number; octaves: { lat: number; lon: number; east: number; north: number; fade: number; scale: number }[] } {
+export function weatherDisplacement(volume: Uint8Array, p: WeatherParams, lat: number, lon: number, footprint: number): { east: number; north: number; slopeE: number; slopeN: number; octaves: { lat: number; lon: number; east: number; north: number; fade: number; scale: number }[] } {
   let east = 0;
   let north = 0;
+  let slopeE = 0;
+  let slopeN = 0;
   let s = p.largest;
   const octaves: { lat: number; lon: number; east: number; north: number; fade: number; scale: number }[] = [];
   let M: number[] = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   const mul = (a: readonly number[], b: readonly number[]): number[] => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => a[r * 3]! * b[c]! + a[r * 3 + 1]! * b[3 + c]! + a[r * 3 + 2]! * b[6 + c]!));
   for (let k = 0; k < WEATHER_MAX_OCTAVES; k++) {
-    const fade = Math.min(1, Math.max(0, Math.log2(s / footprint) - 1));
+    const fade = Math.min(1, Math.max(0, Math.log2(s / footprint) - 2));
     if (fade <= 0) break;
     // The point as the coarser octaves have moved it.
     const la = lat + north / p.radius;
@@ -339,6 +344,9 @@ export function weatherDisplacement(volume: Uint8Array, p: WeatherParams, lat: n
     const amp = (fade * p.share * s * s) / WEATHER_TANGENT_RMS;
     const de = amp * (a.value * dPsiDn + (n[0] * a.slope) / p.radius);
     const dn = -amp * a.value * dPsiDe;
+    // THE RELIEF: the octave's height relief x A x s x psi; its slope (dimensionless) east and north.
+    slopeE += fade * p.relief * a.value * s * dPsiDe;
+    slopeN += fade * p.relief * a.value * s * dPsiDn;
     octaves.push({ lat: la, lon: lo, east: de, north: dn, fade, scale: s });
     east += de;
     north += dn;
@@ -346,5 +354,5 @@ export function weatherDisplacement(volume: Uint8Array, p: WeatherParams, lat: n
     M = mul(WEATHER_TURN, M);
     s *= 0.5;
   }
-  return { east, north, octaves };
+  return { east, north, slopeE, slopeN, octaves };
 }

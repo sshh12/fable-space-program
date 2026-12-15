@@ -139,7 +139,19 @@ for (const [giant, line] of [['jupiter', 3], ['saturn', 1.2]] as const) {
       const s = await shot(page, `F1-${giant}-${name}`, view);
       const fc = M.fineContrast(s.pic);
       out[name] = { fineContrast: fc, ev: s.ev };
-      expect.soft(fc?.percent ?? 0, `${giant} ${name}: fine contrast (per cent)`).toBeGreaterThanOrEqual(line);
+      // (Round 4: the lead's word restates the lines below 17,900 km by the sun's height - below.)
+      if (name === 'r125' || giant === 'saturn') expect.soft(fc?.percent ?? 0, `${giant} ${name}: fine contrast (per cent)`).toBeGreaterThanOrEqual(line);
+    }
+    // THE LEAD's WORD ON ROUND 4 (the deck has relief): at 7,150 / 3,000 / 1,000 / 300 km the fine contrast with the
+    // sun 30 degrees up (phase 60 at the nadir) at least 3 % (Saturn 1.2 %), and with the sun overhead (phase 0) at least
+    // 1.5 % (Jupiter).
+    for (const [sun, phaseDeg, lineAt] of [['sun30', 60, line], ['sun90', 0, giant === 'jupiter' ? 1.5 : 0]] as const) {
+      for (const [name, view] of NEAR.slice(1)) {
+        const s = await shot(page, `F1-${giant}-${name}-${sun}`, { ...view, phaseDeg });
+        const fc = M.fineContrast(s.pic);
+        out[`${name}-${sun}`] = { fineContrast: fc, ev: s.ev };
+        if (lineAt > 0) expect.soft(fc?.percent ?? 0, `${giant} ${name}, ${sun === 'sun30' ? 'the sun 30 deg up' : 'the sun overhead'}: fine contrast (per cent)`).toBeGreaterThanOrEqual(lineAt);
+      }
     }
     record(`F1-${giant}`, out);
     await expectNoErrors(page, pageLog);

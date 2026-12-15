@@ -48,6 +48,8 @@ export interface GiantsFeatureOptions {
    * A/B switch for pictures and the frame's cost (the giants lab's `detail=0`).
    */
   deckDetail?: boolean;
+  /** The weather's relief (the deck's normal tilted by the height of the same flow) drawn (the default) or, false, not: an A/B switch (the giants lab's `relief=0`). */
+  deckRelief?: boolean;
 }
 
 /** The potential volume's seed (weather.ts potentialVolume): one volume for every giant, each giant offset in it by its own seed. */
@@ -135,6 +137,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
   const mapsUrl = options.mapsUrl ?? defsUrl;
   const ringFilter = options.ringFilter ?? true;
   const deckDetail = options.deckDetail ?? true;
+  const deckRelief = options.deckRelief ?? true;
   let ctx: RenderContext;
   let core: CoreApi;
   let device: GPUDevice;
@@ -404,7 +407,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     const texel = (2 * Math.PI * s.a) / g.map!.width;
     d.set([deckDetail ? Math.max(0, Math.log2((det.resolvedKm * 1000) / texel)) : 0, det.largestKm * 1000, det.share, deckDetail ? 1 : 0], 48);
     const vortexCount = deckDetail ? g.vortices.length : 0;
-    d.set([vortexCount, s.a, 0, 0], 52);
+    d.set([vortexCount, s.a, deckDetail && deckRelief ? det.relief : 0, 0], 52);
     const turnover = det.turnoverHours * 3600;
     for (let k = 0; k < WEATHER_MAX_OCTAVES; k++) {
       const mk = Math.max(1, Math.round(2 ** (k / 2)));

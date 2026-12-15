@@ -46,7 +46,7 @@ struct DeckU {
   dm2: vec4f,
   t: vec4f,
   weather: vec4f,  // THE WEATHER (weather.ts): x = the map's lowest mip level (its resolved scale), y = the coarsest octave's scale (m), z = the share, w = 1: drawn (0: the map alone, an A/B switch)
-  weather2: vec4f, // x = the vortices' count, y = the radius the weather's metres are taken on (m)
+  weather2: vec4f, // x = the vortices' count, y = the radius the weather's metres are taken on (m), z = the relief (a height of relief x A x scale an octave; 0: none)
   octave: array<vec4f, ${WEATHER_MAX_OCTAVES}>,  // xyz = each octave's offset in the potential (cells): the body's, and the turnover's in z
   rates: array<vec4f, ${RATE_VEC4S}>,   // angular rate of the zonal drift (rad/s) at planetocentric latitudes -90 .. 90 every ${FLOW_LAT_STEP_DEG} deg
   stretch: array<vec4f, ${RATE_VEC4S}>, // the weather's stretched latitude G at the same latitudes (detail.ts stretchTable)
@@ -136,15 +136,18 @@ const WEATHER_TURN = ${TURN_WGSL};
 
 /// THE WEATHER (weather.ts weatherDisplacement, its twin): the displacement of the lookup (east, north; m) at the
 /// deck's point (lat, lon). Each octave is the curl of the potential A psi, read where the coarser octaves have moved
-/// the point; a share of its own scale; faded out as it passes under two pixels.
-fn deckWeather(lat0: f32, lon0: f32, footprint: f32) -> vec2f {
+/// the point; a share of its own scale; faded out as it passes from eight pixels to four.
+fn deckWeather(lat0: f32, lon0: f32, footprint: f32) -> vec4f {
   let R = deck.weather2.y;
   var d = vec2f(0.0);
+  // THE RELIEF (the lead's word on round 4: the deck has relief): a height of the cloud tops from the same potential,
+  // relief x A x s_k x psi an octave; its slope (east, north) tilts the deck's normal.
+  var slope = vec2f(0.0);
   var s = deck.weather.y;
   var m = mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);
   let toEast = 1.0 / (R * max(cos(lat0), 0.05));
   for (var k = 0u; k < ${WEATHER_MAX_OCTAVES}u; k++) {
-    let fade = saturate(log2(s / footprint) - 1.0);
+    let fade = saturate(log2(s / footprint) - 2.0);
     if (fade <= 0.0) { break; }
     let la = lat0 + d.y / R;
     let lo = lon0 + d.x * toEast;
@@ -158,11 +161,14 @@ fn deckWeather(lat0: f32, lon0: f32, footprint: f32) -> vec2f {
     let n = (textureSampleLevel(potential, potentialSampler, q * ${(1 / WEATHER_CELLS).toFixed(6)}, 0.0) - 0.5) * ${WEATHER_RANGE.toFixed(1)};
     let gw = (transpose(m) * n.yzw) / s;
     let amp = fade * deck.weather.z * s * s * ${(1 / WEATHER_TANGENT_RMS).toFixed(6)};
-    d += amp * vec2f(a.x * dot(gw, vec3f(-sl * co, -sl * so, g.y)) + n.x * a.y / R, -a.x * dot(gw, vec3f(-so, co, 0.0)));
+    let gE = dot(gw, vec3f(-so, co, 0.0));
+    let gN = dot(gw, vec3f(-sl * co, -sl * so, g.y));
+    d += amp * vec2f(a.x * gN + n.x * a.y / R, -a.x * gE);
+    slope += (fade * deck.weather2.z * a.x * s) * vec2f(gE, gN);
     m = WEATHER_TURN * m;
     s *= 0.5;
   }
-  return d;
+  return vec4f(d, slope);
 }
 
 /// How much of the weather a vortex leaves at (lat, lon) in the map's coordinates (weather.ts vortexCalm): 1 outside every
@@ -234,6 +240,8 @@ fn deckVortices(lat: f32, lon: f32) -> vec2f {
   let n = normalize((q - z * qz) * (deck.shape.x * deck.shape.x) + z * (qz * deck.shape.y * deck.shape.y));
 
   var albedo = deck.mean.rgb;
+  // The normal the lighting sees: the ellipsoid's, tilted by the weather's relief.
+  var shade = n;
   if (deck.info.w > 0.5) {
     // Equirectangular in body-fixed axes: row 0 = north, column 0 = longitude -180, planetocentric latitude.
     let qf = rootToFixed(bi, q);
@@ -256,6 +264,10 @@ fn deckVortices(lat: f32, lon: f32) -> vec2f {
       let w = deckWeather(lat, lon, footprint) * calm;
       dLat = w.y / deck.weather2.y;
       dLon = w.x / (deck.weather2.y * max(cos(lat), 0.05));
+      // The relief tilts the normal: east and north on the deck from the spin axis (ROOT axes).
+      let east = normalize(cross(z, n) + vec3f(1e-7, 0.0, 0.0));
+      let north = cross(n, east);
+      shade = normalize(n - east * w.z - north * w.w);
     }
     let la = clamp(lat + dLat, -0.5 * PI, 0.5 * PI);
     var p0 = vec2f(la, lon - omega * deck.flow.z + dLon);
@@ -270,7 +282,7 @@ fn deckVortices(lat: f32, lon: f32) -> vec2f {
   }
 
   let prev = p + vec3f(dot(deck.dm0.xyz, p), dot(deck.dm1.xyz, p), dot(deck.dm2.xyz, p)) + deck.t.xyz;
-  let g = gbufferPack(albedo, 1.0, n, 1.0, 0.0, MATERIAL_TERRAIN, 0.0,
+  let g = gbufferPack(albedo, 1.0, shade, 1.0, 0.0, MATERIAL_TERRAIN, 0.0,
                       velocityFromClip(frame.viewProjUnjittered * vec4f(p, 1.0), frame.prevViewProj * vec4f(prev, 1.0)), vec3f(0.0));
   var o: Out;
   o.albedo = g.albedo;

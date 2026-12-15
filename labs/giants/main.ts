@@ -159,7 +159,7 @@ async function boot(): Promise<void> {
       if (query.get('atmosphere') !== '0') list.push(atmosphere);
       // The maps at /defs/render/<id>/ like the definitions (request lead-19, part 3: the frozen server reads them
       // through, the build ships them).
-      giants = createGiantsFeature({ ringFilter: query.get('ringFilter') !== '0', deckDetail: query.get('detail') !== '0' });
+      giants = createGiantsFeature({ ringFilter: query.get('ringFilter') !== '0', deckDetail: query.get('detail') !== '0', deckRelief: query.get('relief') !== '0' });
       if (query.get('giants') !== '0') list.push(giants);
       // Ballast for perf specs (a GPU at the clock of a real frame; RENDER_API section 14).
       heavy = createLabHeavy(num('heavy', 0));
