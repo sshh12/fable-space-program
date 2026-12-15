@@ -1102,8 +1102,10 @@ the HDR target at EV 15 (invisible in sunlight) and 0.25 at EV 10.
   floor to sunny 16 of Saturn's light + 0.1, the A ring at about half of sunlit white). It raises no prior and the
   emitters' rules (3, 4, 7) do not see it. In an interior view it is part of what is seen beyond the cabin (it goes
   into the histogram, not the near one). Where it is drawn over geometry, both count. Without a hint nothing changes,
-  to the bit. With the camera itself in a shadow (no sun at the camera) the rules under the sun do not hold and the
-  hint is metered by the mean, as lit ground there is. Unit tests `tests/unit/render-core/exposureLitHint.test.ts`.
+  to the bit. With the camera itself in a shadow (no sun at the camera) the rules under the sun do not hold there, and
+  rule 10 of section 13.1 holds the told surface by the incident-light bound of the unoccluded sun that lights it (the
+  rings alone from inside Saturn's shadow at EV 8.63, as with the camera in the sun). Unit tests
+  `tests/unit/render-core/exposureLitHint.test.ts`.
 - TAA / TAAU: Halton(2, 3) jitter of 8 samples (8 / scale^2 when upscaling, at most 32) in `frame.proj`;
   the resolve runs at display resolution (jitter-aware 3 x 3 reconstruction, closest-depth velocity,
   5-tap Catmull-Rom history, YCoCg variance clip), RCAS sharpening in the tonemap pass. Write correct RT3
@@ -1480,6 +1482,17 @@ is untouched):
    `MeterInput` states it (`cabinTenth`): one without the member is the meter without the rule; the renderer asks for
    it by its stage `meterCabinTenth` (on; `__core.setStages({ meterCabinTenth: false })` on a page with `coredebug=1`
    for the A/B). Unit tests `tests/unit/render-core/exposureCabinTenth.test.ts`.
+10. *A told sunlit surface brings the incident-light bound of the sun that lights it* (lead decision of 2026-12-15,
+   round picture-stability 6, request `core-17`; `MeterInput.lit`, `LitHint`, section 13 "Sunlit transparents"). The
+   incident-light bound holds by the sun AT THE CAMERA; a sunlit transparent told with `addLitHint` (Saturn's rings) is
+   lit by the unoccluded sun wherever the camera stands. So, where the meter's input asks for the incident-light bound,
+   the told surfaces in that sun's beam (luminance at `SUNLIT_SURFACE` of a white card in it and more, over
+   `SUNLIT_EVIDENCE_FROM` to `_FULL` of the frame) hold the exterior target no darker than sunny 16 of the unoccluded
+   sun (`sunIlluminance`, after the air but not the occluder) + `INCIDENT_MARGIN_EV` - also from inside a planet's
+   shadow, where the bound at the camera has no weight: the rings alone go from EV 9.54 (their mean) to 8.63, as with
+   the camera in the sun. Not at twilight where the sky counts, not where one emitter fills the frame (rule 4), never in
+   a cabin; it only ever brightens; without a told surface nothing changes (every recorded input to the bit).
+   `ExposureInfo.incident` / `incidentEv` include it. Unit tests `tests/unit/render-core/exposureLitHint.test.ts`.
 
 *The top of the scale* (not a numbered rule; `METER2_EV_MAX`, `EV_MAX`): EV100 21 with look 2's meter (every look but
 1; round picture-stability 2, lead decision of 2026-12-08), 16.5 with look 1. It is what the brightest emitter of the

@@ -761,6 +761,15 @@ export interface MeterResult {
  * 9. THE CABIN'S BRIGHTEST TENTH IS HELD AT OR UNDER 0.6 PRE-EXPOSED (round picture-stability 5, the lead's decision of
  *    2026-12-15): the one rule of this list for INTERIOR views, of every look; INTERIOR_TENTH_* above, where it is said
  *    in full. A smooth floor on the cabin's target: it never opens the camera.
+ * 10. A TOLD SUNLIT SURFACE BRINGS THE INCIDENT-LIGHT BOUND OF THE SUN THAT LIGHTS IT (round picture-stability 6, request
+ *    core-17, the lead's decision of 2026-12-15; `MeterInput.lit`, `LitHint`). The incident-light bound holds by the sun
+ *    AT THE CAMERA; a sunlit transparent told with `addLitHint` (Saturn's rings) is lit by the unoccluded sun wherever the
+ *    camera stands. So, where the meter's input asks for the incident-light bound, the told surfaces in that sun's beam
+ *    (luminance at SUNLIT_SURFACE of a white card in it and more, over SUNLIT_EVIDENCE_FROM to _FULL of the frame) hold
+ *    the exterior target no darker than sunny 16 of the unoccluded sun (`sunIlluminance`) + INCIDENT_MARGIN_EV - also from
+ *    inside a planet's shadow, where the bound at the camera has no weight (the rings alone: EV 9.54 -> 8.63, as with the
+ *    camera in the sun). Not at twilight where the sky counts, not where one emitter fills the frame (rule 4), never in a
+ *    cabin; only ever brighter; without a told surface nothing changes.
  */
 export const METER2_EMITTER_OWN_STOPS = 1;
 export const METER2_EMITTER_OWN_FULL = 0.15;
@@ -1250,6 +1259,23 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
     if (ev > evMax) {
       incidentEv = (evMax - ev) * incident;
       ev += incidentEv;
+    }
+  }
+
+  // Rule 10 (request core-17, the lead's decision of 2026-12-15): a told sunlit surface brings the incident-light bound of
+  // the sun that lights it - the unoccluded sun - whatever light stands at the camera (from inside a planet's shadow its
+  // lit rings are held as they are with the camera in the sun).
+  if (m.incidentBound === true && look2 && m.lit && m.lit.length > 0) {
+    const card = m.sunIlluminance / Math.PI;
+    let inBeam = 0;
+    for (const h of m.lit) if (h.luminance >= SUNLIT_SURFACE * card && h.coverage > 0) inBeam += Math.min(1, h.coverage);
+    const weight = smooth(SUNLIT_EVIDENCE_FROM, SUNLIT_EVIDENCE_FULL, inBeam) * (1 - skyWeight) * (1 - smooth(METER2_EMITTER_SCENE_FROM, METER2_EMITTER_SCENE_FULL, emitterShare));
+    const evMax = sunny16Ev(m.sunIlluminance) + INCIDENT_MARGIN_EV;
+    if (weight > 0 && ev > evMax) {
+      const by = (evMax - ev) * weight;
+      ev += by;
+      incidentEv += by;
+      incident = Math.max(incident, weight);
     }
   }
 

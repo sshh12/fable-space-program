@@ -86,15 +86,23 @@ describe('a sunlit transparent told to the meter (request core-17): lit geometry
     expect(ev(frame([], { emissive: [{ luminance: A_RING, coverage: 0.3 }] }))).not.toBeCloseTo(told, 2);
   });
 
-  it('the rings from inside the planet\'s shadow (no sun at the camera): metered as lit geometry by their mean, far from the floor, the ring a light mid-tone', () => {
+  it('rule 10: the rings from inside the planet\'s shadow (no sun at the camera) are held by the incident-light bound of the unoccluded sun, as with the camera in the sun', () => {
     const shadow = { sunVisibility: 0 };
     expect(ev(frame([], shadow))).toBeLessThanOrEqual(EV_DARK_FLOOR + 1e-9);
     const told = ev(frame([], { ...shadow, lit: [{ luminance: A_RING, coverage: 0.3 }] }));
-    const level = A_RING * exposureFromEv100(told);
-    expect(told).toBeGreaterThan(8);
-    expect(level).toBeGreaterThan(0.18);
-    expect(level).toBeLessThan(0.5);
-    // (The mean to mid-grey with the compensation curve: the A ring at 1.4 x mid-grey, EV 9.5.)
-    expect(Math.abs(told - (Math.log2(A_RING / (0.18 * EXPOSURE_K)) - Math.min(0.8, (Math.log2(A_RING / (0.18 * EXPOSURE_K)) - 4) * 0.08)))).toBeLessThan(0.1);
+    const inSun = ev(frame([], { lit: [{ luminance: A_RING, coverage: 0.3 }] }));
+    expect(Math.abs(told - inSun)).toBeLessThan(1e-9);
+    expect(told).toBeCloseTo(sunny16Ev(SATURN_SUN) + INCIDENT_MARGIN_EV, 9);
+    // Without the rule (the input asks for no incident-light bound) the rings are metered by their mean: EV 9.5, 1.4 x mid-grey.
+    const mean = ev(frame([], { ...shadow, incidentBound: false, lit: [{ luminance: A_RING, coverage: 0.3 }] }));
+    expect(Math.abs(mean - (Math.log2(A_RING / (0.18 * EXPOSURE_K)) - Math.min(0.8, (Math.log2(A_RING / (0.18 * EXPOSURE_K)) - 4) * 0.08)))).toBeLessThan(0.1);
+    // The rule's evidence: a told surface under a quarter of a white card in that sun is no evidence; it only brightens.
+    const dim = (0.2 * SATURN_SUN) / Math.PI;
+    const dimTold = meterExposure(frame([], { ...shadow, lit: [{ luminance: dim, coverage: 0.3 }] }));
+    expect(dimTold.incident).toBe(0);
+    expect(meterExposure(frame([], { ...shadow, lit: [{ luminance: A_RING, coverage: 0.3 }] })).incidentEv).toBeLessThan(0);
+    // Never in a cabin.
+    const cabin = { kind: 'interior' as const, histogramNear: frame([[0.6, 2]]).histogram as number[], histogram: frame([[0.6, 2]]).histogram as number[] };
+    expect(meterExposure(frame([], { ...shadow, ...cabin, lit: [{ luminance: A_RING, coverage: 0.3 }] })).incident).toBe(0);
   });
 });
