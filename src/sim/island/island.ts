@@ -246,6 +246,25 @@ function craftCommandsIn(v: Vessel, craftId: string): boolean {
 /** The order of `ThresholdOutcome` (an operation lists them in it). */
 const OUTCOME_ORDER: readonly ThresholdOutcome[] = ['partDestroyed', 'jointBroken', 'crewLost', 'chuteFailed', 'touchdown', 'splash', 'splashed', 'asleep', 'awake'];
 
+/**
+ * THE THRESHOLDS TOLD AT THEIR TICK (`IslandImpl.toldAtTick`): each a decision of the server about a member's own state that a
+ * predicting island does not make - the sleep and the wake (request contact-docking-21) and THE FAMILY (request
+ * contact-docking-23 C): a splashdown confirmed, a crew lost, a canopy failed; and a leg's collapse (`legCollapsed`: a
+ * `jointBroken` of a leg). The step that decides one writes the member's `outcome` at its end, stamped with its tick. The other
+ * kinds stay with the control tick: what they change of a member comes with their own operations at their tick (a part
+ * destroyed, a joint broken: `destroy`, `split`), or nothing of its state (`touchdown`, `splash`: events).
+ */
+const TOLD_AT_TICK: ReadonlySet<ThresholdOutcome> = new Set<ThresholdOutcome>(['splashed', 'crewLost', 'chuteFailed', 'asleep', 'awake']);
+
+/** Whether a step's `jointBroken` events name a leg that collapsed (a part with legs, still the vessel's: failure.ts `collapseLegs`) - not a joint that divided the vessel. */
+function legCollapsed(events: readonly SimEvent[], v: Vessel): boolean {
+  for (const e of events) {
+    if (e.type !== 'jointBroken') continue;
+    for (const p of v.parts) if (eventPartId(v, p) === e.partId && p.modules.some((m) => m.type === 'legs')) return true;
+  }
+  return false;
+}
+
 const cloneControls = (c: ControlInputs): ControlInputs => ({ pitch: c.pitch, yaw: c.yaw, roll: c.roll, translate: { x: c.translate.x, y: c.translate.y, z: c.translate.z }, throttle: c.throttle });
 
 function hasArmedEngine(v: Vessel): boolean {
@@ -1801,19 +1820,20 @@ export class IslandImpl implements Island {
         if (outcomes) this.writeOutcome(rec, outcomes, touched, follow);
       }
       this.outcomes.clear();
-    } else if (this.holdChanged.size > 0) {
+    } else if (this.toldAtTick.size > 0) {
       // A SLEEP AND A WAKE ARE TOLD AT THEIR TICK (request contact-docking-21; the lead's ruling 5 of netcode-client-17: what
-      // the server decides for a craft at a tick, the replica has at that tick): a member whose step put it to sleep or woke
-      // it is written now, whole, with every kind it had since the last control tick - not at the next control tick, where a
-      // replica would step for up to three ticks a craft the server holds on the ground.
+      // the server decides for a craft at a tick, the replica has at that tick), AND SO IS THE FAMILY (request
+      // contact-docking-23 C: a splashdown confirmed, a crew lost, a canopy failed, a leg collapsed): a member whose step decided
+      // one is written now, whole, with every kind it had since the last control tick - not at the next control tick, where a
+      // replica would step for up to three ticks a member the server had changed.
       for (const rec of this.recs) {
-        const outcomes = this.holdChanged.has(rec) ? this.outcomes.get(rec) : undefined;
+        const outcomes = this.toldAtTick.has(rec) ? this.outcomes.get(rec) : undefined;
         if (!outcomes) continue;
         this.writeOutcome(rec, outcomes, touched, follow);
         this.outcomes.delete(rec);
       }
     }
-    this.holdChanged.clear();
+    this.toldAtTick.clear();
     // UNDER THE THRESHOLD WATCH a member is followed before anything breaks (`following`): what a replica holds of it
     // is the member as it stands (nothing is due of it), stepped alone from here; the step that breaks it then has a
     // twin to cut, and its pieces are told in the state form.
@@ -1829,7 +1849,8 @@ export class IslandImpl implements Island {
   /**
    * ONE MEMBER'S `outcome` OPERATION, stamped with the island's tick (the step that made it is over, its upkeep included): the
    * state-only form where it is exact, else the member whole; and what the island goes on following of it. Written for every
-   * member with a threshold outcome at a control tick, and at once for one whose hold the step changed (`holdChanged`).
+   * member with a threshold outcome at a control tick, and at once for one whose step decided what is told at its tick
+   * (`toldAtTick`: a sleep, a wake and the family).
    */
   private writeOutcome(rec: Rec, outcomes: ThresholdOutcome[], touched: Set<Rec> | null, follow: boolean): void {
     // (A member in the Armed tier is not stepped: what is written of it is its state at this tick, `fresh`.)
@@ -2333,8 +2354,12 @@ export class IslandImpl implements Island {
   compactOutcomes = false;
   /** Members that had a threshold outcome in the step under way (authoritative, `recordOps`): their `outcome` operations are written when all have stepped. */
   private readonly outcomes = new Map<Rec, ThresholdOutcome[]>();
-  /** Members whose step under way put them to sleep or woke them (authoritative, `recordOps`): their `outcome` operations are written at the step's end, whatever its tick (not state; empty between steps). */
-  private readonly holdChanged = new Set<Rec>();
+  /**
+   * Members whose step under way decided a threshold the island TELLS AT ITS TICK (authoritative, `recordOps`; `TOLD_AT_TICK`
+   * and a leg's collapse): their `outcome` operations are written at the step's end, whatever its tick (not state; empty between
+   * steps).
+   */
+  private readonly toldAtTick = new Set<Rec>();
   /** Vessels the collisions of the step under way made when their vessels' steps were over: not stepped in this tick. Empty between steps. */
   private readonly late = new Set<Vessel>();
   /** A predicting island's nascent pairs as they stood before its own upkeep of the latest control tick (not state): see `settleNascent`. */
@@ -2396,8 +2421,9 @@ export class IslandImpl implements Island {
       // Folded into the one operation of the control tick: every kind once, in the order of `ThresholdOutcome`.
       const had = this.outcomes.get(rec);
       this.outcomes.set(rec, had ? OUTCOME_ORDER.filter((o) => had.includes(o) || outcomes.includes(o)) : outcomes);
-      // (A sleep or a wake is written at the end of this very step: `holdChanged`.)
-      if (outcomes.includes('asleep') || outcomes.includes('awake')) this.holdChanged.add(rec);
+      // (A sleep, a wake and the family - a splashdown confirmed, a crew lost, a canopy failed, a leg collapsed - are written
+      // at the end of this very step: `toldAtTick`.)
+      if (outcomes.some((o) => TOLD_AT_TICK.has(o)) || (outcomes.includes('jointBroken') && legCollapsed(res.events, v))) this.toldAtTick.add(rec);
     }
     // Command authority goes with the command parts and with their crew.
     if (v.parts.length !== pre.parts || v.crewAlive !== pre.crewAlive) rec.controllable = isControllable(v);

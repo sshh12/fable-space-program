@@ -494,9 +494,12 @@ export interface RebaseOp {
  * and `splash` (the confirmed first contact), `splashed` (the splashdown confirmed after its dwell),
  * `asleep` and `awake` (a vessel at rest is held on the ground, and released from it).
  * WHEN EACH IS TOLD: the `outcome` operation of a member is written at the control tick after the step it happened in -
- * BUT FOR `asleep` AND `awake`, written at the end of the very step (stamped with its tick, the member whole: its hold,
- * surface, anchor and rest count), so a replica holds the craft as the server does from that tick (request
- * contact-docking-21; the lead's ruling 5 of netcode-client-17). A predicting island never puts a vessel to sleep; it counts
+ * BUT FOR `asleep` AND `awake` (request contact-docking-21; the lead's ruling 5 of netcode-client-17) AND THE FAMILY OF
+ * DECISIONS ABOUT A MEMBER's OWN STATE - `splashed`, `crewLost`, `chuteFailed`, and `jointBroken` where a leg collapsed
+ * (request contact-docking-23 C) - written at the end of the very step (stamped with its tick, the member whole, with every
+ * kind it had since the last control tick), so a replica holds the member as the server does from that tick. (What a part
+ * destroyed or a joint that divides the vessel changes comes with its own `destroy` or `split` operation at its tick;
+ * `touchdown` and `splash` are events and change nothing of the member.) A predicting island never puts a vessel to sleep; it counts
  * the rest as the server does (the vessel's `restTimer`), and wakes a sleeping one by the same rule (thrust wanted: inputs and
  * the switches of a vessel it holds to the bit).
  */
@@ -1214,8 +1217,9 @@ export interface Island {
    * (authoritative, `recordOps`; false on every other island). An outcome is DUE from the step in which the
    * island found that a replica must be sent the member whole (a threshold outcome, a blast, or a contact that
    * changed its state: `contactOutcomes` of island.ts) UNTIL THE STEP THAT ENDS ON THE NEXT CONTROL TICK HAS PUT
-   * THE OPERATION INTO ITS REPORT (A SLEEP OR A WAKE: the step that made it puts it there at once, request
-   * contact-docking-21 - never due between two steps): the island's own record of what it reported, no call of the sender's (a
+   * THE OPERATION INTO ITS REPORT (A SLEEP OR A WAKE, request contact-docking-21, AND THE FAMILY - A SPLASHDOWN CONFIRMED, A
+   * CREW LOST, A CANOPY FAILED, A LEG COLLAPSED - request contact-docking-23 C: the step that made it puts it there at once,
+   * never due between two steps): the island's own record of what it reported, no call of the sender's (a
    * sender that then drops the operation knows that itself). While one is due this answers TRUE when
    *  - it is a threshold's (the replica holds the member at its limits), or
    *  - the island does not know what a replica holds of the member (a first touch, a blast, a structural
