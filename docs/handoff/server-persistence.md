@@ -1,7 +1,19 @@
 # server-persistence: hand-off (RUNNING STATE; builder 22 of several; a successor continues from the list below, then section 6)
 
 **STATE OF BUILDER 22 (2026-12-15 from 17:15Z machine time; builder 21's lines below stand where these do not say otherwise).
-THE NEWEST LINE, 17:17Z: STARTED. THE DISK: C: 45 GB free at 17:16Z (the lead's floor for an export or a stack: 15 GB).
+THE NEWEST LINE, 17:31Z: ITEM 1 COMMITTED, dbb12ed3 (request universe-directory-45, the shard's side: a launch books its pad,
+is told `spawnQueued` at 1 with 0 s, and is seated in the pass whose slice leaves the pad's ground warm), PROVEN BEFORE ITS
+COMMIT on b15's overlay of 69255dcb holding exactly its 13 files (b22/i2a.log): typecheck of server, src/net, deploy and the
+suites 0; boundaries + tests/unit/server + tests/unit/net 396 passed, 3 red (wreckStream's three, unmoved), 3 skipped of 402;
+THE HOSTILE SWEEP 2,913 messages, 0 fatal, 0 acted on a name of nothing (469 refused with a reason). THE WORKING TREE IS CLEAN
+OF ITS HUNKS. REQUEST platform-delivery-6 RESOLVED by ab571ec3 (by the lead's leave; job pd6-K1: red as dbb12ed3 held it, 25 of
+25 with the line). RUNNING (b22/chainK.sh K1, stack slot): THE KILL SUITE 0-59 on HEAD's export (holds A-D, f9cb3138 and
+dbb12ed3), three runs of 20, then five pilots launching from pads. THE DISK: 272 GB free at 17:20Z. FROM THE LEAD (17:2xZ):
+THE wreckStream BISECT IS THE CLIENT's NOW (its builder 22 restates or cures the two reds in tests/unit/net/wreckStream.test.ts):
+not bisected by me; the unit suite's figure stays "the 3 wreckStream reds" until that commit lands. IN THE WORKING TREE, NOT
+COMMITTED, NOT PROVEN: review 2's finding 5 (OPS_TOKEN needed in production; health and readiness per state, server/health.ts,
+deploy/fault.ts `healthDocument`, `/readyz`; the entry's handlers for an uncaught exception or rejection, `installFaultHandlers`).
+THE 17:17Z LINE: STARTED. THE DISK: C: 45 GB free at 17:16Z (the lead's floor for an export or a stack: 15 GB).
 ITEM 1 (the pad's booking on the shard, request universe-directory-45, builder 21's item 2): THE WORKING TREE's 13 files
 (server/shard/core.ts, directory.ts, 11 under tests/unit/server) ARE BYTE FOR BYTE b21/item2-wip2.diff (`git diff -- server
 tests/unit/server` compared with it: identical; kept as b22/wt-at-start.diff). NOT PROVEN, NOT COMMITTED. RUNNING:
