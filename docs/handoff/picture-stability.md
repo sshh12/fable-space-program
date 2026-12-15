@@ -24,7 +24,16 @@ blank under look 3, shows blue overhead and gold toward the sun with its clouds;
 their gradation and colour; A CAUTION: the cabin displays are emitters over the knee in the cabin's exposure and
 their saturated colours pale on their own hue - the ADI's ground orange goes peach-salmon where look 3 made it a
 pale yellow (curve-crops/sweep-cockpit-leo-look4.png). Crops of the largest change: out/screens/picture-stability-4/
-curve-crops/. The ramps are made:
+curve-crops/. THE PROBLEM SCENES, BEFORE | AFTER AT FULL SIZE (j4, pages of the commit after e87a03dd; each pair one
+frame at the live loop's exposure, look 3 | look 4): out/screens/picture-stability-4/scene-pairs/<tag>.png (and
+<tag>-quarter.png): c4-entry-day-16m/60m/120m (16 m: look 3's white ball becomes a warm ball with its shield's rim
+and an inner ring), c4-entry-night-16m/60m (EV 19.63 / 19.16: nothing over white under either look - the night
+sheath is item 3's), c4-plume-day-chase and -ground (the flame's core and the sunlit steam's tops come down a few
+levels, the sea's glint softer), c4-plume-night-chase and -ground (the flame-lit steam alike, the flame's core less
+white; the ground camera at 2.8 km is nearly black at the meter's night exposure under either look), c4-sun-limb
+(the starburst's core pale orange where look 3 has it white) and c4-sun-disc (alike), c4-moon-noon (the regolith a
+shade less bright, its craters alike), c4-clouds-noon and -nadir (the clouds a shade greyer with their texture).
+The sunset splashdown is not flown yet (qa-drogues, queued after the perf job). The ramps are made:
 out/screens/picture-stability-4/ramps/ (grey-levels.png, grey-levels-top.png, colour-ramps.png). PROPOSAL (look 4,
 `corelook=4&coredebug=1` or `__core.setLook(4)`): knee 0.7 pre-exposed (217 of 255), above it a C1 shoulder on the
 brightest inset channel, 1 / 2 / 4 / 8 / 16 x sunlit white at 233 / 242 / 246 / 248 / 250, the colour lifted on its
