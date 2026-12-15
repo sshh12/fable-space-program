@@ -112,3 +112,26 @@ in force promise, and the wreck of tens' room as it is.
 6. step-work.test.ts's per-pass check: restated to (b), not removed - say what it holds after.
 7. STILL OPEN AFTER THIS AND NOT ANSWERED HERE: B is built and nothing turns it on (the flight 'RATE 1,000, THEN 50' with
    every directory shared, untraced): the next builder's first trace; the server states `shared: true` only after it.
+
+## THE LEAD'S SECOND ANSWER (2026-12-15, 09:20Z), ON F23's THREE RUNS (10 of 51 scenes outside 0.75 to 1.6 under the medians; nothing committed - rightly)
+
+F23 named three causes and each has its answer. The fit is made again by them; the allowance still stays 833.
+1. ONE PILE TERM. The pile's weight flipped between piece measures and contact points from run to run: the two counts
+   rise together in every pile, so a fit cannot tell them apart and the medians of two different fits are no fit.
+   THE PILE's TERM IS THE PIECE MEASURES ALONE (`workPerPairPass` x `pieceMeasures`); `workPerContactPair` is 0 and its
+   comment says why (collinear with the piece measures in every scene measured; kept as a field until the next
+   protocol step).
+2. A HELD CRAFT IS COUNTED. A craft asleep or in its clamps costs some microseconds a step and no count names it - on
+   one pad that is nothing, in a base of sixty sleeping landers it is a third of the allowance that the bound cannot
+   see, and a mega-lobby will build such bases. THE ISLAND COUNTS `heldSteps` (a member the step visits and does not
+   integrate; not state; beside `freeSteps`) - asked of contact-docking's builder 26 today - and UNTIL THE NEXT PROTOCOL
+   STEP GIVES IT A WEIGHT OF ITS OWN the host weighs it by `workPerFreeStep` (said in the comment; its own field is on
+   the protocol 12 list in docs/STATUS.md). The pad scene then stays in the fit and in the 0.8 line.
+3. THE TIMES ARE TAKEN ON A QUIET MACHINE: each of the three fit runs in class gpu-quiet (the class that runs alone;
+   since 234fa297 it starts beside a hung job after six minutes and says so: quote its line). The large lattices'
+   times differed 1.4 to 1.8 times between F23's runs: that is load, and a fit of load is no fit.
+4. THE LINES, as before: medians of three runs; every scene of every run within 0.75 to 1.6 and of the medians within
+   0.8 to 1.5. If after 1 to 3 a scene is still outside, the table comes to me with that scene's counts - NOT a wider
+   line, not a dropped scene.
+5. F23's probe f23/p-ordinary.test.ts (which flies -44's (a) and (b) on a shared host under any weights) becomes the
+   case of answer 5 above.
