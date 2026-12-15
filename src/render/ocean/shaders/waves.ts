@@ -191,8 +191,8 @@ fn oceanImpact(w: f32) -> vec2f {
 ///  - Ring waves: a train of three to four crests that leaves the hull's radius R0 (the first crest stands there
 ///    after 0.3 s) and runs out at 0.8 of the waves' phase speed, 'foam.z' x R0 x strength high at R0, falling as
 ///    sqrt(R0 / r) and e^(-t / 6 s), gone by rippleParams.y.
-///  - At the centre the cavity (0.3 R0 x strength deep for the first 0.4 s) and its rebound (0.5 R0 x strength high
-///    between 0.4 and 0.9 s); the hull stands in most of it, its rim shows around the hull.
+///  - At the centre the cavity (0.3 R0 x strength deep for the first 0.4 s; the hull stands in it) and the rebound, a
+///    ring of water against the hull between 0.35 and 1 s (oceanImpactCentre).
 fn oceanRipples(p: vec2f, prev: bool) -> vec3f {
   var o = vec3f(0.0);
   let k = oceanU.rippleParams.x;
@@ -226,13 +226,30 @@ fn oceanRipples(p: vec2f, prev: bool) -> vec3f {
   return o;
 }
 
-/// The cavity and the rebound of an impact (im: oceanImpact) at distance dist from its centre, age (s) under 1:
-/// height (x, m) and its derivative along the distance (y).
+/// THE REBOUND (round terrain-sea 5): the water the hull pushed aside rushes back as the cavity closes and rises in a
+/// RING AGAINST THE HULL - its crest OCEAN_REBOUND_HEIGHT R x strength high (between 0.35 and 1 s), standing just
+/// outside the hull and moving out as it falls, OCEAN_REBOUND_WIDTH R wide. (Until then a Gaussian dome 0.5 R high OVER
+/// the centre: over a capsule sunk in its cavity a hemisphere that swallowed it from +0.5 to +0.8 s, white with the
+/// impact's thick foam.) x = the crest's height over R x strength, y = its distance from the centre over R.
+const OCEAN_REBOUND_HEIGHT = 0.35;
+const OCEAN_REBOUND_WIDTH = 0.45;
+fn oceanReboundShape(age: f32) -> vec2f {
+  let up = smoothstep(0.35, 0.55, age) * (1.0 - smoothstep(0.75, 1.0, age));
+  return vec2f(OCEAN_REBOUND_HEIGHT * up, 1.1 + 0.7 * smoothstep(0.35, 1.0, age));
+}
+
+/// The cavity and the rebound of an impact (im: oceanImpact: R and strength) at distance dist from its centre, age (s)
+/// under 1: height (x, m) and its derivative along the distance (y). The cavity: 0.3 R x strength deep at the centre for
+/// the first 0.4 s, 0.9 R wide (the hull stands in it); the rebound: oceanReboundShape.
 fn oceanImpactCentre(age: f32, dist: f32, im: vec2f) -> vec2f {
   let r0 = im.x;
-  let c0 = r0 * im.y * (-0.3 * (1.0 - smoothstep(0.25, 0.45, age)) + 0.5 * smoothstep(0.35, 0.55, age) * (1.0 - smoothstep(0.75, 1.0, age)));
+  let cav = -0.3 * r0 * im.y * (1.0 - smoothstep(0.25, 0.45, age));
   let g = exp(-sq(dist / (0.9 * r0)));
-  return vec2f(c0 * g, c0 * g * (-2.0 * dist / sq(0.9 * r0)));
+  let rb = oceanReboundShape(age);
+  let w = OCEAN_REBOUND_WIDTH * r0;
+  let x = (dist - rb.y * r0) / w;
+  let a = rb.x * r0 * im.y * exp(-x * x);
+  return vec2f(cav * g + a, cav * g * (-2.0 * dist / sq(0.9 * r0)) + a * (-2.0 * x / w));
 }
 
 /// Cascade texture coordinates of plane offset p.

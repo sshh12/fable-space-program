@@ -56,6 +56,32 @@ export function hullRadius(v: VesselSnapshot, parts: DefLibrary['parts']): numbe
   return Math.max(Math.min(stated, radius), 0.5);
 }
 
+/**
+ * The radius of the hull AT THE WATERLINE (m): how far its parts reach sideways from the vertical through the vessel's
+ * origin, `upRoot` the local vertical (ROOT axes) - for each part's envelope (a cylinder about its y axis) the
+ * horizontal distance of its centre, its radius and its half-length times how far its axis lies over. Never more than
+ * `hullRadius` (the sphere), never under 0.5 m. What scales an impact (round terrain-sea 5): the sphere about the
+ * origin of an upright capsule of 2 m radius and 3.3 m height is 3.8 m when its origin is at its base, and an impact
+ * scaled by it threw its foam and its rebound nearly twice as far as the hull that met the water.
+ */
+export function waterlineRadius(v: VesselSnapshot, parts: DefLibrary['parts'], upRoot: Vec3): number {
+  const sphere = hullRadius(v, parts);
+  if (v.parts.length === 0) return sphere;
+  let radius = 0;
+  for (const p of v.parts) {
+    const def = parts[p.def];
+    if (!def) return sphere;
+    const b = def.bounds;
+    const centre = quat.rotate(v.q, v3.add(p.localPos, quat.rotate(p.localRot, { x: 0, y: (b.yMin + b.yMax) / 2, z: 0 })));
+    const axis = quat.rotate(v.q, quat.rotate(p.localRot, { x: 0, y: 1, z: 0 }));
+    const ch = v3.sub(centre, v3.scale(upRoot, v3.dot(centre, upRoot)));
+    const av = v3.dot(axis, upRoot);
+    const ah = Math.sqrt(Math.max(0, 1 - av * av));
+    radius = Math.max(radius, v3.len(ch) + b.radius + ((b.yMax - b.yMin) / 2) * ah);
+  }
+  return Math.max(Math.min(sphere, radius), 0.5);
+}
+
 /** Water surface height above the reference radius exactly as the physics evaluates it (sim/world environment). */
 export function physicsWaterHeight(t: OceanTunables, seaLevel: number, dirFixed: Vec3, ut: number): number {
   return seaLevel + oceanSwellHeight(t.swell, t.gravity, t.seaRadius, dirFixed, ut);
@@ -236,13 +262,15 @@ export class OceanVessels {
         if (!isWater) continue;
         const v = s.vessels.find((x) => x.id === e.vesselId);
         if (!v || v.bodyId !== bodyId) continue;
-        const xy = chartCoords(chart, v3.normalize(quat.rotateInv(bodyPose.qFixedToRoot, v3.sub(v.rRoot, s.bodies.find((b) => b.id === bodyId)!.rRoot))));
+        const rel = v3.sub(v.rRoot, s.bodies.find((b) => b.id === bodyId)!.rRoot);
+        const xy = chartCoords(chart, v3.normalize(quat.rotateInv(bodyPose.qFixedToRoot, rel)));
         if (!xy) continue;
         const speed = e.speed;
-        // What the shaders need of an impact, in one number: the hull's radius R0 to the centimetre, and above it
-        // (in the third and fourth decimal) the strength of the impact, entry speed / 6 m/s up to 1 (request vfx-9).
+        // What the shaders need of an impact, in one number: the hull's radius at the waterline R0 to the centimetre
+        // (round terrain-sea 5; was the sphere about the vessel's origin), and above it (in the third and fourth decimal)
+        // the strength of the impact, entry speed / 6 m/s up to 1 (request vfx-9).
         const hull = hullRadius(v, this.ctx.defs.parts);
-        const r0 = Math.round(hull * 100) / 100;
+        const r0 = Math.round(waterlineRadius(v, this.ctx.defs.parts, v3.normalize(rel)) * 100) / 100;
         // (An impact the shaders cannot draw is none: a number that is not finite here would be in every pixel's sum.)
         if (!Number.isFinite(r0) || !Number.isFinite(speed) || !Number.isFinite(e.ut) || !Number.isFinite(xy.x) || !Number.isFinite(xy.y)) continue;
         // Once: a snapshot that is drawn for several frames (time standing still) brings its events every frame.

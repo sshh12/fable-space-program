@@ -1141,7 +1141,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       const rip = OceanVessels.rippleConstants(t);
       const cm = coxMunkVariance(t.windSpeed);
       const fftVar = tablesOf.cascades.spectra.reduce((s, c) => s + c.slopeVariance, 0) + tablesOf.cascades.long.slopeVariance;
-      // (1.5 m: the rebound of an impact, half a hull radius of up to 3 m.)
+      // (1.5 m: the rebound of an impact - its ring 0.35 of the hull's radius at the waterline - for a hull of up to 4 m.)
       const waveBound = swellAmplitudeBound(t.swell) + 3 * tablesOf.fftHeightRms + 1.5;
       // Water within fadeStart of the camera (the nearest water point is the nadir, at most waveBound above sea level).
       const near = camAboveSea - waveBound < t.fadeStart;

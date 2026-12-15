@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { PartSnapshot, VesselSnapshot } from '@/core/contracts/sim';
 import { fsDefSource } from '@/core/defs/fsSource';
 import { loadDefs } from '@/core/defs/loader';
-import { hullRadius, WAKE_FULL_SPEED, wakeChurn } from '@/render/ocean/vessels';
+import { hullRadius, WAKE_FULL_SPEED, wakeChurn, waterlineRadius } from '@/render/ocean/vessels';
 
 describe('wake churn', () => {
   it('a hull at rest churns nothing, whatever the time step', () => {
@@ -77,5 +77,35 @@ describe('the hull that meets the water', () => {
     expect(hullRadius(vessel(2.6, [{ ...part([0, 0, 0]), def: 'no-such-part' }]), defs.parts)).toBe(2.6);
     // (Half a metre at least: every length of the water's answer is a multiple of it.)
     expect(hullRadius(vessel(0.1, []), defs.parts)).toBe(0.5);
+  });
+});
+
+describe('the hull at the waterline (what scales an impact, round terrain-sea 5)', () => {
+  const [id, def] = Object.entries(defs.parts).sort((a, b) => b[1].bounds.radius - a[1].bounds.radius)[0]!;
+  const half = (def.bounds.yMax - def.bounds.yMin) / 2;
+  const sphere = Math.hypot(def.bounds.radius, half) + Math.abs((def.bounds.yMin + def.bounds.yMax) / 2);
+  const part = (at: [number, number, number]): PartSnapshot => ({ def: id, localPos: { x: at[0], y: at[1], z: at[2] }, localRot: { x: 0, y: 0, z: 0, w: 1 } }) as unknown as PartSnapshot;
+  /** The vessel's y axis turned `tiltDeg` from the local vertical (ROOT +y) about ROOT x. */
+  const vessel = (parts: PartSnapshot[], tiltDeg = 0): VesselSnapshot => {
+    const a = (tiltDeg * Math.PI) / 360;
+    return { boundingRadius: 1e3, parts, q: { x: Math.sin(a), y: 0, z: 0, w: Math.cos(a) } } as unknown as VesselSnapshot;
+  };
+  const up = { x: 0, y: 1, z: 0 };
+
+  it('an upright hull on its axis meets the water with its own radius, not the sphere about its origin', () => {
+    expect(waterlineRadius(vessel([part([0, 0, 0])]), defs.parts, up)).toBeCloseTo(Math.min(def.bounds.radius, sphere), 9);
+    expect(waterlineRadius(vessel([part([0, 0, 0])]), defs.parts, up)).toBeLessThan(hullRadius(vessel([part([0, 0, 0])]), defs.parts));
+  });
+
+  it('a hull lying over reaches further sideways (its half-length by how far its axis lies over), never past the sphere', () => {
+    const over = waterlineRadius(vessel([part([0, 0, 0])], 30), defs.parts, up);
+    expect(over).toBeCloseTo(Math.min(sphere, def.bounds.radius + half * Math.sin(Math.PI / 6) + Math.abs((def.bounds.yMin + def.bounds.yMax) / 2) * Math.sin(Math.PI / 6)), 6);
+    expect(waterlineRadius(vessel([part([0, 0, 0])], 90), defs.parts, up)).toBeLessThanOrEqual(hullRadius(vessel([part([0, 0, 0])]), defs.parts) + 1e-9);
+  });
+
+  it('a part off to the side counts by its horizontal distance; the stated radius and half a metre bound it as the sphere does', () => {
+    expect(waterlineRadius(vessel([part([0, 0, 0]), part([3, 0, 0])]), defs.parts, up)).toBeCloseTo(Math.min(3 + def.bounds.radius, hullRadius(vessel([part([0, 0, 0]), part([3, 0, 0])]), defs.parts)), 9);
+    expect(waterlineRadius({ ...vessel([]), boundingRadius: 2.6 } as VesselSnapshot, defs.parts, up)).toBe(2.6);
+    expect(waterlineRadius({ ...vessel([]), boundingRadius: 0.1 } as VesselSnapshot, defs.parts, up)).toBe(0.5);
   });
 });

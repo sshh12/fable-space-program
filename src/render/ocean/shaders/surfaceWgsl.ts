@@ -109,6 +109,19 @@ const OCEAN_ROLLER_SEEN_M = vec2f(0.5, 2.0);
 const OCEAN_WALL_BAND_M = 6.0;
 const OCEAN_WALL_THICK_M = 1.5;
 const OCEAN_WALL_CARRY_M = 0.1;
+// THE FOAM OF AN IMPACT (round terrain-sea 5, the lead's law for a splashdown: a dense patch of aerated water some hull
+// diameters across, white where it is thick, its edge breaking into lace with holes, spreading and thinning over about
+// ten seconds, still lace at +6 s). R is the hull's radius at the waterline (vessels.ts waterlineRadius):
+// - the patch's reach: OCEAN_IMPACT_REACH.x R at once, growing by the data's spread (hull radii) with the time constant
+//   OCEAN_IMPACT_REACH.y (s);
+const OCEAN_IMPACT_REACH = vec2f(1.6, 2.5);
+// - laid from OCEAN_IMPACT_LAID.x s (the spray falling back, the rebound breaking) and whole at OCEAN_IMPACT_LAID.y s;
+const OCEAN_IMPACT_LAID = vec2f(0.3, 1.1);
+// - from then its density (the lace's threshold) falls by e every OCEAN_IMPACT_THIN_S;
+const OCEAN_IMPACT_THIN_S = 6.5;
+// - the share of the light entering it that the bubbles under the surface send back out (green-white: the red is
+//   absorbed on the way): the pale water a capsule sits in, which the lace's holes show (not dark water).
+const OCEAN_AERATED_SHARE = 0.15;
 
 /// Vertical water depth (m, below sea level) of the opaque surface seen at screen uv 'uv' with reversed depth
 /// 'd' along the ray of a water point at eye distance 'waterDist'; OCEAN_DEEP where it says nothing (sky,
@@ -1094,42 +1107,56 @@ struct FsOut {
     breaker = max(breaker, 0.6 * smoothstep(0.75, 0.98, w));
     density = 1.0 - (1.0 - density) * (1.0 - 0.85 * w);
   }
-  // The foam of an impact (request vfx-9; its ageing: visual round 3). A patch of churned, aerated water that is
-  // brightest in its first second (thick white foam about the hull), has spread to (1.2 + spread) hull radii after
-  // two or three seconds and stays there; from the first second on its DENSITY falls (time constant: a third of
-  // its lifetime), which is how a whitecap's old foam goes: the lace tears it into strands and holes within 2-4 s,
-  // by 10 s a few thin strands are left, and those are a film the water shows through (splashOld, below), gone at
-  // the end of the lifetime. Its rim stands in tongues (what the spray throws out is not a circle). The water
-  // under it, and a little beyond, is full of bubbles for some seconds: a pale green that fades (aerated, below).
-  var splashOld = 0.0;   // density of impact foam that is past its first seconds
+  // The foam of an impact (request vfx-9; round terrain-sea 5: the lead's law for a splashdown, judged on the
+  // integrated splash). Until then: a plateau of density 0.85 to 0.55 of its reach with a THICK disc to 0.8 of it in the
+  // first second, scaled by the bounding sphere about the vessel's origin (3.8 m for a capsule of 2 m) - on the
+  // integrated splash a large flat white sheet with a hard outline and dark holes round the capsule; and on the lab's
+  // float, held at its draft and seen from 25 m at 7 degrees, almost nothing (its thick disc lay under the float), and
+  // nothing at +6 s (its density e-folded in 3 s). NOW, R the hull's radius at the waterline:
+  //  - a DENSE PATCH OF AERATED WATER laid by the spray falling back and the rebound breaking (OCEAN_IMPACT_LAID),
+  //    densest at the hull and thinning outwards into lace with holes (the tongues of what the spray threw are its rim),
+  //    spreading over OCEAN_IMPACT_REACH and thinning in OCEAN_IMPACT_THIN_S: still lace at +6 s, a film at +10 s;
+  //  - white where it is thick: near the hull in its first seconds the lace's thick cores; outwards and as it ages a film
+  //    of bubbles (splashOld); thick, opaque white otherwise only in narrow bands - the churn at the hull's foot in the
+  //    first seconds, the rebound's rim where it breaks;
+  //  - THE REBOUND IS WATER (waves.ts oceanImpactCentre: a ring against the hull, never a dome over it): what the patch
+  //    and the bubbles would lay on its body is thinned away while it stands (the sea's own shading, its glints);
+  //  - under it all the aerated water (OCEAN_AERATED_SHARE): what the lace's holes show is pale water, not dark;
+  //  - its light the surf's (surfShare: no more than falls on it).
+  var splashOld = 0.0;   // density of impact foam that is a film of bubbles
   var impactFoam = 0.0;  // density of impact foam (all of it)
   var aerated = 0.0;     // bubbles under the surface (0..1)
   for (var i = 0u; i < min(oceanU.counts.z, OCEAN_MAX_RIPPLES) && foamOn; i++) {
     let r = oceanU.ripples[i];
     let life = oceanU.foam.w;
-    if (r.z <= 0.0 || r.z >= life) { continue; }
+    let t = r.z;
+    if (t <= 0.0 || t >= life) { continue; }
     let im = oceanImpact(r.w);
-    let reach = im.x * (1.2 + oceanU.surf.w * (1.0 - exp(-r.z / 1.2)));
+    let reach = im.x * (OCEAN_IMPACT_REACH.x + oceanU.surf.w * (1.0 - exp(-t / OCEAN_IMPACT_REACH.y)));
     let off = in.planeF - r.xy;
-    let dc = length(off) / reach;
+    let rr = length(off);
+    let dc = rr / reach;
     if (dc >= 1.3) { continue; }
     // The tongues: the rim's radius by the direction (0.64 to 1 of the reach), the same for the life of the impact.
     let ang = atan2(off.y, off.x + 1e-5);
     let seed = 40.0 * r.w;
     let d = dc / (0.82 + 0.18 * (0.6 * sin(5.0 * ang + seed) + 0.4 * sin(11.0 * ang + 2.3 * seed)));
-    // THE SURF'S LAW (request ocean-24, the splashdown's foam: at +3 s flat pink-white blotches tens of metres round
-    // the capsule at sunset - a density of 0.95, thick inside its strands until 8 s, under the quarter-wrapped light):
-    // thick only where the water was thrown, about the hull in the first second; a lace that keeps its holes
-    // (OCEAN_SURF_DENSITY) and thins from the hull outwards (a soft rim over the outer 45 % of the reach); a film of
-    // bubbles from its second second on (splashOld: was from the second to the eighth); dying faster (its density
-    // e-folds in a fifth of the data's lifetime, was a third: 3 s at 15 s, under the dissolve by about 10 s); its light
-    // the surf's (surfShare: no more than falls on it).
-    let dens = OCEAN_SURF_DENSITY * exp(-5.0 * max(r.z - 0.8, 0.0) / life) * im.y * (1.0 - smoothstep(0.55, 1.0, d)) * detail;
-    breaker = max(breaker, im.y * (1.0 - smoothstep(0.35, 0.8, d)) * (1.0 - smoothstep(0.4, 1.5, r.z)) * detail);
+    // The rebound's ring of water while it stands (its body, 0..1), and its rim breaking outwards as it falls.
+    let rb = oceanReboundShape(t);
+    let ringX = (rr - rb.y * im.x) / (OCEAN_REBOUND_WIDTH * im.x);
+    let ring = (rb.x / OCEAN_REBOUND_HEIGHT) * exp(-ringX * ringX);
+    let rim = smoothstep(0.55, 0.75, t) * (1.0 - smoothstep(1.0, 1.4, t)) * exp(-sq((ringX - 0.6) / 0.35));
+    // The churn at the hull's foot: from its side to a third of R out, in the first seconds.
+    let rh = rr / im.x;
+    let foot = smoothstep(0.85, 1.0, rh) * (1.0 - smoothstep(1.1, 1.45, rh)) * (1.0 - smoothstep(1.2, 2.5, t));
+    let band = im.y * max(foot, rim) * detail;
+    let laid = smoothstep(OCEAN_IMPACT_LAID.x, OCEAN_IMPACT_LAID.y, t) * exp(-max(t - OCEAN_IMPACT_LAID.y, 0.0) / OCEAN_IMPACT_THIN_S) * (1.0 - smoothstep(0.75 * life, life, t));
+    let dens = max(OCEAN_SURF_DENSITY * im.y * laid * (1.0 - smoothstep(0.25, 1.0, d)) * (1.0 - 0.85 * ring) * detail, 0.85 * band);
+    breaker = max(breaker, band);
     density = 1.0 - (1.0 - density) * (1.0 - dens);
-    splashOld = max(splashOld, dens * smoothstep(0.6, 2.5, r.z));
+    splashOld = max(splashOld, dens * (1.0 - band) * max(smoothstep(0.4, 0.8, d), smoothstep(2.0, 6.0, t)));
     impactFoam = max(impactFoam, dens);
-    aerated = max(aerated, im.y * (1.0 - smoothstep(0.5, 1.3, dc)) * smoothstep(0.0, 0.5, r.z) * exp(-3.3 * r.z / life) * detail);
+    aerated = max(aerated, im.y * smoothstep(0.1, 0.6, t) * (1.0 - smoothstep(0.35, 1.0, d)) * exp(-max(t - 1.0, 0.0) / 5.0) * (1.0 - 0.85 * ring) * detail);
   }
   // (Before the lap and the dissolve below: how far the foam here is an impact's old foam, or the surf's - whose thick
   // part, its fresh band, comes in by surfBreaker - and how far it is the surf's, which brdf_water lights as a layer
@@ -1379,10 +1406,10 @@ ${
   }
   lit += s.albedo * frame.sunIlluminance.rgb * (frame.misc.x / PI);
   let cov = waterFoamCoverage(s);
-  // Aerated water after an impact: the bubbles under the surface send a tenth of the light that enters back out,
-  // green-white (the red is absorbed on the way): the pale patch a capsule sits in for the first seconds.
+  // Aerated water after an impact: the bubbles under the surface send OCEAN_AERATED_SHARE of the light that enters back
+  // out, green-white (the red is absorbed on the way): the pale patch a capsule sits in for the first seconds.
   if (aerated > 0.0) {
-    lit += vec3f(0.42, 0.8, 0.72) * (amb.skyIrradiance + sunEff * max(muS, 0.0)) * (0.1 * aerated / PI * (1.0 - cov));
+    lit += vec3f(0.42, 0.8, 0.72) * (amb.skyIrradiance + sunEff * max(muS, 0.0)) * (OCEAN_AERATED_SHARE * aerated / PI * (1.0 - cov));
   }
 
   // ---- the bed through the water, from the scene itself (the seabed as the deferred pass lit it, seen through
