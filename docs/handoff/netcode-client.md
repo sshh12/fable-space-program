@@ -6,6 +6,31 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 21 (2026-12-15): THE THREE REDS, FINDING 2 RED-THEN-GREEN ON A COMMIT, F9, EVERY LINE AGAIN, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 17:18Z STOP (context nearly spent). HEAD's last code commit 9c50ac16 - ITS UNIT SUITE GREEN EACH STREAM (406 / 0 red), the rig's
+  four files and forkRate green each stream. THE ENTRY on 9c50ac16 (`b21/logs/entry-{stated,compact}-9c50ac16.jsonl`): rtt0 to
+  rtt150-stalls 0 resyncs, 0 corrections beyond tolerance, 0 unexplained; RTT300-STALLS NOT COMPLETED each stream ("splashdown: the
+  active vessel is gone") - since fca6bf4b (acf72049 completed it), NOT TRACED. ITEM 4/5's PROBES on 9c50ac16 (`b21/logs/probe-*-
+  9c50ac16.log`): F2 TRACED -> request contact-docking-24 (at the frames' ticks the island's own twin is BEYOND its tolerance with
+  an outcome DUE - `outcomePending` false for an offset a pose mends - and the replica is the twin to the bit; at control ticks the
+  replica that took the frame's pose is no longer the twin; the island's to decide). F4 TRACED (`f4seat`): THE DIRECTORY's LATCH
+  ENDS IN THE OUTAGE - `timer latchEnd` at ..037590 closes her throttle on the server while her session is offline; her replica,
+  cut off, flies the latched lever until the resume's island (..038420); the 93 ticks between are compared as settled though
+  nothing of the server reached her: a matter of the COMPARISON (a tick after a carried input that never reached the session and
+  that an island sent later replaced is not the replica's to have) - mine to cure next, a kind with a ceiling; the reference part
+  of F4 is gone (F8's kind). F5 PARTLY TRACED (`f5ref`, rig compact, the undock sweep): Bob's reference input - the server applies
+  ONE, stamped ..572 naming the mated pair; his replica applies his own stamped ..572 AND ..573 (naming his station) and holds
+  "surface" at the compared ticks: a second reference given while the first was on its way - next: why the session gave it
+  again (`SETTINGS` / `settings` map across his seat's move). F3 (`f3warp`): from ..036400 both sides coast his craft on rails and
+  ALREADY differ (temperature 289.9992074 | 289.9991961): born before, at Ann's leave - next: the same probe from F3_FROM ..036250.
+  THE 82.3 m (`fall82`): "meridian-lunar" is BOB's lander (the one under, added first), NOT Ann's own (hers is "meridian-lunar-2",
+  drawn within 0.02 m of the server's at every sampled frame from the break on) - builder 19's label was wrong; a member nobody
+  on her session flies, whose outcome the budget never delivered, predicted without the pair's contact - next: the probe on
+  "meridian-lunar" itself. FINDING 11 TRACED (`f11clock`, seed 1023 rtt300-stalls): `advance` replays from an outcome at ..074
+  that ENDS THE ISLAND's LAST MEMBER, and `run` stands an island with no member where it is - 7 ticks below where it stood
+  (..081): the picture's clock steps back. The client's: cure next (the empty island's clock must not go below the tick drawn).
+  NOT DONE: item 6 (the browser batch); the rig flight of a rate change with two pilots. NEXT, IN ORDER: (1) finding 11's cure
+  with seed 1023's case; (2) F4's comparison kind; (3) F5's second reference; (4) the entry at rtt300-stalls (fca6bf4b); (5) F3
+  and the 82.3 m with the probes above widened; (6) the browser batch (the image gate is recorded on the new curve, bdbdf4c0).
 - 17:05Z 9c50ac16 PROVEN ON ITS EXPORT (`b20/proof.sh 9c50ac16 unit rig`; `b21/chain5.sh`): THE UNIT SUITE 49 FILES, 406 PASSED, 2
   SKIPPED, 0 RED, EACH STREAM; THE RIG's FOUR FILES 15 PASSED EACH STREAM (commandAddress with `DROPPED_OPEN` 0 among them);
   forkRate ON THE RIG GREEN EACH STREAM ({agreed 1, entered 1, unmatched 0}, nothing asked). REQUEST netcode-client-19 RESOLVED
