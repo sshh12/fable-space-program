@@ -24,7 +24,7 @@ import type { VfxData } from './data';
 import { boxRegion, createVolumePipeline, type EmitterHint, type VolumeItem } from './volumes';
 
 export const MAX_PLASMA = 4;
-const INST_FLOATS = 36;
+const INST_FLOATS = 40;
 /** Seconds one cycle of the flow maps of the shock layer takes. */
 const FLOW_CYCLE = 0.4;
 /**
@@ -173,6 +173,29 @@ export function plasmaWindowRadiance(data: VfxData['reentry'], heatFlux: number,
   return { luminance: plasmaLuminance(data, heatFlux, k) * cl * (across * gain * fade + base), color: [c[0] / cl, c[1] / cl, c[2] / cl] };
 }
 
+/**
+ * THE SOURCE BRIGHTNESS OF EACH PART OF THE GAS (cd/m^2; round 3 of 2026-12-15, the lead's law: an emitting volume is never
+ * brighter seen from inside than its brightest part seen from outside). For each part - the shock layer, the skirt, the
+ * wake's core - what its hottest gas shows straight across as a thin glow (the shader's emission integrated across it:
+ * the layer at the stagnation point, the skirt at the windward shoulder, the core where it has formed behind the body),
+ * over `opticalDepth`, the depth the part has there: a gas that deep shows that across, and no view of it - its limb,
+ * its ring from behind, its length from inside - shows more than its source. `lumC` = the luminance of the gas's colour
+ * times the layer's luminance (cd/m^2), `k` = the plasma intensity 0..1.
+ */
+export function plasmaSources(data: VfxData['reentry'], lumC: number, k: number): { layer: number; skirt: number; core: number } {
+  const d = Math.max(data.opticalDepth, 1e-3);
+  // Layer: profile across 1.056; white-hot by heat = 0.35 + 0.65 k at the stagnation point; (0.55 + 0.45 k).
+  const heat = Math.min(1, 0.35 + 0.65 * k);
+  const layer = 1.056 * lumC * (1 + 0.2298 * heat) * (0.55 + 0.45 * k);
+  // Skirt at the windward shoulder (0.2 radii behind it): shell 0.82, heat 1.2, the wake's gain not yet taken (0.85),
+  // streamers 0.85, along 0.93, 0.3 / Rb, across sqrt(pi) wS = 0.311 Rb; a little whiter by 0.26 k.
+  const skirt = 0.0555 * lumC * (1 + 0.06 * k);
+  // Core where it has formed (1.6 radii behind): the wake's gain, streamers 0.85, along 0.582, 0.3 / Rb, across
+  // sqrt(pi) 0.62 Rw = 0.576 Rb.
+  const core = data.wakeGain * 0.0855 * lumC;
+  return { layer: layer / d, skirt: skirt / d, core: Math.max(core, 1e-6 * lumC) / d };
+}
+
 /** Smooth value noise in [-1, 1] for the flicker. */
 function flickerNoise(x: number, seed: number): number {
   const i = Math.floor(x);
@@ -194,7 +217,8 @@ struct PlasmaInst {
   bodyDim: vec4f,   // x = nose radius of the cap (m), y = length of the afterbody (m), z = radius of its lee end (m), w = shock standoff at the stagnation point (m)
   color: vec4f,     // rgb = colour x luminance (cd/m^2), w = flicker gain
   params: vec4f,    // x = scroll of the wake streaks (m), y = intensity 0..1, z = seed, w = e-folding length of the wake (m)
-  flow: vec4f,      // x = phase of the flow maps of the shock layer (cycles), y = emission of the wake relative to the layer, z, w unused
+  flow: vec4f,      // x = phase of the flow maps of the shock layer (cycles), y = emission of the wake relative to the layer, zw unused
+  sat: vec4f,       // the parts' source brightness: x, y, z = 1 / (cd/m^2) of the shock layer, the skirt and the wake's core; w = the share of the band the gas's lines take
 }
 @group(2) @binding(0) var<storage, read> plasmaInst: array<PlasmaInst, ${MAX_PLASMA}>;
 
@@ -288,7 +312,20 @@ fn plasmaBody(I: PlasmaInst, p: vec3f) -> BodyAt {
   let inBody = select(0.0, 1.0, plasmaBody(I, R.ro).sd < 0.0);
   let wakeGain = I.flow.y;
   let a = I.bodyAxis.xyz;
+  // AN EMITTING VOLUME IS NEVER BRIGHTER SEEN FROM INSIDE THAN ITS BRIGHTEST PART SEEN FROM OUTSIDE (the lead's law of round
+  // 3, 2026-12-15): the gas has a source brightness and an optical depth in its own lines, and its radiance saturates at
+  // the source's. Each part of it - the shock layer, the skirt, the wake's core - has ONE source brightness, that of its
+  // hottest gas (I.sat: what that gas shows straight across, over the depth reentry.opticalDepth it has there), and
+  // its depth goes with its emission (kap = j / S): where it is hot it is as deep as it glows, where it has cooled it is
+  // thin and hides nothing (cold gas downstream does not swallow the hot ring at the shoulder). So a part seen across is
+  // much as the thin glow was, its long views - the layer's limb, the skirt's ring from behind, the wake along its axis
+  // from inside it - saturate at its source, and from inside the wake the eye does not see the sum of the wake's whole
+  // length (a white frame, peak g of the mission's chase camera of 2026-12-03). What lies behind the gas - the capsule
+  // seen from inside its own wake - is hidden only in the gas's lines: exp(-lineShare x the depth in them).
+  let invS = I.sat.xyz;
   var L = vec3f(0.0);
+  var Tl = 1.0;
+  var tauAll = 0.0;
   var wsum = 0.0;
   var tsum = 0.0;
   for (var i = 0.0; i < steps; i += 1.0) {
@@ -299,7 +336,11 @@ fn plasmaBody(I: PlasmaInst, p: vec3f) -> BodyAt {
     let p = R.ro + R.rd * t;
     let B = plasmaBody(I, p);
     if (B.sd <= 0.0) { continue; }
+    // j: the emission of the parts that saturate (cd/m^2 per m), kap: their depth in their lines (1/m); jThin: the faint
+    // gas that is thin from every side (the envelope round the head, the base flow).
     var j = vec3f(0.0);
+    var kap = 0.0;
+    var jThin = vec3f(0.0);
     // How far round to the windward side this point lies, from a point inside the body (smooth across the
     // shoulder, where the wall normal of the proxy jumps): 1 at the stagnation point, about 0.6 at the
     // windward shoulder of a capsule flying at its trim angle, near 0 at the lee shoulder and behind.
@@ -341,10 +382,14 @@ fn plasmaBody(I: PlasmaInst, p: vec3f) -> BodyAt {
       // By temperature: white-hot where the flow stagnates, the colour of the gas over the face, towards orange
       // where it has expanded round the shoulder.
       let warm = mix(vec3f(1.0, 0.5, 0.22) * (1.15 * luminance(I.color.rgb)), I.color.rgb, smoothstep(0.25, 0.8, e));
-      j += mix(warm, hot, heat) * (face * layer * tex * (0.55 + 0.45 * k));
+      let jL = mix(warm, hot, heat) * (face * layer * tex * (0.55 + 0.45 * k));
+      j += jL;
+      // (Along the layer - its limb, the crescent seen from the side - it saturates: a thin, hard-edged layer on the
+      // shield, not a lobe of glare.)
+      kap += luminance(jL) * invS.x;
       // The hot gas around the head: a faint envelope that reaches a third of a radius out on the windward
       // side (the glare round the head is the bloom's business: a bright envelope would be a halo disc).
-      j += I.color.rgb * (0.003 * (0.3 + 0.7 * k) * exp(-B.sd / (0.3 * Rb)) * (0.05 + 0.95 * e * e * e) / (0.3 * Rb));
+      jThin += I.color.rgb * (0.003 * (0.3 + 0.7 * k) * exp(-B.sd / (0.3 * Rb)) * (0.05 + 0.95 * e * e * e) / (0.3 * Rb));
     }
     // Behind the shoulder: the gas leaves the wall as a skirt that is hot where the windward shoulder was hot,
     // necks down behind the body into a filled wake (brighter on its axis than at its edge), and streams away
@@ -389,16 +434,29 @@ fn plasmaBody(I: PlasmaInst, p: vec3f) -> BodyAt {
       let along = (0.75 * exp(-xs / (2.0 * Rb)) + 0.25 * exp(-xs / wakeLen)) * (1.0 - smoothstep(0.75, 1.0, xs / boxLen));
       let gSkirt = mix(1.0, wakeGain, smoothstep(-0.3 * Rb, 1.6 * Rb, xw));
       let gCore = mix(1.0, wakeGain, smoothstep(-0.3 * Rb, 1.0 * Rb, xw));
-      j += tint * ((0.9 * skirt * gSkirt + core * gCore) * lines * along * (0.3 / Rb));
+      let jSk = tint * (0.9 * skirt * gSkirt * lines * along * (0.3 / Rb));
+      let jC = tint * (core * gCore * lines * along * (0.3 / Rb));
+      j += jSk + jC;
+      kap += luminance(jSk) * invS.y + luminance(jC) * invS.z;
       // The base flow: the gas that turns in behind the back shell, inside the converging sheath. It is far
       // cooler than the layer, but there is a body length of it: at peak heating the back shell is seen through
       // a streaming glow from every side, and from straight behind the capsule is not a black disc in a ring
       // of fire. (plasmaWindowRadiance counts it: BASE_GLOW.)
       let baseGas = (1.0 - smoothstep(0.7 * Rw, 1.05 * Rw, rw)) * smoothstep(-0.35 * Rb, 0.25 * Rb, xw) * exp(-xs / (1.2 * Rb));
-      j += tint * (${BASE_GLOW} * k * k * baseGas * (0.5 + 0.5 * lines) / Rb);
+      jThin += tint * (${BASE_GLOW} * k * k * baseGas * (0.5 + 0.5 * lines) / Rb);
     }
     // Only what touches the lens is left out (one in the cabin has the hull between it and the gas).
-    let c = j * (I.color.w * dt * max(smoothstep(0.3 * Rb, 2.0 * Rb, t), inBody));
+    let lens = max(smoothstep(0.3 * Rb, 2.0 * Rb, t), inBody);
+    let kd = kap * lens * dt;
+    let ek = exp(-kd);
+    // Over the stretch the gas gives its source (j / kap) times what it takes of the light (1 - e^-kd) - its emission
+    // where it is thin, its source where it is deep - and the faint gas its emission; both through what the gas between
+    // the stretch and the eye takes in its lines.
+    var c = jThin * (lens * dt);
+    if (kd > 1e-6) { c += j * ((1.0 - ek) / kap); } else { c += j * (lens * dt); }
+    c *= I.color.w * Tl;
+    Tl *= ek;
+    tauAll += kd;
 
     let lw = luminance(c) + 1e-12;
     L += c;
@@ -406,7 +464,7 @@ fn plasmaBody(I: PlasmaInst, p: vec3f) -> BodyAt {
     tsum += lw * t;
   }
   if (wsum < 1e-9) { return volumeNone(); }
-  return volumeOut(R.uv, L, 1.0, clamp(tsum / wsum, R.t0, R.t1));
+  return volumeOut(R.uv, L, exp(-I.sat.w * tauAll), clamp(tsum / wsum, R.t0, R.t1));
 }
 `;
 
@@ -503,6 +561,8 @@ export class PlasmaRenderer {
       const period = 64 * proxy.radius;
       D.set([(noiseTime * R.streakSpeed) % period, intensity, seed / 64, wakeLength], o + 28);
       D.set([noiseTime / FLOW_CYCLE, R.wakeGain, 0, 0], o + 32);
+      const src = plasmaSources(R, luminance * (0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]), intensity);
+      D.set([1 / src.layer, 1 / src.skirt, 1 / src.core, R.lineShare], o + 36);
       this.placed.push({ originRelCam: origin, distance: v3.len(origin) });
 
       // The glow lights the vessel and its cabin: a sphere of glowing gas just ahead of the windward face, as
@@ -512,10 +572,19 @@ export class PlasmaRenderer {
       const at = v3.addScaled(origin, wind, -(sag + 2 * standoff + 0.3 * proxy.radius));
       const lum = 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2];
       this.lights.push({ power: power * lum, light: { kind: 'point', posRelCam: at, intensity: [color[0] * power, color[1] * power, color[2] * power], range: R.light.range, radius: 1.1 * proxy.radius } });
-      // ... and the skirt and the wake behind it light the back shell: a second, dimmer and redder light where they close.
-      const rear = 0.15 * power * (0.2 + 0.8 * intensity);
-      const behind = v3.addScaled(origin, wind, proxy.afterLength + 1.2 * proxy.radius);
-      this.lights.push({ power: rear * lum, light: { kind: 'point', posRelCam: behind, intensity: [color[0] * rear, color[1] * rear * 0.7, color[2] * rear * 0.5], range: R.light.range, radius: 1.3 * proxy.radius } });
+      // ... and the sheath lights the flanks (the critic of the mission's pictures, fault 8: "the capsule's body stays black
+      // beside its own fire"): the skirt streams along the back shell a little off it, all round, from the shoulder to
+      // where it closes behind the body, and the base flow fills the space behind. A tube of light on the body's axis
+      // from the shoulder past the back cover, wider than the body (LocalLight.radius): every point of the back shell
+      // and the cover faces the part of it beside it and is lit as by a glowing sleeve, E = I / radius^2 (round 3 of
+      // 2026-12-15; it was a dim point behind the body, which reached the cover and hardly the flanks). Redder than the
+      // layer: the gas has cooled round the shoulder.
+      const sheath = R.light.sheath * power * (0.2 + 0.8 * intensity);
+      const tail = v3.addScaled(origin, wind, proxy.afterLength + 0.3 * proxy.radius);
+      this.lights.push({
+        power: sheath * lum,
+        light: { kind: 'capsule', posRelCam: origin, endRelCam: tail, intensity: [color[0] * sheath, color[1] * sheath * 0.7, color[2] * sheath * 0.5], range: R.light.range, radius: 1.15 * proxy.radius },
+      });
     }
     if (this.placed.length > 0) this.device.queue.writeBuffer(this.buffer, 0, D, 0, this.placed.length * INST_FLOATS);
 
