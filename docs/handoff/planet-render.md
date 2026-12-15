@@ -129,7 +129,10 @@ baselines-final/) and the five HUD views of flight-ui's commits; Chrome moved 15
 Atmosphere browser suite with clouds.spec and the giants' specs (pages of 58d72315): 73 passed, 2 skipped, 1 failed
 - clouds.spec 'no ghost trails' at 3.07 % of pixels off against its 3 % line (the Earth's clouds: every image-gate
 view of them exact; not mine to judge, said to the atmosphere-clouds owner). Unit: atmosphere, giants, render-core
-frameMath, loader, bodies green.
+frameMath, loader, bodies green. tests/unit/bodies/staged.test.ts on the export of efa352c5 (holds 58d72315) in a
+cpu job: 98 of 98 (out/scratch/planet-render/r2/staged-at-head.log). GOLDEN FLIGHT on the export of efa352c5: 38
+of 39, the one red the tile-identity line that waits for the user; its earlier assertions held the state hash
+d534fd6218d2189d at 596,915 steps (tests/mission/golden.json there; out/scratch/planet-render/r2/mission.log).
 
 ## ROUND 1
 
