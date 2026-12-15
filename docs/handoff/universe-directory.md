@@ -87,7 +87,10 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   `U16.socketQuiet`, twin rules-u12-u19's U16 case; host.test.ts's journal line ['latchEnd']); (2) host.ts's restore line and
   its comment agree: `sayCommitted` holds islands of checkpoints BEFORE VERSION 4 (`COMMITTED_SINCE_VERSION`) - "before the
   version in force" told an island of versions 4 to 8 its commits twice; no case of (2) (every store this build writes is of
-  version 9). Its proofs: the chain C3 below, on 29f372af's export. REQUEST -51: NOT BUILT, PLACED BEFORE ITEM 4 - its
+  version 9). ITS PROOFS ON 29f372af's EXPORT (f23/chainC3.sh, C3-chain.log): THE GOLDEN FLIGHT 38 of 39, d534fd6218d2189d at
+  596,915 steps; tests/universe 933 passed, 1 RED - carried-report.test.ts, which took the 'socketLost' timer as "an input of
+  the directory's at that tick": restated in 2803e142 (that one call with `U16.socketQuiet` off, said so); tests/universe on
+  2803e142's export queued after C3 (f23/C4-u-summary.log). The gate, the lane and the restore lane: running in C3. REQUEST -51: NOT BUILT, PLACED BEFORE ITEM 4 - its
   dated section says what remains the directory's once contact-docking-23 item 1 seats by craft (the undock rule puts a pilot
   whose seat the island has not applied yet in the keeper piece; (1) place him by the craft his seat input names, kept on his
   record; (2) undo and tell a seat the island refuses; the case at those offsets); not small, and (1) alone would move the
