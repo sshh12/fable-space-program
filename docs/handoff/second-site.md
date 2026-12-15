@@ -27,6 +27,25 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   at a graze. Measured before (foam layer / white card, max): sunset 0.65 / 0.64 / 0.64 / 0.70 / 0.69 / 0.60, noon
   0.84 / 0.88 / 0.85 / 0.85 / 0.85 / 0.85 at +0.2 / +0.5 / +0.8 / +1 / +3 / +6 s - under the card; the sheet's fault is
   its shape and opacity, not its light.
+- ITEM 1 FIRST CURE 80d8a2bd (job b5-d2, gpu-shared, 3 of 3, logs/b5-d2-splash-after.log; sheets out/screens/second-site/
+  b5-splash-v1/: the impact now 2.2 m, the waterline's) - LOOKED AT: no dome, the capsule seen at +0.5 / +0.8 s with a
+  raised ring of water round it; no flat sheet. NOT YET RIGHT: at +0.8 / +1 s the rebound's rim a flat white RING with a
+  hard edge (rim and lace one band), and the patch at +1 s small and thin (at sunset dark water inside the ring). Foam
+  layer / card max under 1 at every moment (sunset 0.62-0.69, noon 0.84-0.87). Second form in the next commit (the
+  rim's thick a narrow line in a twice-as-wide lace band, the patch dense to 0.35 of its reach, its cores thick to 2.5 s).
+- ITEM 2 (b5-w1, gpu-shared, pages of 40a0d6a6, logs/b5-w1-wallmask.log; sheets out/screens/second-site/b5-wall/wall-
+  {noon,lowsea}.png: picture | wall view | surf view at 100 m / 600 m / 2 km) - WHY NOTHING SHOWS: the rule fired (red)
+  only in a strip at the cliff's foot from 100 m and nowhere from 600 m or 2 km; its band test (green) passed over every
+  shallow patch, its slope test almost nowhere: the face it sought is the bed UNDER the water seen past the water point,
+  and under Madrakah's cliff the bed slopes gently from the toe (the steep face stands over the water). Where it fired it
+  made NO FOAM (blue 0): the swell there at that hour is about 0.2 m and seldom stood over the 0.1 m the face carries.
+  From far the 6 m band is a pixel or less. THE CURE (next commit, with item 1's second form): rock AT THE WATERLINE by
+  three probes of the depth copy 0.6 m over the sea up the bed's slope (1.5 / 3 / 6 m, or half / one / two footprints of
+  the pixel), the band taken from the footprint's near edge and its mean where the footprint is wider (band / footprint);
+  the WASH: the sea's whole height (swell, wind waves) surging against the face lifts the band's foam, thick within
+  1.5 m of the rock while the water stands high, lace in stretches along the face; and the 100 m outlines: the bores
+  only where the bed rises along the swell (a closed contour of the depth is no longer a closed line) and the running
+  edge white only while the water advances.
 - ITEM 3, READ IN GIT BEFORE ANY JOB: THE 0.715 WAS NOT 254be65b's OCEAN. Builder 2's g3 (logs/b2-g3-flight-oceanperf.log,
   line 253: water pass p50 0.715 ms, class gpu, the full budget spec) ran on pages of 31a3927b (12-08 04:35), whose
   src/render/ocean is OLDER than 254be65b: between them builder 2's 907af177 (near-shore foam, first form) and 07c7074e
