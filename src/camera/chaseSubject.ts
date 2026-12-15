@@ -283,6 +283,19 @@ export function chaseExtent(defs: DefLibrary, v: VesselSnapshot, ctx: ChaseExten
     for (const x of [-r, r]) for (const y of [-r, r]) for (const z of [-r, r]) points.push(toRoot({ x, y, z }));
     size = r * Math.sqrt(3);
   }
+  // The ground under the craft (near a surface): the plane `radar` under the box's lowest point along the local vertical.
+  const up = ctx.up ?? null;
+  const radar = ctx.radarAltitude;
+  const grounded = up !== null && radar !== undefined && radar !== null && Number.isFinite(radar) && v.situation !== 'splashed';
+  let lowest = 0;
+  if (up) for (const q of points) lowest = Math.min(lowest, v3.dot(q, up));
+  const groundLevel = grounded ? lowest - Math.max(0, radar) : -Infinity;
+  /** A plume's point no lower than the ground under the craft: the flame spreads on the ground, it does not go into it. */
+  const onGround = (q: Vec3): Vec3 => {
+    if (!up) return q;
+    const h = v3.dot(q, up);
+    return h < groundLevel ? v3.addScaled(q, up, groundLevel - h) : q;
+  };
   // The plume's first lengths while an engine burns.
   for (const p of v.parts) {
     const def = defs.parts[p.def];
@@ -300,19 +313,15 @@ export function chaseExtent(defs: DefLibrary, v: VesselSnapshot, ctx: ChaseExten
         const a = v3.normalize(v3.cross(dir, Math.abs(dir.x) < 0.9 ? v3.unitX() : v3.unitY()));
         const b = v3.cross(dir, a);
         const w = CHASE_PLUME_SPREAD * len + 0.5 * n.exitDiameter;
-        points.push(exit, v3.addScaled(end, a, w), v3.addScaled(end, a, -w), v3.addScaled(end, b, w), v3.addScaled(end, b, -w));
+        points.push(onGround(exit), ...[v3.addScaled(end, a, w), v3.addScaled(end, a, -w), v3.addScaled(end, b, w), v3.addScaled(end, b, -w)].map(onGround));
       }
     }
   }
-  // The ground under it near a surface: the point under its lowest point, with a patch about it.
-  const up = ctx.up ?? null;
-  const radar = ctx.radarAltitude;
-  if (up && radar !== undefined && radar !== null && Number.isFinite(radar) && v.situation !== 'splashed') {
+  // The ground under it near a surface: the point under the box's lowest point, with a patch about it.
+  if (grounded && up && radar !== undefined && radar !== null) {
     const t = Math.min(1, Math.max(0, (radar / size - CHASE_GROUND_NEAR) / (CHASE_GROUND_FAR - CHASE_GROUND_NEAR)));
     const w = 1 - t * t * (3 - 2 * t);
     if (w > 0) {
-      let lowest = 0;
-      for (const q of points) lowest = Math.min(lowest, v3.dot(q, up));
       const under = v3.scale(up, lowest - w * Math.max(0, radar));
       const a = v3.normalize(v3.cross(up, Math.abs(up.x) < 0.9 ? v3.unitX() : v3.unitY()));
       const b = v3.cross(up, a);

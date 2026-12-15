@@ -18,7 +18,7 @@ import { loadDefs } from '@/core/defs/loader';
 import { createFakeSim } from '@/core/fakes/fakeSim';
 import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { CHASE_ENTRY_ANGLE, CHASE_FREE_MARGIN, CHASE_PLUME_DIAMETERS, chaseFit, chaseFreeRect, craftBoxOf, createChaseRig, vesselComRoot, type ChaseFreeArea } from '@/camera';
+import { CHASE_ENTRY_ANGLE, CHASE_FREE_MARGIN, CHASE_PLUME_DIAMETERS, chaseExtent, chaseFit, chaseFreeRect, craftBoxOf, createChaseRig, vesselComRoot, type ChaseFreeArea } from '@/camera';
 import { labVehicleParts, tagLabVehicle, withLabVehicle } from '../../../labs/flight-ui/labVehicle';
 
 let defs: DefLibrary;
@@ -223,7 +223,13 @@ describe('THE FLIGHT\'S LAW: the craft and what it is doing inside the free area
       const seq = fly(area, (t) => burning(pad, t < 0.5 ? 0 : 1), 6);
       const { s, c } = seq[seq.length - 1]!;
       const v = activeOf(s);
-      const flame = flamePoints(v, 0.95 * CHASE_PLUME_DIAMETERS);
+      // (The flame spreads on the ground under the mount: a point below the ground is taken onto it.)
+      const ground = groundUnder(s, ON_MOUNT_RADAR);
+      const up = v3.normalize(v3.sub(v.rRoot, s.bodies.find((b) => b.id === v.bodyId)!.rRoot));
+      const flame = flamePoints(v, 0.95 * CHASE_PLUME_DIAMETERS).map((p) => {
+        const below = v3.dot(v3.sub(ground, p), up);
+        return below > 0 ? v3.addScaled(p, up, below) : p;
+      });
       expect(flame.length).toBeGreaterThan(0);
       expect(inside(c, [...boxCorners(v), ...flame], area).margin).toBeGreaterThan(0);
       expectSmooth(seq);
@@ -236,6 +242,17 @@ describe('THE FLIGHT\'S LAW: the craft and what it is doing inside the free area
       expect(inside(c, [...boxCorners(activeOf(s)), groundUnder(s, radar)], area).margin).toBeGreaterThan(0);
     });
   }
+
+  it('near the ground the lowest point framed is the ground itself - not a plume\'s length under it (the browser\'s first descent framed both)', () => {
+    const radar = 10;
+    const s = burning(pad, 1, 'flying', radar);
+    const v = activeOf(s);
+    const up = v3.normalize(v3.sub(v.rRoot, s.bodies.find((b) => b.id === v.bodyId)!.rRoot));
+    const ext = chaseExtent(defs, v, { radarAltitude: radar, up });
+    const com = vesselComRoot(v);
+    const lowestFramed = Math.min(...ext.points.map((p) => v3.dot(p, up)));
+    expect(lowestFramed).toBeCloseTo(v3.dot(v3.sub(groundUnder(s, radar), com), up), 6);
+  });
 
   it('the player\'s zoom stays a factor on the law\'s distance; her turn the angles', () => {
     const area = AREAS['2560x1440']!;
