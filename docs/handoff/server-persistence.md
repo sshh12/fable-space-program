@@ -1,7 +1,10 @@
 # server-persistence: hand-off (RUNNING STATE; builder 22 of several; a successor continues from the list below, then section 6)
 
 **STATE OF BUILDER 22 (2026-12-15 from 17:15Z machine time; builder 21's lines below stand where these do not say otherwise).
-THE NEWEST LINE, 19:47Z: A FAULT OF MINE ON HEAD SINCE 63d9e61b (19:11Z): IT ADDED SCHEMA MIGRATION 4 (the journal chunk's
+THE NEWEST LINE, 19:51Z: THE MEND IS COMMITTED, fe3325a9 (proven before on the overlay: typecheck 0, review2 + boundaries 103
+of 103); HEAD's game starts again from it. RUNNING: `bash out/scratch/server-persistence/b22/chainS.sh S2` (the store suite,
+request -27's stack case, the kill suite 0-59, five pilots from pads, the image) on its export.
+THE 19:47Z LINE: A FAULT OF MINE ON HEAD SINCE 63d9e61b (19:11Z): IT ADDED SCHEMA MIGRATION 4 (the journal chunk's
 `build`) AND LEFT `SCHEMA_VERSION` AT 3, so `migrate` refuses the schema it has just made ("schema ... is at version 4, newer
 than this build's 3") - EVERY GAME PROCESS ON A STACK OF A COMMIT FROM 63d9e61b ON FAILS AT ITS START (the store suite on
 14568ceb: 17 of 18 red, all this). Found by the store suite (the unit suite has no Postgres). THE MEND (`SCHEMA_VERSION = 4`,
