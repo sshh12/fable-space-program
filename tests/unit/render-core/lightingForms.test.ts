@@ -34,9 +34,13 @@ describe('the forms of the lighting shader', () => {
   });
 
   it("call the direct BRDF at three sites ('sites') or at one ('loop'), and the ambient BRDF once", () => {
-    // (One more `brdfDirect(s` is the function's own declaration: `fn brdfDirect(s: Surface, ...`.)
-    expect(count(sites, 'brdfDirect(s,')).toBe(3);
-    expect(count(loop, 'brdfDirect(s,')).toBe(1);
+    // (One more `brdfDirect(s` is the function's own declaration: `fn brdfDirect(s: Surface, ...`. And one more in every form
+    // since round picture-stability 7: the ringshine's, request core-18, run only on a ringed body's deck.)
+    const ringshine = 'if (rs.e.r + rs.e.g + rs.e.b > 0.0) { lit += brdfDirect(s, rs.dir) * rs.e * g.ao; }';
+    expect(count(sites, ringshine)).toBe(1);
+    expect(count(loop, ringshine)).toBe(1);
+    expect(count(sites, 'brdfDirect(s,') - 1).toBe(3);
+    expect(count(loop, 'brdfDirect(s,') - 1).toBe(1);
     expect(count(sites, 'lit += brdfAmbient(s, amb);')).toBe(1);
     expect(count(loop, 'lit += brdfAmbient(s, amb);')).toBe(1);
   });
@@ -70,7 +74,8 @@ describe('the forms of the lighting shader', () => {
     const tail = '// ---- map-view fill light';
     expect(b.slice(b.indexOf(tail))).toBe(a.slice(a.indexOf(tail)));
     const two = norm(b);
-    expect(count(two, 'brdfDirect(s,')).toBe(2);
+    // (And the ringshine's, round picture-stability 7: it stands before the planetshine, in the sites' part.)
+    expect(count(two, 'brdfDirect(s,') - 1).toBe(2);
     expect(two).toContain('lit += brdfDirect(s, sunDir) * sunE * shadow;');
     expect(count(two, 'lit += brdfAmbient(s, amb);')).toBe(1);
     expect(two).toContain('let slots = 2u + min(frame.counts.y, MAX_LIGHTS);');
