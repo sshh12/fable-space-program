@@ -2,6 +2,21 @@
 
 ## ROUND 3 STATE (2026-12-15; read first, the first lines are always true)
 
+- (17:48Z) ITEM 1 COMMITTED: 8c5bfa98 (director.ts, dust.ts, particles.ts, data.ts, plumes.json; unit cases dust.test.ts,
+  liftoff.test.ts; the judge's spec moments.spec.ts) - LOADED BEFORE THE COMMIT on 25d3fd21, the same files on HEAD
+  b67e4812 (job vfx-r3-wip3, 17:39-17:44Z: the start spec 4 of 4 - 26 pipelines made, a broken shader caught - and the
+  strip); its UNIT SUITE ON ITS EXPORT 216 of 216 (job vfx-r3-unit-8c5bfa98, class cpu, at-head). data.ts / plumes.json
+  of that commit carry item 2's fields (reentry.opticalDepth, lineShare, light.sheath), read by nothing until item 2's
+  commit. WIP FLIGHT 3 also flew: ITEM 2 IN THE GAME before (HEAD b67e4812) | WIP (c1b5e8d3), qa-entry-day, the eye ON THE
+  WAKE's AXIS ('surfacePrograde') at 20/40/80 m (out/scratch/vfx/r3-entry-game-sheet.png): NO WHITE-OUT IN EITHER; EV 15.11
+  in both = the meter's incident-light bound by day (the exposure is the daylight's, not the sheath's); the ring a little
+  dimmer, the capsule seen through the wake in both. ITEMS 3-4 in the lab (out/scratch/vfx/r3w3-34-sheet.png,
+  r3w3-4-sheet.png): the RCS's first form too far (the jets hardly to be seen; the shots also ran past the opening's puff:
+  live settle 1.5 s), the vela-2's bell at 60 and 200 km wide and translucent as asked, a little strong - both retuned in
+  the scratch data. QUEUED 17:46Z: ITEM 1's JUDGE, AFTER ARM (vfx-r3-judge1-after, `bash out/scratch/vfx/r3-judge.sh
+  8c5bfa98 b3df5e47 moon,strip after`, log out/scratch/vfx/logs/r3-judge1-after.log): the game, qa-powered-descent, the
+  mission's pilot and picture stops (30/10/3 m, contact, +1 s, lift-off +0.3 s, +1 s, LUNAR_LIFTOFF), and the strip with the
+  camera on the jet's foot. NEXT: the before arm (same, `before`), then item 2's commit (its tree loaded as c1b5e8d3).
 - (17:31Z) WIP FLIGHT 2 FLOWN (iteration; vfx-r3-wip2, class gpu-shared, 17:24-17:28Z after 22 min in the line, log
   out/scratch/vfx/logs/r3-wip2.log). ITEM 1 (out/scratch/vfx/r3w2-moon-sheet.png): ON THE GROUND (lever 12 %) AND AT 3 m A
   BRIGHT STREAMING VEIL HIDES THE GROUND ABOUT THE FEET, radial streaks round it, a band brightening toward the horizon; AT
