@@ -2,7 +2,31 @@
 
 ## ROUND 6 (builder of round 6, 2026-12-15; the lead's list: the curve's second form for the lead's eyes, the giants' requests core-17, -15, -19, -18, a sheet of the night launch at three exposures, RENDER_API 13's list of the meter's rules)
 
-STATE (the newest line is the truth): step 4 (10:30Z) - ITEM 1's SCENES FLOWN (j1, class gpu, 10:09-10:19Z, 3 passed;
+STATE (the newest line is the truth): step 5 (10:53Z) - THE LEAD'S WORD ON STEP 4: LOOK 7 NOT TAKEN; LOOK 8 TO BE BUILT
+(the shoulder on each channel, the hue put back); rule 10 approved; lead-28 granted; the sed slip noted. DONE SINCE:
+- LOOK 8 AND ITS SHEET VARIANT LOOK 9 BUILT (d681b595; corelook=8|9&coredebug=1, __core.setLook): look 3 to the bit while
+  no inset channel is over the knee; above it look 4's grey shoulder on EACH inset channel (look 2's line under the knee),
+  AgX's look and outset - the lightness and the saturation; then the OKLab hue put back at that lightness and chroma, by
+  hueKeep (look 8: 1, look 9: 0.5), chroma alone taken where that leaves the gamut. THE HUE PUT BACK IS THE SCENE
+  COLOUR'S AS THE DISPLAY SHOWS IT AT THE KNEE, not the raw scene colour's: the two differ by up to 5.5 deg (blue; the
+  oranges 3.5 to 4.2: AgX's own rendering under the knee, which does not move) and the raw one would step the hue at the
+  knee (out/scratch/picture-stability-6/sceneHue.ts). Every grey is look 4's (within 0.05 of a level). Unit
+  tonemapHueKeep.test.ts 7/7 (the lightness C1 at the knee to the gamut fit's floor of 1e-5).
+- THE TABLE WITH LOOK 8: out/screens/picture-stability-6/ramps/hue-table-look8.txt (looks 3, 4, 7, 8, 9; sRGB, hue,
+  saturation and the brightness Y as an 8-bit level). On the twin look 8 holds the hue to 0.0 deg; it gives up
+  saturation per channel from the knee - faster than look 3 (the plasma's orange at 2x 255,230,213, s 0.038 | look 3
+  255,228,148, s 0.112; the canopy's orange at 2x 255,175,146), as bright as look 3 (Y 235 | 230 | look 4 213). Look 9
+  drifts 17 to 30 deg toward yellow (half of look 3's twist).
+- RULE 10 BUILT (daee2b6c): a told sunlit surface brings the incident-light bound of the unoccluded sun; the rings from
+  inside Saturn's shadow EV 9.54 -> 8.63. RENDER_API 13.1 rule 10, 13's paragraph; exposureLitHint.test.ts 4/4.
+- CORE-15's SECOND HALF BUILT (cafdbc92): 'rings.opticalDepth' in SharedResourceMap (the lead's grant), published by the
+  lighting, the set 'rings', the chunk 'rings' (the lighting's function moved as it was, included at the same place);
+  RENDER_API 8.1; ringsResource.test.ts 2/2. Its proof, no pixel moved, is the gate's compare under look 4 in j5.
+- Requests: core-17's second part, core-15 resolved, lead-28 resolved (179802da).
+QUEUED: j4 (class gpu, 10:49Z; out/scratch/picture-stability-6/j4-look8.sh): look 3 | 4 | 8 | 9 on j1's held frames, then
+pad-sunset and sweep-cockpit-leo (the ADI) on one load each. NEXT: j5a/j5b (gpu-shared): every checkpoint, look 4
+against the references (core-15's proof) and look 8 against look 4 (the count); the unit suite on the export of HEAD;
+j3 (item 3's night sheet). Step 4 (10:30Z) - ITEM 1's SCENES FLOWN (j1, class gpu, 10:09-10:19Z, 3 passed;
 pages of 1688e5c3, which hold ec482f84; log out/scratch/picture-stability-6/logs/j1-scenes.log). FOR THE LEAD'S EYES,
 each look 3 | look 4 | look 7 left to right, the same held frame and the game's meter (the aim on), in
 out/screens/picture-stability-6/j1-scenes/: triple-c4-splash-canopies.png, triple-c4-splash-clouds.png (full size),
