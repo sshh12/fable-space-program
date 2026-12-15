@@ -12,12 +12,21 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   error). QUEUED, one after the other, class gpu-shared: d1 = `bash out/scratch/second-site/b5/d1.sh 40a0d6a6 before`
   (the splash named: lab | sunset | noon; logs/b5-d1-splash-before.log; pictures out/screens/second-site/b5-splash-
   before/), then w1 = `bash out/scratch/second-site/b5/w1.sh 40a0d6a6` (Madrakah's run-up mask at 100 m / 600 m / 2 km;
-  logs/b5-w1-wallmask.log; out/screens/second-site/b5-wall-40a0d6a6/). READ SO FAR (code, before the log): the lab's
-  float is held at its draft and scaled by its stated 2.6 m; the integrated capsule plunges and its impact is scaled by
-  `hullRadius` = the sphere about the vessel's ORIGIN holding its parts (the capsule: up to 3.8 m against a hull of 2 m
-  radius); the rebound is a Gaussian 0.5 R0 high OVER the centre (over a sunk capsule: the dome) and the impact's foam a
-  0.85 plateau with a thick disc to 0.8 of its reach in the first second (the flat sheet) - the same rule the lab draws
-  under its float, seen from 25 m at 7 degrees. To be confirmed by d1's log.
+  logs/b5-w1-wallmask.log; out/screens/second-site/b5-wall-40a0d6a6/).
+- ITEM 1 (a) NAMED - job b5-d1 (gpu-shared, pages of 40a0d6a6 = the ocean as builder 4 left it + measures; 3 of 3
+  passed, 6.4 min; logs/b5-d1-splash-before.log; pictures out/screens/second-site/b5-splash-before/): THE TWO SCENES
+  ANSWER DIFFERENT IMPACTS WITH THE SAME RULE. The integrated splash: R0 = 3.79 m (vessels.ts `hullRadius`: the sphere
+  about the capsule's ORIGIN holding its parts - the capsule part is 2 m in radius, 3.3 m tall, its origin at its base),
+  strength 1.000 (7.82 m/s), and the capsule PLUNGES (waterSubmersion 0.32 / 0.66 / 0.80 at +0.08 / +0.17 / +0.34 s,
+  rising from +0.5 s). The lab: R0 = 2.6 m (the float's stated radius, the FakeSim's vessel has no parts), strength 1.000
+  (7.80 m/s), the float HELD AT ITS DRAFT, seen from 25 m and 3.2 m up (7 degrees). The rule: the rebound a Gaussian
+  0.5 R0 = 1.9 m high OVER the centre from +0.35 to +1 s - over a capsule sunk in its cavity, the dome that swallows it;
+  the impact's foam a plateau of density 0.85 to 0.55 of its reach (1.5 R0 at +0.2 s, 2.3 R0 at +1 s = 8.8 m) with
+  a THICK disc to 0.8 of it in the first second - the flat white sheet, its lace's holes dark water; its density e-folding
+  in 3 s from +0.8 s - nothing at +6 s in either scene. In the lab the same disc lies under the float (2.6 m) and is seen
+  at a graze. Measured before (foam layer / white card, max): sunset 0.65 / 0.64 / 0.64 / 0.70 / 0.69 / 0.60, noon
+  0.84 / 0.88 / 0.85 / 0.85 / 0.85 / 0.85 at +0.2 / +0.5 / +0.8 / +1 / +3 / +6 s - under the card; the sheet's fault is
+  its shape and opacity, not its light.
 - THE LEAD's ORDER (11:16Z, amended 11:27Z): (1) the splashdown's water on the INTEGRATED splash; (2) Madrakah's cliff
   foot; THEN REQUEST terrain-render-17 (ascent-cloud-deck's terrain busy 34-74 s at the page's start: bisect cfb93dac's
   parent | cfb93dac | HEAD, cure by a per-frame bound, proof three loads before | after and the checkpoint exact three
