@@ -4,12 +4,28 @@
 
 STATE (builder 4, always true): ITEM 1: THE DISC IS THE EFFECTS' - REQUEST vfx-15, NOT CURED HERE (the mission's own
 state, flown headless: rails began with an RCS level of 0.075 and held it fifteen hours to the picture's moment; the
-effects draw plumes from levels rails froze - reproduced a day on rails, gone without the effects). The renderer's
-glow, the Sun in the bell, a see-through and the engine's residual flame are ruled out by measurement (section Item 1).
+effects draw plumes from levels rails froze - reproduced a day on rails, gone without the effects).
+AT THE SPEND CUT (2026-12-08 ~21:52Z) NOTHING OF MINE WAS HALF-MADE: `git status` of my paths clean on 2026-12-15. THE
+WHOLE UNIT GATE HAD FINISHED BEFORE THE CUT (export of 54fcde69, which holds every code commit of mine; logs
+out/scratch/fleet-pads/b4/whole-54fcde69-{1,2,3}.log): 17 RED ROWS OF 4,950, NONE MINE - red before my first commit
+(on 70564adc, its parent: parent-70564adc-new.log; or on builder 3's 529cadab list): bodies/staged 5 (the outer
+planets' generated files), fakes/deprecated 1 (labs/shell/main.ts:219), fleet/reach 3, net/transport 1,
+net/wreckStream 1, reachability 2, server/headSnapshot 1, site-bake/pads 2; green on 70564adc and red on 54fcde69:
+fakes/fakeSession 1 (the REAL session's `detach`: session-switch's leave round, 6c43aaa7 / ebb55d17; no file of mine).
+THE EIGHT CHECKPOINTS THAT DIFFER (out/scratch/lead/bbox.mjs out/screens/fleet-pads/b4-baselines ...): the three coast
+views (pad-noon 8,970 px, box x 0..833 y 100..448; pad-sunset 6,188, x 0..742 y 185..470; shoreline 23,936, x 0..1279
+y 121..626: the surf) and FIVE HUD VIEWS, ALL IN THE TIME PANEL'S CORNER: sweep-separation-debris 33,445 px (x 10..193,
+y 10..278), sweep-rails-warp 31,475 (x 10..193, y 10..266), sweep-map-translunar 31,483 (x 10..193, y 10..266),
+sweep-lunar-orbit 31,374 (x 10..193, y 10..266), sweep-hud-leo 31,351 (x 10..811, y 10..691: the panel and one pixel
+elsewhere, crop-sweep-hud-leo.png) - the panel's "Limited to x4: ..." line is gone: MOVED BY 1cf8d271 (flight-ui,
+12-08 13:21: "the warp's 'Limited to xN' note shows only while the warp stands at the cap ... MOVES PIXELS where a HUD
+picture stands at x1 under a cap"). Not a shader mid-change; not this package's.
+ITEM 1 (cont.): the renderer's glow, the Sun in the bell, a see-through and the engine's residual flame are ruled out
+by measurement (section Item 1).
 THE LAW COMMITTED (f823d98b; THE DEFINITIONS' HASH MOVES 321784b8dee7e19c -> afd9970165a858d1, nine engine visual
 files, no simulation field): a nozzle's heat from its wall's data, the same at x1, physics warp and rails; pictured
 before | after for five engines. ITEM 4: the previous craft dithered round the new one on the turntable - CURED
-(21ce2912, unit-proven; its turntable picture NOT YET FLOWN); the Azimuth on LC-1's heavy mount - the app's
+(21ce2912, unit-proven and pictured on the pages of 54fcde69); the Azimuth on LC-1's heavy mount - the app's
 (app-integration-42). ITEM 5 PICTURED (the faces 1.8e-15 m apart). ITEM 3 RESOLVED (6836bc95; the legs' picture NOT
 flown). ITEM 2 MEASURED, NOT CURED (a miss): the site's p99 on the pad 0.51 ms at Ka Lae LC-1's chase view, 0.41 at LC-4's,
 1.32 at Madrakah LC-1's (class gpu, pages of 80493038; log out/scratch/fleet-pads/b4/jobD.log); the time is the near
@@ -21,8 +37,7 @@ THIS PACKAGE'S DRAWING - looked at with crops (crop-*.png there): pad-noon 8,970
 sweep-rails-warp 31,475, sweep-map-translunar 31,483, sweep-lunar-orbit 31,374 and sweep-hud-leo 31,351 are the HUD's
 time panel in the top-left corner (its warp-limit message gone; elsewhere in sweep-hud-leo one pixel). ITEM 1 MOVES NO
 CHECKPOINT (every ascent view clean). The cured turntable on the same pages: the Egret and the Atoll solid at the
-first look (out/screens/fleet-pads/b4-turntable-cured/crop-cured.png). THE WHOLE UNIT GATE: running (log
-whole-<commit>-<range>.log).
+first look (out/screens/fleet-pads/b4-turntable-cured/crop-cured.png). THE WHOLE UNIT GATE: above (17 red, none mine).
 
 | Item | State | Commit |
 |---|---|---|
