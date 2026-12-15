@@ -172,7 +172,7 @@ function vacantHelm(v: Vessel): Vessel['helm'] {
       break;
     }
   }
-  return { accountId: null, craft, controlPart: defaultControlPart(v, craft) };
+  return { craft, controlPart: defaultControlPart(v, craft) };
 }
 
 /**
@@ -314,7 +314,7 @@ export function separateVessel(vessel: Vessel, cut: readonly number[], removed: 
     else if (c !== keeper || wasAssembly) target.id = soloIdOf(target.crafts[0]!);
     // The helm stays with the piece that holds its control part.
     const control = remap.get(oldHelm.controlPart);
-    if (control !== undefined) target.helm = { accountId: oldHelm.accountId, craft: Math.max(0, crafts.indexOf(oldHelm.craft)), controlPart: control };
+    if (control !== undefined) target.helm = { craft: Math.max(0, crafts.indexOf(oldHelm.craft)), controlPart: control };
     else {
       target.helm = vacantHelm(target);
       // A piece of an assembly that the helm did not go with has its throttle closed. (A piece of a single

@@ -373,7 +373,6 @@ export function writeVesselState(b: StateBuffer, v: Vessel): void {
   let n = head + 2;
   refs[b.r++] = v.struct;
   refs[b.r++] = v.name;
-  refs[b.r++] = v.helm.accountId;
   a[n++] = v.helm.craft;
   a[n++] = v.helm.controlPart;
   a[n++] = v.r.x;
@@ -568,7 +567,6 @@ export function readVesselState(b: StateBuffer, v: Vessel): boolean {
   let n = head + 2;
   const struct = refs[b.r++];
   v.name = refs[b.r++] as string;
-  v.helm.accountId = refs[b.r++] as string | null;
   v.helm.craft = a[n++]!;
   v.helm.controlPart = a[n++]!;
   v.r.x = a[n++]!;

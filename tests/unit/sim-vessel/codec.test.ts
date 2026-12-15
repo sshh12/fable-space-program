@@ -568,7 +568,8 @@ describe('embedded designs and assemblies', () => {
     dockMerge(a, b, partIndex(a, 'ferry-a/port'), partIndex(b, 'ferry-b/port'), 4321);
     a.crafts[1]!.nextStage = 1;
     a.crafts[1]!.policy = { lendAttitude: false, lendEngines: true, lendPropellant: false, helm: ['acct-1', 'acct-2'] };
-    a.helm = { accountId: 'acct-1', craft: 1, controlPart: partIndex(a, 'ferry-b/capsule') };
+    // (Who is at the helm is the island's: the vessel's helm is where it is flown from - review 4's finding N4.)
+    a.helm = { craft: 1, controlPart: partIndex(a, 'ferry-b/capsule') };
     const bytes = encodeVessel(a, { defsHash: 'h', refs: libraryResolver(lib) });
     const { vessel: loaded } = decodeVessel(bytes, { resolver: libraryResolver(lib) });
     expect(loaded.id).toBe('a~ferry-a~4321');

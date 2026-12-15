@@ -529,7 +529,7 @@ function hardDock(island: IslandImpl, c: CaptureConstraint, e: Ends, tell: boole
   // - her craft's stage stack and the part she flies from, where the merged vessel has them - and not the base's
   // (a station's own control part and stage stack, which nobody was flying). An undock then finds the helm in the
   // piece that holds her part, and she leaves in it (`divided`). A base with a pilot of its own keeps its helm.
-  const hers = base.pilot === null && other.pilot !== null ? { accountId: other.vessel.helm.accountId, craft: base.vessel.crafts.length + other.vessel.helm.craft, controlPart: base.vessel.parts.length + other.vessel.helm.controlPart } : null;
+  const hers = base.pilot === null && other.pilot !== null ? { craft: base.vessel.crafts.length + other.vessel.helm.craft, controlPart: base.vessel.parts.length + other.vessel.helm.controlPart } : null;
   // (The roll is measured from port A to port B about A's axis, and is the same seen from B: `measurePorts`.)
   dockMerge(base.vessel, other.vessel, pBase.part, pOther.part, island.tick, matedPose(base.vessel, fBase, other.vessel, fOther, step > 0 ? e.state.rollStep * step : null));
   if (hers !== null) base.vessel.helm = hers;

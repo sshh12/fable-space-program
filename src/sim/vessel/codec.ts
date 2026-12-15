@@ -720,7 +720,9 @@ function writeVesselCore(st: Strings, v: Vessel, version: number): Writer {
   const w = new Writer();
   w.uint(st.ref(v.id));
   if (version < 4) w.uint(st.ref(v.name));
-  optStr(w, st, v.helm.accountId);
+  // THE HELM's ACCOUNT LEFT THE STATE (review 4's N4: who is at the helm is the island's, `IslandMember.pilot`): its slot stays
+  // in this layout, written as none, until the codec's next version - a vessel's bytes are what they were wherever it was none.
+  optStr(w, st, null);
   w.uint(v.helm.craft);
   w.uint(v.helm.controlPart);
   w.uint(v.links.length);
@@ -1214,7 +1216,9 @@ export function decodeVessel(bytes: Uint8Array, options: DecodeOptions): { vesse
   const vesselId = str(strings, vr.uint());
   const v = emptyVessel(vesselId, head.version >= 4 ? crafts[0]!.name : str(strings, vr.uint()), crafts[0]!);
   v.crafts = crafts;
-  v.helm = { accountId: optStrIn(vr, strings), craft: vr.uint(), controlPart: vr.uint() };
+  // (The helm's account of before review 4's N4: read and dropped - who is at the helm is the island's.)
+  optStrIn(vr, strings);
+  v.helm = { craft: vr.uint(), controlPart: vr.uint() };
   for (let n = vr.uint(), i = 0; i < n; i++) v.links.push({ a: vr.uint(), b: vr.uint(), roll: vr.num() });
   v.r = vecIn(vr);
   v.v = vecIn(vr);

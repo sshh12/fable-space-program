@@ -271,10 +271,13 @@ export interface Vessel {
   /** Docked joints; empty for anything that never docked. */
   links: DockLink[];
   /**
-   * Who flies the vessel and from where: the account at the helm (null = vacant), the craft whose stage stack
-   * the helm's stage and abort presses act on, and the part whose axes are the control frame.
+   * Where the vessel is flown from: the craft whose stage stack the helm's stage and abort presses act on, and the part whose
+   * axes are the control frame. WHO is at the helm is the island's (`IslandMember.pilot`, in the island's bytes), not the
+   * vessel's: until review 4's finding N4 the vessel also held an `accountId` that nothing set but a `helm` input and nothing
+   * read but the vessel snapshot - a second record of one fact, stale with a pilot seated. Gone from the state; its byte stays
+   * in the vessel codec's layout, written as none, until the codec's next version (codec.ts `writeVesselCore`).
    */
-  helm: { accountId: string | null; craft: number; controlPart: number };
+  helm: { craft: number; controlPart: number };
   /** Every part of every craft: each craft's parents precede its children; `parts[0]` is the root of the base craft. */
   parts: PartRuntime[];
   r: Vec3;

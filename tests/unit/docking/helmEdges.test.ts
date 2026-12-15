@@ -8,13 +8,15 @@
  *  - O4 A SEAT'S LEVERS ARE WHAT SHE LAST SAID: Ann docks with her translation lever forward; docked, not at the helm, she lets it
  *    go (neutral) - recorded for her seat, not refused - and at her undock her ferry takes what her seat holds now: neutral.
  *  - O5 THE `helm` INPUT NAMES A SEAT'S OWN CONTROL PART: the holder may hand the helm only to a pilot aboard at HER craft and a
- *    part of it she may fly from (a command part or a docking port); and `vessel.helm.accountId` is never a stale copy.
+ *    part of it she may fly from (a command part or a docking port); and the vessel keeps no record of who is at its helm (review 4's
+ *    finding N4: its `helm.accountId`, a second record beside the island's `pilot`, left the vessel's state - the island's alone).
  *  - O6 A `seat` INPUT NAMING ANOTHER'S CRAFT: a craft another account sits in is not hers; refused.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { SimEvent } from '@/core/contracts/sim';
 import { v3 } from '@/core/math/vec3';
 import { decodeIsland, type Island } from '@/sim/island';
+import { encodeVessel } from '@/sim/vessel';
 import { controls, input, islandAt, loadLibrary, PILOT, setup, type Setup } from '../sim-island/helpers';
 import { arm, meet, middle } from './dockScenes';
 import { craft, FERRY, lowOrbit, STATION } from './scenes';
@@ -57,11 +59,15 @@ const helm = (island: Island, id: string, from: string, pilot: string | null, cr
   return r.accepted ? 'accepted' : r.reason ?? 'refused';
 };
 
-/** The vessel's own record of its helm is no stale copy: null (the island's seat at the helm is the truth), or that seat's account. */
+/**
+ * The vessel keeps NO RECORD of its helm's account - the island's seat at the helm is the one record (`IslandMember.pilot`):
+ * until review 4's finding N4 it kept `helm.accountId`, which this check held to be no stale copy; it left the vessel's state
+ * (src/sim/vessel/types.ts), so a vessel's helm is where it is flown from and nothing else.
+ */
 function helmRecordTrue(island: Island): string | null {
   for (const m of island.members) {
-    const a = m.vessel.helm.accountId;
-    if (a !== null && a !== m.pilot) return `${m.vessel.id}: the vessel's helm record names ${a}, the pilot at its helm is ${m.pilot}`;
+    const keys = Object.keys(m.vessel.helm).sort().join(',');
+    if (keys !== 'controlPart,craft') return `${m.vessel.id}: the vessel's helm holds ${keys}`;
   }
   return null;
 }
@@ -159,6 +165,18 @@ describe("the helm's edges (request contact-docking-16)", () => {
     expect(u.outcome?.ok, u.outcome?.reason).toBe(true);
     for (let i = 0; i < 120; i++) island.step();
     expect(helmRecordTrue(island)).toBeNull();
+  });
+
+  it("REVIEW 4's N4: THE ACCOUNT AT THE HELM IS THE ISLAND's ALONE - a helm handed by the `helm` input (until N4 the one writer of the vessel's `helm.accountId`) leaves the vessel's bytes those of the same vessel whose helm nobody handed; the island's `pilot` holds who flies it", () => {
+    const handed = assembly(true, 3);
+    const plain = assembly(true, 3);
+    const pilot = handed.island.member(handed.id)!.pilot!;
+    // The pilot at the helm hands it to herself, at her own craft and its command part: where it is flown from stays as it was.
+    expect(helm(handed.island, handed.id, pilot, pilot, null, null)).toBe('accepted');
+    const bytes = (x: { island: Island; id: string }): Uint8Array => encodeVessel(x.island.member(x.id)!.vessel, { defsHash: 'h' });
+    expect(Array.from(bytes(handed))).toEqual(Array.from(bytes(plain)));
+    expect(handed.island.member(handed.id)!.pilot).toBe(pilot);
+    expect(helmRecordTrue(handed.island)).toBeNull();
   });
 
   it("O6: a `seat` input naming a craft another account sits in is refused; her own craft is taken", () => {

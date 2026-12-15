@@ -178,7 +178,7 @@ export function emptyVessel(id: string, name: string, craft: CraftRuntime): Vess
     name,
     crafts: [craft],
     links: [],
-    helm: { accountId: null, craft: 0, controlPart: 0 },
+    helm: { craft: 0, controlPart: 0 },
     parts: [],
     r: v3.zero(),
     v: v3.zero(),

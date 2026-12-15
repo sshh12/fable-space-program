@@ -4088,7 +4088,6 @@ export class IslandImpl implements Island {
               if (prev.pilot === input.accountId) {
                 prev.pilot = null;
                 this.passHelm(prev);
-                this.helmRecord(prev);
               }
             } else if (craftId !== null && craftId !== old.craftId) {
               old.craftId = craftId;
@@ -4107,7 +4106,6 @@ export class IslandImpl implements Island {
           if (rec.pilot === input.accountId) {
             rec.pilot = null;
             this.passHelm(rec);
-            this.helmRecord(rec);
           }
         }
         return ok;
@@ -4138,8 +4136,8 @@ export class IslandImpl implements Island {
           if (v.parts[part]!.craft !== craft) return refuse('Not a part of her craft');
           if (v.parts[part]!.command === null && dockFace(v.parts[part]!) === null) return refuse('Not a part to control from');
         }
-        // (The vessel's record of its helm's account names the grantee, and is kept true at every later change: `helmRecord`.)
-        v.helm = { accountId: input.pilot, craft, controlPart: part };
+        // (Who holds it is the member's `pilot`, below: the vessel keeps where it is flown from.)
+        v.helm = { craft, controlPart: part };
         rec.pilot = seat.accountId;
         this.wake(rec);
         this.report.events.push({ type: 'helmChanged', ut: this.ut, vesselId: v.id, accountId: input.pilot, callsign: null, craftId: v.crafts[v.helm.craft]!.craftId });
@@ -4243,7 +4241,6 @@ export class IslandImpl implements Island {
             if (rec.pilot === input.accountId) {
               rec.pilot = null;
               this.passHelm(rec);
-              this.helmRecord(rec);
             }
             break;
         }
@@ -4430,7 +4427,7 @@ export class IslandImpl implements Island {
         if (part.command === null && dockFace(part) === null) return 'Not a part to control from';
         seat.controlPart = c.partKey === null ? null : partKeyOf(v, i);
         // At the helm, the helm is flown from it (and so is on her craft).
-        if (rec.pilot === seat.accountId) v.helm = { accountId: v.helm.accountId, craft, controlPart: i };
+        if (rec.pilot === seat.accountId) v.helm = { craft, controlPart: i };
         return null;
       }
       case 'sas':
@@ -4531,7 +4528,6 @@ export class IslandImpl implements Island {
       const wasAnchor = this.reference !== null && this.anchor() === other;
       for (const seat of this.seats.values()) if (seat.vesselId === absorbedId) seat.vesselId = idBefore;
       if (base.pilot === null && other.pilot !== null) base.pilot = other.pilot;
-      this.helmRecord(base);
       base.attended = base.attended || other.attended;
       this.detach(other);
       if (base.vessel.id !== idBefore) this.renamed(base, idBefore);
@@ -4602,7 +4598,7 @@ export class IslandImpl implements Island {
     const takes = (p: Rec, seat: Seat): void => {
       p.pilot = seat.accountId;
       const craft = seat.craftId === null ? -1 : p.vessel.crafts.findIndex((c) => c.craftId === seat.craftId);
-      if (craft >= 0 && p.vessel.helm.craft !== craft) p.vessel.helm = { accountId: p.vessel.helm.accountId, craft, controlPart: this.controlIndex(p, seat, craft) };
+      if (craft >= 0 && p.vessel.helm.craft !== craft) p.vessel.helm = { craft, controlPart: this.controlIndex(p, seat, craft) };
     };
     const helmSeat = helmPilot !== null ? this.seats.get(helmPilot) : undefined;
     let left = false;
@@ -4620,7 +4616,6 @@ export class IslandImpl implements Island {
       // passes too (`helmFollowsLife`).
       if (p.pilot === null && (p !== rec || left)) this.passHelm(p);
       else this.helmFollowsLife(p);
-      this.helmRecord(p);
       if (p !== rec || moved) p.attended = this.seated(p);
     }
   }
@@ -4659,23 +4654,14 @@ export class IslandImpl implements Island {
     const v = rec.vessel;
     rec.pilot = seat.accountId;
     const craft = seat.craftId === null ? -1 : v.crafts.findIndex((c) => c.craftId === seat.craftId);
-    if (craft >= 0) v.helm = { accountId: v.helm.accountId, craft, controlPart: this.controlIndex(rec, seat, craft) };
-    this.helmRecord(rec);
+    if (craft >= 0) v.helm = { craft, controlPart: this.controlIndex(rec, seat, craft) };
     this.wake(rec);
     if (told) this.report.events.push({ type: 'helmChanged', ut: this.ut, vesselId: v.id, accountId: seat.accountId, callsign: null, craftId: v.crafts[v.helm.craft]!.craftId });
   }
 
-  /**
-   * THE VESSEL'S RECORD OF ITS HELM'S ACCOUNT IS NEVER A STALE COPY (request contact-docking-16, O6: the `helm` input wrote it
-   * and every helm the rule passed after left it naming the old pilot). It is NULL - not stated: every vessel the island
-   * makes, the golden flight's included - or THE PILOT AT THE HELM: a stated record follows the helm at every change of it
-   * (`giveHelm`, `reseat`, `helmFollowsLife`, a seat that leaves, a dock); a null one stays null, so no state the island made
-   * without a `helm` input changes by a byte. The account at a helm is the island's seat at it, `Island.member(..).pilot`.
-   */
-  private helmRecord(rec: Rec): void {
-    const h = rec.vessel.helm;
-    if (h.accountId !== null && h.accountId !== rec.pilot) rec.vessel.helm = { accountId: rec.pilot, craft: h.craft, controlPart: h.controlPart };
-  }
+  // (THE ACCOUNT AT A HELM IS THE ISLAND's SEAT AT IT, `Island.member(..).pilot` - one record. Until review 4's finding N4 the
+  // vessel kept a second, `helm.accountId`, which only a `helm` input stated and `helmRecord` kept from going stale: it left
+  // the vessel's state, src/sim/vessel/types.ts.)
 
   /**
    * THE HELM FOLLOWS LIFE (request contact-docking-16, the lead's decision on review 3's finding 6, O3): when the parts of a
@@ -4691,7 +4677,6 @@ export class IslandImpl implements Island {
     const v = rec.vessel;
     rec.pilot = null;
     this.passHelm(rec);
-    this.helmRecord(rec);
     if (rec.pilot === null && v.parts.length > 0) this.report.events.push({ type: 'helmChanged', ut: this.ut, vesselId: v.id, accountId: null, callsign: null, craftId: v.crafts[v.helm.craft]!.craftId });
   }
 

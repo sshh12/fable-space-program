@@ -78,7 +78,7 @@ function scramble(v: Vessel): number {
     l.holder[l.key] = typeof was === 'boolean' ? !was : (was as number) * 1.5 + 0.25;
     changed++;
   }
-  v.helm.accountId = v.helm.accountId === null ? 'somebody' : null;
+  // (The helm's account left the vessel's state with review 4's finding N4: who is at the helm is the island's.)
   v.sas.mode = v.sas.mode === 'prograde' ? 'stability' : 'prograde';
   v.sas.holdDir = v.sas.holdDir === null ? { x: 0.6, y: 0, z: 0.8 } : null;
   v.anchor = v.anchor === null ? { rFixed: { x: 1, y: 2, z: 3 }, qFixed: { x: 0, y: 0, z: 0, w: 1 } } : null;
