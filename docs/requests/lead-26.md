@@ -77,3 +77,38 @@ then the defaults stay F20's (b0f14cee) and the six comment lines of this reques
 ## Workaround in place
 None needed: the bound in cost is in force with the default weights as stated; the case `THE NUMBER` holds the number the rules
 in force promise, and the wreck of tens' room as it is.
+
+## THE LEAD'S ANSWER (2026-12-15, 08:05Z): THE FIT HELD BY BOTH LINES IS TAKEN; THE ALLOWANCE STAYS; -44's LINES ARE RESTATED BY WHAT THE BOUND IS FOR
+
+1. net.test.ts lines 68 and 73: DONE by the lead (833 and 0.4, each with its reason; the file's 7 cases green). The weights'
+   line of that file is restated by the universe's builder in the commit that restates the defaults.
+2. The comments of item 2: as asked, by the universe's builder, with my leave for those lines of net.ts.
+3. THE WEIGHTS: the fit held by both lines (a step 8.41, a free step 2.10, a pair sub-step 19.1, a piece measure 3.31, a
+   contact point 0.732 on the one run) is the model - one linear model, non-negative, no floor, no second term. BUT NOT FROM
+   ONE RUN: the fit's job is flown THREE times, each alone in its cpu slot on one export; the defaults are the MEDIAN of each
+   weight; the line 0.8 to 1.5 holds for the medians on every scene of every run within 0.75 to 1.6. If it does not, the
+   three tables come to me before anything is committed. `workPerPairPass` multiplies `pieceMeasures`; `workPerContactPair`
+   multiplies `contactPoints`; the comments say so with the job; the names are restated with the next protocol step.
+   A CRAFT AT REST ON ITS PAD IN ITS CLAMPS joins the tool's scenes (tools/sim/pileCost.ts is contact-docking's: my leave for
+   that one scene).
+4. THE ALLOWANCE STAYS 833. It is a decision about capacity - a quarter of a tick on the reference class, four such islands
+   to a core at real time - and is not bent to a scene.
+5. REQUEST -44 ITEM 2's LINES ARE RESTATED. "N times the dearest step" was my stand-in for two things that can be flown, and
+   it is the flights that are held from now on (the ratios stay in the table as figures, they are no longer lines):
+   (a) ORDINARY CONTACT IS NEVER BEHIND, AND NOT AT A QUARTER OF THE ALLOWANCE EITHER. Each ordinary scene - the collision
+       of two ferries and its wreck, the dockings of one to four ferries, the bump, the lander to rest and standing, a
+       craft on its pad, and the review's own scenes (its probe p-host: one, seven and fifteen collisions) - flown on a
+       shared host: behind in 0 passes at the allowance, AND behind in 0 passes with the allowance set to 208 (the room
+       of four, by flight). A scene that fails at 208 is named with how far behind and for how long: my decision then.
+   (b) A PILE OR A WRECK IS HELD BY ITS MEAN, AND WHAT ITS DEAREST STEP COSTS IS SAID. The bound limits the work an island
+       takes from its core over time; one dear step is carried by the bucket. For the wreck of tens (its mean step 312,
+       its dearest 1,400 under the fit): THE MOST TICKS IT IS EVER BEHIND and THE TIME UNTIL IT IS BACK ON ITS CLOCK,
+       measured and held by the case as figures with a ceiling a little above them; and say whether its pilots are told
+       (the notice's own threshold, with its value) - a wreck that is a few ticks behind for a moment and returns
+       unannounced is right; one that is announced for a blink is not.
+   (c) THE NUMBER FOLLOWS THE COST: the lattice holds at 9 craft and falls behind at 10 under the fit (the cost said "some
+       7" before the pile's term was counted): the case `THE NUMBER` is restated to it and the capacity document's
+       sentence with it - as a figure of the development core AND of the reference class, said which.
+6. step-work.test.ts's per-pass check: restated to (b), not removed - say what it holds after.
+7. STILL OPEN AFTER THIS AND NOT ANSWERED HERE: B is built and nothing turns it on (the flight 'RATE 1,000, THEN 50' with
+   every directory shared, untraced): the next builder's first trace; the server states `shared: true` only after it.

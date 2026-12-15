@@ -64,13 +64,15 @@ describe('UniverseRules: the default document', () => {
     expect([r.contact.fragmentMergeMass, r.contact.fragmentMergeDistance, r.contact.contactPairBudget]).toEqual([5000, 5, 8]);
     // The tolerance of a piece of debris in a lasting contact (request server-persistence-15): m, m/s.
     expect([r.contact.debrisOutcomePositionTolerance, r.contact.debrisOutcomeVelocityTolerance]).toEqual([0.25, 1]);
-    // The host's bound of an island's work (request universe-directory-36): work a tick of real time.
-    expect(r.contact.islandWorkPerTick).toBe(69);
+    // The host's bound of an island's work (requests universe-directory-36 and -49 C, lead-22): units of a microsecond of a step
+    // on the development core, a tick of real time - a quarter of a 120 Hz tick on the reference class.
+    expect(r.contact.islandWorkPerTick).toBe(833);
     // Its weights (request lead-22, protocol 11): units of a microsecond of a step on the development core - a step, a free vessel step, a probe sub-step, a pair sub-step, a pair in the contact regime, the pair pass's own work (0 until counted).
     expect([r.contact.workPerStep, r.contact.workPerFreeStep, r.contact.workPerProbeSubstep, r.contact.workPerPairSubstep, r.contact.workPerContactPair, r.contact.workPerPairPass]).toEqual([4.6, 1.8, 0, 19.3, 0, 0]);
     expect(Object.keys(r.contact)).toHaveLength(41);
-    // The lead of a change of rate on a shared clock (request lead-20, protocol 11): s of up-time.
-    expect(r.time.rateChangeLead).toBe(0.25);
+    // The lead of a change of rate on a shared clock (request lead-20, protocol 11): s of up-time - the news's way out at a
+    // 300 ms round trip (26 ticks) and a replica's draw-ahead (18 ticks), restated from 0.25 on 2026-12-15.
+    expect(r.time.rateChangeLead).toBe(0.4);
     // The sender's two (the structural loan's cap, the backlog rule's time): seconds.
     expect([r.limits.downstreamStructureBorrow, r.limits.downstreamOutcomeWait]).toEqual([6, 0.25]);
     expect([r.docking.hardDockOffset, r.docking.hardDockAngleDeg, r.docking.hardDockSpeed, r.docking.hardDockDwell]).toEqual([0.003, 0.1, 0.003, 0.5]);
