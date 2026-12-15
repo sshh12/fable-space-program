@@ -8,6 +8,26 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ### STATE OF BUILDER 8 (the lead's list of 2026-12-15: the camera's and the HUD's faults of mission-pictures review 1; this round builder 8 also holds the package flight-ui - src/camera, src/ui, src/input, labs/flight-ui, tests/*/flight-ui - by the lead's leave, for the items of that list)
 
+- 2026-12-15 20:06Z, BUILDER 8: THE ARMS FLOWN AGAIN ON THE FIXES - GREEN. Entry arm (qa-entry-day, PAGES OF
+  225304f0, which hold 39db30c9 and 592c892c; log b8-g5-law-entry-5c3332ad.log): seven stops at the default framing,
+  exit 0; THE HOLD ACTS: at peak heating and at peak g the panel kept "Central Pacific ... Entry point 5 224 km ·
+  039°" (the last good prediction, taken above the air) while the sim's raw readout said an atmosphere entry 12 Mm on,
+  the distance and bearing recomputed live (5 144 -> 5 151 km, 244 -> 248 deg); its AGE ROW WAS DROPPED (the panel had
+  five row slots, a tracked held readout has six): cured in aca6f72c (six slots; not re-flown). At the touchdown
+  (on land) "Altitude · radar · landed", 0.0 m, the heading one line (344 x 36 px). Splash and descent arms (PAGES OF
+  6934e7f2, which hold every fix; log b8-g6-law-splash-descent-14568ceb.log), exit 0. SHEETS, LOOKED AT (left today's
+  flight, pages of 32e4dea3; right the law): out/screens/app-integration-1/b8-sheet/b8-before-after-splash-01.png -
+  under the mains at +8 s both canopies, their lines and the capsule in the free area (153 m); at the splash +1 s the
+  canopies still up over the capsule on the water, in frame (186 m); at +33 s the capsule alone at 8 m, "ALTITUDE ·
+  RADAR · SPLASHED" ON ONE LINE (352 x 36 px: the plate grew), radar 0.0 m, no warp note; the two mains stand upright
+  at the frame's edges although the sim states both `cut` - the effects' drawing (request fleet-data-11 now says so).
+  b8-before-after-descent2-01.png - after 592c892c the rig stands 73 / 42 / 31 m off at 30 m / 10 m / contact (before
+  the fix 89 / 56 / 40): at 10 m and at contact the lander, its legs, its shadow and the dust its engine throws stand
+  in the free area above the speed bar (today's flight: the ground under it behind the navball, no dust in frame); AT
+  30 m THE LANDER IS SMALL near the top of the frame - the law's ground term takes the ground 30 m under it in at 84 %
+  (30 m is 3.75 of the lander's 8 m sizes; CHASE_GROUND_NEAR 3, FAR 6): the lead's to judge whether "a few craft
+  heights" should be fewer. UNIT ON THE EXPORT OF aca6f72c: 468 of 468.
+
 - 2026-12-15 19:11Z, BUILDER 8: THE IMAGE GATE COMPARED (never recorded; class gpu-shared, PAGES OF 03b4a27c, which
   hold every code commit of mine; actual dir out/screens/app-integration-1/b8-gate-37f4c637; log
   out/scratch/app-integration-1/logs/b8-g4-gate-37f4c637.log; boxes by out/scratch/lead/bbox.mjs). RULE SLIP: the

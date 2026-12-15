@@ -28,10 +28,12 @@ The game's own chase pictures of the whole mission through the menu (pages of 32
 1. Risers: a strap, not a bar - a width of the webbing's real size (centimetres; at least one pixel, never a glowing
    cylinder), the strap's own colour lit by the scene (dark under a dusk sky), not emissive and not brighter than
    the sky behind it at any distance; from the confluence up, the suspension lines as now.
-2. The canopy on the water: from the splash (the craft `splashed`, its chutes `full` or `reefed` - or cut, if the
-   simulation cuts them at the splash), the cloth deflates within a few seconds and lies on the water surface: no
-   canopy stands up out of the sea once its air is gone. Whether the module's state on the water should change (a cut
-   or a "collapsed" state the effects can draw from) is the simulation's to decide; the effects draw what it says.
+2. The canopy on the water: from the splash the cloth deflates within a few seconds and lies on the water surface: no
+   canopy stands up out of the sea once its air is gone. MEASURED (tests/browser/app/chaseLaw.spec.ts, arm splash,
+   qa-drogues, pages of 6934e7f2; out/screens/app-integration-1/b8-law/after-splash-splash+33s.png): 33 s after the
+   splash the simulation states BOTH chutes `cut` (inflation 0) and the craft `splashed` - and two canopies still
+   stand upright, round and full, at the frame's edges. So the state is there; what draws a cut chute as a standing
+   dome is the effects' (src/render/vfx/chutes.ts): a cut canopy on the water should collapse onto it.
 
 ## The camera's side (done here, for reference)
 
