@@ -20,6 +20,34 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F24 (2026-12-15): REQUEST -51 (ONE ANSWER TO "WHERE IS BOB"), THE WORK BOUND's WEIGHTS BY THE LEAD's SECOND ANSWER IN lead-26 (WHEN `heldSteps` IS COMMITTED), REQUEST -45 WAY (a), C5's RESULTS. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 10:08Z: THE CODE COMMIT IS d793d042 (items 1 and 3, request -52). ITS PROOFS RUNNING ON ITS EXPORT, one job at a
+  time: `bash out/scratch/universe-directory/f24/chain.sh D1 d793d042` (tests/universe, the golden flight, the gate with shared
+  hosts 1-1,000; f24/D1-chain.log, D1-*-summary.log). O2 (the overlay before the commit) was stopped unrun - the commit's own
+  suite replaces it. Requests -51, -45, -52 are marked resolved only by D1's results.**
+- **2026-12-15 ~09:58Z, ITEMS 1 AND 3 BUILT TOGETHER IN ONE CODE COMMIT (named in the line above), REQUEST -52 RESTATED;
+  ITEM 2 WAITS (`heldSteps` built in contact's tree, not committed at 09:52Z). A RULE SLIP OF MINE: one edit of
+  src/universe/universe.ts (the word `padWarm` added to its import of ./pads) was made by `sed -i`, not by the Edit tool; checked
+  by reading the line back, typechecked; every later edit by the Edit tool.**
+  ITEM 1, REQUEST -51 - the cure as in the line below (`seat.oneCraft`, `seat.pendingCraft`, `PilotRec.seatCraft`); its case
+  tests/universe/where-is-bob.test.ts.
+  ITEM 3, REQUEST -45 WAY (a) - BUILT (src/universe/pads.ts `warmFirst`, `bookWarming`, `padWarm`, `seatWarmed`,
+  `freeBooking`, `tellWarming`; timetable phase 'warming'; `QueueEntry.pad`; the effect `padWarm`; `UniverseDeps.warmsPads`;
+  `Universe.padWarm` and the port's 31st call `padWarm`, both sides of the mirror, the split mirror routing the effect to the
+  host of the outside; `HostOptions.warmPad`, asked once a pass at the start of `run`; switch `pad.warm`): on a directory that
+  states `warmsPads` a launch that gets a free pad BOOKS it (an interval of its own, no vessel), stays first in the queue, the
+  host is told the pad and asked at every pass; at its word the launch is seated on the booked interval and the craft built in
+  the same pass. WHAT A PILOT IS TOLD WHILE THE GROUND WARMS, WITH THE KINDS THAT EXIST: `spawnQueued` position 1, an estimate of
+  0 s, no reason (no `LaunchDelay` kind added); then `seatResult`. A cancel, the session's end, a refusal or a withdrawn pad
+  frees the booking; a host that never answers - seated at `pads.reservationHold`; a restored directory tells its host again.
+  The store's `padInterval` EVENT is not written for a booking (the contract's event, src/core/contracts/universe.ts, names a
+  seated interval's phases; the booking's state is its document; the event is written at the seat) - FOR THE LEAD: if the event
+  is to carry the booking, its `phase` needs 'warming' (the next protocol step's list). The server's builder 20's dated section
+  is in request -45 (what to state, what the host is told and when, what the shard does, the case). CASE
+  tests/universe/pad-warm.test.ts (4 + the twin), green under every port of the rig on the tree.
+  REQUEST -52 (contact's, against tests/universe/input-route.test.ts): RED ON b35f2623's EXPORT WITHOUT MY FILES (0b2e11a2's law:
+  Ann's levers naming Bob's ship are hers), green on 2803e142's; RESTATED - the refused input is Cy's, an account with no seat
+  in the island; Ann's levers naming 'beta' held as hers (latched in her seat on 'alpha', Bob's untouched, acknowledged).
+  BEFORE THE COMMIT: tests/universe on an overlay of c3f3338b with every file (f24/O2-summary.log) - its result in the next line.
 - **2026-12-15 09:40Z, ITEM 1 (REQUEST -51) - WHAT WAS LEFT ON TODAY's HEAD, FLOWN AT THE DIRECTORY's LEVEL; THE CURE BUILT IN THE
   TREE, NOT YET COMMITTED (its tests/universe on an overlay of b35f2623 running in the gate's line: f24/O1-summary.log).** THE
   PROBE (out/scratch/universe-directory/f24/p-where.test.ts): a directory, a SHARED host, the review's two-pilot pair (Ann's

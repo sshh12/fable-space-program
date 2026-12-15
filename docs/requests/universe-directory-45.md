@@ -45,3 +45,59 @@ its call sequence, and vertices computed on incomplete data are dropped when the
 ## Workaround in place
 
 6c12b057: the request waits for the surface; no long pass; a later seat (the lead's miss 2).
+
+## 2026-12-15, universe F24: WAY (a) AS THE LEAD APPROVED IT IS BUILT IN THE UNIVERSE - FOR THE SERVER's BUILDER 20 (what to state, what the host is told and when, what the shard does)
+
+COMMIT d793d042 (its proofs on its export - tests/universe, the golden flight, the island gate - in the universe's hand-off,
+section F24's STATE, when they are in; until then build on it knowing they are not).
+
+THE RULE (src/universe/pads.ts, its comment above `warmFirst`; switch `pad.warm`): A PAD's RESERVATION IS AN INTERVAL OF ITS
+OWN, BOOKED BEFORE THE SEAT. On a directory that states it, a launch that gets a free pad (a `spawn`, or a waiting request when a
+pad frees) BOOKS that pad - an interval of the pad's timetable, phase 'warming', no vessel, the account's - and stays FIRST IN
+THE RULES' OWN QUEUE, served by that pad (`QueueEntry.pad`), until the host says the ground under the pad is warm. Then the
+craft is built and seated on THAT interval (it becomes the seat's, its hold counted from the seat) and the session is answered
+`seatResult` as any served request is. Nothing changes where it is not stated (a `LocalSession`; every rig of the suites).
+
+WHAT THE SERVER STATES (both, or neither):
+1. THE DIRECTORY: `UniverseDeps.warmsPads: true` (new; with `shared: true`), and the same in the deps of `restoreUniverse`.
+2. THE SHARD's HOST: `HostOptions.warmPad(pad): boolean` (new; `pad` = `{ siteId, padId, bodyId, latitude, longitude, altitude }`,
+   radians and metres as `PadRec`). It is asked once a pass, at the start of `UniverseHost.run` before any island flies, for every
+   pad the host was told of and has not yet seen warm.
+
+WHAT THE HOST IS TOLD, AND AT WHICH STEP:
+- THE BOOKING, in the same call as the spawn (or the pad's freeing): the spawn is answered `{ state: 'queued', position: 1,
+  etaSeconds: 0, reason: null }`, the effect `spawnQueued` says the same to the session, the pad shows 'reserved' on the pad
+  screen (`padStates`), and the effects of the call hold `{ kind: 'padWarm', siteId, padId, bodyId, latitude, longitude,
+  altitude }` - carried out by the host in the settle that follows (it keeps the pad; told to the listener as `effect`). In a
+  split mirror the effect goes to the host of the outside (the host that opens the seat's island).
+- EVERY PASS: `warmPad(pad)`; while it answers false nothing else happens (no row, no island, the request waits first in the
+  queue). WHEN IT ANSWERS TRUE the host calls the directory: `padWarm('site/pad')` (a member of the port: `DIRECTORY_PORT_CALLS`,
+  both sides of the mirror) - the directory seats the launch on the booked interval in that call (`seatResult` ok, the `seat`
+  effect, `islandOpen`), and the host's settle right after it asks `materialise(rec)` for the new row and builds the island:
+  THE CRAFT IS BUILT ON A WARM SURFACE, in the same pass as the word, before the islands fly.
+- A CANCEL (`spawnCancel`), THE SESSION's END, a refusal of the rules or a withdrawn pad: the booking goes (the pad free, its
+  request refused or waiting for another pad); the host is not told - it asks `warmPad` until it answers true and `padWarm` then
+  answers false (nothing to seat). The warm surface stays to the terrain's own rule (the collision memo's eviction), as you wrote.
+- A HOST THAT NEVER ANSWERS (gone, or warming nothing) holds nothing for ever: at `pads.reservationHold` (90 s) from the booking
+  the launch is seated on it as the ground stands.
+- A RESTART: the booking and the waiting request are in the store (the interval's and the queue's documents); the restored
+  directory tells its host every such pad again (`padWarm` effects, `pads.tellWarming`): the restored host asks again. (The
+  store's `padInterval` EVENT is not written for a booking before its seat: the contract's event names a seated interval's
+  phases; it is written at the seat. Its state is the interval's document.)
+
+WHAT THE SHARD DOES WITH IT: `warmPad` warms A SLICE of the collision surface under the pad at each call - what 6c12b057's wait
+does today (1,024 vertices, about 4.5 ms, some 16 slices) - and answers true when the last slice is in. THE REQUEST NO LONGER
+WAITS IN THE SHARD: the directory holds it (first in the queue), so 6c12b057's wait goes, and `materialise` finds the surface
+warm (`warmStartSurface` over a warm memo).
+
+WHAT A PILOT IS TOLD WHILE THE GROUND WARMS: `spawnQueued` position 1, an estimate of 0 s, no reason - the pad is hers now; the
+contract's `LaunchDelay.kind` has no kind for "the ground is being prepared" and none is added (the lead's list for the next
+protocol step). Then `seatResult` at the word, some 0.8 to 1.2 s later by your measure of 6c12b057.
+
+THE UNIVERSE's CASE: tests/universe/pad-warm.test.ts (Ka Lae lc-1, a real Meridian built by `materialise`; the host's
+`warmPad` answering warm at its Nth call): booked, not seated, the host asked once a pass, seated at the word and only then
+built; a cancel frees the booking; a host that never answers - seated at the hold's end; a directory restored while the ground
+warms - booking and request back, the new host asked again, seated at its word. Under every port of the rig (direct, mirror,
+mirror-split, mirror-verify). YOUR CASE, as you wrote it: the unit rig, five pilots flying and a sixth spawning on a cold pad -
+the spawn answered queued at once (position 1, 0 s); the surface warmed a slice a pass; `seatResult` in the pass of the last
+slice; the craft built on a warm surface in a pass under 10 ms; the longest pass of the run under 10 ms.
