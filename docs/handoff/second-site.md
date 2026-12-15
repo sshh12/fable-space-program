@@ -6,11 +6,16 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 
 ## STATE OF BUILDER 4 (round terrain-sea 4, from 2026-12-15 05:15Z; read first, the first lines are always true)
 
-- NOW (06:45Z): COMMITTED f5baee34 = item 1's cure + item 3 (whitecaps' roller, swell against rock, the sea clock in
-  the sequences), ocean unit 184 of 184 with boundaries, NOT YET FLOWN. QUEUED, one after the other
-  (`bash out/scratch/second-site/b4/chain.sh f5baee34 dd5e7a3a` after k1c; logs `logs/b4-k*.log`, `logs/b4-chain.log`):
-  k1c (gpu-quiet, near scenes: B dd5e7a3a | X 111db274 = B with the cure alone | Y f5baee34: the cure's effect and item
-  3's cost), k2 (gpu: the splashdown 254be65b's ocean | f5baee34 at +0.2/+1/+3/+6/+10 s -> `out/screens/second-site/
+- NOW (07:00Z): COMMITTED 5964fe17 = THE CURE THAT HOLDS IN VARIANT C (the three measure views out of the drawn
+  pipeline; a measuring pipeline made on the first setDebugView of one of them, busy until it exists) on top of
+  f5baee34 (item 3). NOT YET FLOWN: job k1d (gpu-quiet, near scenes: B dd5e7a3a | C 44606d7f | Z 5964fe17 = item 3's
+  cost on the cured pass) queued after the chain below (`b4/k1d.sh`, `logs/b4-k1d-cure2.log`).
+- JOB b4-k1c (gpu-quiet, 06:40-06:47Z, `logs/b4-k1c-cure.log`), near pass p50 splashdown | coast: B dd5e7a3a 1.027 |
+  1.364; X 111db274 (the three views taken early, where their inputs are at hand: f5baee34's first cure, alone) 1.082 |
+  1.390; Y f5baee34 (that + item 3) 1.106 | 1.428. THE EARLY CAPTURE DID NOT CURE IT (not liveness at the end: the
+  code's presence), hence 5964fe17.
+- QUEUED, one after the other (`bash out/scratch/second-site/b4/chain.sh f5baee34 dd5e7a3a`; logs `logs/b4-k*.log`,
+  `logs/b4-chain.log`; f5baee34's pictures are 5964fe17's - the cure changes no picture): k2 (gpu: the splashdown 254be65b's ocean | f5baee34 at +0.2/+1/+3/+6/+10 s -> `out/screens/second-site/
   b4-splash-{before,after}/`; B20 on f5baee34 -> `b3-b20-f5baee34/`), k3 (gpu-shared: exact + pops on f5baee34), k4 / k5
   (gpu: the foam pictures and three 10 s sequences, after f5baee34 | before = f5baee34 with surfaceWgsl.ts and
   foamMap.ts as in dd5e7a3a -> `out/screens/second-site/b4-foam-<sha8>/`; sheets by `b4/sheets.py` and b3's `sheets.py`).
