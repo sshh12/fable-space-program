@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 712e5a2d; a first cut in 0ef42855 capped by the cabin's mean light and did not bind)
 From: picture-stability (the render core's round 5, 2026-12-15; docs/handoff/picture-stability.md, ROUND 5, item 1), by the lead's list
 Owner path: src/render/cockpit (the displays' emission: shaders.ts, the brightness of the MFDs, the navball, the caution lamps' faces) and data/defs/visuals/cockpits/kestrel.json (`lighting.displayLuminance`, `displayMinBrightness`, `displayFullAmbient`)
 Blocking: no
@@ -51,3 +51,31 @@ panel's white card at the seat of sweep-cockpit-leo before and after.
 MUST NOT CHANGE: the cabin at night (the displays and floods as the night checkpoints and the night key show them),
 the core's meter (rule 9 is the core's and stays), anything outside the cabin. The checkpoints sweep-cockpit-leo and
 sweep-app-cockpit move by design: the lead re-records them after a look.
+
+## Resolution (cockpit, 2026-12-15; commit 712e5a2d)
+
+- A SCREEN (DISPLAY_WGSL): brightness = clamp(min(the ambient sensor's sqrt(E_cabin / displayFullAmbient), 0.9 E_panel /
+  pi / displayLuminance), displayMinBrightness, 1), E_panel the light on the screen's face - the cabin probe's bounce
+  irradiance about its normal and the sun on it. The whole image by one factor: a page's colours keep their ratios.
+- A LAMP's CAP AND A READOUT's SEGMENTS (the interior shader; the control's `prevOffset.w` = 1; a flood's light is
+  whole): what they show (a cap: its plate, `LEGEND_PLATE` of the stated luminance) at most 0.9 E / pi, E the point's
+  own irradiance, at least `INSTRUMENT_DIM_FLOOR` 0.25 of the stated luminance.
+- The night floor stays (`displayMinBrightness` 0.06 for the screens, 0.25 for the instruments): a cabin under its
+  floods' standby light had its screens at that floor already; with the floods at full (the lights command) the
+  ambient sensor's square root asked for about 0.1 and the screens now stand at the floor, 0.06 (still over the white
+  card there: the floor is what the eye adapts to). The cabin probe and the ambient pass keep the cabin-wide
+  brightness for what the screens throw into the cabin. The core's meter is not touched.
+- THE FIGURES at sweep-cockpit-leo's page and view (tests/browser/cockpit/windows.spec.ts "cockpit-25", the HDR
+  target / exposure, cd/m^2, p50 / p90 / p99 by the request's boxes; out/screens/cockpit/windows/runB2-c3/
+  cockpit25.json and cockpit25-sweep-cockpit-leo.png):
+  | | the attitude display (MFD 1) | MFD 2 | MFD 3 | the console face |
+  |---|---|---|---|---|
+  | before (the request, pages of 414353e7, EV 4.39) | 28 / 75 / 118 | - / - / 81 | - / 70 / 128 | 3.5 |
+  | the first cut (0ef42855, run B, EV 4.28) | 27.6 / 75.3 / 133.9 | 0.5 / 21.6 / 89.9 | 2.5 / 28.3 / 116.6 | 3.3 |
+  | resolved (712e5a2d, run B2 on pages of 4197570f, EV 3.54) | 4.4 / 9.6 / 15.5 | 0.2 / 2.5 / 9.4 | 1.9 / 4.4 / 12.8 | 3.3 |
+  The white card on that face: the face is the layout's `panel` paint (albedo 0.085), so its 3.3 cd/m^2 is about 122
+  lux and a white card there 0.9 x 122 / pi = about 35 cd/m^2 (the request's estimate, 6, took the `structure`
+  paint's 0.5). Every screen's p99 now stands under it (15.5, 9.4, 12.8); before, 118 to 134. The cabin's exposure
+  moves with it (EV 4.28 -> 3.54: rule 9's brightest tenth no longer holds the screens).
+- MOVED BY DESIGN, as the request said: sweep-cockpit-leo and sweep-app-cockpit (the cockpit's round moves
+  lunar-surface-cockpit and four views of the cabin through its window too: the hand-off's ROUND STATE).

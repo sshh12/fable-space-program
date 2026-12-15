@@ -2,8 +2,16 @@
 
 ## ROUND STATE (round of 2026-12-15, after the mission critic's faults 1 and 6; the lead's list: item 1 the windows, item 2 the panel)
 
-- NOW (19:11Z): C3 COMMITTED (712e5a2d), its unit suite on its export 29 files, 380 passed; run B2, the gate on its
-  pages and the cost are in the GPU's line, in that order. C3 (cockpit-25 by the panel's own light, the lit caps'
+- NOW (19:27Z): RUN B2 FLOWN ON C3 (pages of 4197570f, 9 passed in 6.9 min): THE JUDGE's SHEET IS
+  out/screens/cockpit/windows/runB2-c3/sheet-two-exposures.png (chase | the game's one exposure on those pages | the
+  two exposures with stand-ins; eight moments) and runB2-c3/sheet-layers.png. Pane centres, game | after: the
+  mission's orbit 132 / 153 | 8 / 8 (black space, a faint image of the cabin); the Earth in the windows 179 / 141 |
+  81 / 59; rolled 135 234 / 118 | 179 / 73; NIGHT (the stated -6) 2 / 2 | 9 / 8 - STARS in the windows over the
+  cabin's own light (cabin EV 2.76); the pad's port 196 | 88; the Moon's forward panes 7 | 7 (sky), its side window
+  220 | 108; the entry 165 / 169 | 47 / 49. Request cockpit-25 RESOLVED in it (the request's resolution: the
+  attitude display's p99 134 -> 15.5 cd/m^2 against a white card of about 35 on the face). The gate on C3's pages and
+  the cost are in the GPU's line.
+- (19:11Z) C3 COMMITTED (712e5a2d), its unit suite on its export 29 files, 380 passed. C3 (cockpit-25 by the panel's own light, the lit caps'
   lettering bolder, the coating 0.15, the night's stated stand-in; checked
   before it: typecheck, the package's unit suite on the working tree, its shaders loaded on the working tree). Queued
   after it, in this order: its unit suite on its export, run B2 (every moment on its pages: the judge's final sheet,
