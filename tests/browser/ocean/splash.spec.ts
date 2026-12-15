@@ -2,7 +2,7 @@
  * The water's answer to a vessel entering it (request vfx-9): at a 'splash' event of the snapshot the surface
  * itself moves (the cavity and its rebound at the centre, ring waves running out) and a foam patch spreads and
  * ages, in the ocean's own displacement and foam. A time sequence in the ocean lab (the capsule-sized float of the
- * `splash` preset, a 'splash' event at 7.8 m/s): reviewed screenshots `splash-impact-<t>` at +0.2, +1, +3 and
+ * `splash` preset, a 'splash' event at 7.8 m/s): reviewed screenshots `splash-impact-<t>` at +0.2, +1, +3, +6 and
  * +10 s, and the displaced surface read back: the cavity at the centre at +0.2 s, the ring waves outside the hull
  * at +1 s and +3 s, nothing left of them where they have not arrived.
  */
@@ -85,6 +85,8 @@ test('splash: cavity, ring waves and a foam patch at the impact, as a time seque
     ['0.2s', 0.2],
     ['1s', 1],
     ['3s', 3],
+    // (+6 s: the lead's sheet of the impact's foam, before | after - pictured and measured, nothing asserted there.)
+    ['6s', 6],
     ['10s', 10],
   ] as const) {
     await page.waitForFunction((at) => window.__ocean!.app.snapshot().ut >= at, t0 + t, { timeout: 120_000 });
