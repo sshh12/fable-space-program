@@ -1100,6 +1100,11 @@ export interface LaunchPanelView {
   none: boolean;
   /** How to pick one, under the title: 'buttons' (the offered bodies), 'map' (a click on a body there), or null. */
   hint: 'buttons' | 'map' | null;
+  /**
+   * The target's launch rows (relative inclination, plane crossing, launch azimuth) are shown where the readouts
+   * state them - never for a target that is the body underfoot (there is no plane of it to launch into).
+   */
+  rows: boolean;
 }
 
 export function launchPanelView(s: SimSnapshot, defs: DefLibrary, canPick: boolean): LaunchPanelView | null {
@@ -1118,6 +1123,7 @@ export function launchPanelView(s: SimSnapshot, defs: DefLibrary, canPick: boole
     name: !none && chip === null ? (targetNameOf(s) ?? null) : null,
     none,
     hint: !none ? null : offered.length > 0 ? 'buttons' : canPick ? 'map' : null,
+    rows: !underfoot,
   };
 }
 

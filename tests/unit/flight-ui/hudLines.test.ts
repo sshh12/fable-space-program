@@ -87,7 +87,7 @@ describe('the launch panel names a target one can launch to from here', () => {
     const s = scene('lunarSurface', 'moon');
     expect(s.vessels.find((v) => v.id === s.activeVesselId)?.bodyId).toBe('moon');
     const p = launchPanelView(s, defs, true)!;
-    expect(p).toMatchObject({ none: true, name: null, chip: null, hint: 'map', offered: [] });
+    expect(p).toMatchObject({ none: true, name: null, chip: null, hint: 'map', offered: [], rows: false });
   });
 
   it('on the Moon with the Earth targeted (picked in the map): the Earth is named', () => {
@@ -101,7 +101,7 @@ describe('the launch panel names a target one can launch to from here', () => {
   it('on the pad: the Moon offered; targeted, its chip lit; not targeted, "No target" with the buttons', () => {
     const lit = launchPanelView(scene('pad', 'moon'), defs, true)!;
     expect(lit.offered).toContain('moon');
-    expect(lit).toMatchObject({ chip: 'moon', name: null, none: false, hint: null });
+    expect(lit).toMatchObject({ chip: 'moon', name: null, none: false, hint: null, rows: true });
     expect(launchPanelView(scene('pad', null), defs, true)).toMatchObject({ chip: null, name: null, none: true, hint: 'buttons' });
     // Without the commands to set a target, nothing is offered and there is nothing to show.
     expect(launchPanelView(scene('pad', null), defs, false)).toBeNull();

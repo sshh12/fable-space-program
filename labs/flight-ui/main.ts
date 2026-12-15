@@ -600,7 +600,9 @@ async function boot(): Promise<void> {
       const nb = s.readouts.nodeBurn;
       const mag = Math.max(0, left);
       const dir = nb.dvRemainingMag > 0 ? v3.scale(nb.dvRemaining, 1 / nb.dvRemainingMag) : v3.unitX();
-      s = { ...s, readouts: { ...s.readouts, nodeBurn: { ...nb, dvRemaining: v3.scale(dir, mag), dvRemainingMag: mag, timeToBurnStart: nb.burnTime === null ? null : -since, timeToNode: -since } } };
+      // (The burn time goes with what remains, at the same acceleration.)
+      const burnTime = nb.burnTime === null ? null : nb.dvRemainingMag > 0 ? (nb.burnTime * mag) / nb.dvRemainingMag : 0;
+      s = { ...s, readouts: { ...s.readouts, nodeBurn: { ...nb, dvRemaining: v3.scale(dir, mag), dvRemainingMag: mag, burnTime, timeToBurnStart: burnTime === null ? null : -since, timeToNode: -since } } };
     }
     if (params.get('failed') === '1' || late.failed) {
       // A burn-through: the shield's ablator gone, the skin past its limit, the crew lost, at the height shown.

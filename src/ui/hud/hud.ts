@@ -1199,9 +1199,10 @@ export function createHud(opts: HudOptions): HudImpl {
     padNameShow.set(launch !== null && launch.name !== null);
     padHintShow.set(launch !== null && launch.hint !== null);
     if (launch?.hint) padHintText.set(LAUNCH_HINT[launch.hint]);
-    relIncShow.set(r.targetRelativeInclination !== null);
-    crossShow.set(r.launchWindow !== null);
-    azShow.set(r.launchWindow !== null);
+    const launchRows = launch !== null && launch.rows;
+    relIncShow.set(launchRows && r.targetRelativeInclination !== null);
+    crossShow.set(launchRows && r.launchWindow !== null);
+    azShow.set(launchRows && r.launchWindow !== null);
     for (const [id, b] of targetButtons) b.on.set(launch !== null && launch.chip === id);
     nodeShow.set(nb !== null);
     // (The pulse of the last ten seconds before the start: describeNodeBurn's `imminent`.)

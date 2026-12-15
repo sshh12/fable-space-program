@@ -53,9 +53,11 @@ test.describe('item 2: the two lines', () => {
     await saveScreenshot(page, SHOTS, 'hud-2b-lunar-touchdown-launch');
     console.log(`[hud-lines] hud-2b-lunar-touchdown-launch: the launch panel reads "${pad}"`);
     expect(await shown(page, '.hud:not(.hud-warm) .pad')).toBe(true);
-    expect(pad).toContain('No target');
+    // (innerText carries the plates' uppercase.)
+    expect(pad).toMatch(/no target/i);
     expect(pad).not.toMatch(/Launch\s*Moon/i);
-    expect(pad).toContain('map');
+    expect(pad).toMatch(/in the map/i);
+    expect(pad, 'no launch rows for the body underfoot').not.toMatch(/inclination|plane crossing|azimuth/i);
   });
 });
 
