@@ -20,6 +20,24 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F26 (2026-12-15): INDEPENDENT REVIEW 3 (docs/qa/v2/universe-directory.review-3.md, NOT READY, thirteen findings) BY THE LEAD's RULINGS, REQUEST -55. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 17:13Z, THE FIRST CODE COMMIT IS 58e5730c; ITS PROOFS ARE RUNNING ON ITS EXPORT, NOT IN YET.** Made with its suite green
+  on HEAD d60dea0d + exactly its files (f26/P5: typecheck OK, boundaries 93/93, tests/universe 1,005 passed, 3 skipped, 0 red).
+  It holds F1, F2 (directory half), F3, F4 (path 2), F5 (a)(c), F6 (a)-(d), F7, F9, F10, F11 (unlink, cooldowns, heard), F13 (a):
+  22 new switches (the commit message says 26: a slip of the count), each with its case and twin; what each cure says and where
+  the code said otherwise: request -55's dated section of F26. THE RED BEFORE of F5, F6, F9, F10, F11 (P2/P4-red-files.log, on
+  2c2cef30): F5 (a) "Vic's clock moved by a stranger's request she has not answered, ticks: expected 207359760 to be less than
+  120"; F5 (c) "Bob's attach to his own parked ship: expected { ... } to match object { ok: true, clockId: 'live' }" and "what Ann
+  is told with her seat: expected [] to include 'You are seated 24.0 hours ...'"; F6 (a) "the REJOIN key of bob after one rate
+  request: expected null"; F6 (b) "Bob's clock after he parted: expected 'c5' not to be 'c5'"; F6 (c) "what Ann is told: expected
+  [ Array(1) ] to include 'Why: ...'"; F6 (d) GREEN on 2c2cef30 (the review observed it; now a stated rule, `merge.oneClock`); F9
+  "the second `hostGone` gives the island a new epoch: expected 2 to be greater than 2"; F10 "who is told Ann left the live clock:
+  expected [ 'bob', 'p0', 'p1', 'p10', ...(27) ] to deeply equal [ 'bob', 'p7' ]"; F11 "expected [ '{"ok":true}' ] to deeply
+  equal", "cooldown keys after their time: expected [ 'link:b0', ...(12) ]", "an entry for the closed island: expected true".
+  RUNNING: `bash out/scratch/universe-directory/f26/chain.sh C1 58e5730c p12` (tests/universe; the golden flight; the island gate
+  with shared hosts 1-1,000; the restore lane 501-750, 751-1,000; then the F12 probe on the export; f26/C1-chain.log).
+  NOT DONE: F4's island lane with dock, undock and pads; -51 path 1; F5 (d) and the minute's threshold (protocol 12); F8; F9's
+  watch of an unreported island (protocol 12); F11's tombstones, removed ids, meets; F12's table (its probe runs last in C1);
+  F13 (b); lead-26's two measures.
 - **2026-12-15 16:56Z, THE FIRST CODE COMMIT IS BEING MADE READY (NOTHING OF CODE COMMITTED YET).** In the working tree (src/universe,
   tests/universe), each with its law of -55, its case and its twin switch: F13 (a) (tests/universe/mutation.test.ts scans server/,
   deploy/, bots/, tools/), F1 (`U6.readFirst`, `U8.padRejoin`, `U8.sameTick`, `U8.ownRejoin`), F2 (`limits.slowFree`, `limits.climb`;
