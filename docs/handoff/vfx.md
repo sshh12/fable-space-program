@@ -1,5 +1,16 @@
 # Hand-off: vfx
 
+## STATE OF THE ROUND (2026-12-15; read first, the first lines are always true)
+
+- NOW (05:44Z): round started (builder of the package after a month without one; requests vfx-15 then vfx-14, nothing
+  else). Read: PACKAGE_RULES, vfx-15 with the lead's answer, vfx-14, this file's head and sections 8 and 10, STATUS
+  1-14, the vehicle package's nozzleHeat.ts and its clock in vesselFeature.ts. No code changed yet; my paths clean.
+- ITEM 1 (vfx-15, a plume only while the simulation applies its force): designing. Per vessel the snapshot already
+  says it: `VesselSnapshot.translationMode === 'rails'` (src/sim/view/host.ts: an island member in 'rails' or 'armed',
+  a far object on its conic) - no request needed.
+- ITEM 2 (vfx-14, the crown reads as flame): not started.
+- PICTURES FOR THE LEAD: none yet.
+
 Visual effects as one `RenderFeature`: engine plumes (ray-marched analytic jets with shock cells), exhaust
 trails and contrails, launch-pad smoke and steam (advected grid), GPU particles (dust, ice, gas, sparks,
 debris, spray), dust sheets on airless ground, the reentry shock layer, wake and trail, fireballs with
