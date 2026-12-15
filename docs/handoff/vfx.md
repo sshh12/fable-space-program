@@ -2,6 +2,17 @@
 
 ## STATE OF ROUND 2 (2026-12-15; read first, the first lines are always true)
 
+- (13:53Z) REQUEST vfx-17 IS IN COMMIT eedb945c (for the core's round 8: the night lift-off's before | after on it) - the
+  plume's hint says it lights the scene (EmitterHint.lights -> addEmissiveHint's fifth argument) and tells its region
+  (the flame's box, volumes.ts cylinderRegion through boxRegion); the steam's hint tells NEITHER - the lead's message
+  said "the steam's hint its region too", but vfx-17's own words are that the meter measures the drawing in the region
+  of the LARGEST told hint that has one, so a steam region (the cloud covers more than the flame) would have the steam
+  measured as the emitter: I followed the request; the lead's word changes it in one line. NOT FLOWN by me (TS only:
+  typecheck, unit 165/165 with hintRegion.test.ts). ITEM 3 COMMITTED (0421518e: the sheath's streaks on a glow - what
+  drew the mottle named in the commit); ITEM 2 COMMITTED in eedb945c (the spray's ratio view the spray's alone). BOTH
+  LOADED before the commit on WIP e2b1b3a6 (start.spec, every pipeline). QUEUED 13:53Z: job vfx-r2-j23 (class gpu,
+  `bash out/scratch/vfx/j23.sh eedb945c a793cf81`, log out/scratch/vfx/logs/r2-j23.log): the crown's measure before |
+  after, the entry by night and day before | after with twelve frames. Pages of eedb945c HOLD 354ae770 (the curve "10b").
 - (13:47Z) ITEM 1 WHOLE. THE LOOK FLOWN (job vfx-r2-look, class gpu, 13:43-13:45Z, log out/scratch/vfx/logs/r2-look.log;
   tests/browser/vfx/b11look.spec.ts, the vfx lab's pad by day at 1280 x 720, the game's loop): BEFORE = a793cf81 with
   the effects of the round's start 85178894 (object 592e4fb6), AFTER = a793cf81. ON PAGES THAT DO NOT HOLD 354ae770 (the
