@@ -1,7 +1,7 @@
 # server-persistence: hand-off (RUNNING STATE; builder 22 of several; a successor continues from the list below, then section 6)
 
 **STATE OF BUILDER 22 (2026-12-15 from 17:15Z machine time; builder 21's lines below stand where these do not say otherwise).
-THE NEWEST LINE, 20:22Z, AT MY STOP: NOTHING OF MINE RUNS - the queued five, image and seeds STOPPED BY ME by their ids before
+THE NEWEST LINE, 20:21Z, AT MY STOP: NOTHING OF MINE RUNS - the queued five, image and seeds STOPPED BY ME by their ids before
 they started (13 min waiting for the stack slot behind two gpu-quiet tickets; rule 9: no background process of mine left).
 THE TREE IS CLEAN OF MY HUNKS. THE DISK 408 GB free. HEAD's unit suite as I found it but better: the same 3 wreckStream reds
 (the client's to restate), the platform's three files on the shared temp fixture (red on plain HEAD too). THE NEXT JOBS, IN
