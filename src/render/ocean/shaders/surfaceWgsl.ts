@@ -109,6 +109,10 @@ const OCEAN_ROLLER_SEEN_M = vec2f(0.5, 2.0);
 const OCEAN_WALL_BAND_M = 6.0;
 const OCEAN_WALL_THICK_M = 1.5;
 const OCEAN_WALL_CARRY_M = 0.1;
+// ROCK AT THE WATERLINE (round terrain-sea 5): the probes stand this high (m) over the sea, and only water shallower than
+// this (m) looks for a face (the open sea never does).
+const OCEAN_WALL_PROBE_UP_M = 0.6;
+const OCEAN_WALL_DEPTH_M = 12.0;
 // THE FOAM OF AN IMPACT (round terrain-sea 5, the lead's law for a splashdown: a dense patch of aerated water some hull
 // diameters across, white where it is thick, its edge breaking into lace with holes, spreading and thinning over about
 // ten seconds, still lace at +6 s). R is the hull's radius at the waterline (vessels.ts waterlineRadius):
@@ -203,10 +207,10 @@ fn oceanDepthBelow(posRel: vec3f, up: vec3f, guess: f32, fallback: f32) -> f32 {
   return mix(tAbove, tBelow, saturate(gapAbove / max(gapAbove - gapBelow, 1e-4)));
 }
 
-/// Slope of the bed's SHAPE at pixel 'px' (rise over run; 'up' the unit up, ROOT): the plane through the seabed seen
-/// there and at its neighbours in the depth copy, as oceanBedPlaneDepth takes it. 0 where the neighbours say nothing
-/// (the frame's edge, a depth step, no bed): read as level ground.
-fn oceanBedSlope(px: vec2i, up: vec3f) -> f32 {
+/// The bed's SHAPE at pixel 'px' ('up' the unit up, ROOT): the plane through the seabed seen there and at its neighbours
+/// in the depth copy, as oceanBedPlaneDepth takes it - xyz its upward unit normal, w 1; (up, 0) where the neighbours say
+/// nothing (the frame's edge, a depth step, no bed): read as level ground.
+fn oceanBedNormal(px: vec2i, up: vec3f) -> vec4f {
   let dim = vec2i(textureDimensions(sceneDepthOpaqueTex));
   let size = vec2f(dim);
   let d0 = textureLoad(sceneDepthOpaqueTex, px, 0);
@@ -214,15 +218,15 @@ fn oceanBedSlope(px: vec2i, up: vec3f) -> f32 {
   let qy = vec2i(px.x, select(px.y + 1, px.y - 1, px.y + 1 >= dim.y));
   let dx = textureLoad(sceneDepthOpaqueTex, qx, 0);
   let dy = textureLoad(sceneDepthOpaqueTex, qy, 0);
-  if (d0 <= 0.0 || dx <= 0.0 || dy <= 0.0) { return 0.0; }
+  if (d0 <= 0.0 || dx <= 0.0 || dy <= 0.0) { return vec4f(up, 0.0); }
   let hit = positionFromDepth((vec2f(px) + 0.5) / size, d0);
   let ea = positionFromDepth((vec2f(qx) + 0.5) / size, dx) - hit;
   let eb = positionFromDepth((vec2f(qy) + 0.5) / size, dy) - hit;
   let g = cross(ea, eb);
   let gl = length(g);
-  if (gl <= 1e-12 || max(length(ea), length(eb)) >= 0.2 * length(hit)) { return 0.0; }
-  let c = abs(dot(g / gl, up));
-  return sqrt(max(1.0 - c * c, 0.0)) / max(c, 0.05);
+  if (gl <= 1e-12 || max(length(ea), length(eb)) >= 0.2 * length(hit)) { return vec4f(up, 0.0); }
+  let n = g / gl;
+  return vec4f(select(-n, n, dot(n, up) >= 0.0), 1.0);
 }
 
 /// A hash in [0, 1) of the lattice point 'i', the lattice wrapped every 'period' cells.
@@ -1003,19 +1007,47 @@ struct FsOut {
   // OCEAN_WALL_CARRY_M that the face lets it carry, its thick white only within OCEAN_WALL_THICK_M of the rock, the lace
   // it leaves carried off the rock by the backwash, in stretches along the face. The way is the ray's: the band is
   // drawn on the side of a face the eye looks at (the side it can see). Not over a shallow bed: that is the surf's.
+  // ROUND TERRAIN-SEA 5 (the lead: still no white at Madrakah's cliff foot from 600 m or 2 km; job b5-w1's mask of where
+  // the rule fired): it fired in a strip from 100 m and nowhere from 600 m or 2 km - the face it sought was the bed UNDER
+  // the water, and under Madrakah's cliff the bed slopes gently from the toe (the steep face stands OVER the water); and
+  // from far its band was a pixel or less, which a pixel's centre seldom fell in. NOW ALSO ROCK AT THE WATERLINE: where
+  // the depth copy holds rock at a point OCEAN_WALL_PROBE_UP_M over the sea a short way shoreward (up the bed's slope) -
+  // probes at 1.5, 3 and 6 m, or at a half, one and two of the pixel's footprints where that is wider - the swell meets a
+  // face there, wallX the way to it; in water under OCEAN_WALL_DEPTH_M only. FROM FAR THE BAND FADES TO ITS MEAN, as the
+  // roller does: it is taken from the near edge of the pixel's footprint along the view, and where that footprint is
+  // wider than the band the band covers band / footprint of the pixel next to the rock (wallCover).
   var wall = 0.0;
   var wallX = OCEAN_DEEP;
-  if (seabedPix && detail > 0.0 && foamOn && seaDepth > 0.75 * oceanU.surf.x) {
-    let down = -dot(posRel, upR) / max(dist, 1e-6);
-    wallX = max(column + in.height, 0.0) * sqrt(max(1.0 - down * down, 0.0)) / max(down, 1e-3);
-  }
-  let surfHere = (seaDepth < oceanU.surf.x || wallX < OCEAN_WALL_BAND_M) && detail > 0.0 && foamOn;
   var bedSlope = 0.0;
-  if (surfHere) {
-    bedSlope = oceanBedSlope(vec2i(pix), upR);
-    wall = (1.0 - smoothstep(0.3 * OCEAN_WALL_BAND_M, OCEAN_WALL_BAND_M, wallX)) * smoothstep(1.0, 2.5, bedSlope) * smoothstep(0.75 * oceanU.surf.x, oceanU.surf.x, seaDepth);
+  var uphill = vec3f(0.0);
+  if (seabedPix && detail > 0.0 && foamOn && seaDepth < OCEAN_WALL_DEPTH_M) {
+    let bn = oceanBedNormal(vec2i(pix), upR);
+    if (bn.w > 0.0) {
+      let c = dot(bn.xyz, upR);
+      bedSlope = sqrt(max(1.0 - c * c, 0.0)) / max(c, 0.05);
+      let downhill = bn.xyz - upR * c;
+      let dl = length(downhill);
+      if (dl > 1e-4) { uphill = -downhill / dl; }
+    }
+    if (seaDepth > 0.75 * oceanU.surf.x && bedSlope > 1.0) {
+      let down = -dot(posRel, upR) / max(dist, 1e-6);
+      wallX = max(column + in.height, 0.0) * sqrt(max(1.0 - down * down, 0.0)) / max(down, 1e-3) * (2.0 - smoothstep(1.0, 2.5, bedSlope));
+    }
+    if (dot(uphill, uphill) > 0.5) {
+      let base = posRel - upR * (in.height - OCEAN_WALL_PROBE_UP_M);
+      for (var k = 0; k < 3; k++) {
+        let reachK = max(1.5, 0.5 * fpMaj) * exp2(f32(k));
+        let pr = oceanBedProbe(base + uphill * reachK);
+        if (pr.y > 0.5 && pr.x < 0.0) {
+          wallX = min(wallX, select(0.75, 0.5, k == 0) * reachK);
+          break;
+        }
+      }
+    }
+    wall = (1.0 - smoothstep(0.3 * OCEAN_WALL_BAND_M, OCEAN_WALL_BAND_M, max(wallX - 0.5 * fpMaj, 0.0))) * min(1.0, OCEAN_WALL_BAND_M / max(fpMaj, 1e-3));
   }
-  if (surfHere && (seaDepth < oceanU.surf.x || wall > 0.0)) {
+  let surfHere = (seaDepth < oceanU.surf.x || wall > 0.0) && detail > 0.0 && foamOn;
+  if (surfHere) {
     let film = seaDepth + in.height;
     let dyn = max(film, 0.0);
     let wet = smoothstep(0.0, 0.003, film);
@@ -1027,8 +1059,28 @@ struct FsOut {
     // them: from a climb they were blocky checkerboard squares that shimmered (B23 of the trailer's feedback).
     let stretchSeen = 1.0 - smoothstep(3.0, 10.0, fpTex);
     let stretch = mix(0.45, smoothstep(0.3, 0.6, 0.5 + 0.5 * sin(TWO_PI * (19.0 * cu.x + 11.0 * cu.y) + 1.3 * sin(TWO_PI * (23.0 * cu.y - 7.0 * cu.x)))), stretchSeen);
+    // The swell's direction (the amplitude-weighted direction of its trains, in the plane's axes): where the foam
+    // drifts, and which way the bed must rise for a bore to run up it. (A pool behind a rim of lava has the swell drawn
+    // over it as the shore has, and its crests make foam there: an enclosure probe of the depth copy - ground over the
+    // sea every way round - took it out, but this round's foam made the whole near pass a quarter of a millisecond
+    // dearer at the splashdown, where no surf is (job b3-j7), and the probe's eight inlined projections were the largest
+    // code of it: taken out, second-site builder 3.)
+    var drift = vec2f(0.0);
+    for (var i = 0u; i < min(oceanU.counts.x, OCEAN_MAX_SWELL); i++) {
+      let dk = oceanU.swellDirK[i];
+      drift += oceanU.swellAmpPhase[i].x * vec2f(dot(dk.xyz, e), dot(dk.xyz, f));
+    }
+    let dl = length(drift);
+    drift = select(vec2f(0.0), drift / dl, dl > 1e-6);
+    // THE BORES RUN UP A BED THAT RISES ALONG THE SWELL (round terrain-sea 5, the lead at Madrakah from 100 m: thin closed
+    // outlines that read as contour lines). A bore's front is a line of equal travel time to the shore, a contour of the
+    // depth: over a shoal or round a shelf those close into rings, fronts running out to sea on the shoal's far side.
+    // Now only where the bed rises along the swell (its slope's way against the swell's), the side a swell breaks on;
+    // a bed too level to say keeps them as before.
+    let swellR = oceanRot(e * drift.x + f * drift.y);
+    let facing = mix(1.0, smoothstep(-0.1, 0.4, dot(uphill, swellR)), smoothstep(0.02, 0.08, bedSlope));
     let u = fract(oceanU.surf.y * sqrt(max(seaDepth, 0.0)) + oceanU.time.x * oceanU.surf.z + 0.12 * swHeight);
-    let env = (1.0 - smoothstep(0.55 * oceanU.surf.x, oceanU.surf.x, seaDepth)) * smoothstep(0.02, 0.2, seaDepth) * stretch;
+    let env = (1.0 - smoothstep(0.55 * oceanU.surf.x, oceanU.surf.x, seaDepth)) * smoothstep(0.02, 0.2, seaDepth) * stretch * facing;
     let frontSeen = 1.0 - smoothstep(0.5, 2.0, fpTex);
     // (Unresolved, a front's thin white line is no area of white: what it leaves, the bore, carries the coverage.)
     let front = smoothstep(0.0, 0.03, u) * (1.0 - smoothstep(0.03, 0.3, u)) * frontSeen * env;
@@ -1059,25 +1111,21 @@ struct FsOut {
     let shallow = 1.0 - smoothstep(0.75 * oceanU.surf.x, oceanU.surf.x, seaDepth);
     // (The share of this pixel's surf that is the rock face's alone: its thick white only next to the rock.)
     let wallOnly = wall * (1.0 - shallow);
-    let fresh = rise * (1.0 - smoothstep(0.1, 0.6, ages.x)) * mix(1.0, 1.0 - smoothstep(0.3, OCEAN_WALL_THICK_M, wallX), wallOnly);
+    // THE WASH AGAINST ROCK (round terrain-sea 5): the swell alone, 0.2 m at Madrakah at the pictures' hour, seldom stood
+    // over the face's OCEAN_WALL_CARRY_M and the band made no foam where it fired (job b5-w1). Every wave that reaches a
+    // face surges up it and falls back white: the sea's whole height here (swell, wind waves, ripples) lifts the band's
+    // foam (surge) - thick within OCEAN_WALL_THICK_M of the rock while the water stands high, lace over the band always,
+    // in stretches along the face: a narrow broken white line that pulses with the waves.
+    let surge = smoothstep(-0.2, 0.3, in.height);
+    let stretchWall = wall * (0.35 + 0.65 * stretch);
+    let fresh = max(rise * (1.0 - smoothstep(0.1, 0.6, ages.x)) * mix(1.0, 1.0 - smoothstep(0.3, OCEAN_WALL_THICK_M, wallX), wallOnly), stretchWall * surge * (1.0 - smoothstep(0.3, OCEAN_WALL_THICK_M, wallX)));
     let young = rise * (1.0 - smoothstep(0.3, 3.0, ages.x));
     let carried = smoothstep(0.003, OCEAN_SURF_CARRY_M, film);
-    // The swell's direction (the amplitude-weighted direction of its trains, in the plane's axes): where the foam
-    // drifts. (A pool behind a rim of lava has the swell drawn over it as the shore has, and its crests make foam there:
-    // an enclosure probe of the depth copy - ground over the sea every way round - took it out, but this round's foam
-    // made the whole near pass a quarter of a millisecond dearer at the splashdown, where no surf is (job b3-j7), and the
-    // probe's eight inlined projections were the largest code of it: taken out, second-site builder 3.)
-    var drift = vec2f(0.0);
-    for (var i = 0u; i < min(oceanU.counts.x, OCEAN_MAX_SWELL); i++) {
-      let dk = oceanU.swellDirK[i];
-      drift += oceanU.swellAmpPhase[i].x * vec2f(dot(dk.xyz, e), dot(dk.xyz, f));
-    }
-    let dl = length(drift);
-    // (Off a rock face the backwash carries it out, against the swell.)
-    drift = select(vec2f(0.0), drift / dl, dl > 1e-6) * (1.0 - 2.0 * wallOnly);
+    // (Off a rock face the backwash carries the foam out, against the swell.)
+    drift *= 1.0 - 2.0 * wallOnly;
     // Where the surf is: the shallows, and the band at a steep face in stretches along it (not a line of even white).
-    let reach = max(shallow, wall * (0.35 + 0.65 * stretch));
-    let broken = OCEAN_SURF_DENSITY * hard * reach * mix(OCEAN_SURF_HELD, 1.0, young) * exp(-ages.y / OCEAN_SURF_LIFE_S) * (1.0 - smoothstep(2.4, 3.0, ages.y)) * carried;
+    let reach = max(shallow, stretchWall);
+    let broken = max(OCEAN_SURF_DENSITY * hard * reach * mix(OCEAN_SURF_HELD, 1.0, young) * exp(-ages.y / OCEAN_SURF_LIFE_S) * (1.0 - smoothstep(2.4, 3.0, ages.y)), OCEAN_SURF_DENSITY * stretchWall * (0.25 + 0.75 * surge)) * carried;
     let bored = bore * carried;
     // The foam drifts shoreward with the water, along the swell: its lace is that of the place it was made, moved by
     // OCEAN_SURF_DRIFT_MPS times its age - the age since the crest left (while a crest stands over it, the foam rides
@@ -1094,8 +1142,12 @@ struct FsOut {
     // centre happens to fall in the band).
     let freshSeen = 1.0 - smoothstep(1.5, 5.0, fpTex);
     let lipSeen = 1.0 - smoothstep(0.3, 1.5, fpTex);
-    surfFoam = min(max(max(max(lip, swashFilm * streaks), broken * gathered), bored * gathered), 1.0) * detail;
-    surfBreaker = max(max(fresh * carried * freshSeen, front), 0.8 * lip * lipSeen) * detail;
+    // THE RUNNING EDGE RUNS (round terrain-sea 5): white while the water advances over the bed (the swell rising here),
+    // a faint wet line while it falls back - not a white contour drawn round every rock and shelf at every moment, which
+    // from 100 m at Madrakah read as contour lines.
+    let lipRun = lip * mix(0.15, 1.0, smoothstep(0.0, 0.04, e0 - e1));
+    surfFoam = min(max(max(max(lipRun, swashFilm * streaks), broken * gathered), bored * gathered), 1.0) * detail;
+    surfBreaker = max(max(fresh * carried * freshSeen, front), 0.8 * lipRun * lipSeen) * detail;
     density = 1.0 - (1.0 - density) * (1.0 - surfFoam);
   }
   if ((oceanU.counts.w & 1u) != 0u && foamOn) {
@@ -1145,16 +1197,20 @@ struct FsOut {
     let rb = oceanReboundShape(t);
     let ringX = (rr - rb.y * im.x) / (OCEAN_REBOUND_WIDTH * im.x);
     let ring = (rb.x / OCEAN_REBOUND_HEIGHT) * exp(-ringX * ringX);
-    let rim = smoothstep(0.55, 0.75, t) * (1.0 - smoothstep(1.0, 1.4, t)) * exp(-sq((ringX - 0.6) / 0.35));
+    // (Its thick white a narrow line on the crest; the lace it throws a band about twice as wide either side, with holes:
+    // first flown, rim and lace one band, it was a flat white ring with a hard edge at +0.8 s - job b5-d2.)
+    let rimOn = smoothstep(0.55, 0.75, t);
+    let rim = rimOn * (1.0 - smoothstep(1.0, 1.4, t)) * exp(-sq((ringX - 0.6) / 0.3));
+    let rimLace = rimOn * (1.0 - smoothstep(1.2, 2.0, t)) * exp(-sq((ringX - 0.6) / 0.8));
     // The churn at the hull's foot: from its side to a third of R out, in the first seconds.
     let rh = rr / im.x;
     let foot = smoothstep(0.85, 1.0, rh) * (1.0 - smoothstep(1.1, 1.45, rh)) * (1.0 - smoothstep(1.2, 2.5, t));
     let band = im.y * max(foot, rim) * detail;
     let laid = smoothstep(OCEAN_IMPACT_LAID.x, OCEAN_IMPACT_LAID.y, t) * exp(-max(t - OCEAN_IMPACT_LAID.y, 0.0) / OCEAN_IMPACT_THIN_S) * (1.0 - smoothstep(0.75 * life, life, t));
-    let dens = max(OCEAN_SURF_DENSITY * im.y * laid * (1.0 - smoothstep(0.25, 1.0, d)) * (1.0 - 0.85 * ring) * detail, 0.85 * band);
+    let dens = max(max(OCEAN_SURF_DENSITY * im.y * laid * (1.0 - smoothstep(0.35, 1.0, d)) * (1.0 - 0.85 * ring), 0.85 * im.y * foot), 0.6 * im.y * rimLace) * detail;
     breaker = max(breaker, band);
     density = 1.0 - (1.0 - density) * (1.0 - dens);
-    splashOld = max(splashOld, dens * (1.0 - band) * max(smoothstep(0.4, 0.8, d), smoothstep(2.0, 6.0, t)));
+    splashOld = max(splashOld, dens * (1.0 - band) * max(smoothstep(0.5, 0.9, d), smoothstep(2.5, 7.0, t)));
     impactFoam = max(impactFoam, dens);
     aerated = max(aerated, im.y * smoothstep(0.1, 0.6, t) * (1.0 - smoothstep(0.35, 1.0, d)) * exp(-max(t - 1.0, 0.0) / 5.0) * (1.0 - 0.85 * ring) * detail);
   }
