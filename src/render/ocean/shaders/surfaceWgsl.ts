@@ -113,6 +113,9 @@ const OCEAN_WALL_CARRY_M = 0.1;
 // this (m) looks for a face (the open sea never does).
 const OCEAN_WALL_PROBE_UP_M = 0.6;
 const OCEAN_WALL_DEPTH_M = 12.0;
+// Distances (m) up and down the bed's slope at which rock over the sea shelters the water from the swell
+// (oceanSurfSheltered: a pool, a narrow gap between rocks).
+const OCEAN_SHELTER_M = array<f32, 3>(4.0, 10.0, 25.0);
 // THE FOAM OF AN IMPACT (round terrain-sea 5, the lead's law for a splashdown: a dense patch of aerated water some hull
 // diameters across, white where it is thick, its edge breaking into lace with holes, spreading and thinning over about
 // ten seconds, still lace at +6 s). R is the hull's radius at the waterline (vessels.ts waterlineRadius):
@@ -302,6 +305,31 @@ fn oceanSurfEnclosed(p: vec2f, dir: vec2f) -> f32 {
     if (enclosed <= 0.0) { break; }
   }
   return enclosed;
+}
+
+/// How far the water at camera-relative 'base' (a point OCEAN_WALL_PROBE_UP_M over the sea) is SHELTERED from the swell
+/// (0 or 1): rock that high over the sea within OCEAN_SHELTER_M of it BOTH up the bed's slope ('uphill', unit; 0 = a
+/// level bed, nothing said) and down it - the far rim of a pool, the other side of a narrow gap between rocks. A face the
+/// swell runs up has open water in front of it; still water that no swell reaches makes no foam. (Round terrain-sea 6,
+/// the lead: a flat white patch with a hard outline filled a pool behind Ka Lae's shore rocks from 100 m - the term
+/// switches named the wash against rock, with the crest's film under it; the enclosure test above saw a way out of it.)
+fn oceanSurfSheltered(base: vec3f, uphill: vec3f) -> f32 {
+  if (dot(uphill, uphill) < 0.5) { return 0.0; }
+  var both = 1.0;
+  for (var side = 0; side < 2; side++) {
+    let way = select(-uphill, uphill, side == 0);
+    var rock = 0.0;
+    for (var k = 0; k < 3; k++) {
+      let pr = oceanBedProbe(base + way * OCEAN_SHELTER_M[k]);
+      if (pr.y > 0.5 && pr.x < 0.0) {
+        rock = 1.0;
+        break;
+      }
+    }
+    both = min(both, rock);
+    if (both <= 0.0) { break; }
+  }
+  return both;
 }
 
 /// THE SURF'S AGES at a point (s), from the excess of the swell's height over what the water under it can carry, now
@@ -1149,8 +1177,15 @@ struct FsOut {
     // (The share of this pixel's surf that is the rock face's alone: its thick white only next to the rock.)
     let wallOnly = wall * (1.0 - shallow);
     // A pool behind a rim (round terrain-sea 5, the enclosure test put back): no breaking crest, bore or wash there.
+    // NOR IN WATER THE SWELL CANNOT REACH (round terrain-sea 6): rock over the sea both up and down the bed's slope
+    // within some tens of metres (oceanSurfSheltered) - and no running edge or swash either: still water makes no foam.
     var exposed = 1.0;
-    if (hard * shallow > 0.0 || bore > 0.0 || wall > 0.0) { exposed = 1.0 - oceanSurfEnclosed(in.planeF, select(vec2f(1.0, 0.0), drift, dl > 1e-6)); }
+    if (hard * shallow > 0.0 || bore > 0.0 || wall > 0.0 || lip > 0.0 || swashFilm > 0.0) {
+      let enclosed = oceanSurfEnclosed(in.planeF, select(vec2f(1.0, 0.0), drift, dl > 1e-6));
+      var sheltered = 0.0;
+      if (enclosed < 1.0) { sheltered = oceanSurfSheltered(posRel - upR * (in.height - OCEAN_WALL_PROBE_UP_M), uphill); }
+      exposed = 1.0 - max(enclosed, sheltered);
+    }
     // THE WASH AGAINST ROCK (round terrain-sea 5): the swell alone, 0.2 m at Madrakah at the pictures' hour, seldom stood
     // over the face's OCEAN_WALL_CARRY_M and the band made no foam where it fired (job b5-w1). Every wave that reaches a
     // face surges up it and falls back white: the sea's whole height here (swell, wind waves, ripples) lifts the band's
@@ -1197,8 +1232,8 @@ struct FsOut {
     // THE RUNNING EDGE RUNS (round terrain-sea 5): white while the water advances over the bed (the swell rising here),
     // a faint wet line while it falls back - not a white contour drawn round every rock and shelf at every moment, which
     // from 100 m at Madrakah read as contour lines.
-    let lipRun = lip * mix(0.15, 1.0, smoothstep(0.0, 0.04, e0 - e1));
-    surfFoam = min(max(max(max(lipRun, swashFilm * streaks), broken * gathered), bored * gathered), 1.0) * detail;
+    let lipRun = lip * mix(0.15, 1.0, smoothstep(0.0, 0.04, e0 - e1)) * exposed;
+    surfFoam = min(max(max(max(lipRun, swashFilm * exposed * streaks), broken * gathered), bored * gathered), 1.0) * detail;
     surfBreaker = max(max(max(fresh * carried * freshSeen, wallThick * carried) * exposed, front * exposed), 0.8 * lipRun * lipSeen) * detail;
     density = 1.0 - (1.0 - density) * (1.0 - surfFoam);
   }
