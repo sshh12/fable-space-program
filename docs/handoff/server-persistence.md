@@ -1,7 +1,27 @@
 # server-persistence: hand-off (RUNNING STATE; builder 22 of several; a successor continues from the list below, then section 6)
 
 **STATE OF BUILDER 22 (2026-12-15 from 17:15Z machine time; builder 21's lines below stand where these do not say otherwise).
-THE NEWEST LINE, 17:23Z (first written as "17:31Z", ahead of the clock: a slip): ITEM 1 COMMITTED, dbb12ed3 (request universe-directory-45, the shard's side: a launch books its pad,
+THE NEWEST LINE, 17:44Z: THE KILL SUITE ON HEAD (dbb12ed3's server processes: A-D, f9cb3138, item 1): SEEDS 0-19 20 OF 20
+(loss median 67 ms, max 175 ms; b22/kill-0-20-kill-range-0-20-K1.json); 20-39 flying, then 40-59, then five pilots from pads
+(b22/chainK.sh K1). THE DISK 415 GB free. IN THE WORKING TREE, NOT COMMITTED, NOT YET TYPECHECKED (the gate's one job of
+mine is the stack's): review 2's finding 5 (a) OPS_TOKEN needed in production (server/config.ts; the runbook sets it from the
+operator's environment and seals it), (b) server/health.ts + deploy/fault.ts `healthDocument`: /healthz healthy per state
+(closed and stopped unhealthy, standby healthy), /readyz ready only when active, both naming the state and its seconds, (c)
+deploy/fault.ts `installFaultHandlers` (one log line, the roles' own `fault` door - the game role's `die` -, exit 1);
+finding 6 deploy/roles/dump.ts follows `dumpPlan(LOBBY_SCHEMA)`; finding 9 the gateway forgets an account's rate windows
+once empty and socketless (`AccountLimits.idle`), the shard drops `hostSeqs`/`hostCmds` of accounts gone past the reconnect
+grace (`accountsGone`, `ShardMetrics.kept`), the journal's retention by what each island needs (a coasting island pins
+only its own tail); finding 10 `PgStore.makeAhead` (the next half hour's partitions made on the spare connection by
+CREATE ... LIKE + ATTACH, at the start and once a minute; the writer's own path counted `madeOnWriter`); finding 11 the
+spare's and reader's statement timeouts, `Db.use` queue bound (`DbBusy`), proofs per address a minute, busy answered
+`rateLimited` never "key not known"; finding 12 the journal chunk's `build` (migration 4), `foreignTails` and the lobby
+CLOSED on a tail of another build with `foreignTailReason`, `writtenUnder` read back; request -25 (c)'s case in
+tests/unit/net/outcomeOrder.test.ts; the hostile sweep extended to hello, auth, a resume, ping and time sync through the
+real gateway. Cases: tests/unit/server/review2.test.ts, tests/net/server/store.test.ts (findings 9, 10, 11, 12). NEXT, IN
+ORDER, once the stack chain ends: `bash out/scratch/server-persistence/b22/chainU.sh U1 unit store` (the overlay's typecheck
+and unit suite, then the store suite in a stack from the overlay), the commit if green, then `bash
+out/scratch/server-persistence/b22/chainM.sh <HEAD>` (request -25's lines on both streams).
+THE 17:23Z LINE (first written as "17:31Z", ahead of the clock: a slip): ITEM 1 COMMITTED, dbb12ed3 (request universe-directory-45, the shard's side: a launch books its pad,
 is told `spawnQueued` at 1 with 0 s, and is seated in the pass whose slice leaves the pad's ground warm), PROVEN BEFORE ITS
 COMMIT on b15's overlay of 69255dcb holding exactly its 13 files (b22/i2a.log): typecheck of server, src/net, deploy and the
 suites 0; boundaries + tests/unit/server + tests/unit/net 396 passed, 3 red (wreckStream's three, unmoved), 3 skipped of 402;
