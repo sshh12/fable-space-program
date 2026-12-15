@@ -20,6 +20,16 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F24 (2026-12-15): REQUEST -51 (ONE ANSWER TO "WHERE IS BOB"), THE WORK BOUND's WEIGHTS BY THE LEAD's SECOND ANSWER IN lead-26 (WHEN `heldSteps` IS COMMITTED), REQUEST -45 WAY (a), C5's RESULTS. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 12:15Z, THE LEAD's SECOND MESSAGE: REQUEST -53 (contact's, follow-out.test.ts:150) RESTATED IN 4ec96ff7 to the
+  law AN OUTCOME IS TOLD AT THE TICK IT HAPPENS (its sentence in the case's name). WHAT IT DEPENDED ON: the one operation of the
+  island on the control tick after her craft's destroy was the outcome of the other craft in that step (beta's, of the family
+  06b35ea5 moved) - at the control tick before 06b35ea5, at the destroy's own tick from it. IT DID NOT TURN GREEN BY ITSELF: red
+  on 06b35ea5's and fb907dd0's exports, which do not hold c8e418f1 (F24's first restatement); green on eea6fa04's and 7d197a60's,
+  which do. Now held to the law: the outcome stamped with the destroy's tick and not again at the control tick, the log through
+  the control tick handed in the pass the craft was found gone. MY JOBS, ONE AFTER ANOTHER: item 2's fits (fit-1 done 12:05Z;
+  fit-2, fit-3 waiting for a quiet machine), then D3 on 9c586d49 (`next.sh`), then tests/universe on 4ec96ff7's export - the
+  lead's "tests/universe on HEAD's export once": it holds 0b2e11a2, 06b35ea5, fb907dd0, eea6fa04 and 7d197a60 (`next2.sh`,
+  f24/E1-u-summary.log). -53 is marked resolved by E1.**
 - **2026-12-15 11:50Z: D2 COMPLETE - EVERY LINE HOLDS ON c8e418f1's EXPORT: tests/universe 943 passed, 0 red; the golden flight
   38 of 39, d534fd6218d2189d at 596,915 steps; the island gate with shared hosts and directories 1-1,000 0 failed; ITEM 4 - THE
   RESTORE LANE WITH SHARED HOSTS 501-750 (1,503 kills and restores) AND 751-1,000 (1,499): 0 SEQUENCES DIFFER (f24/D2-sr*). REQUEST
