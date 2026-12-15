@@ -8,6 +8,14 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-15 07:33Z, builder 25, RUNNING (section 30; context: about 100k tokens used): **BEGUN: REQUESTS contact-docking-20 (THE
+  SEAT's `latchOpenTick` LEAVES THE ISLAND) AND -21 (A CRAFT THE SERVER LETS REST IS THE REPLICA's CRAFT AT THAT TICK).** Read: the
+  rules, section 29, both requests, netcode-client-17's rulings, review 2's findings 5 and 5a, STATUS. THE LEAD's QUESTION ANSWERED
+  FROM THE CODE (30.0): A QUEUED INPUT NAMES ITS VESSEL BY THE ID IT WAS GIVEN WITH, AND NOTHING REWRITES THE QUEUE WHEN AN ID
+  CHANGES - after a hard dock by contact in its n ticks the input of the pilot of the absorbed craft (or of either, when the
+  merged vessel takes a new id) IS REFUSED AT ITS STAMP ('No vessel' / 'Not aboard this vessel' / 'Not at the helm'), on the
+  server and alike on a replica, and a refused queued command leaves no word in the report. Next: item 1 (the codec step, 9).
+
 - 2026-12-15, builder 24, LAST (section 29; context: about 660k tokens used): **ALL THREE ITEMS DONE.** ITEM 1 (contact-docking-19)
   ANSWERED - NOT THE ISLAND'S: the island told every word, the session's budget delivered the whole outcomes late; the island's
   half held by followedEnds.test.ts (52, green on 9e1b56ec's export, not red before - nothing to cure); request netcode-client-16.
@@ -4870,3 +4878,31 @@ expected 833 to be 69"), RED ON THE PARENT 913a1662's EXPORT TOO (`stepBound-913
   rules (two pile terms fit best, one fits the lead's scenes within 0.84 to 1.27 - contact-docking-18's Resolution; the
   universe's F22 built the bound in cost at b0f14cee); requests contact-docking-15 and -16 still say "open" though builders 21
   and 23 built them (9fbf205a, 3584bd1b; sections 26 and 28) - their status lines were not touched here.
+
+## 30. BUILDER 25 (2026-12-15): REQUESTS contact-docking-20 (THE SEAT's LATCH LEAVES THE ISLAND) AND -21 (A CRAFT THE SERVER LETS REST)
+
+Logs and scratch: `out/scratch/contact-docking/b25/` (git-ignored; each file names its command). THE LAW BOTH SERVE (the lead's
+ruling 5 of netcode-client-17): what the server decides for a craft at a tick, the replica has at that tick; and everything in
+the island's hash reaches the replica, or is not in the hash.
+
+### 30.0 The lead's question (ruling 3(b)): an input taken at T, stamped T + n, across a change of its craft's id
+
+READ FROM THE CODE (src/sim/island/island.ts as of 1723e91a, the last commit of src/sim): REFUSED.
+- TAKEN: `applyInput` (3726-3741) queues an input stamped after the island's tick AS IT IS GIVEN (`this.queue.push(input)`,
+  3735) and answers `{ appliedTick: input.tick, accepted: true }`; nothing is judged at taking but a finite tick, a replica's
+  kind and a jump's `toTick`.
+- NOTHING REWRITES THE QUEUE WHEN AN ID CHANGES: a hard dock (`dockAccess.absorbed`, 4364-4377) moves the SEATS of the absorbed
+  member to the base (4367: `seat.vesselId = idBefore`) and, when the merged vessel takes a new id, `renamed` (2283-2299) moves
+  the order, the seats (2290) and the pair lists - neither touches `this.queue`. The absorbed member's id leaves the island
+  (`detach`); the base's old id leaves it too when the merge renames it (docking.ts 512-536: `idBefore` is the base's id
+  before `dockMerge`).
+- APPLIED AT ITS STAMP: `applyDue` (3749-3767) takes the due inputs in the canonical order to `applyNow`, which resolves the
+  vessel by `input.vesselId` (`this.rec(...)`) - for the old id none: `command` refused 'No vessel' (3874-3876), `controls`
+  'Not aboard this vessel' (3853-3854), `reference` 'Not at the helm' (3869), `seat` and `timer` 'No vessel' (3905-3906,
+  4050-4052). A replica that holds the same queued input refuses it alike (the same judgment of the same state), so the server
+  and a replica agree - and the pilot's command is lost on both.
+- AND NOTHING SAYS SO: a refused input's receipt carries no `outcome` (`refuse`, 3848), and `applyDue` reports only a
+  receipt's outcome and report (3762-3763) - the refusal of a QUEUED command leaves no word in the advance's report (an input
+  applied at once answers its caller with the refusal; a queued one answered `accepted: true` when it was taken).
+So the law of ruling 3 is broken on the server's side for a queued input across a change of id: the cure is the island's (an
+input that names the SEAT, resolved when it is applied) - the lead's design, to be built next round.
