@@ -1,7 +1,18 @@
 # server-persistence: hand-off (RUNNING STATE; builder 21 of several; a successor continues from the list below, then section 6)
 
 **STATE OF BUILDER 21 (2026-12-15 from 15:25Z machine time; builder 20's lines below stand where these do not say
-otherwise). THE NEWEST LINE, 16:09Z: A TO D WRITTEN IN THE WORKING TREE, NOT PROVEN, NOT COMMITTED (the gate's one slot of
+otherwise). THE NEWEST LINE, 16:48Z: REVIEW 2's A TO D COMMITTED, each proven BEFORE its commit on b15's overlay of 85d5611b
+holding the four commits' files (b21/ad-ad3.log: boundaries + tests/unit/server + tests/unit/net 396 passed, 3 red -
+wreckStream's three, unmoved -, 3 skipped of 402; typecheck of server, src/net, deploy and the suites 0): A 6c5962ef (finding 1:
+`refusalOf` / `own`; THE HOSTILE SWEEP on the product's isolate - 2,913 messages of 35 forms, 2,310 refused by the codec, 603
+carried, 474 refused with a reason, NEVER FATAL, answered after each, 0 acted on a name of nothing; its first form found an
+attach's clock that names none accepted, cured before the commit); B and C(7) b4caf638 (the gateway's resume); C(8) 06f40355
+(a resync's enter charged; its own rate window NOT built: a rules field); D 3f2d6b4e (TRUSTED_PROXIES needed in production,
+`edge`, one derivation; request platform-delivery-6: their per-address mirror case is red on it until it states its edge).
+THE KILL SUITE on f4b026a0 / 01e9d2fb (hold f9cb3138): 0-19 20 of 20, 20-39 20 of 20 (40-59 not flown there: moved onto the
+A-D commit). RUNNING (b21/chain3.sh 3f2d6b4e): point 4's four flights again (the dock's filter mended, the picture cut at
+`Bot.handed`), then THE KILL SUITE 0-59 on HEAD (holds A-D and f9cb3138).
+THE 16:09Z LINE: A TO D WRITTEN IN THE WORKING TREE, NOT PROVEN, NOT COMMITTED (the gate's one slot of
 mine is the kill suite's until it ends): A - server/shard/validate.ts (`own`, `refusalOf`: every message of a session
 validated whole before it is carried out, refused with a reason to its sender and counted, `ShardCore.refuseClient`); every
 library lookup by a client's name through `own` (core.ts padGround, awaitGround, padDisc, materialise, spawn; directory.ts

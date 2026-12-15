@@ -80,3 +80,42 @@ and proposed from the code and the figures above. Decided:
 5. THE MEASURE MUST END: a flight under the tap that does not end in ten minutes is cut down (a shorter watch, the dock
    before the pile) until it does, and the reason it did not end is found before any figure is believed - a pile that
    runs 43 minutes on the product's shard and seconds on the harness is itself a finding about the shard.
+
+## 2026-12-15, server-persistence builder 21: points 5 and 1 done, point 4 flown in part
+
+POINT 5 - WHY THE PILE DID NOT END: NOT THE SHARD. Builder 20's own summary (out/scratch/server-persistence/b20/burstSummary.ts)
+read the first break on the world's up-time (about 1,170 ms) while the budget stamps every record with the gateway's WALL clock
+(`ServerDriver` ticks its session with `wallMs()`; the rig's is 1.9e12 ms + up-time): its loop "second by second from the first
+break" ran some 1.9e9 turns, whatever the watch. The flight itself, on the product's shard behind the product's gateway under the
+tap (b21/pileCut.test.ts, c5ea09fc's export): 3.5 s of wall time for the world's 46.2 s with a 45 s watch (the shard's passes
+1.8 s of it), the harness's own server 2.0 s; builder 20's test unchanged on its commit 8add94dd: the flight to the world's 24 s
+in 2.9 s, then the summary for minutes (stopped). With that one line read on the budget's clock (b21/b20pileWall.test.ts) it
+ends in 1.5 minutes with the export.
+
+POINT 1 - BUILT, f9cb3138 (proven before its commit; src/net/session/budget.ts "RECORDS AND POSITIONS", server.ts `RECORD_KINDS`,
+`setClosing`, server/shard/closing.ts). EACH KIND OF WHOLE FORM PLACED:
+- "A THRESHOLD" (an outcome that names a kind): A RECORD when the kind changes what the member is - `partDestroyed`,
+  `jointBroken` (a break), `crewLost`, `chuteFailed`, `splashed` (a decision about its own state), `asleep`, `awake` (its hold:
+  held on the body or released; the island tells these at their tick for that reason); A POSITION when it names only
+  `touchdown` or `splash` (events that change nothing of the member, src/sim/island api.ts).
+- "THE MEMBER AFTER A STATE FORM WAS LET GO" (the island told `replicaLost`, its next outcome whole, no kind): A POSITION - it
+  says where the member is, wholly; it is a record only when it is also one of the others.
+- THE FIRST OUTCOME OF A VESSEL A SPLIT MADE (within a control tick of the split): A RECORD (what the break made of the piece).
+- THE END OF A FOLLOWING (the last outcome before the island's word `contactTolerance` goes null, read by the shard where the
+  islands are stepped and told before each frame; one that already waits is promoted): A RECORD.
+- A CONTACT's DIFFERENCE BEYOND THE TOLERANCES (no kind, the member in contact): A POSITION.
+A record leaves in the flush after its offer (bucket, reserve, loan, forced past the cap with what must precede it); a waiting
+position of its member goes before it (the record is the member later).
+
+POINT 4 - FLOWN ON THE PRODUCT's SESSION LAYER (the rig: the product's shard behind the product's gateway; the pile from 20 m with
+the rules' burst at 0; b21/pile4.test.ts with b21/measure.ts; c9bffb34's export), first flights:
+- THE RECORDS: stated stream 7 (1 named after its offer), compact 1 (named after its offer): 0 later than the flush after their
+  offer, 0 never sent, 0 replaced; across members one record of the own craft passed another member's (the own craft's rule).
+- THE OLDEST POSITION DRAWN of a member in contact within 30 m of the own craft: stated 2,225 ms (90th 1,925), COMPACT 1,125 ms
+  (a state form of Bob's lander; 90th 825 ms): THE 250 ms LINE IS NOT MET ON THE COMPACT STREAM AT 20 m - a finding: at burst 0
+  with no reserve the pile's state forms (200 in 8 s, 29 of them let go by the backlog rule) wait in the operations' lane for
+  the bucket once the loan is at its cap. (The client's own measure at 20 m compact said the same: p90 792 ms, 18 never.)
+- THE LANDER 82.3 m OFF: 82.317 m at tick ..7064 ON BOTH STREAMS - after the server had stopped handing the session the island
+  (the pilot's craft gone; what the picture draws then is its own prediction, as the client's harness says of it): not the
+  budget's; the measure is cut at `Bot.handed` in its next flight. NOT FLOWN YET: the two-pilot dock (its filter was split by the
+  gate's command line).
