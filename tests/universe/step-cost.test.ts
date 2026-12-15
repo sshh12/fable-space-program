@@ -47,8 +47,6 @@ import { rule } from './mutation';
 const RULES = DEFAULT_UNIVERSE_RULES;
 const ALLOWANCE = RULES.contact.islandWorkPerTick;
 const WRECK_OF_TENS = 'a wreck of tens of pieces meeting a few at a time';
-/** The room the wreck of tens has: the allowance over its dearest step (277.6 units at the default weights) - three times, not five. */
-const WRECK_OF_TENS_ROOM = 3;
 
 /** The measured lines: printed, and appended to `STEP_COST_REPORT` when it names a file. */
 const report = (text: string): void => {
@@ -125,14 +123,13 @@ function latticeStep(count: number): number {
 
 /**
  * THE NUMBER (request -44 item 2, "say at how many craft in mutual contact an island begins to fall behind"): measured with
- * the rules in force (the default weights; the pile's own term 0) on the review's lattice. The rules' counts of a lattice
- * step grow with its craft - a free vessel step each and a pair sub-step for every member in contact - and pass the
- * allowance between these two (measured, F22: 10 craft 93 units a step, 30 286, 50 480, 70 726, 80 796, 100 1,042). BY COST
- * the reference class holds some 7 of them (request lead-22): the pile's own term, `workPerPairPass` on `pieceMeasures`, is 0
- * in the rules in force, and the two agree only once its fitted weight is stated (request lead-26).
+ * the rules in force on the review's lattice. FROM THE WEIGHTS OF 2026-12-15 (request lead-26: the medians of three quiet fits,
+ * the pile's one term `pieceMeasures`) the counts follow the cost: a lattice of 9 craft holds real time, one of 10 falls
+ * behind (until then, with the pile's term 0, the counts said 80 and 90 while the cost said some 7). The figures for the
+ * development core and the reference class, and the capacity document's sentence: the lead's 5(c), next.
  */
-const LATTICE_HOLDS = 80;
-const LATTICE_FALLS = 90;
+const LATTICE_HOLDS = 9;
+const LATTICE_FALLS = 10;
 
 interface Pass {
   work: number;
@@ -175,7 +172,7 @@ async function collision(rules: UniverseRules, passes: number): Promise<{ passes
 }
 
 describe('the bound in cost (request universe-directory-49 C; universe-directory-44 item 3)', () => {
-  it('ORDINARY CONTACT KEEPS REAL TIME WITH ROOM TO SPARE, BY COUNTS: the dearest step of one collision and its wreck, of one to four ferries docking at one station, of a bump, of a lander to rest on its legs and of a wreck of tens of pieces weighs at most a fifth of the rules\' allowance', () => {
+  it('ORDINARY CONTACT BY COUNTS: the dearest step of one collision and its wreck, of one to four ferries docking at one station, of a bump and of a lander to rest on its legs weighs at most a tick\'s allowance (the ratios reported as figures; the wreck of tens reported, held by its mean in flight)', () => {
     const rows: { name: string; work: number; steps: number; members: number }[] = [];
     const scene = (name: string, r: { work: number; steps: number; members: number }): void => {
       rows.push({ name, ...r });
@@ -233,14 +230,13 @@ describe('the bound in cost (request universe-directory-49 C; universe-directory
     report(`step-cost, ordinary contact by the rules' weights:\n  ${rows.map((r) => `${r.name}: ${r.steps} steps, members up to ${r.members}, the dearest step ${r.work.toFixed(1)} units (the allowance ${ALLOWANCE}: ${(ALLOWANCE / r.work).toFixed(2)} times it)`).join('\n  ')}`);
     for (const r of rows) {
       expect(r.steps, `${r.name}: flown`).toBeGreaterThan(100);
-      // NEVER BEHIND: no step of an ordinary scene weighs more than a tick's allowance (a bucket that covers every step).
-      expect(r.work, `${r.name}: its dearest step within a tick's allowance`).toBeLessThanOrEqual(ALLOWANCE);
-      // THE ROOM: five times the dearest step within the allowance (request -44 item 2) - EXCEPT THE WRECK OF TENS, WHOSE
-      // DEAREST STEP (some fourteen of its pieces on the pair-sub-stepped path at once) WEIGHS A THIRD OF IT: the line is
-      // NOT MET there by the default weights and allowance, and the case holds the room it has (`WRECK_OF_TENS_ROOM`); the
-      // lead's to decide (request lead-26).
-      if (r.name.startsWith(WRECK_OF_TENS)) expect(r.work * WRECK_OF_TENS_ROOM, `${r.name}: ${WRECK_OF_TENS_ROOM} times its dearest step within the allowance`).toBeLessThanOrEqual(ALLOWANCE);
-      else expect(5 * r.work, `${r.name}: five times its dearest step within the allowance`).toBeLessThanOrEqual(ALLOWANCE);
+      // THE RATIOS ARE FIGURES, NOT LINES (the lead's first answer in request lead-26, 5: "N times the dearest step" was a
+      // stand-in for what is flown - ordinary contact never behind on a shared host, at the allowance and at 208; a pile or a
+      // wreck held by its mean): they are reported above. What a step's counts say of it: NO STEP OF AN ORDINARY SCENE WEIGHS
+      // MORE THAN A TICK's ALLOWANCE. The wreck of tens is not held here: its dearest step - a burst of piece measures as its
+      // pairs meet - weighs MORE than a tick (some 1,400 units by the weights of 2026-12-15) and is carried by the bucket; its
+      // line is the time it is behind and back, flown (lead-26, 5(b)).
+      if (!r.name.startsWith(WRECK_OF_TENS)) expect(r.work, `${r.name}: its dearest step within a tick's allowance`).toBeLessThanOrEqual(ALLOWANCE);
     }
   }, 600_000);
 
@@ -272,7 +268,7 @@ describe('the bound in cost (request universe-directory-49 C; universe-directory
   }, 600_000);
 
   it(`THE NUMBER: by the rules' counts the review's lattice of ${LATTICE_HOLDS} craft holds real time, one of ${LATTICE_FALLS} falls behind`, () => {
-    const rows = [10, 30, 50, 70, LATTICE_HOLDS, LATTICE_FALLS, 100].map((n) => ({ n, work: latticeStep(n) }));
+    const rows = [8, LATTICE_HOLDS, LATTICE_FALLS, 20, 30, 60, 100].map((n) => ({ n, work: latticeStep(n) }));
     report(`step-cost, the review's lattice by the rules' weights (the pile's own term ${RULES.contact.workPerPairPass}): ${rows.map((r) => `${r.n} craft ${r.work.toFixed(0)} units a step (${(ALLOWANCE / r.work).toFixed(2)} of real time)`).join('; ')}`);
     expect(rows.find((r) => r.n === LATTICE_HOLDS)!.work, `${LATTICE_HOLDS} craft: a step within a tick's allowance`).toBeLessThanOrEqual(ALLOWANCE);
     expect(rows.find((r) => r.n === LATTICE_FALLS)!.work, `${LATTICE_FALLS} craft: a step over a tick's allowance`).toBeGreaterThan(ALLOWANCE);

@@ -37,6 +37,8 @@ interface Flight {
   clockText: string | null;
   replayed: string;
   live: string;
+  /** The dearest single advance of Ann's island in the flight, units (the host's `advanced` tap: the work between two of its reports). */
+  dearest: number;
 }
 
 async function flight(): Promise<Flight> {
@@ -47,7 +49,16 @@ async function flight(): Promise<Flight> {
   const a = rg.seat('ann', 'alpha');
   const b = rg.seat('bob', 'gamma');
   const checkpoint = rg.host.checkpoint(a.islandId)!;
-  const out: Flight = { passes: [], bobBehind: false, clockText: null, replayed: '', live: '' };
+  const out: Flight = { passes: [], bobBehind: false, clockText: null, replayed: '', live: '', dearest: 0 };
+  let seen = -1;
+  rg.host.taps.push({
+    advanced: (id: string) => {
+      if (id !== a.islandId) return;
+      const w = workOf(rg.host.islands.get(id)!.island, rg.u.rules.contact);
+      if (seen >= 0) out.dearest = Math.max(out.dearest, w - seen);
+      seen = w;
+    },
+  } as never);
   for (let k = 0; k < PASSES; k++) {
     const h = rg.host.islands.get(a.islandId)!;
     const work = workOf(h.island, rg.u.rules.contact);
@@ -80,13 +91,18 @@ describe('an island\'s step is bounded by its host by counts (request universe-d
     // island never stands at the live clock again.)
     expect(one.passes.slice(fell).every((p) => p.tick < p.live)).toBe(true);
     expect(one.clockText).toBe('Behind: this island cannot hold real time');
-    // EVERY CALL WITHIN ITS ALLOWANCE AND ONE STEP: the wreck's step is the step and 14 vessel steps, each at least a free
-    // one (and its pair sub-steps dearer, `workBetween`); the allowance a call is WORK_PER_TICK a tick asked. Behind, it
-    // goes fewer ticks than it is asked.
+    // EVERY CALL WITHIN ITS ALLOWANCE AND ONE STEP - THE DEAREST (RESTATED BY universe F24 for the weights of 2026-12-15 and the
+    // lead's first answer in request lead-26, 5(b): "a pile or a wreck is held by its mean; one dear step is carried by the
+    // bucket"): the wreck's step is the step and 14 vessel steps, each at least a free one, its pair sub-steps and piece
+    // measures dearer (`workBetween`); with the pile's term a single step weighs more than its pass's mean (a burst of piece
+    // measures as pairs meet), and the bucket's law is the allowance a call asks (WORK_PER_TICK a tick) and ONE step more, the
+    // dearest the island made (until F24 the check took the dearest pass's MEAN step for it, which held only while every step
+    // of a pass weighed alike). Behind, it goes fewer ticks than it is asked.
     const stepWork = Math.max(...one.passes.map((p) => (p.steps > 0 ? p.work / p.steps : 0)));
     const contact = DEFAULT_UNIVERSE_RULES.contact;
     expect(stepWork).toBeGreaterThanOrEqual(contact.workPerStep + 14 * contact.workPerFreeStep);
-    for (const [k, p] of one.passes.entries()) expect(p.work, `pass ${k}`).toBeLessThanOrEqual(WORK_PER_TICK * Math.max(1, p.due - p.before) + stepWork + 1e-6);
+    expect(one.dearest, 'the dearest step: at least a pass\'s mean step').toBeGreaterThanOrEqual(stepWork - 1e-6);
+    for (const [k, p] of one.passes.entries()) expect(p.work, `pass ${k} (the dearest step ${one.dearest.toFixed(1)})`).toBeLessThanOrEqual(WORK_PER_TICK * Math.max(1, p.due - p.before) + one.dearest + 1e-6);
     const last = one.passes[one.passes.length - 1]!;
     expect(last.tick).toBeLessThan(last.live);
     expect(one.bobBehind).toBe(false);

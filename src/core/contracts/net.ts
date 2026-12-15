@@ -365,31 +365,48 @@ export interface UniverseRules {
     /**
      * THE WORK OF A STEP, WEIGHED (request lead-22, the lead's answer of 2026-12-08: A UNIT OF WORK STANDS FOR A STATED COST;
      * protocol 11). THE UNIT: ONE MICROSECOND OF A STEP ON THE DEVELOPMENT CORE (the machine every measure of the universe's
-     * package was taken on). A weight is what one count of an island's counter (`IslandCounters`) costs there, fitted by
-     * least squares with a term of the step's own to the step's wall time over the ORDINARY SCENES of the universe's probe
-     * (out/scratch/universe-directory/f20/p-weights.test.ts and fit.mjs, builder F20; the table in
-     * docs/requests/contact-docking-18.md: free flight of a station and three ferries; docking one, two, three and four
-     * ferries at one station; a collision of two ferries at 150 m/s and its wreck of 14; a bump at 3 m/s; a lander on the
-     * Moon from 30 m to rest; each scene weighed alike): every ordinary scene's cost predicted within 0.6 to 1.1 of its own.
-     * The counts stay counts (deterministic, the same on every machine and in every replay); only the weights and the
-     * allowance are stated in cost. STATED AND CARRIED FROM PROTOCOL 11 AND READ BY NOTHING YET: the host's `workOf` reads
-     * them in the universe's step that restates `islandWorkPerTick` (request universe-directory-49).
-     * The step itself (`counters.steps`): 4.6 units.
+     * package was taken on). A weight is what one count of an island's counters costs there. READ BY THE HOST's
+     * `workBetween` (src/universe/host.ts) SINCE THE UNIVERSE's STEP OF REQUEST universe-directory-49 C.
+     * THE FIT IN FORCE (request lead-26, the lead's second answer and decision of 2026-12-15; universe F24): ONE LINEAR MODEL,
+     * NON-NEGATIVE - a step, a free step (a HELD step counted with it), a pair sub-step, a piece measure (the pile's one term) -
+     * fitted by relative least squares held to the lines 0.8 and 1.5 over 17 scenes (free flight of a station and three
+     * ferries; docking one to four ferries at one station; a collision of two ferries at 150 m/s, 30 s; a bump at 3 m/s; a
+     * lander on the Moon to rest; a craft in its clamps on its pad; the wreck of tens coming to rest; the review's lattice of
+     * 8 to 200 craft) by contact-docking's tools/sim/pileCost.ts (PILE_SCENES=work; its free term counting freeSteps +
+     * heldSteps), THREE RUNS EACH IN THE GATE's CLASS gpu-quiet on one snapshot of 9175e4e4, each started by the gate's line
+     * "gpu-quiet STARTS BESIDE cpu[2] (held for more than 45 min: taken as hung), the machine's load 17.1 % / 19.2 % / 16.3 %
+     * over the last polls - NOT CALM after 2 min at the head of the line (the load is not the gate's jobs)" (12:40, 12:46,
+     * 13:02Z); THE DEFAULTS ARE THE MEDIANS OF THE THREE HELD FITS (runs 8.315 / 8.977 / 9.240 a step, 1.901 / 1.836 / 1.648 a
+     * free step, 18.415 / 18.372 / 18.219 a pair sub-step, 3.938 / 3.998 / 3.968 a piece measure). Every scene of every run is
+     * predicted within 0.76 to 1.56 of its cost; the lattices 0.93 to 1.01, the wreck of tens 1.23 to 1.26, the dockings 0.90
+     * to 1.04, the collision 1.33 to 1.36. TWO SCENES STAND OUTSIDE 0.8 TO 1.5 ON THEIR MEDIAN COST, AS ACCEPTED BY THE LEAD ON
+     * 2026-12-15: THE BUMP OF TWO FERRIES (8.1 to 9.0 us a step, predicted 1.54) AND FREE FLIGHT (19.9 to 20.4 us, predicted just
+     * under 0.80) - each 1 to 2.5 % of the allowance. WHY: the counts do not see a member's size; a step's constant large enough
+     * for a whole stack in its clamps on its pad (10.4 to 14.2 us a step, one held step) puts two small ferries' bump over. A
+     * HELD STEP's OWN WEIGHT (computed, not flown: a step 8.0, a free step 2.1, a held step 1.5 holds both scenes on the edge of
+     * the lines) IS ON THE LIST FOR THE NEXT PROTOCOL STEP. The counts stay counts (deterministic, the same on every machine and
+     * in every replay); only the weights and the allowance are stated in cost.
+     * The step itself (`counters.steps`): 8.977 units.
      */
     workPerStep: number;
-    /** ... a vessel step on the free path (`counters.freeSteps`): 1.8 units. */
+    /**
+     * ... a vessel step on the free path (`counters.freeSteps`), AND A HELD MEMBER's STEP (`counters.heldSteps`: asleep or in
+     * its clamps, visited and not integrated) BY THE SAME WEIGHT UNTIL THE NEXT PROTOCOL STEP GIVES IT ONE OF ITS OWN: 1.836.
+     */
     workPerFreeStep: number;
     /** ... a probe sub-step (`counters.probeSubsteps`): 0 - too few in the scenes to fit (0.01 a step, in the lander's). */
     workPerProbeSubstep: number;
-    /** ... a pair sub-step (`counters.pairSubsteps`): 19.3 units. */
+    /** ... a pair sub-step (`counters.pairSubsteps`): 18.372 units. */
     workPerPairSubstep: number;
-    /** ... a pair of members in the contact regime of a step (`counters.contactPairs`): 0 - its cost is in its sub-steps. */
+    /**
+     * ... a pair of members in the contact regime of a step (`counters.contactPairs`): 0 - the pile has ONE term, the piece
+     * measures (the lead's second answer in lead-26, 1: contact points and piece measures rise together in every pile measured,
+     * and a fit could not tell them apart). Kept as a field until the next protocol step names the weights again.
+     */
     workPerContactPair: number;
     /**
-     * ... THE PILE'S OWN TERM: one count of the pair pass's own work - the queries on the pairs of members inside the margin
-     * (closest points, part against part), which no counter names yet (request contact-docking-18 asks the island for the
-     * count). 0 until the count exists and is fitted: the weights above predict 7 to 9 % of a pile's cost (a member of the
-     * review's lattice costs 106 to 176 us a step whatever it counts), so A BOUND OF THESE WEIGHTS DOES NOT HOLD A PILE YET.
+     * ... THE PILE'S OWN TERM: one measure of two part pieces by the pair pass (`counters.pieceMeasures`, contact-docking-18's
+     * count, 33ecf8e6): 3.968 units. The field's name is restated with the next protocol step.
      */
     workPerPairPass: number;
     /**
@@ -811,15 +828,15 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     // lead-22 in units of the weights below - a quarter of a 120 Hz tick on the reference class - in the universe's step that
     // reads them, request universe-directory-49; 69 of F17's count until that step.)
     islandWorkPerTick: 833,
-    // (Request lead-22: the weights of a step's work, units of a microsecond of the development core, fitted by the universe's
-    // F20 to the ordinary scenes; carried from protocol 11, read by nothing until request universe-directory-49.)
-    workPerStep: 4.6,
-    workPerFreeStep: 1.8,
+    // (Request lead-26, the lead's decision of 2026-12-15: the weights of a step's work, units of a microsecond of the
+    // development core - THE MEDIANS OF THREE QUIET FITS, universe F24; their table in the field's comment above. A held
+    // step weighs as a free step until it has a field of its own; the pile's one term is the piece measures.)
+    workPerStep: 8.977,
+    workPerFreeStep: 1.836,
     workPerProbeSubstep: 0,
-    workPerPairSubstep: 19.3,
+    workPerPairSubstep: 18.372,
     workPerContactPair: 0,
-    // (The pile's own term: 0 until request contact-docking-18's count exists and is fitted.)
-    workPerPairPass: 0,
+    workPerPairPass: 3.968,
     // (Request server-persistence-15: the tolerance of a piece of debris in a lasting contact, stated and not carried.)
     debrisOutcomePositionTolerance: 0.25,
     debrisOutcomeVelocityTolerance: 1,
