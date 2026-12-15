@@ -1,5 +1,10 @@
 # Hand-off: vfx
 
+## STATE OF ROUND 2 (2026-12-15; read first, the first lines are always true)
+
+- (11:21Z) BEGUN: read; item 1 (B11) list (a) under way from the records already on disk, no GPU job yet.
+  UNCOMMITTED of mine: src/render/vfx/smoke.ts (the previous builder's light volume at every step).
+
 ## STATE OF THE ROUND (2026-12-15; read first, the first lines are always true)
 
 - ENDED (09:15Z): c-before flown (log out/scratch/vfx/logs/c-before.log); THE CROWN'S BEFORE | AFTER SHEETS:
