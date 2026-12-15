@@ -1,8 +1,16 @@
 # server-persistence: hand-off (RUNNING STATE; builder 20 of several; a successor continues from the list below, then section 6)
 
-**BUILDER 20's STATE LINE (kept true at every commit; the newest line is the truth): 09:24Z BEGUN, NOTHING CHANGED YET. Item 1
-(where the server stands before any change) flying: the kill suite's seeds 0-19 on HEAD queued behind a gpu-quiet job of the
-lead's at the gate's head (the stack slot free). `shared: true` NOT STATED YET (item 2).**
+**BUILDER 20's STATE LINE (kept true at every commit; the newest line is the truth): 10:05Z. ITEM 1 FLYING. THE KILL SUITE,
+SEEDS 0-19 ON d4545ae2 (no server change since 0f7237d8, my start): 19 OF 20, SEED 5 (a claim) RED AT CHECK 1c - "the restore
+is not the island that was killed": at the restore's tick the dying process's read said 63fdb00f.., the restore 95fedd09..;
+the replay outside agrees with the restore (1b green); re-run 0-208 ms, none over 250. MY READING, NOT YET PROVEN: the
+check keyed its reads by the tick alone, and AN ISLAND AT A TICK IS NOT ONE STATE - the claim's attach gives the island a
+seat input between two passes at the tick it stands at; where the store's last durable row is that input the restore
+stands at that tick WITH it and a read at that tick before it is another state. fa570d9e makes the twin exact (the island's
+journal place `IslandLine.seq` beside its tick; a read at the tick at another place kept as `twin.tickOnly`, not judged):
+its counts will confirm or refute the reading (seed 5 flown again first, then seeds 0-59 on fa570d9e). The export's own
+reds cured and decodeSweep's :224 restated (2a7f0ed0, tests only). `shared: true` IN THE WORKING TREE, NOT COMMITTED
+(item 2 waits for item 1's kill runs: a stack serves HEAD).**
 
 **BUILDER 20's RUNNING STATE (2026-12-15 from 09:19Z machine time; builder 19's list below stands where this one does not
 say otherwise). THE LEAD'S ORDER, IN ORDER: (1) where the server stands today before any change - the unit suite
