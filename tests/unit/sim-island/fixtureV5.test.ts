@@ -235,9 +235,13 @@ describe('the second version-5 island blob: the helm by rule, the protection cap
     expect(restored.encode()).toEqual(anew.encode());
     expect(events).toEqual(recordB.flownOnByTheWritingCommit.events);
     // (The writing commit's island kept every id for its life; here the destructed wreck-8's piece took its own away.)
+    // (And review 4's N4: the queued `helm` input stated alpha's helm's account, 'pilot-d', in the writing commit's vessel - the
+    // vessel keeps no account since 7d197a60, who is at a helm is the island's: alpha's state hash is the same vessel's without it.
+    // Nothing else of the record moves.)
     const after = recordB.flownOnByTheWritingCommit.after;
+    const members = after.members.map((m) => (m.id === 'alpha' && m.stateHash === '825384087579696b' ? { ...m, stateHash: 'ed1708b038cc064f' } : m));
     expect(restored.member('wreck-8~les')).toBeNull();
-    expect(describeB(restored)).toEqual({ ...after, retired: after.retired.filter((x) => !DROPPED.includes(x) && !x.startsWith('wreck-8~')) });
+    expect(describeB(restored)).toEqual({ ...after, members, retired: after.retired.filter((x) => !DROPPED.includes(x) && !x.startsWith('wreck-8~')) });
     expect(restored.member('wreck-9~fairing#panel0')).toBeNull();
   });
 });

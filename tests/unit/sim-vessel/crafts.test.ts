@@ -497,7 +497,8 @@ describe('pre-mated ports and the command part', () => {
     expect(capsule.command!.cameraSeat).toBe(vehicle.cameras.cockpit!.seat);
     expect(capsule.command!.remote).toBe(false);
     expect(v.parts.filter((p) => p.command !== null)).toHaveLength(1);
-    expect(v.helm).toEqual({ accountId: null, craft: 0, controlPart: 0 });
+    // (Where the vessel is flown from; who flies it is the island's - review 4's N4 took the account out of the vessel.)
+    expect(v.helm).toEqual({ craft: 0, controlPart: 0 });
     const m = capsule.modules[capsule.command!.module]!;
     expect(m.type === 'command' && m.crew).toBe(vehicle.crew.length);
     // A copy is a copy.
