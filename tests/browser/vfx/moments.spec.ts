@@ -172,7 +172,9 @@ test('liftoff: the ascent stage fires off the descent stage on the ground - 0.3 
   const stops = [
     { id: 'liftoff-plus-0.3s', trigger: { event: 'decoupled' }, seconds: 0.3 },
     { id: 'liftoff-plus-1s', trigger: { event: 'decoupled' }, seconds: 1 },
-    { id: 'liftoff', trigger: { milestone: 'LUNAR_LIFTOFF' } },
+    // (The milestone LUNAR_LIFTOFF is not recorded when the test stages the ascent without the mission's pilot: 4 min of
+    // waiting in both arms of 2026-12-15. Three seconds after the separation instead.)
+    { id: 'liftoff-plus-3s', trigger: { event: 'decoupled' }, seconds: 3 },
   ];
   await page.evaluate((list) => (window as unknown as { __app: AppHooks }).__app.setPictureStops(list), stops);
   await page.evaluate((n) => window.__test!.waitFrames(n), 30);

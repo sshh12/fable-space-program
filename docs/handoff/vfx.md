@@ -2,6 +2,20 @@
 
 ## ROUND 3 STATE (2026-12-15; read first, the first lines are always true)
 
+- (19:10Z) ITEM 1 PROVEN (the judge's rest flown: vfx-r3-j1b, class gpu-shared, 18:51-19:08Z, log out/scratch/vfx/logs/
+  r3-j1b.log). THE SHEET BEFORE | AFTER at the mission's moments (out/screens/vfx/r3/sheets/moon-before-after.png; BEFORE
+  = pages 49cc0948 = 674db825 with src/render/vfx and plumes.json as at b3df5e47, the mission's own descent, 5 of 5 stops in
+  289 s; AFTER = pages of 8c5bfa98 - the same item-1 code on the Moon): BEFORE nothing at 30, 10, 3 m or the contact; AFTER
+  the sheet by the films (the 18:33Z line). THE LIFT-OFF (qa-lunar-surface, the ascent staged by the test; sheet
+  out/screens/vfx/r3/sheets/liftoff-before-after.png; 0.3 s and 1 s after the separation, lyra-a 43 / 59 kN): BEFORE a few
+  specks of ice and pyro sparks, the ground clear; AFTER gold and silver scraps flung out and a dust veil over the ground
+  about the descent stage (2,855 / 4,246 particles against 839 / 2,020). The milestone LUNAR_LIFTOFF is not recorded
+  without the mission's pilot (4 min waited in each arm): replaced by a stop 3 s after the separation. THE STRIP before
+  (49cc0948/strip-10m*.png): no veil; after (8c5bfa98): a streaked veil, steady frame to frame. lunar.spec on 674db825
+  GREEN: the sky 5-10 deg over the horizon 0.04 % of white with the engine on (0.04 off); 1,246 of 2,358 ground blocks keep
+  half their contrast (52.8 %, the line 50 %); the ground's mean 135,754 against 114,762 (the veil). 674db825's UNIT EXPORT
+  219 of 219. QUEUED 19:09Z: item 2's judge + items 3-4 iteration (`bash out/scratch/vfx/r3-j2.sh 674db825 b3df5e47
+  98788878`, vfx-r3-j2, log out/scratch/vfx/logs/r3-j2.log). THEN: the image gate, the cost pair.
 - (18:44Z) ITEM 2 COMMITTED: 6068a766 (plasma.ts; unit case plasmaLaw.test.ts; moments.spec.ts) - loaded before as c1b5e8d3;
   ITS UNIT SUITE ON ITS EXPORT 219 of 219 (vfx-r3-unit-6068a766, class cpu, at-head). ITEM 1 FOLLOW-UP COMMITTED: 674db825
   (in air the dust's work falls to none at particles.dust.airReachRe = 110 exit radii, as before the round: the vacuum's
