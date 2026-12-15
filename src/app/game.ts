@@ -1442,6 +1442,10 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     }
     const turntable = menu.turntablePad();
     if (turntable) features.site.askTextures(turntable.site, turntable.pad);
+    // Then every other craft the list offers, the player's next move on "Choose a craft" (run q2 of builder 7, pages
+    // of 1577f12d: the lunar stack's reduced maps, 4.41 MB asked when the focus came to it, were on screen 2.8 to 2.9 s
+    // after "Choose a craft", and its arrival 2.95 to 3.13 s). Their full maps wait for the hero as the others'.
+    features.vessels.askTextures();
     const sitesBody = homeBodies[0];
     if (sitesBody !== undefined) features.terrain.requestMaterials(sitesBody).catch((e: unknown) => reportError(`terrain: the material set of ${sitesBody}: ${e instanceof Error ? e.message : String(e)}`));
   };

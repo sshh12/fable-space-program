@@ -6,6 +6,24 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-15 ~05:20Z, BUILDER 7, AFTER THE CUT (the account's spend limit stopped every agent on 2026-12-08 ~21:52Z).
+  NOTHING WAS HALF-MADE: the tree was clean in src/app and tests/browser/app, and RUN q2 HAD ENDED BEFORE THE CUT
+  (EXIT 0; its numbers were not yet written here). RUN q2 ("THE PAGE: the build of commit 1577f12d38ee", which holds
+  b1b7fd00: the ground UNDER THE PAD, the hero's data asked behind the title's first frame; one gpu-quiet job in the
+  stack, the candidate boot pack, not deployed, 50 Mbit/s, packcache=1; log b7-q2-hero-quiet.log; records
+  out/app-integration-1/hero-arrival-production-q2-*.json): "CHOOSE A CRAFT" TO THE CRAFT DRAWN, COLD: the Pathfinder
+  3.03 / 1.75 / 0.90 s, the lunar stack 2.95 / 3.13 / 3.00 s (q5: 12.94 and 14.32); warm 0.17 / 0.18 / 0.04 and 1.17
+  / 1.37 / 1.37 s. Every arrival one held cover and one cross-fade, no frame of a wait offered the craft's keys. THE
+  LINE (3 s) MET IN 4 OF 6, MISSED BY 0.03 AND 0.13 s: the last thing waited for was in every cold flight the ground
+  under the pad (to 2.92-3.11 s; the terrain deepens a level a few hundred ms at a time through a queue of 400 to 700
+  tiles, 8 in flight), and for the lunar stack its reduced maps beside it (4.41 MB asked when the focus came to it,
+  on screen at 2.79-2.87 s). Pictures looked at (q2-lunar-1: the frozen planet with "ARRIVING ... 77 %", the planet
+  dissolving into the stack on its pad, the stack with its keys). NOW (uncommitted at this line, committed with it):
+  every offered craft's models and reduced maps asked behind the title's first frame (game.ts `askHeroAhead`), and
+  item 3's spec to request app-integration-43. NEXT: q3 (the hero, three flights a craft) and q4 (the legs at both ends
+  and the cold start x3: T1, T2 with the asks ahead), then items 2, 3, 4; item 5 when the gate is empty (it was not:
+  three cpu and two gpu-shared holders at 05:15Z). Context: about half left.
+
 - 2026-12-08 ~20:30Z, BUILDER 7 (the lead's five items; logs out/scratch/app-integration-1/logs/b7-*.log), ITEM 1
   BUILT, NOT FLOWN. WHAT `turntablePose` WAITED FOR AND WHY: `displayCraft` returned no craft until the WHOLE home
   body's heights were in (`bodyLoaded`), put there by builder 3 (2cbdf319) because the camera code asked a body's
