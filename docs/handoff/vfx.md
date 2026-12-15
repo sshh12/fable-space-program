@@ -2,6 +2,29 @@
 
 ## STATE OF ROUND 2 (2026-12-15; read first, the first lines are always true)
 
+- (12:30Z) THE ARMS ARE FLOWN (jobs vfx-r2-b11a 12:07-12:17Z and vfx-r2-b11b 12:18-12:28Z, class gpu-shared, pages of
+  2c7ce9e4, the core's e-plume-night, 1,200 frames, a fresh page an arm; logs out/scratch/vfx/logs/r2-b11a.log,
+  r2-b11b.log; records out/screens/vfx-b11-r2/<arm>/; the period by out/scratch/vfx/b11-analyse.cjs). Events of 16 px
+  and more a 100 frames, T > 16 | T > 32; the part of the detrended series the jitter's phase (frame mod 8) explains:
+    base 968.9 | 102.2, phase 0.21 | 0.15          jitter frozen (the core's switch) 1,188.9 | 105.3, phase 0.015 | 0.013
+    lights (the effects hand the frame none of their lights) 43.9 | 26.0, phase 0.13 | 0.13
+    lights+noise 46.3 | 28.7; lights+boil 44.9 | 28.5; lights+stagger 45.1 | 27.7; lights+denoise 55.0 | 28.9;
+    lights+updepth 41.3 | 22.7; lights+jitter 16.7 | 13.4, phase 0.009 | 0.012
+    ALL OFF (noise, boil, stagger, denoise, updepth, lights + the core's jitter) 23.2 | 14.3, phase 0.010 | 0.013,
+    mod 2: 0.000 | 0.000.
+  WHAT IS REAL: (i) 95 % (T16) / 75 % (T32) OF THE COUNT IS THE SCENE LIT BY THE EFFECTS' LIGHTS, not what the effects
+  draw: the flame's light glittering in the sea in front of the pad and on the towers' edges (heat maps
+  out/screens/vfx-b11-r2/base/e-plume-night-heat.png | lights/e-plume-night-heat.png: the sea's wedge is gone); the
+  lights are smooth frame to frame (their lists in the records) and freezing the jitter does not lower that count
+  (it takes its phase away): the sea's and the towers' shading of a point light - not the effects'. (ii) THE EFFECTS'
+  OWN BLINKS (the lights arm) ARE HALF THE JITTER's (44 -> 17, 26 -> 13; phase 0.13 -> chance): a flat band of the
+  flame's foot and of the cloud's foot along the ground for one frame (lights/e-plume-night-top1-f824-*.png); none of
+  noise, boil, stagger, denoise, updepth moves them beyond the arms' spread. (iii) NO PERIOD OF TWO FRAMES IN ANY ARM
+  (mod 2 at most 0.10; detrended lag 2 -0.19..+0.05); the all-off arm is at chance for every phase: the list is
+  complete for what is locked to the frame's number - the jitter's cycle, through the depths the effects cut by.
+  NOW: a WIP iteration of the cure of (ii) (the flame's march cut by the share of its 2 x 2 pixels that see so far;
+  the cloud's combine and the composite continuous in the depths; the ice from every tank) on WIP object f4033a4e
+  (iteration only: log r2-wip-cure1.log).
 - (12:02Z) ARMS JOB A QUEUED since 11:57Z (class gpu-shared; behind a quiet waiter and two gpu jobs): `node
   tools/dev/heavy.mjs --class=gpu-shared --label=vfx-r2-b11a -- bash out/scratch/vfx/b11.sh 2c7ce9e4 base=-
   jitter=-+jitter lights=lights lights-noise=lights,noise lights-boil=lights,boil`, log out/scratch/vfx/logs/r2-b11a.log,
