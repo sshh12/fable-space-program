@@ -1,5 +1,17 @@
 # picture-stability: the picture strobes on single frames, the exposure at sunrise and at entry - hand-off, a RUNNING STATE
 
+## ROUND 8 (builder of round 8, 2026-12-15; the lead's list: item 1 request core-20 (the blink meter's period) and B11's records re-read, item 2 request core-21 (rule 10 inside a planet's shadow), item 3 request atmosphere-clouds-16 and core-19's second half (both sides, by the lead's leave), item 4 the night lift-off told (after vfx-17))
+
+STATE (the newest line is the truth): step 0 (13:50Z) - READ: the rules, round 7 whole, RENDER_API 8, 9 and 13, the
+requests core-20, -21, -19 (with its dated sections), atmosphere-clouds-16, STATUS 1-14. NOTHING OF MINE IS QUEUED OR
+UNCOMMITTED. THE LEAD RE-RECORDS THE GATE ON 354ae770's PAGES (the manifest's last commit is still 58524713 at 13:50Z): no
+compare of mine before a later commit of the lead's. FOUND IN READING, item 2's cause: the renderer gives the meter
+`sunIlluminance` after `atmosphereTransmittanceAlong`, which is 0 where a solid body is in the way; inside Saturn's shadow
+rule 10 then takes a sun of 0 lux - every told surface counts as "in the beam" of it and the bound is sunny 16 of 1e-9 lux
+(EV about -30): the rule itself sends the target to EV_MIN, and the exposure falls by dark adaptation (core-21's -3.96,
+-4.67, -5.39 "still falling"). Round 6's unit case modelled the shadow as `sunVisibility` 0 with the sun's lux kept. NEXT:
+item 1 (blinkMeter.ts `summarise`, a unit test, B11's records re-read), then item 2's code and unit case.
+
 ## ROUND 7 (builder of round 7, 2026-12-15; the lead's list: item 1 the curve's family 10a-10d for the lead's eyes, item 2 requests core-18 then core-19, item 3 the meter's rule for an emitter that lights the scene)
 
 STATE (the newest line is the truth): step 6 (13:46Z) - THE GAME's CURVE IS LOOK 11 (10b) IN 354ae770: THE LEAD RE-RECORDS
