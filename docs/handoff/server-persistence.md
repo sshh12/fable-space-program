@@ -1,5 +1,22 @@
 # server-persistence: hand-off (RUNNING STATE; builder 20 of several; a successor continues from the list below, then section 6)
 
+**BUILDER 20's STATE LINE, 13:20Z. FOR THE CLIENT's BUILDER 19: `shared: true` IS 5836f1e9 (the 12:10Z line says what a
+client now sees). ITEM 2's PROOFS SO FAR, on 5836f1e9's export: THE UNIT SUITE 384 passed, 3 red, 2 skipped - wreckStream x3:
+its link case (known) and TWO NEW, "THE CAUSE: IT IS ONE FLIGHT UNDER BOTH SENDERS" (555 compared ticks different) and "A
+WRECK THAT COMES TO REST, ON THE LOAN ALONE" (1,756) - NOT THIS COMMIT's: the file flies the client's harness's own server
+(`World.create`, no server/shard), and they were green on fa570d9e; the commit that moved them is being found (the file
+alone on 7bf04878 = 5836f1e9's parent, 9c586d49, eea6fa04, 7d197a60: queued). THE FLIGHT LOG (b20/record.test.ts): one
+isolate and two threads THE SAME 1,398 words, sha256 99f9d5d589fa5ba6...; THE PARENT 7bf04878 THE SAME 1,398 words and
+sha256 - the log's rate request (session 2, warp index 1) forks a clock and changes no rate, so the lead is never met in it;
+WITH `host.work.rules` OFF 1,330 words: 418 store batches with the bound and 350 without, every word told a session the
+same (492 frames), the islands' hashes the same; the 6 other words that differ are the operator's batch counters - the
+bound's bucket is in each island's document since the universe's f6b0e7be (F20's restore cure, `work`), so the bound
+writes the store more often. NOT word for word as request -24 says; nothing a client is told moves. THE TWO-PILOT RATE
+FLIGHT IN THE STACK: its first flight (13:13Z, 29a83fd5) saw NO PENDING WORD - both pilots were in one assembly, and Ann's
+2x forks her private clock with Bob aboard as her guest, which a rate change sheds first (timeRules `setRate`,
+`shedGuests`): the case's scene, not the product's fault; flown again with a ferry each (queued). THE KILL SUITE 0-59 on
+29a83fd5 (holds 5836f1e9): flying. THE LEAD's N2 QUESTION: the next line.**
+
 **BUILDER 20's STATE LINE, 12:42Z. ITEM 1's LINES BEFORE ANY CHANGE, each against builder 19's: THE UNIT SUITE (boundaries,
 tests/unit/server, tests/unit/net) ON 0f7237d8's EXPORT: 389 tests, 384 passed, 3 red, 2 skipped (builder 19: 380, 375, 3
 red, 2) - the same three: headSnapshot and transport's stand-alone proxy (THE EXPORT's OWN: the case took its tree's root
