@@ -10,10 +10,13 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   REFERENCES ALONG THE SURF since builder 5's last two commits (4a744df7, bcd720b2) and are not re-recorded until the
   pool behind Ka Lae's shore rocks (a flat white patch with a hard outline, foam-kalae-noon-coast-100m.png lower right)
   is cured: those three reading different is the sea's, known - do not hunt it.
-- NOW (16:12Z): the foam's term switches written (OCEAN_PROFILE_SKIP whitecaps .. surfCrest; tests/browser/ocean/
-  foamTerms.ts; splashdown.spec arms chase-low / chase-day = THE GAME's chase camera; second-site.spec group foamterms),
-  typecheck clean; job b6-c1 (the page load on the tree before the shader commit, gpu-shared) queued 16:09Z. Not yet
-  committed. Lead's additions of 16:00Z taken: the Ka Lae pool flown with the same switches; request ocean-26 (the sea's
+- NOW (16:14Z): THE FOAM's TERM SWITCHES COMMITTED, 1f14cb18 (OCEAN_PROFILE_SKIP whitecaps .. surfCrest, 0 = as
+  shipped; tests/browser/ocean/foamTerms.ts; splashdown.spec arms chase-low (qa-drogues) / chase-day (qa-entry-day) =
+  THE GAME's chase camera at its default framing, held by its picture stops; second-site.spec group foamterms). Job
+  b6-c1 (page load on the tree, worktree, gpu-shared): no error. RUNNING: job b6-t1 (gpu-shared, from 16:14Z; logs/
+  b6-t1-terms.log): `bash out/scratch/second-site/b6/t1.sh 1f14cb18` - each term alone and off at the far view +0.83 /
+  +1 s, the game's chase camera +0.83 / +1 / +3 s, Ka Lae's coast from 100 m (the pool). NEXT: the ocean unit suite on
+  1f14cb18's export (cpu); then the cure of the term t1 names. Lead's additions of 16:00Z taken: the Ka Lae pool flown with the same switches; request ocean-26 (the sea's
   glitter of the flame's light, B11) is my item 3, before the owed logs' follow-ups.
 - AT THE START (15:58Z): on bcd720b2's lane (the ocean's last code commit). Looked at, before anything else: the game's chase camera in the whole mission (out/screens/mission/17-
   splashdown-splash-plus-{0.2s,1s,3s,10s}-chase.png, pages of 32e4dea3) - at +0.2 s a flat white disc with a petalled
