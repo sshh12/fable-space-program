@@ -6,6 +6,25 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-15 ~06:10Z, BUILDER 7: RUNS q3 AND q4 (gpu-quiet in the stack, the candidate boot pack, not deployed, 50
+  Mbit/s, packcache=1). q3, THE HERO ("THE PAGE: the build of commit 9979c2439455": every offered craft asked behind
+  the first frame, no ground asked ahead yet; log b7-q3-hero-quiet.log): cold the Pathfinder 3.48 / 3.37 / 0.72 s,
+  the lunar stack 2.40 / 1.21 / 2.87 s; warm 0.03 to 0.29 s; the only wait left in every cold flight the ground under
+  the pad (level 3 at the pad when "Choose a craft" opened, a level each 0.3 to 0.4 s). Since then (5ac785f8):
+  REQUEST app-integration-42 (the display craft on a pad of its own class; the Pathfinder now on LC-4, light; the
+  occupant of a taken pad not drawn under it) and THE GROUND ASKED AHEAD (an LOD observer over each class's pad
+  from the key: menu.ts `groundAhead`). q4, THE LEGS AND THE COLD START ("THE PAGE: the build of commit
+  58d723153329", which holds 5ac785f8; log b7-q4-legs-quiet.log): THE LUNAR STACK'S LEGS 0 INTERVALS OF 33 ms in
+  every leg (to lc-1); THE PATHFINDER'S (to lc-4) 0 in every leg but the transit and hand-over, ONE OF 50 ms (at
+  17.09 s, screen "flight", the frame function not slow; the store wrote a mip level of the full map
+  shieldchar_orm.png in it: the full maps now cross the line from the transit's start on, when a quick player left
+  "Choose a craft" before its craft arrived) and the first map one of 33.3 ms (b6's l4 had 33.4 there): RED, NOT
+  YET NAMED. T1 6.32 / 6.36 / 6.35 s (q5 5.57 to 5.64) - NOT THIS PACKAGE'S: "the wait for the pipelines made
+  ahead" (renderer.warm) took 0.76 s and 22 synchronous pipelines where q5's took 0.00 s and 1 (the terrain's start
+  now makes 48 synchronous pipelines, q5's 69: they moved to the warm); T2 22.92 / 22.73 / 23.08 s (q5 22.25 to
+  22.99), the first frame to the key 16.37 to 16.72 s (q5 16.61 to 17.41): THE ASKS BEHIND THE FIRST FRAME (8.27 MB
+  of reduced maps, the 12.16 MB material set) DID NOT MOVE THE KEY; 86.7 MB at Play. q5 (the hero after -42) under way.
+
 - 2026-12-15 ~05:20Z, BUILDER 7, AFTER THE CUT (the account's spend limit stopped every agent on 2026-12-08 ~21:52Z).
   NOTHING WAS HALF-MADE: the tree was clean in src/app and tests/browser/app, and RUN q2 HAD ENDED BEFORE THE CUT
   (EXIT 0; its numbers were not yet written here). RUN q2 ("THE PAGE: the build of commit 1577f12d38ee", which holds
