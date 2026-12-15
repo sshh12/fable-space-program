@@ -11,6 +11,7 @@ import { RENDER_FORMATS, type FrameContext, type RenderContext } from '@/core/co
 import type { Vec3 } from '@/core/math';
 import { addFullscreenPipeline, type ManagedTarget, type Tracked } from '@/render/core';
 import type { VfxCommon } from './common';
+import { SPRAY_RATIO_MARK, SPRAY_VIEWS } from './sprayLight';
 import { STABILITY_SHADER_BITS } from './stability';
 
 /**
@@ -39,6 +40,12 @@ export interface EmitterHint {
    * level from that where the drawing covers more than the ellipse (CoreApi.addEmissiveHint `region`).
    */
   region?: { x0: number; y0: number; x1: number; y1: number };
+  /**
+   * The emitter LIGHTS THE SCENE about it (request vfx-17; the core's meter rule 11, CoreApi.addEmissiveHint `lights`):
+   * a plume's flame, whose light the effects put on the steam, the stack and the ground. Not the steam's glow (it is
+   * what the flame lights), not the entry's sheath (the subject, it lights nothing).
+   */
+  lights?: boolean;
 }
 
 /**
@@ -68,6 +75,22 @@ export function boxRegion(corners: readonly Vec3[], view: ArrayLike<number>, pro
   x1 = Math.min(1, x1);
   y1 = Math.min(1, y1);
   return x1 > x0 && y1 > y0 ? { x0, y0, x1, y1 } : null;
+}
+
+/**
+ * The part of the frame a flame's box covers (request vfx-17: the plume's hint tells its region): the box from `origin`
+ * along `axis` for `length` metres, `radius` to either side along `side1` and `side2` (unit vectors, relative to the eye,
+ * ROOT axes), through boxRegion.
+ */
+export function cylinderRegion(origin: Vec3, axis: Vec3, side1: Vec3, side2: Vec3, length: number, radius: number, view: ArrayLike<number>, proj: ArrayLike<number>): { x0: number; y0: number; x1: number; y1: number } | null {
+  const corners: Vec3[] = [];
+  for (let k = 0; k < 8; k++) {
+    const l = k & 1 ? length : 0;
+    const s = k & 2 ? radius : -radius;
+    const t = k & 4 ? radius : -radius;
+    corners.push({ x: origin.x + axis.x * l + side1.x * s + side2.x * t, y: origin.y + axis.y * l + side1.y * s + side2.y * t, z: origin.z + axis.z * l + side1.z * s + side2.z * t });
+  }
+  return boxRegion(corners, view, proj);
 }
 
 export interface VolumeItem {
@@ -161,6 +184,13 @@ fn volumeUpsample(uv: vec2f, fullDepth: f32, zCap: f32, capped: f32) -> vec4f {
     if (vfx.misc.z > 0.0) {
       v *= smoothstep(vfx.misc.z, vfx.misc.z + ${VFX_CABIN_FADE.toFixed(1)}, viewZFromDepth(d) * rayLen);
     }
+  }
+  // THE SPRAY's 'ratio' VIEW IS THE SPRAY's ALONE (request vfx-14; sprayLight.ts): where the image holds the spray's
+  // mark, its values over its own coverage of the taps, opaque. Blended as a picture (v + scene x (1 - a)), a pixel whose
+  // taps held the spray all but a few ten-thousandths let the scene under it through - the sun's glitter on the sea at
+  // sunset, thousands of times the card, read as the crown's own (+1 s: 1.51 of the card at 10 px).
+  if (u32(vfx.spray.x + 0.5) == ${SPRAY_VIEWS.ratio}u && v.a > 1e-3 && abs(v.b / v.a - ${SPRAY_RATIO_MARK}.0) < ${(0.01 * SPRAY_RATIO_MARK).toFixed(1)}) {
+    return vec4f(writeHdr(v.rgb / v.a), 1.0);
   }
   return vec4f(writeHdr(v.rgb), saturate(v.a));
 }

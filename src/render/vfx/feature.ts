@@ -32,7 +32,7 @@ import { FoamRenderer } from './splash';
 import { SPRAY_VIEWS, type SprayView } from './sprayLight';
 import { stabilityShaderBits, stabilitySwitchesOf, type StabilitySwitch } from './stability';
 import { TrailSystem } from './trail';
-import { VFX_CABIN_REACH, VolumePass, type EmitterHint, type VolumeItem } from './volumes';
+import { cylinderRegion, VFX_CABIN_REACH, VolumePass, type EmitterHint, type VolumeItem } from './volumes';
 
 export const VFX_FEATURE_ID = 'vfx';
 
@@ -297,11 +297,17 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
     const b = Math.min(Math.max(h.b, 2 * px, glare), reach);
     const frameSolidAngle = 4 / (m[0]! * m[5]!);
     const coverage = Math.min(1, (Math.PI * a * b) / (d * d) / frameSolidAngle) * (h.daylight ? 1 : 1 - day);
-    if (coverage > 0 && luminance > 0) coreOf(ctx).addEmissiveHint(luminance, coverage, false, h.region);
+    if (coverage > 0 && luminance > 0) coreOf(ctx).addEmissiveHint(luminance, coverage, false, h.region, h.lights === true);
   };
 
-  /** The bright part of a plume cluster as an exposure hint. */
-  const plumeHint = (pc: PlacedCluster): EmitterHint | null => {
+  /**
+   * The bright part of a plume cluster as an exposure hint. It LIGHTS THE SCENE (request vfx-17: the meter's rule 11 -
+   * by night a flame that lights what stands about it may clip by two stops) and TELLS ITS REGION: the flame's box as
+   * the frame shows it (volumes.ts cylinderRegion of the hint's cylinder), as the entry's sheath tells its own. (The
+   * steam's hint tells none: the meter measures the drawing in the region of the largest told hint that has one, and
+   * the steam's drawing is not the emitter's - vfx-17's own words.)
+   */
+  const plumeHint = (frame: FrameContext, pc: PlacedCluster): EmitterHint | null => {
     const c = pc.cluster;
     const shape = c.nozzles[0]?.shape;
     if (!shape) return null;
@@ -320,7 +326,8 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
     const luminance = 0.35 * throttle * c.look.core.luminance * (c.kind === 'rcs' ? 1 : 1 + (c.look.core.vacuumGain - 1) * shape.vacuum);
     // A flame is held three stops over the meter's white, and never reported brighter than the cap of the
     // hour (flameCap).
-    return { rel, a: 0.5 * length * Math.sqrt(Math.max(0, 1 - along * along)) + radius, b: radius, luminance, clipStops: 3 };
+    const region = cylinderRegion(pc.originRelCam, pc.axisX, pc.axisY, pc.axisZ, length, radius, frame.view, frame.projUnjittered);
+    return { rel, a: 0.5 * length * Math.sqrt(Math.max(0, 1 - along * along)) + radius, b: radius, luminance, clipStops: 3, lights: true, ...(region ? { region } : {}) };
   };
 
   const placeCluster = (frame: FrameContext, cluster: PlumeCluster): PlacedCluster | null => {
@@ -531,7 +538,7 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
       // (The sheath's lights in the plasma's own order: two a body, the front and the wake.)
       plasma.lights.forEach((l, i) => candidates.push({ ...l, key: `plasma${i}` }));
       for (const pc of placed) {
-        const h = plumeHint(pc);
+        const h = plumeHint(frame, pc);
         if (h) emissiveHint(frame, h);
       }
       for (const h of plasma.hints) emissiveHint(frame, h);

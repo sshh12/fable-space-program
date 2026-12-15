@@ -23,11 +23,20 @@ test.describe.configure({ timeout: 8 * 60_000 });
 const TAG = process.env['AT_COMMIT'] ?? 'tree';
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'out', 'screens', 'vfx', 'b11-look', TAG);
 
-/** The views: the lab's pad by day from its own chase camera (the lift-off) and from 150 m (the steam), at the moment `t`. */
-const VIEWS = [
+/**
+ * The views: the lab's pad by day from its own chase camera (the lift-off) and from 150 m (the steam), at the moment
+ * `t`; and (request vfx-16, the sheath's rim) the lab's reentry by night and by day. LOOK_VIEWS: a comma list of names
+ * (default the two of B11).
+ */
+const ALL_VIEWS = [
   { name: 'day-liftoff', query: 'scene=pad', t: 4.0, crop: [0.3, 0.35, 0.4, 0.6] as const },
   { name: 'day-steam', query: 'scene=pad&dist=150&pitch=4', t: 6.0, crop: [0.2, 0.4, 0.6, 0.55] as const },
+  { name: 'night-entry', query: 'scene=reentry&plasma=1&night=1', t: 3.0, crop: [0.25, 0.2, 0.5, 0.6] as const },
+  { name: 'night-entry-front', query: 'scene=reentry&plasma=1&night=1&dist=16&yaw=40&pitch=8', t: 3.0, crop: [0.25, 0.2, 0.5, 0.6] as const },
+  { name: 'day-entry', query: 'scene=reentry&plasma=1', t: 3.0, crop: [0.25, 0.2, 0.5, 0.6] as const },
 ];
+const WANTED_VIEWS = (process.env['LOOK_VIEWS'] ?? 'day-liftoff,day-steam').split(',');
+const VIEWS = ALL_VIEWS.filter((v) => WANTED_VIEWS.includes(v.name));
 
 function crop(buf: Buffer, f: readonly [number, number, number, number]): PNG {
   const src = PNG.sync.read(buf);
