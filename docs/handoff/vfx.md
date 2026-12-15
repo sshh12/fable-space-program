@@ -2,6 +2,20 @@
 
 ## ROUND 3 STATE (2026-12-15; read first, the first lines are always true)
 
+- (16:27Z) THE CRITIC's FORTY PICTURES (out/screens/mission/00- to 17-) ARE OF 2026-12-03 (file times 04:42-05:23
+  local), NOT OF TODAY's FLIGHT (the app's builder 8 found it, c5bd9f9b); TODAY's FLIGHT (pages of 32e4dea3) IS
+  out/screens/mission-menu/ (07:09-07:55 local = 15:09-15:55Z). I LOOKED AT TODAY's: ITEM 1 STANDS (10 m, 3 m: at
+  most a faint radial grain on the ground, no sheet, no plume, no glow); ITEM 3 STANDS (09-lunar-orbit: four white
+  cones with halos round the stack); ITEM 4 STANDS (04-fairing-jettison: a short blue-white blob at the tail at 96 km);
+  ITEM 2's WHITE-OUT IS NOT IN TODAY's FLIGHT (14-...-peak-g-chase: the camera stands beside the capsule, not in its
+  wake: a dark capsule with a soft cream halo - the critic's fault 8, the capsule not lit by its own fire, does stand).
+  The lead's law for item 2 is still built (a camera in the wake anywhere must hold), from the mission's 12-03
+  geometry. QUEUED 16:26Z: job vfx-r3-diag1 (class gpu-shared; `VFX_APP_SHOTS=out/scratch/vfx/r3-diag1.json npx
+  playwright test tests/browser/vfx/appshots.spec.ts`, log out/scratch/vfx/logs/r3-diag1.log, pictures
+  out/screens/vfx/dev/r3-diag-*.png; pages of HEAD): the GAME's page at qa-lunar-surface (real sim, chase camera),
+  the descent engine at 12 % on the ground, then 30 % climbing through 3, 10, 30 m, each live and HELD (the pause
+  = the picture stop's hold), with the effects' own stats (plume instances, dust sheets, ground, particles); and the
+  integration lab's FakeSim hover at 10 m, 15 %, live and paused - the cause of item 1 from the counts.
 - (16:19Z) ROUND 3 BEGUN on HEAD 97f58e11 (round 2's last commit b3df5e47). Read: PACKAGE_RULES, this hand-off's head and
   round 2's STATE, the critic's review (docs/qa/v2/mission-pictures.review-1.md, items 2, 3, 4, 8, 10, 12, 16 mine),
   RENDER_API 13 (emitters, regions, rules 3, 4, 7, 11), STATUS 1-14. LOOKED AT the mission's pictures (10- descent
