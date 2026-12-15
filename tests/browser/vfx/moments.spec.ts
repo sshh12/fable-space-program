@@ -32,6 +32,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { assertDiscreteGpu, expect, expectNoErrors, openPage, test } from '../harness';
+import { captureBlinks, describeSummary, writeCapture } from '../render-core/blinkMeter';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const TAG = process.env['AT_COMMIT'] ?? 'tree';
@@ -195,6 +196,39 @@ test('liftoff: the ascent stage fires off the descent stage on the ground - 0.3 
   }
   console.log(`[moments] ${TAG} liftoff: ${seen.length} of ${stops.length} stops: ${seen.join(', ')}`);
   expect(seen.length, 'stops taken').toBe(stops.length);
+  await expectNoErrors(page, pageLog);
+});
+
+test('blinks: the lunar sheet streaming and the entry at its peak, 360 consecutive frames of the game each (tests/browser/render-core/blinkMeter.ts)', async ({ page, pageLog }) => {
+  test.skip(!wanted('blinks'), 'VFX_MOMENTS does not name blinks');
+  const dir = path.join(OUT, 'blinks');
+  const run = async (id: string): Promise<void> => {
+    const result = await captureBlinks(page, { frames: 360 });
+    const s = writeCapture(dir, id, result);
+    console.log(`[moments] ${TAG} blinks ${describeSummary(id, s.summary)}`);
+  };
+  // The lander on the target, its descent engine at the lever's 12 % (20.7 % of thrust, as in the mission's last metres):
+  // the sheet streams about the feet; the chase camera at its default.
+  await openGame(page, 'scenario=qa-lunar-surface&view=chase');
+  await page.evaluate(() => window.__test!.setControls({ throttle: 0.12 }));
+  await page.evaluate((n) => window.__test!.waitFrames(n), 120);
+  await settled(page);
+  await run('moon-sheet');
+  // The sunlit entry: held at the peak of the heating, the chase camera 16 m off in its default direction, then flown on.
+  await openGame(page, 'scenario=qa-entry-day&pilot=1&view=chase&chasemax=3000');
+  await page.addScriptTag({ path: path.join(ROOT, 'tools', 'footage', 'trailerCam.js') });
+  await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.setPictureStops([{ id: 'peak-heating', trigger: { peak: 'heatFlux', floor: 1e6, drop: 0.03 } }]));
+  const id = await nextStop(page, 8 * 60_000);
+  expect(id).toBe('peak-heating');
+  await page.evaluate(() => {
+    const T = (window as unknown as { __trailer: { cam: { load(s: unknown): unknown; play(): void } } }).__trailer;
+    T.cam.load({ keys: [{ t: 0, rel: true, az: 0, dist: 16 }] });
+    T.cam.play();
+  });
+  await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.resumeFromPictureStop());
+  await page.evaluate((n) => window.__test!.waitFrames(n), 60);
+  await settled(page);
+  await run('entry-16m');
   await expectNoErrors(page, pageLog);
 });
 

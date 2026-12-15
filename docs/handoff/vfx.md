@@ -2,6 +2,27 @@
 
 ## ROUND 3 STATE (2026-12-15; read first, the first lines are always true)
 
+- (19:20Z) ITEM 2's JUDGE FLOWN (vfx-r3-j2, class gpu-shared, 19:11-19:19Z, log out/scratch/vfx/logs/r3-j2.log; AFTER = pages
+  of 674db825, BEFORE = 674db825 with src/render/vfx and plumes.json as at b3df5e47; sheets
+  out/screens/vfx/r3/sheets/entry-day-before-after.png, entry-night-before-after.png, pictures out/screens/vfx/r3/{5ec9ab10,
+  fd4769df,674db825}/). BY DAY (qa-entry-day; peak heating 60.1 km M32.2 2.44 MW/m2, peak g 54.7 km M24.3 892 kW/m2): the
+  core's 16/60/120 m and the eye behind and inside the wake at 20/40/80 m - before and after near identical, NO WHITE-OUT
+  in either; EV 15.11 = the daylight's incident-light bound wherever the sheath does not fill the frame (18.65 at the
+  default 8.4 m, where it does). BY NIGHT (qa-entry): the layer a hard crescent, the trail long and narrow, the back shell
+  seen and faintly lit in both arms; from inside the wake at 20/40/80 m EV 12.5 / 13.3 / 13.2 after against 12.9 / 13.7 /
+  13.6 before - the ring at the shoulder the brightest thing, the capsule seen through its wake, NO WHITE-OUT. So item 2's
+  law is built and holds where a camera stands; on today's code it changes little to see, because the white-out of the
+  mission's pictures of 2026-12-03 is not in today's code (not reproduced at the same geometry, before or after).
+  ITEMS 3-4, SECOND FORM in the lab (iteration only, WIP 98788878; out/scratch/vfx/r3w4-3-sheet.png, r3w4-4-sheet.png): THE
+  JETS short, faint, wide, a soft pale puff at the nozzle at the valve's opening, no beam, no halo; THE VELA-2 at 60 and
+  200 km a wide translucent bell with the core small inside it, the ground seen through it. NOT COMMITTED: by the lead's
+  order the lip sliver comes before the jets and is not begun; item 3's code stays UNCOMMITTED in the working tree
+  (actuation.ts ValveClock, clusters.ts, feature.ts, index.ts, tests/unit/vfx/valves.test.ts - typecheck clean, unit cases
+  green on the working tree; saved as out/scratch/vfx/r3-item3.patch and r3-item3-valves.test.ts), items 3-4's data only in
+  out/scratch/vfx/mk-plumes34.cjs (the tracked plumes.json holds none of it). QUEUED 19:20Z: vfx-r3-j3 (`bash
+  out/scratch/vfx/r3-j3.sh 674db825 b3df5e47`, log out/scratch/vfx/logs/r3-j3.log): the image gate compare-only on HEAD
+  (lunar-touchdown, reentry-peak-heating, sweep-separation-debris, ascent-cloud-deck, lunar-surface-cockpit) and the blink
+  meter on the lunar sheet and the entry before | after. THEN the cost pair (gpu-quiet).
 - (19:10Z) ITEM 1 PROVEN (the judge's rest flown: vfx-r3-j1b, class gpu-shared, 18:51-19:08Z, log out/scratch/vfx/logs/
   r3-j1b.log). THE SHEET BEFORE | AFTER at the mission's moments (out/screens/vfx/r3/sheets/moon-before-after.png; BEFORE
   = pages 49cc0948 = 674db825 with src/render/vfx and plumes.json as at b3df5e47, the mission's own descent, 5 of 5 stops in
