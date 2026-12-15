@@ -573,27 +573,27 @@ function preExposed(page: Page, zoneRows: [number, number]): Promise<PreExposed>
     };
     // The brightest zone: the rows of the meridian under the Sun (the column of the largest mu0 on the disc's middle
     // row; at phase 0 the central meridian), |x| < 0.25 of the disc's half-width about it.
-    let xs = cx;
+    let xSun = cx;
     let best = -2;
     for (let x = Math.max(0, Math.round(cx - rx)); x <= Math.min(w - 1, Math.round(cx + rx)); x++) {
       const g = geo(x, Math.round(cy));
       if (g && g.mu0 > best) {
         best = g.mu0;
-        xs = x;
+        xSun = x;
       }
     }
-    let zone = { ...row([0, 0, 0], 0), rowOverRy: 0, column: xs };
+    let zone = { ...row([0, 0, 0], 0), rowOverRy: 0, column: xSun };
     for (let y = Math.max(0, Math.round(cy + win[0] * ry)); y <= Math.min(h - 1, Math.round(cy + win[1] * ry)); y++) {
       const s = [0, 0, 0];
       let n = 0;
-      for (let x = Math.max(0, Math.round(xs - 0.25 * rx)); x <= Math.min(w - 1, Math.round(xs + 0.25 * rx)); x++) {
+      for (let x = Math.max(0, Math.round(xSun - 0.25 * rx)); x <= Math.min(w - 1, Math.round(xSun + 0.25 * rx)); x++) {
         if (!geo(x, y)) continue;
         const v = at(x, y);
         for (let c = 0; c < 3; c++) s[c]! += v[c]!;
         n++;
       }
       const r = row(s, n);
-      if (n > 0 && r.y > zone.y) zone = { ...r, rowOverRy: (y + 0.5 - cy) / ry, column: xs };
+      if (n > 0 && r.y > zone.y) zone = { ...r, rowOverRy: (y + 0.5 - cy) / ry, column: xSun };
     }
     // The limb at mu 0.4 on the disc's middle rows, each side.
     const side = (sign: number): { rgb: [number, number, number]; max: number; y: number; n: number; mu0: number } => {
