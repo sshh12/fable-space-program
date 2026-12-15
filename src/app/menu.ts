@@ -78,8 +78,6 @@ const EXPLODE_S = 0.8;
 export const MENU_FOV_Y = 55 * DEG;
 /** Seconds a glide between two screens' heroes takes, and the rise back from a flight. */
 const GLIDE_S = 1.8;
-/** Height over the turntable's pad of the terrain's observer asked ahead (`groundAhead`), m: about the turntable camera's. */
-const GROUND_AHEAD_M = 30;
 /** The hold of the transit and the briefing's view of the pad: this high, this far out (below a fair-weather cloud base, the pad in view). */
 const HOLD_ALTITUDE = 600;
 const HOLD_RADIUS = 1900;
@@ -258,13 +256,6 @@ export interface MenuHost {
    * stands on a pad of its own class: request app-integration-42), in the list's order - the craft it opens on first.
    */
   turntablePads(): { site: string; pad: string }[];
-  /**
-   * THE GROUND OF THE TURNTABLE ASKED AHEAD (builder 7, item 1): for each of those pads not yet seen whole on this page,
-   * while no cover stands, a point a little above it (ROOT frame, the last frame's) for the terrain's LOD observers - so
-   * that its tiles deepen while the camera is elsewhere, as far as the terrain's selection keeps an observer's tiles
-   * (those within its ring, above the camera's horizon: request terrain-render-16).
-   */
-  groundAhead(): Vec3[];
   /** One frame while the menu or the transit has the view: the camera to render with; null in flight. */
   frame(snapshot: SimSnapshot, realDt: number, frameMs: number): CameraState | null;
   /**
@@ -1199,18 +1190,6 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       return pad ? { vehicleId: vehicle.id, site: pad.site, pad: pad.pad } : null;
     },
     turntablePads: () => turntablePads(),
-    groundAhead() {
-      const body = snap?.bodies.find((b) => b.id === site.bodyId);
-      if (!body || !owns || transit || cover?.phase === 'held') return [];
-      // (About where the turntable's camera stands over each pad: GROUND_AHEAD_M up.)
-      return turntablePads()
-        .map((t) => t.pad)
-        .filter((pad) => !stageSeen.has(`pad:${pad}`) && padStatesElevation(site, pad))
-        .map((pad) => {
-          const f = padFrame(site, pad);
-          return fixedToRoot(body, v3.add(f.position, v3.scale(f.u, GROUND_AHEAD_M)));
-        });
-    },
     rehearsalLaunch() {
       const id = Object.keys(defs.scenarios)
         .sort()
