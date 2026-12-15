@@ -8,6 +8,25 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ### STATE OF BUILDER 8 (the lead's list of 2026-12-15: the camera's and the HUD's faults of mission-pictures review 1; this round builder 8 also holds the package flight-ui - src/camera, src/ui, src/input, labs/flight-ui, tests/*/flight-ui - by the lead's leave, for the items of that list)
 
+- 2026-12-15 20:10Z, BUILDER 8, STOPPING AT A CLEAN TREE (nothing of mine uncommitted, nothing running). ITEM 5:
+  (ii) DONE (28d63941: labs/shell reads the assembled craft's vehicle; typecheck of labs/shell OK; the rule 'vehicles'
+  now finds only the cockpit builder's tests/unit/cockpit/mfdLayout.test.ts:27). (iii) RUN ON THE EXPORT OF 70246f61
+  (b8-reach.log: 5 failed, 11 passed): one change seen five times - the pilot's planner's arrival at Uranus's moons
+  came down (Oberon's arrival now the model's; Miranda a four-depot marginal row, no drop tank, where the lead's
+  decision of 2026-12-01 and fleet-data's table state five with one docked): THE CODE MOVED, NOT THE CASES; not the
+  app's; request fleet-data-12. (i) NOT RUN (no quiet machine in the round): the records say the warm-up waited 0.79 s
+  (q4, 58d72315's build) where it waited 0.00 s (q5, e5cc421e's) because core.lighting's ASYNC compile ran 2.99 s
+  against 2.18 s (both records: `sync built []` - not "22 synchronous pipelines"); between the two builds only two
+  commits grow the lighting pass's shader: e26d09b7 (core-14, a shaped body lit in its sphere space) and 3343f5cb
+  (core-15, the rings' shadow in the sun visibility, +90 lines of deferred.ts). NEXT, IN ORDER: (1) the entry arm
+  once more for the age row (aca6f72c): `CHASE_LAW_ARMS=entry node tools/dev/heavy.mjs --class=gpu-shared -- npx
+  playwright test tests/browser/app/chaseLaw.spec.ts --project=functional`; (2) the lead's re-recording of
+  sweep-app-pad and sweep-app-cockpit after looking at the sheets; (3) item 5(i): the cold start on the builds of
+  e26d09b7^, e26d09b7 and 3343f5cb, class gpu-quiet, three loads each (tests/browser/app/coldstart.spec.ts through
+  out/scratch/lead/control.ts <sha>), then a request to the render core's owner; (4) the lunar descent's ground term
+  at 30 m (the lead's call on CHASE_GROUND_NEAR / FAR); (5) the MFD painter takes its defs (describeFlight(s, mode,
+  defs)) once the cockpit builder's mfdPainter.ts is committed - it reads the HUD's memories meanwhile.
+
 - 2026-12-15 20:06Z, BUILDER 8: THE ARMS FLOWN AGAIN ON THE FIXES - GREEN. Entry arm (qa-entry-day, PAGES OF
   225304f0, which hold 39db30c9 and 592c892c; log b8-g5-law-entry-5c3332ad.log): seven stops at the default framing,
   exit 0; THE HOLD ACTS: at peak heating and at peak g the panel kept "Central Pacific ... Entry point 5 224 km ·
