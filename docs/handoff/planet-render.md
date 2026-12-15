@@ -16,9 +16,13 @@
   10..811 y 10..691), which flight-ui's HUD commits 74f0c864 and 1cf8d271 landed between my commit and those pages
   (out/screens/planet-render/r2/baselines-core15/). THE ACCOUNT WAS CUT at about 21:52Z on 2026-12-08 with D4 part 2
   (the absorber rename) half-made in the tree: complete in all 20 files, type-checked, not yet committed. Resumed
-  2026-12-14: committed whole as 7381211b (its paths type-check, its suites 218 of 218); its image gate not yet
-  run. Pictures in out/screens/planet-render/r2/ (round 1's in out/screens/planet-render/ are the BEFORE); the
-  sheets by out/scratch/planet-render/r2/sheets.py; ring crops by ringcrops.py there.
+  2026-12-14: committed whole as 7381211b (its paths type-check, its suites 218 of 218); its image gate: the same
+  25 clean (see "Gates" below). The lead's five red rows of tests/unit/bodies/staged.test.ts: red since 5f76e91a
+  (round 1's hand edit of the giants' render.atmosphere), cured at the source in 58d72315 (the body generator writes
+  the giants' render references; the fixture restated with the files); its proof on an export in a cpu job and the
+  golden flight: see "Gates". NOT RUN this round: the frame's cost (giants.perf.spec.ts, class gpu). Pictures in
+  out/screens/planet-render/r2/ (round 1's in out/screens/planet-render/ are the BEFORE); the sheets by
+  out/scratch/planet-render/r2/sheets.py; ring crops by ringcrops.py there. Measures below.
 - **D1 as built:** the map balanced to `render.meanColor` (kept), then one factor k so that the planet's I/F at the
   disc's centre at full phase (the deck through the shell, plane-parallel at mu = mu0 = 1; the centre = the map's
   equatorial band |lat| <= 15 deg over all longitudes) has the luminance of the published disc-centre I/F in the
@@ -29,6 +33,103 @@
   absorption, scale height, asymmetry) and, on Jupiter and Saturn, its absorbing layer (the haze's blue
   absorption, placed where the stratospheric haze is; on Uranus and Neptune the layer holds the methane, so their
   haze is grey). Every number with its source in `$haze` of data/defs/render/<id>.atmosphere.json.
+
+### Round 2 measured (pages of 58d72315 unless said; out/scratch/planet-render/r2/spec-r2-3.log)
+
+**Item 1 (D1, D2).** Sheets BEFORE (round 1) | AFTER: out/screens/planet-render/r2/sheet-<giant>.png (disc at phase 0
+/ 90 / 150, limb from 3,000 km, terminator), sheet-uranus-neptune.png (the ice giants side by side), the limb's
+profile limb-profiles.png (+ .json). Three passes were flown: 4cba3e63 (knee 0.6, per-channel ceiling: Jupiter
+washed out, Uranus white), 63443ec6 (hue-kept ceiling, knee 0.7: Jupiter right; Saturn and Uranus 'short' with the
+factor run to 1000, maps flattened), 58d72315 (the table from the colour indices the body files are made from, the
+short rule). Measured at full phase, I/F at the disc's centre (mu > 0.97) against the data's table (650 / 550 / 444
+nm), the geometric albedo that results (the mean I/F over the deck's projected disc; the data's `geometricAlbedo`
+beside it), the rule's factor and the meter's EV100:
+
+| | centre I/F rendered | table | p rendered (V) | data's p | k | EV |
+|---|---|---|---|---|---|---|
+| Jupiter | 0.784 / 0.780 / 0.631 | 0.698 / 0.699 / 0.578 | 0.525 / 0.495 / 0.399 | 0.52 | 2.63 | 10.40 |
+| Saturn | 0.653 / 0.490 / 0.369 | 0.878 / 0.649 / 0.442 | 0.456 / 0.369 / 0.300 | 0.47 | 0.955 short | 8.65 |
+| Uranus | 0.496 / 0.609 / 0.616 | 0.358 / 0.634 / 0.730 | 0.306 / 0.434 / 0.464 | 0.51 | 1.11 short | 6.09 |
+| Neptune | 0.315 / 0.647 / 0.739 | 0.307 / 0.575 / 0.732 | 0.254 / 0.472 / 0.527 | 0.41 | 1.55 | 4.90 |
+
+Looked at against natural-colour photographs: JUPITER (Cassini's 2000 true-colour mosaic): cream zones, tan-brown
+belts, the Great Red Spot in the South Tropical Zone, the limb darkening warm and greyish with no blue rim - the
+round-1 rim is gone; its crescent at 150 degrees bright and warm (the haze's forward scattering, as Cassini and
+New Horizons saw it). SATURN (Cassini's 2004-2008 global views): butterscotch globe with faint bands, warm limb.
+URANUS: pale cyan, its centre still very pale - at the frozen date the Sun and the camera stand over the north
+polar region, whose hood the map shows near white (real: HST 2022-2024 shows the same bright polar hood), and the
+meter is 0.4 EV over sunny 16 there (core-16, not mine): the centre's measured R/G is 0.81 against the table's 0.56;
+I did NOT get Uranus to 'a smooth pale cyan disc' at this epoch. NEPTUNE: cyan-blue, BLUER THAN URANUS (B/G 1.14 at
+the centre against 1.01; the sources: Mallama et al. 2017's B-V 0.39 / V-R -0.33 against Uranus' 0.50 / -0.27, in
+tools/bodies/sources/colours.json with their checksum, the indices render.meanColor is made from), no white in it.
+LIMB (D2, limb-profiles.png): rendered I/F relative to the centre against the Minnaert curve k = 0.8 of the deck
+data; largest deviation over mu 0.1-1 per band (650 / 550 / 444): Jupiter 0.19 / 0.20 / 0.18 (the profile is
+Lambert's, colour-neutral: the three bands lie together, no blue rim), Saturn 0.11 / 0.09 / 0.16 (the blue band
+over the others below mu 0.4: a faint bluish limb remains), Uranus 0.33 / 0.11 / 0.18 (red darkens most: the
+methane's longer path), Neptune 0.13 / 0.09 / 0.10. The Lambert deck cannot follow k = 0.8 (a Minnaert limb is
+brighter): the deviations are that, the haze adds little scattering at these optical depths.
+
+**Item 2, the rings.** The rule of the frame: TAA's jitter is in frame.proj for every pass, the transparent one
+included, so the planet's limb against the rings (the deck's depth test, jittered with the G-buffer) resolves like
+any opaque edge; what eight jittered samples cannot resolve is a strip of 8-40 texels a pixel and an edge one sample
+decides. So the rings filter in their own shader over the pixel's radial footprint on the ring plane: the strip a
+premultiplied float mip chain (src/render/giants/rings.ts), the level from the footprint, the annulus' edges
+covered analytically. Crops 4x, A/B of the filter alone on the same pages (`ringFilter=0`):
+out/screens/planet-render/r2/crops-rings-above.png (the A ring's outer edge with the Encke gap, the Cassini
+division, the C/B rings): the dotted Encke gap and the aliased ringlets are gone. The 60-frame approach (0.25 % a
+frame, the resolved picture's ring pixels; rings.json): mean |second difference in time| 0.0150 of the mean
+luminance filtered against 0.0172 unfiltered (-13 %), first difference 0.0152 / 0.0166, single-frame blinks over
+10 % 0 in both (TAA already holds most of it). Photometry by phase as round 1 built it (lit face single scattering,
+unlit face diffuse transmission; the C ring and the Cassini division translucent): pictures saturn-rings-above /
+-edge / -unlit / -shadow / -ansa-lit / -ansa-unlit.png. NOT DONE: the strip's colour is still the bake's
+piecewise-constant region tint, so the A and B rings are nearly one colour and one brightness ('a flat beige card'
+is better filtered but not cured: the B ring's being brighter than the A ring at low phase, Cuzzi et al. 2009, needs
+a radial albedo the strip does not have).
+
+**Item 3, core-14** (e26d09b7): the lighting takes a shaped body in its sphere space (BodyUniform.shape,
+bodyToSphere, nearestBody, sunVisibility / shineVisibility in that space, the CPU twins). Image gate: 30 of 33 on
+f4c167a4, every Earth and Moon view exact (the three coast views by the ocean's surf line). Applies to every body
+with BodyDef.shape (the four giants and Mars, Mercury, Ceres, Iapetus): the solid ones' terrain is the sphere of
+their radius, so for them the lighting now agrees with the shell's march (round 1's) and not with their ground,
+by under 0.3 % of the radius - the solid bodies are not this round's.
+
+**Item 4, core-15** (3343f5cb): the rings' shadow in the frame's sun visibility. Hull through the shadow (fixed EV
+8.5, light against beyond the rings; shadow.json): B ring 0.000, Cassini division 0.868 (exp(-0.036 / sin 17 deg) =
+0.884), A ring 0.112 (exp(-0.643 / sin 17 deg) = 0.110), beyond 1. Globe at the Sun's ring-plane elevations -17.1
+(the frozen date), +10.1 (2012) and +26.7 (2017) degrees: saturn-ring-shadow-globe-default / -2012 / -2017.png;
+craft saturn-ring-shadow-craft-<b-ring|cassini-division|a-ring|beyond>.png. DEVIATION FROM THE REQUEST: the optical
+depth comes from the definitions (RingRenderDef.opticalDepth, 512 entries derived from the strip) into the
+lighting's own table (group 2 binding 8), not a shared resource published by the giants feature: that needs
+src/render/core/resources.ts, sceneBindings.ts and the contracts' resource map, outside this round's leave; and the
+function is in the lighting module, not a chunk (chunks are registered in renderer.ts): the atmosphere's march and
+forward shaders cannot call it yet. Image gate on core-15: 25 of 33 (the coast views; five HUD views moved by
+flight-ui's HUD commits between); every view of the atmosphere exact.
+
+**Item 5, D4.** (1) 30532a52 DeckRenderDef / RingRenderDef, validated by the loader, read by the giants from the
+definitions. (2) 7381211b the absorber rename. (3) 4cba3e63 the maps at /defs/render/<id>/: the frozen server reads
+them through (the lab now loads them there: proven by every giants run since), the build ships them; bytes a giant
+costs when it first appears (fetched only when it becomes a frame body): Jupiter 5,397,002 (cloudTop.webp), Saturn
+2,910,544 + 2,031 (map + ring strip), Uranus 180,476, Neptune 118,328, plus the descriptor JSON of each. The app's
+registration (src/app/features.ts, `createGiantsFeature({ mapsUrl: GIANT_MAPS_URL })`) is the app's to drop: the
+default is now the definitions' URL. The build itself was NOT run (npm run stack:client not in this round's runs).
+58d72315: the body generator (tools/bodies) writes the giants' render references, the four body files and the typed
+fixture are its output: tests/unit/bodies/staged.test.ts was red since 5f76e91a (round 1's hand edit of
+render.atmosphere), more so after 30532a52.
+
+**Item 6 (core-16, not mine): the EV each giant settles at after D1** (disc at phase 0, 20 radii): Jupiter 10.40,
+Saturn 8.65, Uranus 6.09, Neptune 4.90 (sunny 16 there 10.3, 8.5, 6.5, 5.2: Uranus and Neptune still 0.4 and 0.3 EV
+bright). **D3 (sky-lighting-15) after D1**: the hand-over was not measured again this round (the far image's file is
+held for the user); the deck's measured geometric albedo is the table above (Jupiter 0.50 V), so the far image would
+follow the deck at those values.
+
+**Gates.** Image gate at the end (pages of b5802981, which hold 7381211b): 24 compare clean in the first pass, the
+25th (ascent-cloud-deck) timed out waiting for idle there and compared EXACT on its re-run (pages of 58d72315); the
+three coast views along the surf line (8,970 / 6,188 / 23,936 px, round 1's counts; out/screens/planet-render/r2/
+baselines-final/) and the five HUD views of flight-ui's commits; Chrome moved 158.0.8127.107 -> .108 meanwhile.
+Atmosphere browser suite with clouds.spec and the giants' specs (pages of 58d72315): 73 passed, 2 skipped, 1 failed
+- clouds.spec 'no ghost trails' at 3.07 % of pixels off against its 3 % line (the Earth's clouds: every image-gate
+view of them exact; not mine to judge, said to the atmosphere-clouds owner). Unit: atmosphere, giants, render-core
+frameMath, loader, bodies green.
 
 ## ROUND 1
 
