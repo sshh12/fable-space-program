@@ -339,6 +339,16 @@ export interface ClockRec {
   /** A clock nobody is on that paces an un-paced run (U13): the deferred lane steps it as fast as a core is free. */
   unpaced: boolean;
   revision: number;
+  /**
+   * A CHANGE OF RATE DECIDED AND NOT YET IN EFFECT (request universe-directory-49 B; the lead's answer to request lead-20):
+   * on a directory of a shared universe a change at or below the physics warp takes effect `time.rateChangeLead` after it
+   * is decided (`clockPlan.planClock`). The schedule runs at `rate` up to `pending.upMs` - never past `pending.tick`
+   * before it - and at `pending.rate` from there (`clockTickAt` reads it); at `pending.upMs` it is anchored again there
+   * (`onClockChange`). Told in the clock's word (`ClockState.pending`); the `rate` input of every island of the clock is
+   * queued at `pending.tick`. Absent whenever nothing is pending (a clock that never had a change pending is stored as it
+   * always was).
+   */
+  pending?: { tick: number; upMs: number; rate: number };
   /** Transient, never stored: its plan is being made (a fork from inside the plan does not make it again). */
   planning?: boolean;
 }

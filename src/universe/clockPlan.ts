@@ -16,6 +16,7 @@
  */
 import { WARP_LEVELS } from '@/core/contracts/defs';
 import type { TimeLimit } from '@/core/contracts/net';
+import { clockTickAt, clockUpMsAt } from '@/core/contracts/universe';
 import { quat } from '@/core/math/quat';
 import { maxWarpIndexForAltitude, nextRadiusCrossing, warpAltitudeLimit, warpFactor } from '@/sim/orbit';
 import { chainPatchAt, chainStateAt, orbitApproaches, type Approach } from '@/sim/orbit/conjunction';
@@ -33,6 +34,8 @@ import { timerKind } from './timers';
 
 /** The timer of a clock's stop tick. */
 const CLOCK_STOP = timerKind('clockStop', (u, clockId: string) => onClockStop(u, clockId));
+/** The timer of a clock's pending change of rate (`ClockRec.pending`): its up-time has come. */
+const CLOCK_CHANGE = timerKind('clockChange', (u, clockId: string) => onClockChange(u, clockId));
 
 const DEG = Math.PI / 180;
 
@@ -361,8 +364,29 @@ export function rearmClock(u: UniverseCore, clock: ClockRec): void {
     const at = upMsAtTick(clock, clock.untilTick);
     if (at !== null) u.arm(key, at, CLOCK_STOP, clock.id);
   }
+  const change = `clockChange:${clock.id}`;
+  u.disarm(change);
+  if (clock.pending !== undefined) u.arm(change, clock.pending.upMs, CLOCK_CHANGE, clock.id);
   armFateTimer(u, clock);
   if (clock.kind === 'live') for (const cohort of [...u.clocks.values()].sort(byId)) if (cohort.kind === 'cohort') armFateTimer(u, cohort);
+}
+
+/**
+ * THE UP-TIME OF A PENDING CHANGE OF RATE HAS COME (request universe-directory-49 B): the schedule is anchored again at the
+ * change - `tick0` its tick, `anchorUpMs` its up-time, `rate` its rate, nothing pending - which is the schedule it already
+ * read from there (`clockTickAt` of the pending change), now stated as one segment; the clock's word is told again. The
+ * islands of the clock take the change by the `rate` input queued at its tick when it was decided (`planClock`).
+ */
+export function onClockChange(u: UniverseCore, clockId: string): void {
+  const clock = u.clockOf(clockId);
+  const p = clock?.pending;
+  if (!clock || p === undefined) return;
+  if (u.up < p.upMs) {
+    rearmClock(u, clock);
+    return;
+  }
+  reanchor(clock, p.upMs, p.tick, p.rate, clock.untilTick, clock.limitedBy);
+  touchClock(u, clock);
 }
 
 /** The schedule has reached the tick the plan stopped at: act on what it was and plan again from there. */
@@ -413,10 +437,12 @@ export function onClockStop(u: UniverseCore, clockId: string): void {
  * Make the plan of a clock from `atTick` (default: where it stands). The live clock and the cohort clocks
  * have nothing to plan (rate 1, fixed).
  */
-export function planClock(u: UniverseCore, clock: ClockRec, atTick?: number): void {
+export function planClock(u: UniverseCore, clock: ClockRec, atTick?: number, lead = true): void {
   if (clock.kind === 'live' || clock.kind === 'cohort' || clock.planning) return;
   const t = u.rules.time;
   const now = atTick ?? u.tickOf(clock);
+  // (Where the schedule stands at the decision: a plan made there may change the rate a lead ahead, `leads` below.)
+  const stands = scheduleTick(clock, u.up);
   // A vessel on rails that has passed the lost distance ends its flight here (15.5).
   for (const id of [...clock.vessels].sort()) {
     const rec = u.vessels.get(id);
@@ -568,9 +594,45 @@ export function planClock(u: UniverseCore, clock: ClockRec, atTick?: number): vo
     }
   }
   cruise(u, clock, now, rate);
-  reanchor(clock, u.up, now, rate, stop.tick, limitedBy ?? (rate < asked || stop.why === 'carryLimit' || stop.why === 'leadCap' || stop.why === 'encounter' ? stop.limit : null));
+  // THE RATE CHANGE's LEAD (request universe-directory-49 B; the lead's answer to request lead-20): ON A DIRECTORY OF A
+  // SHARED UNIVERSE A CHANGE OF RATE AT OR BELOW THE PHYSICS WARP TAKES EFFECT `time.rateChangeLead` AFTER IT IS DECIDED,
+  // so that a client is told it - the clock's word and the `rate` input, queued and carried - before her session's clock
+  // gets there. The schedule runs on at the rate in force, and the change is PENDING: its tick the old schedule's tick at
+  // the decision's up-time + the lead, its up-time the instant the old schedule first reads that tick (one instant:
+  // `clockTickAt(clock, pending.upMs) === pending.tick`; the new segment begins at the start of the tick), its rate the
+  // plan's. AT ONCE, AS BEFORE: a universe that is not shared (a `LocalSession`'s); a change from or to a rate above the
+  // physics warp (a stop up there already lands at `max(T, committed)`; above it no island runs); a clock that stands
+  // (rate 0, or held at its `untilTick`); a plan made at another tick than where the schedule stands (a jump: the clock is
+  // anchored elsewhere); U18's own pace (`lead` false: behind.ts). A plan that keeps the pending change's rate keeps the
+  // pending change. Switch `rate.lead`.
+  const max = t.physicsWarpMax;
+  const was = clock.pending;
+  const inForce = clock.rate;
+  const leads = lead && u.shared && !ruleOff('rate.lead') && rate !== inForce && now === stands && inForce > 0 && inForce <= max && rate <= max && (clock.untilTick === null || stands < clock.untilTick);
+  // (The rate the schedule runs at from the decision: the one in force while a change is pending, else the plan's.)
+  const runs = leads ? inForce : rate;
+  reanchor(clock, u.up, now, runs, stop.tick, limitedBy ?? (rate < asked || stop.why === 'carryLimit' || stop.why === 'leadCap' || stop.why === 'encounter' ? stop.limit : null));
+  if (leads) {
+    if (was !== undefined && was.rate === rate) clock.pending = was;
+    else {
+      const old = { tick0: now, anchorUpMs: u.up, rate: inForce, untilTick: null };
+      const tick = clockTickAt(old, u.up + t.rateChangeLead * 1000);
+      clock.pending = { tick, upMs: clockUpMsAt(old, tick)!, rate };
+    }
+  }
   clock.untilWhy = stop.why;
-  for (const island of [...u.islands.values()].sort(byId)) if (island.clockId === clock.id) islandInput(u, island, { ...stamp(island, Math.max(island.tick, now)), kind: 'rate', rate });
+  const pending = clock.pending;
+  for (const island of [...u.islands.values()].sort(byId)) {
+    if (island.clockId !== clock.id) continue;
+    const from = Math.max(island.tick, now);
+    islandInput(u, island, { ...stamp(island, from), kind: 'rate', rate: runs });
+    // A CHANGE THAT WAS PENDING AND IS NOT ANY MORE (a second decision replaced it, or the clock changes at once): ITS
+    // QUEUED INPUT IS SUPERSEDED, NOT REMOVED - an input of its stamp restating the rate the schedule has there, which
+    // the island applies after it (one account, the later sequence: the island's canonical order). An island has no
+    // input that takes a queued one back, and a replica holds the first already.
+    if (was !== undefined && was !== pending && was.tick > from) islandInput(u, island, { ...stamp(island, was.tick), kind: 'rate', rate: runs });
+    if (pending !== undefined) islandInput(u, island, { ...stamp(island, pending.tick), kind: 'rate', rate: pending.rate });
+  }
   touchClock(u, clock);
   if (rate > t.physicsWarpMax) repaceFrom(u, clock);
   // (This plan was made with what the clock carries now: nothing of it is left to look at, 5.2.)

@@ -43,8 +43,8 @@ export function newClock(id: string, kind: ClockKind, tick0: number, anchorUpMs:
   };
 }
 
-/** The schedule of a clock: what its closed form reads, and nothing else of the record (a mirror of the directory answers these of its own copy: ./mirror.ts). */
-export type ClockSchedule = Readonly<Pick<ClockRec, 'kind' | 'tick0' | 'anchorUpMs' | 'rate' | 'untilTick'>>;
+/** The schedule of a clock: what its closed form reads (a pending change of rate included), and nothing else of the record (a mirror of the directory answers these of its own copy: ./mirror.ts). */
+export type ClockSchedule = Readonly<Pick<ClockRec, 'kind' | 'tick0' | 'anchorUpMs' | 'rate' | 'untilTick' | 'pending'>>;
 
 /** Where the schedule stands at `upMs`. */
 export const scheduleTick = (c: ClockSchedule, upMs: number): number => clockTickAt(c, upMs);
@@ -58,11 +58,15 @@ export function committedTick(c: ClockSchedule, upMs: number, rules: UniverseRul
 /** The up-time at which the schedule reads `tick`; null when it never does. */
 export const upMsAtTick = (c: ClockSchedule, tick: number): number | null => clockUpMsAt(c, tick);
 
-/** Re-anchor the schedule: from `upMs` on it runs from `tick` at `rate` up to `untilTick`. */
+/**
+ * Re-anchor the schedule: from `upMs` on it runs from `tick` at `rate` up to `untilTick`. A change of rate that was
+ * pending is gone with the schedule it was a change of (the planner states one again where it keeps it: `planClock`).
+ */
 export function reanchor(c: ClockRec, upMs: number, tick: number, rate: number, untilTick: number | null, limitedBy: TimeLimit | null): void {
   c.tick0 = tick;
   c.anchorUpMs = upMs;
   c.rate = rate;
+  delete c.pending;
   c.untilTick = untilTick !== null && untilTick < tick ? tick : untilTick;
   c.limitedBy = limitedBy;
   c.revision++;
@@ -83,8 +87,9 @@ export function clockState(c: ClockRec, callsignOf: (accountId: string) => strin
     limitedBy: c.limitedBy,
     members,
     proposals: c.proposals.map((p) => ({ id: p.id, kind: p.kind, fromAccountId: p.fromAccountId, fromCallsign: p.fromCallsign, rate: p.rate, toTick: p.toTick, expiresUpMs: p.expiresUpMs })),
-    // (Protocol 11: the planner states no pending change of rate yet - a change takes effect where it is decided; request universe-directory-49.)
-    pending: null,
+    // (Protocol 11: the change of rate the planner decided and that is not yet in effect - its tick, its up-time, its rate - or
+    // null; request universe-directory-49 B, `ClockRec.pending`.)
+    pending: c.pending ? { ...c.pending } : null,
   };
 }
 

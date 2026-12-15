@@ -198,14 +198,17 @@ export interface UniverseRules {
      * BELOW `physicsWarpMax` TAKES EFFECT THIS LONG AFTER IT IS DECIDED, s of up-time: the clock's word states it as its
      * pending change (`ClockState.pending`) and the island's `rate` input is queued at the decision, stamped at the change's
      * tick and carried when it is queued, so that a replica holds the change at that tick before its session's clock passes
-     * it. Its reason: a one-way trip of the client's lines (150 ms of a 300 ms round trip, 18 ticks), at most one pass of the
-     * host before the input is in the stream (a control tick, 33 ms) and one flush of the session layer (a frame, 33 ms):
-     * 216 ms; `roundTripAllowance` is 0.25 s for the same trip. Read only where a host is shared (a `LocalSession`'s is not:
-     * its changes take effect where they are decided). No lead: U18's dilation (the island's own pace, applied as it
-     * happens), a stop above the physics warp (it has its `stopWindow`), a held clock and a jump (they change no rate), a
-     * change above the physics warp (no island runs there: the clock's word is the only fact). Default 0.25 s (30 ticks).
-     * (Stated and carried from protocol 11; the universe's planner reads it in its own step, request universe-directory-49:
-     * until then a change takes effect where it is decided and the clock's word states no pending change.)
+     * it. ITS REASON (the lead, 2026-12-15, on the client's measure of tests/unit/client/pending.test.ts at a 300 ms round
+     * trip): THE LEAD COVERS THE NEWS's WAY OUT AND THE REPLICA's DRAW-AHEAD - the clock's word and the carried input reach
+     * the client 26 ticks after the decision (a one-way trip, a pass of the host, a flush of the session layer), and a
+     * replica draws 18 ticks ahead of its server: 26 + 18 = 44 ticks, so 0.4 s (48 ticks). Beyond a 300 ms round trip a
+     * replica is past the change when it is told, replays from it and is still right (every settled tick the server's,
+     * nothing asked); the lead is what spares that replay. A change of warp 0.4 s after its key is acceptable: it is no
+     * flight control. Read only where a universe is shared (`UniverseDeps.shared`; a `LocalSession`'s is not: its changes
+     * take effect where they are decided). No lead: U18's dilation (the island's own pace, applied as it happens), a stop
+     * above the physics warp (it has its `stopWindow`), a held clock and a jump (they change no rate), a change above the
+     * physics warp (no island runs there: the clock's word is the only fact). Default 0.4 s (48 ticks; 0.25 until the
+     * universe's planner read it, request universe-directory-49 B).
      */
     rateChangeLead: number;
   };
@@ -740,8 +743,9 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     screenWindowPerRate: 20,
     linkRetryInterval: 300,
     censusRefreshInterval: 1,
-    // (Request lead-20: a quarter of a second, 30 ticks; read only where a host is shared.)
-    rateChangeLead: 0.25,
+    // (Request lead-20; restated by the lead 2026-12-15: 0.4 s, 48 ticks - the news's way out, 26 ticks at a 300 ms round trip,
+    // and a replica's draw-ahead, 18; read only where a universe is shared.)
+    rateChangeLead: 0.4,
   },
   claim: {
     joinDistanceBase: 1000,
@@ -946,6 +950,7 @@ export const UNIVERSE_RULE_TIMERS: Readonly<Record<string, TimerBase>> = {
   'time.idleTime': 'upTime',
   'time.stopWindow': 'upTime',
   'time.roundTripAllowance': 'upTime',
+  'time.rateChangeLead': 'upTime',
   'time.advanceRetryInterval': 'upTime',
   'time.departureNoticeTime': 'upTime',
   'time.joinCooldown': 'upTime',

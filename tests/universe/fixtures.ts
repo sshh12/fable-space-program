@@ -98,11 +98,12 @@ export function rulesWith(over: { [K in keyof UniverseRules]?: Partial<UniverseR
 }
 
 /** `storage`: the store of the rig (a measurement of the DIRECTORY's memory hands in one that keeps no state: `new MemoryStorage(n)`). */
-export async function rig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, wallMs = 1_900_000_000_000, storage = new MemoryStorage(), given: { defs: DefLibrary; system: BodySystem; epochTick: number } | null = null): Promise<Rig> {
+export async function rig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, wallMs = 1_900_000_000_000, storage = new MemoryStorage(), given: { defs: DefLibrary; system: BodySystem; epochTick: number } | null = null, shared = false): Promise<Rig> {
   // (`given`: another world than the suites' library: the staged, Sun-rooted one of the away bodies.)
   const { defs, system } = given ?? (await world());
   const time = new ManualTime(1_000_000, wallMs);
-  const u = new Universe({ defs, system, rules, time, storage, epochTick: given ? given.epochTick : EPOCH });
+  // (`shared`: a directory of a shared universe, `UniverseDeps.shared` - the server's; ./hostRig.ts makes one with its shared hosts.)
+  const u = new Universe({ defs, system, rules, time, storage, epochTick: given ? given.epochTick : EPOCH, ...(shared ? { shared } : {}) });
   // THE BODY THE SUITES FLY ABOUT IS THE LIBRARY'S HOME BODY, BY ROLE (`homeBodyId`: the body of the launch
   // sites; `homeMoonId`: its first moon), WHEREVER IT STANDS IN THE TREE (builder F9, at the activation of the 32
   // bodies; the lead's word: by role, not by name). It was "the root body", which the three-body library made

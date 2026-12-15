@@ -54,14 +54,14 @@ export function fallBehind(u: UniverseCore, islandId: string, rate: number, why:
     from.behind = true;
     from.behindRate = rate;
     if (why === 'host') from.behindWhy = 'host';
-    planClock(u, from, island.tick);
+    planClock(u, from, island.tick, false);
     from.limitedBy = held;
     return from;
   }
   if (from.behind) {
     from.behindRate = rate;
     if (why === 'host') from.behindWhy = 'host';
-    planClock(u, from, island.tick);
+    planClock(u, from, island.tick, false);
     from.limitedBy = held;
     return from;
   }
@@ -90,7 +90,9 @@ export function fallBehind(u: UniverseCore, islandId: string, rate: number, why:
   }
   rebind(u, own);
   rebind(u, from);
-  planClock(u, own, island.tick);
+  // (U18's own pace, here and in every plan of this file made at the island's tick: measured where the island stands and
+  // applied as it happens - no rate change's lead, request universe-directory-49 B.)
+  planClock(u, own, island.tick, false);
   own.limitedBy = held;
   if (from.kind !== 'live' && from.kind !== 'cohort') planClock(u, from);
   else u.effect({ kind: 'clock', clockId: from.id });
@@ -109,7 +111,7 @@ export function holdsAgain(u: UniverseCore, islandId: string): void {
   }
   clock.behindRate = null;
   if (clock.requestedRate < 1) clock.requestedRate = 1;
-  planClock(u, clock, island.tick);
+  planClock(u, clock, island.tick, false);
 }
 
 /** The one key of U18: rejoin the clock that was left, offered when every vessel of the pilot's clock is quiescent. */

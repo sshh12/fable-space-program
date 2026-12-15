@@ -154,6 +154,13 @@ export interface UniverseDeps {
   terrainHeight?: CoarseHeightFn | null;
   /** Issues the ids of launched craft. Default: a seeded counter per vehicle (tests and replays are reproducible). */
   craftIds?: CraftIdSource;
+  /**
+   * THIS DIRECTORY IS A SHARED UNIVERSE's (the server's, whose hosts are `HostOptions.shared`; never a `LocalSession`'s):
+   * what the rules hold only where a universe is shared is read - today THE RATE CHANGE's LEAD (`time.rateChangeLead`,
+   * request universe-directory-49 B: a change of a clock's rate at or below the physics warp takes effect a lead after it
+   * is decided, so that a client is told it before it happens). Default false: every change where it is decided.
+   */
+  shared?: boolean;
 }
 
 /** An armed timer (./timers.ts): data, so that a store keeps it and a restart arms it again. */
@@ -256,6 +263,8 @@ export class UniverseCore {
   readonly time: UniverseTimeSource;
   readonly storage: UniverseStorage;
   readonly terrainHeight: CoarseHeightFn | null;
+  /** THIS DIRECTORY IS A SHARED UNIVERSE's (`UniverseDeps.shared`): what the rules hold only there is read (the rate change's lead). */
+  readonly shared: boolean;
 
   /** Live rows and tombstones by vessel id. */
   readonly vessels = new Map<string, VesselRec>();
@@ -386,6 +395,7 @@ export class UniverseCore {
     this.rules = deps.rules;
     this.time = deps.time;
     this.storage = deps.storage;
+    this.shared = deps.shared === true;
     // Without a state-only surface from the host, every ground-related decision (a horizon, a fate) uses the
     // TOP of the body's declared elevation range: conservative, and never a height query on a body that
     // may not be loaded.
