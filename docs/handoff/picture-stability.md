@@ -2,7 +2,34 @@
 
 ## ROUND 8 (builder of round 8, 2026-12-15; the lead's list: item 1 request core-20 (the blink meter's period) and B11's records re-read, item 2 request core-21 (rule 10 inside a planet's shadow), item 3 request atmosphere-clouds-16 and core-19's second half (both sides, by the lead's leave), item 4 the night lift-off told (after vfx-17))
 
-STATE (the newest line is the truth): step 6 (15:28Z) - RENDER-CORE's UNIT SUITE (class cpu, 15:19Z, logs/unit2.log): on
+STATE (the newest line is the truth): step 7 (16:16Z) - ITEMS 2 AND 4 FLOWN, ITEM 3 READ BACK ON THE COMMIT; chain2 RUNNING
+(logs/chain2.log: j5a, j5b - the gate's 33 against bdbdf4c0, gpu-shared - then j6a, j6b - the atmosphere's suite, gpu).
+- ITEM 2 PROVEN (j2, gpu-shared, 16:02Z, pages of b3df5e47 which hold 3728e918; logs/j2-rings.log; out/screens/
+  picture-stability-8/rings-shadow/shadow-r{37,15,6}.png, measures.json): F5's three views from inside Saturn's shadow,
+  settled EV 4.595 (37 radii; target 4.742, still rising at the 14th round of the settle), 4.961 (15), 4.101 (6) - ALL
+  WITHIN THE REVIEW's LINE 4 TO 8.5 (before: -3.96, -4.67, -5.39 and falling). The meter's sun at the camera 0 lux, the told
+  surface's 1,403-1,407 lux; incident 0 (the unlit face is no evidence of the beam): the rings metered by their mean, the
+  giants' hint as the request gives it. PIXELS AT 255: none on the rings in any view; ONE in the 37-radii frame, at
+  (589, 431) - on the planet's limb, the bright rim of the shell lit from behind around the night disc (looked at:
+  shadow-r37-white-x4.png), not a ring pixel. The rings glow cream with their structure, the night disc golden-brown.
+- ITEM 3 ON THE COMMIT (j7, gpu-shared, 16:02-16:04Z, pages of b3df5e47; out/screens/picture-stability-8/shell-scatter/):
+  Saturn's limb from 1,000 km: a = 1 on 51.3 % of the frame (the haze band against space and the deck's near path), the
+  in-scatter there median 112 cd/m^2, p99 124; leo-day: 54.5 %, median 3,739 cd/m^2 (the clouds the atmosphere draws are in
+  its `add`: Earth's; T holds no cloud); pad-noon (inside the shell): nothing published, 0 px. No page error.
+- ITEM 4 FLOWN (j4, gpu, 16:06-16:08Z, pages of 77e5a2c1 which hold eedb945c - vfx-17 - and my commits; logs/j4-night.log;
+  out/screens/picture-stability-8/j4-night/ c7-night-<cam>-<arm>.png, -meter.json, sheet-night-lights-told.png), EVERY ARM AT
+  REST (on its target, the target still 2 s): chase 15.130 | 15.028, 2.8 km 15.386 | 15.355 (the before arm took 24.4 s to
+  rest: rule 3's held bound - round 7's invalid arm, now valid, and round 6's 15.36), 10 km 15.017 | 14.946. RULE 11 MOVES
+  ALMOST NOTHING WITH THE EFFECTS' OWN WORD - A FINDING: the hint that says `lights` is the flame's, which vfx caps at the
+  night's white (flameCap, 1,500 cd/m^2) and counts as its glare (1.1 % of the frame in every view); THE HINT THAT HOLDS THE
+  EXPOSURE IS THE STEAM's (smoke.ts, 26,770 cd/m^2 on 28 / 2.1 / 1.1 % of the frame, no `lights`, no region). Round 7 took the
+  brightest hint for the flame's (its measurement stage `meterLightsAssumed` and its replay: 15.41 -> 13.65 at 2.8 km) and
+  request vfx-17 was worded on that misreading. THE REPLAY of j4's recorded inputs (out/scratch/picture-stability-8/
+  replay-lights.ts): with the steam's hint saying `lights` too, 2.8 km 15.386 -> 13.523 and 10 km 15.017 -> 12.956 (the
+  lead's middle picture: round 6's +2 stops 13.36, round 7's after 13.58), the chase unchanged (15.028: the scene, rule 4).
+  THE LEAD's CHOICE, not built: (a) the steam's hint says `lights` as well (vfx, smoke.ts: the flame's light as the steam
+  returns it; no region, as now), or (b) rule 11 dims every exterior hint of a frame in which one says it lights the scene.
+Step 6 (15:28Z) - RENDER-CORE's UNIT SUITE (class cpu, 15:19Z, logs/unit2.log): on
 03397631's export 349 of 349, on 6331422c's 351 of 351. THE LEAD's REFERENCES ARE IN (bdbdf4c0, 15:16Z): the gate compare
 may run. QUEUED: chain1's j2 + j7 (gpu-shared) behind lead-mission-menu-32e4dea3 (gpu since 15:07Z), then j4 (gpu); then
 chain2 (out/scratch/picture-stability-8/chain2.sh): j5a, j5b (the gate's 33 against bdbdf4c0, gpu-shared), j6a, j6b (the
