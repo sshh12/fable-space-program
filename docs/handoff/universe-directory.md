@@ -93,7 +93,14 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   `burn`: "s5~ascent-stage (unattended) is solid for clock live and 2.8 m from s5 of island i2 ...: in one island, and
   no U5 pair" (the overlap invariant: a stage 2.8 m from the craft it came off). NOT OF SHARED HOSTS: the seed fails
   alone without HOST_RIG_SHARED on the working tree too. NOT TRACED (the id form is the identity scheme's; whether
-  the crash law or the scheme brought it is open). 2,001-3,000 (sh3): UNDER WAY.
+  the crash law or the scheme brought it is open). 2,001-3,000 (sh3, 596 s of tests): 0 FAILED. **SEEDS 1-3,000 WITH
+  SHARED HOSTS: 1 FAILED, ONE CLASS LEFT (the overlap invariant after a stage, seed 1696, not of shared hosts).** A RULE
+  BROKEN: sh3 was queued twice (the first launch, detached in a subshell, looked dead - no report while it waited for a
+  slot - and was launched again); both ran, at once for part of the time, both 0 failed.
+- THE ACCOUNT'S SPEND LIMIT CUT F21 AT ABOUT 21:52Z ON 2026-12-08; RESUMED 2026-12-14. In the tree then:
+  src/universe/clock.ts (`pending: null` in `clockState`) and messages.ts (`ahead` of a carried input) modified - NOT
+  F21's: protocol 11's lines of the client's builder 17 (they name request universe-directory-49); untouched. The
+  restore lane with shared hosts 1-1,000 on a5d87181 (the last commit of code): UNDER WAY (f21/sr1..4, 250 a job).
 - **ITEM 4 (request -45, a pad's hold before the seat): NOT BUILT - context.** What F21 read and would build: the hold of
   a pad is today the interval booked AT the seat (pads.ts books it and calls `takeSeat`, which opens the island at
   once; the `padHold` timer is armed from `seatedUpMs`). OF THE REQUEST'S TWO WAYS, (a) KEEPS ONE TRUTH: the pad's
