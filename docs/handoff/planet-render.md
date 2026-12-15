@@ -2,14 +2,28 @@
 
 ## ROUND 4 STATE (2026-12-15; the lead's rulings for round 4, docs/requests/planet-render-2.md)
 
-- **NOW (always true; 13:21Z):** started 11:59Z on HEAD 2c7ce9e4 (my paths unchanged since round 3's last commit
-  4fed5e49). THE SPEC's NEW CASES committed (4edc6d05) and FLOWN RED ON ROUND 3's PAGES (below). RULING 1 COMMITTED
-  (37bdda6e) and measured on its commit (run r1-a, below). RULING 2 COMMITTED WITH RULING 1's CURES (ed9de20c: the
-  weather, the vortices; the aim taken up by one factor, no cyan, a short channel flat), after page loads of the
-  working tree for the shader rule (wt-3, wt-4: numbers not reported); unit suites 177 of 177, the type check clean.
-  ITS FULL ACCEPTANCE RUN ON ed9de20c RUNNING (`R4_TAG=r2-a`, log out/scratch/planet-render/r4/r2-a.log). NEXT: its
-  figures and sheets; the cost job (gpu-quiet, detail.perf.spec.ts); the image gate in two jobs (BASELINE_ONLY halves);
-  the golden flight and the unit suites on an export (the loader changed).
+- **NOW (always true; 13:56Z): THE ROUND STOPS HERE, MY CONTEXT SPENT; everything committed (last code commit
+  ef0c5437; my paths clean).** Commits: the spec 4edc6d05; ruling 1 37bdda6e; ruling 2 with ruling 1's cures ed9de20c;
+  the lead's word (the fade, the relief (i)) ef0c5437; request core-21 d3d77972. Runs on commits: red-r3 (round 3's
+  pages), r1-a (ruling 1), r2-a (the full spec on ed9de20c), r2-b (pages of 84ef2f8d, which hold ef0c5437: R1, F1
+  Jupiter and Saturn, own colour, the approach), the cost (pages of 354ae770, which hold ed9de20c). THE RELIEF ON
+  ef0c5437 (run r2-b): fine contrast with the sun 30 deg up at 7,150 / 3,000 / 1,000 / 300 km 5.29 / 4.74 / 4.84 / 4.94 %
+  (>= 3: MET), the sun overhead 1.62 / 1.08 / 1.05 / 0.96 (>= 1.5: MET at 7,150 only - part (ii) not built), 17,900 km
+  4.61; SATURN with the sun 30 deg up 2.01 / 2.01 / 1.97 / 2.02 (>= 1.2: MET); the approach (phase 30) at least 1.69 %
+  (>= 3 NOT MET), no pop 0.055 (MET), residual 0.42-0.71 (NOT MET); no colour of its own 0.00 % (MET); R1 as in r2-a.
+  sheets: out/screens/planet-render/r4/r2-b/sheets/ (sbs-jupiter-low-sun30.png, sbs-jupiter-low-sun90.png - the relief
+  - and sbs-jupiter-disc.png, whose BEFORE panel is r2-a's). THE LEAD's (1) IS NOT CURED: on r2-b's disc the scaly
+  brush-stroke texture is still there - at 20 radii a pixel is about 243 km and the coarsest octave (2,400 km, ten pixels)
+  is whole after the eight-to-four fade, folding the band edges by up to 1,000-2,000 km (4-8 px): the cure is the fade
+  from sixteen pixels to eight, or a smaller share for the coarsest octave, shown on the same sheet - NOT DONE.
+  NOT RUN: the image gate, the golden flight (the loader changed in 37bdda6e, ed9de20c, ef0c5437), the unit suites on an
+  export, the cost after the fade and the relief. NEXT, in order: (1) the fade 16 -> 8 px and its sheet; the relief's
+  part (ii) (the colour along the map's local axis, two more map reads: cost first); the cost job again; the image gate
+  in two jobs (`BASELINE_ACTUAL_DIR=out/screens/planet-render/r4/gate-a BASELINE_ONLY=pad-noon,...,lunar-surface-cockpit
+  node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/shell/baselines.record.spec.ts
+  --project=functional -g "the recorded set"`, then the other 16 names as gate-b); the golden flight on an export
+  (`node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs -- npm run -s test:mission`); Neptune's stains,
+  Saturn's bands, the crescent, the rings' unlit face near the plane.
 - **PICTURES FOR THE LEAD's EYES, THE ROUND's (pages of 7f39a819 = ed9de20c + documents; run r2-a):**
   out/screens/planet-render/r4/r2-a/sheets/ - sbs-jupiter-disc.png (round 3 | round 4 | PIA02873 | PIA04866): WHAT I SEE
   - warmer, the belts tan-orange and the Great Red Spot orange, cream zones, no salmon and no cyan stripes; still
