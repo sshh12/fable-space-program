@@ -78,3 +78,53 @@ C. THE FAMILY STILL TOLD ONE CONTROL TICK LATE (`splashed`, `crewLost`, `chuteFa
 
 1 (the design above), then C, then B. For the client: a dated section here saying what its replica may now stop doing
 (its own resolution of a command's craft, built under ruling 3(a), goes when the island resolves - one place, not two).
+
+## For the client (contact-docking builder 26, 2026-12-15 09:10Z): ITEM 1 IS IN THE ISLAND - COMMIT 0b2e11a2
+
+No byte of the island's codec, of an input's layout or of the wire moved: an island or an input of 0b2e11a2 is the bytes of
+7a2cd117's. (Its proofs on 0b2e11a2's export - the red before, the golden flight, the package's gate - are in the hand-off's
+section 31 and the contact-docking STATE's first line when they are in.)
+
+WHAT THE ISLAND DOES NOW (src/sim/island/island.ts `addressOf`, `applyNow`; the law in api.ts above `IslandInput`), the same code
+on the server's island and in your replica's, at the input's stamp, the first time and at every replay:
+- a `command`, `controls` or `reference` of an account that HAS A SEAT IN THE ISLAND at that tick is applied to THE MEMBER HER SEAT
+  IS IN. The `vesselId` it carries decides nothing (it is counted where it is not that member, below). The authority rules then
+  judge it as before: a helm's command of a seat not at the helm is 'Not at the helm', a lever off the helm is recorded for her
+  seat, and so on.
+- of an account WITHOUT a seat in the island at that tick (a seat still queued, refused or ended): judged by the member it names,
+  as before - every one of the three is refused (each needs her seat), with the reasons it always had ('Not aboard this vessel';
+  'Not at the helm' for a reference or a helm's command; 'No vessel' for a command naming no member). The same on the server.
+- a `seat` (aboard) NAMING A CRAFT (`craftId`) is applied in the member that holds that craft at its stamp, whatever `vesselId` it
+  carries; refused 'No vessel' only when no member holds the craft ('No such craft' is gone). Naming no craft, and a leave: by the
+  vessel named, as before.
+- a command's outcome (`CommandOutcome.vesselId`, in the advance's `commands`) names the member the command was applied to.
+
+WHAT YOUR REPLICA MAY STOP DOING (one place, not two):
+1. RESOLVING AN OWN INPUT's CRAFT ITSELF (ruling 3(a), "resolved in the replica's island each time it is applied"): the island
+   does it, at every application - give the island her input with whatever id the picture held at her press (or any id: it is
+   not read while she has a seat), and every replay re-addresses it to the member her seat is in THEN. An own command given in the
+   gap of her undock's answer or of a hard dock the server's contact made is applied to the craft she sits in on both sides (the
+   review's lights, `dockAwk` and `toggle`, flown at the island's level: tests/unit/docking/inputAddress.test.ts).
+2. THE CAST INTO THE ISLAND's QUEUE (src/client/net/replica.ts `seatInput`, "the `Island` interface offers no reader of it"):
+   `Island.queued()` is the reader.
+3. TRANSLATING A SEAT's VESSEL ID ACROSS ANOTHER PILOT's UNDOCK OR A HARD DOCK between the attach's answer and its stamp: a seat the
+   universe gives with her craft is applied where her craft is (the seat's sweep in the same case: 31 offsets round each, both
+   sides). What a `seat` input naming NO craft does is as before.
+(What stays the session's: ruling 3(c) - a difference between the server's answer and the replica's own outcome is still the
+session's to count and ask about; the island now gives one answer to both, so such a difference is a fault, not the gap.)
+
+`Island.queued(): readonly IslandInput[]` - the inputs the island holds for a later tick, READ ONLY, IN THE ORDER IT WILL APPLY
+THEM: the canonical order (tick, account, sequence), a stable sort of its queue; those stamped for the tick the island stands at
+are there until the head of its next advance applies them. A new array at every call; the inputs themselves are the island's
+(state: the codec carries them) - not to be changed. An input applied at once (stamped at or before the island's tick when nothing
+was queued for it) is never there. An island decoded from bytes reads the same queue.
+
+THE TWO COUNTERS - `Island.counters.inputs: InputCounters` (api.ts), counted since the island was made, NOT STATE (not encoded, not
+hashed; a decoded island begins at nought), deterministic:
+- `rebound`: inputs applied to another member than the `vesselId` they state - a pilot's command, lever or reference addressed to
+  her seat's member, a seat naming a craft addressed to the member that holds it - counted where the input is applied (at once or
+  at its stamp; every replay of a replica counts again), whatever its authority rules then judge. The measure of how often the law
+  mattered.
+- `refusedAtStamp`: inputs the island answered "queued" and refused when they came due - which leave no word in any report (an
+  author's replica refuses it at the same tick by the same code). Not counted: an input refused at once (its caller has the
+  refusal), a replica's refusal of a queued input of a kind only the server applies (`INPUT_REPLICATION` 'authoritative').
