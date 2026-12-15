@@ -1098,3 +1098,40 @@ maneuver pane cropped, the navball rim at 4K, the key cap).
 Own estimate after this round (honest): design-and-information about 8, artifact about 8. Every finding of the r6
 list was changed at its cause and is now exercised by a lab state at real-flight values with a spec that would catch
 it coming back; what is left is the sim's three readouts (requested) and the lab-backdrop evidence.
+
+## App builder 8, by the lead's leave (2026-12-15): mission-pictures review 1's camera and HUD faults
+
+The running state and the pictures are in docs/handoff/app-integration-1.md ("STATE OF BUILDER 8"). What changed in
+this package's paths (commits dcf46772, 5e23bcb4):
+
+```ts
+// src/camera (@/camera) - THE FLIGHT's LAW: a rig GIVEN `freeArea` (the game, labs/flight-ui) frames the craft's box
+// with what it is doing in the HUD's free rectangle at every moment; a rig without it frames as before, to the bit.
+createChaseRig({ defs, terrain, freeArea: () => hud.freeArea() })
+function chaseExtent(defs, v: VesselSnapshot, ctx?: { radarAltitude?; up?; entryShare?; airDir? }): { points: Vec3[]; spheres: { centre; radius }[]; size: number };
+function chaseFit(points, spheres, qView, fovY, aspect, rect: ChaseFreeRect, size): { tx: number; ty: number; d: number }; // exact under perspective
+function chaseFreeRect(area: ChaseFreeArea | null): { cx; cy; hw; hh };   // NDC, CHASE_FREE_MARGIN inside
+function canopySpheres(defs, v): { centre: Vec3 /* VES */; radius: number }[];
+function craftBoxOf(defs, v): { lo: Vec3; hi: Vec3 } | null;               // VES
+function chaseEntryTarget(v): number;                                       // 0..1 from aero.plasmaIntensity
+const CHASE_PLUME_DIAMETERS = 12, CHASE_PLUME_SPREAD = 0.18, CHASE_GROUND_NEAR = 3, CHASE_GROUND_FAR = 6,
+  CHASE_GROUND_PATCH = 0.6, CHASE_TRAIL_SIZES = 3, CHASE_ENTRY_FROM = 0.02, CHASE_ENTRY_FULL = 0.12,
+  CHASE_ENTRY_ANGLE = 65 deg, CHASE_ENTRY_RISE = 20 deg, CHASE_ENTRY_SECONDS = 2.5;
+// ChaseRig.subject under the law: the look point's offset and the default distance over the fit of the box alone.
+
+// src/ui (model.ts) - the HUD's faults
+class LandingTargetHold { apply(s, defs): SimSnapshot; age: number | null }  // B18: held through an entry
+function landingShown(s): { s: SimSnapshot; age: number | null };        // what the HUD's hold made of a snapshot
+function comingDownThroughAir(s, defs): boolean;
+function describeLandingTarget(s, age?: number | null);                   // age not given: landingShown(s)
+function formatAge(seconds): string;                                       // "12 s ago"
+function shownRadarAltitude(s, defs?): number;  // the lowest point over what is under it (the pad's mount: 0)
+function altitudeValue(s, src, defs?); function describeFlight(s, mode?, defs?);
+class WarpNote { refused(): void; step(w: WarpView, s, dt): string | null }; const WARP_NOTE_SECONDS = 5;
+```
+
+The HUD (hud.ts) applies the hold and the radar's memory every frame, shown or not, so the cockpit's pages, which
+call the model without a hold or the definitions, read what the HUD reads; the altitude heading never wraps (the
+plate grows past 24u when a state's name needs it). Unit: tests/unit/flight-ui/chaseLaw.test.ts, hudFaults.test.ts,
+chaseCanopies.test.ts (the law's two cases). Requests: sim-orbits-4 (the vacuum conic's skip-out entry chosen as the
+landing target inside the air), fleet-data-11 (risers, the canopy on the water).
