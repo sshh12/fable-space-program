@@ -132,3 +132,24 @@ First flights (c9bffb34's export), kept for the record:
   (the pilot's craft gone; what the picture draws then is its own prediction, as the client's harness says of it): not the
   budget's; the measure is cut at `Bot.handed` in its next flight. NOT FLOWN YET: the two-pilot dock (its filter was split by the
   gate's command line).
+
+## The lead's decision on builder 21's finding (2026-12-15, 16:55Z): at burst 0 a pile's state forms exceed the rate three times over
+
+ACCEPTED AS BUILT: point 1 (records: 0 late, 0 never sent, 0 replaced, in order) and the placing of every whole form; the
+lander's line (0.042 m while the island is handed; the 82.3 m was the picture's own prediction after the craft was gone).
+
+THE 250 ms AGE LINE IS WITHDRAWN - an age is not a fault of the picture: the replica predicts between positions, and the
+client's own word for the dock at burst 0 was "within millimetres". THE SUSTAINED RATE STAYS 6 kB/s AND THE BURST AS IT IS: a
+pile of a dozen craft at a spent burst is the rare double case, and its far pieces may be a second old. In the age line's
+place, WHAT A PILOT SEES, flown with the burst spent on the compact stream (the stated stream's figures beside them):
+(a) THE OWN CRAFT is never late: its records and positions leave in the flush after their offer (state the measure).
+(b) WHAT IS DRAWN OF A MEMBER IN CONTACT WITH THE OWN CRAFT is within 0.05 m of the server's at that tick at the two-pilot
+    dock, and within 1 m at the pile for members within 30 m of the own craft - the DISTANCE between the drawn and the
+    server's, at every drawn frame, not the age of the last position.
+(c) AMONG POSITIONS THE BUDGET SERVES THE NEAREST TO THE OWN CRAFT FIRST: say that it does, with a case (two members, the
+    far one's form offered first).
+(d) WHEN THE CONTACT ENDS THE PICTURE IS THE SERVER's WITHIN A SECOND: every state form that was let go is superseded by a
+    later whole form of its member - 0 members left stale; the case holds the time.
+A line not met is a finding with its flight. A rate window of its own for `resync` (review 2's finding 8, the part not
+built) needs a rules field and joins the next protocol step's list; until then the seat window's two a second stands and
+each is charged in full.
