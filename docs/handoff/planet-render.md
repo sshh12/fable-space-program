@@ -2,13 +2,14 @@
 
 ## ROUND 4 STATE (2026-12-15; the lead's rulings for round 4, docs/requests/planet-render-2.md)
 
-- **NOW (always true; 12:40Z):** started 11:59Z on HEAD 2c7ce9e4 (my paths unchanged since round 3's last commit
+- **NOW (always true; 12:30Z):** started 11:59Z on HEAD 2c7ce9e4 (my paths unchanged since round 3's last commit
   4fed5e49). THE SPEC's NEW CASES committed (4edc6d05) and FLOWN RED ON ROUND 3's PAGES (below). Ruling 1 built in
   the tree (the map un-printed by one transform per channel, fitted in the map worker; the knee gone from the
   contract and the loader; the four decks' data), its unit tests green, the type check clean; its page check on the
   working tree running; NOT YET COMMITTED.
 - **PICTURES FOR THE LEAD's EYES:** none yet.
-- **RULE SLIPS:** none.
+- **RULE SLIPS:** 35f9d8c0's STATE carried the time "12:40Z" written without reading `date -u` (it was about 12:16Z);
+  corrected at 12:30Z.
 - **THE RED RUN (pages of 9a9c68d1, which hold round 3's code and 4edc6d05's spec; gpu-shared, 5.6 min;
   out/screens/planet-render/r4/red-r3/, log out/scratch/planet-render/r4/red-r3.log): 10 cases red, 6 green.** Ruling 1
   (R1 jupiter): the ceiling as the status states it 0.90 (green; round 3's detail multiplies after it, up to 1, which
