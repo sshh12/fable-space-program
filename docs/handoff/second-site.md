@@ -6,10 +6,20 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 
 ## STATE OF BUILDER 4 (round terrain-sea 4, from 2026-12-15 05:15Z; read first, the first lines are always true)
 
-- NOW (07:00Z): COMMITTED 5964fe17 = THE CURE THAT HOLDS IN VARIANT C (the three measure views out of the drawn
-  pipeline; a measuring pipeline made on the first setDebugView of one of them, busy until it exists) on top of
-  f5baee34 (item 3). NOT YET FLOWN: job k1d (gpu-quiet, near scenes: B dd5e7a3a | C 44606d7f | Z 5964fe17 = item 3's
-  cost on the cured pass) queued after the chain below (`b4/k1d.sh`, `logs/b4-k1d-cure2.log`).
+- FINAL (08:35Z, context spent): TREE CLEAN in my paths, nothing half-made; last code commit 5964fe17 (the three
+  measure views out of the drawn pipeline, a measuring pipeline made on the first setDebugView of one of them) on top
+  of f5baee34 (item 3). MY QUEUED JOBS WERE STOPPED BEFORE THEY RAN (none left running; the GPU slot went to others for
+  an hour). THE NEXT JOBS, IN ORDER, each through the gate on its own:
+  (1) `node tools/dev/heavy.mjs --class=gpu-quiet -- bash out/scratch/second-site/b4/k1d.sh` - near scenes on B dd5e7a3a
+  | C 44606d7f | Z 5964fe17: that the cure holds (expect Z near C's 0.78 ms) and what item 3 costs (Z - C);
+  (2) `node tools/dev/heavy.mjs --class=gpu -- bash out/scratch/second-site/b4/k4.sh 5964fe17 after`, then
+  `... k4.sh 5964fe17 before dd5e7a3a` - the foam pictures and three 10 s sequences, then the sheet commands under
+  ITEM 3 below (5964fe17's pictures are f5baee34's: the cure changes none);
+  (3) `node tools/dev/heavy.mjs --class=gpu-shared -- bash out/scratch/second-site/b4/k3b.sh` - whose is
+  near-sea-stepped's load-to-load difference; (4) the pool (proposal below), (5) B20's caster-bias pair, (6) item 4.
+  RULE SLIPS: one `sed -i` on src/render/ocean/foamMap.ts (a WGSL local renamed in three lines, before its commit; the
+  result checked, the doc line then fixed with the Edit tool); the scratch script `b4/k1d.sh` written with printf and
+  the scratch variant `b4/var/surface-cure.ts` with a python heredoc (scratch only, not committed).
 - JOB b4-k1c (gpu-quiet, 06:40-06:47Z, `logs/b4-k1c-cure.log`), near pass p50 splashdown | coast: B dd5e7a3a 1.027 |
   1.364; X 111db274 (the three views taken early, where their inputs are at hand: f5baee34's first cure, alone) 1.082 |
   1.390; Y f5baee34 (that + item 3) 1.106 | 1.428. THE EARLY CAPTURE DID NOT CURE IT (not liveness at the end: the
