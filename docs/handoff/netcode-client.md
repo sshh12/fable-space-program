@@ -51,6 +51,40 @@ STATE (the newest line is the truth):
   (`b17/unit-wt-3.log`): 63 files, 586 passed, 2 skipped, 1 failed - wreckStream's link case (`stateOutcomesLost` 0: the
   server budget's, on the lead's list of known reds; to be held against the parent's export). COMMITTED AS THE STEP (the
   commit after this line). Context: about 45 % left.
+- COMMITTED **9979c243 "THE WIRE CHANGES: PROTOCOL 11"** (parent 9e1b56ec). ITS PROOF SO FAR (`b17/chain1.sh 9979c243 9e1b56ec`,
+  each on an export, through the gate): THE GOLDEN FLIGHT 38 OF 39 - 524 (596,915 steps) and 525 (state hash d534fd6218d2189d)
+  pass, the one red the tile-identity line at 526 (`b17/mission-9979c243.log`): NO RULES FIELD ENTERED THE HASH. THE
+  UNIVERSE'S AND THE SERVER'S SUITES (tests/universe, tests/unit/server): 112 files, 1,018 passed, 5 skipped, 1 failed -
+  headSnapshot (inside an export) - THE PARENT'S THE SAME, 1,018 / 1 / headSnapshot (`b17/uniserver-*.log`). THE WIRE'S SUITES
+  on the parent's export: 2 red, transport's proxy (inside an export) and wreckStream's link case - so wreckStream is the
+  parent's red, not this step's. THE DEFINITIONS' HASH (`hashLibrary` of the loaded library on each export): e62b731f9e7e75d8
+  (9e1b56ec) -> 89b74b7d8b1cc2d0 (9979c243) - a client and a server must be of commits on the same side of the step, as the
+  protocol says anyway. RUNNING: the client's lines (`b17/final.sh`) and the tick check (`b17/ticks.sh`) on 9979c243.
+- THE CLIENT'S LINES ON THE EXPORT OF 9979c243 (`b17/final.sh`, through the gate): THE UNIT SUITE (src/client, tests/unit/client,
+  boundaries) 41 FILES, 385 PASSED, 2 SKIPPED, 0 FAILED, EACH STREAM (`b17/unit-{stated,compact}-9979c243.log`; builder 16's
+  380 + pending.test's 5); THE TWO PILOTS ON THE HARNESS, STATED (`b17/dock-stated-9979c243.log`): 0 of 3,219 / 3,202 / 3,196
+  settled ticks unexplained (builder 16's counts), 0 resyncs, 0 reversals; ann heard 3, queued 3, placed back 3; bob 6 / 6 / 6
+  (every carried input placed by its stated route, none held for a frame).
+- **FINAL (the lead's word of 2026-12-15: bring the round to its end; nothing new).** I STOPPED MY OWN CHAIN where it waited
+  for a cpu slot behind another package's gpu-quiet job (the compact two pilots), so NOT FLOWN on 9979c243: the two pilots
+  on the compact stream; the rig (its four flights, `rigdock`, `routesWrong` on the product's shard); the landing line;
+  seeds 0 to 99; the 18 solo flights and the tick-by-tick check; the browser batch; seed 231 (its probe is written,
+  `b17/probes/partsProbe.test.ts`, never run). THE WIRE'S SUITES ON THE EXPORT OF 9979c243 (tests/unit/net, src/core/contracts,
+  boundaries; `b17/net-9979c243.log`): 23 FILES, 293 PASSED, 2 FAILED - EXACTLY THE PARENT'S TWO (transport's proxy inside an
+  export, wreckStream's link case: `b17/net-9e1b56ec.log`); protocol11 (the corpus, the routes, the rules, the clocks, the
+  closed form to the bit), protocol10 (10's corpus refused), protocol7/9, fixtures (the .fspw written again), shared (the nine
+  transcripts byte for byte on the loopback, and on the injector), fuzz, net.test GREEN. VERDICT: PROTOCOL 11's WIRE HALF IS
+  IN AND HOLDS ON THE LINES FLOWN; READY FOR THE UNIVERSE'S HALF ON THIS CONTRACT (F22); not every line of the brief flown.
+  OPEN FOR THE NEXT BUILDER, FIRST: (1) the lines above not flown, on 9979c243 or its successor (`b17/final.sh <sha> dock
+  rigdock landings rev rig flights`, `b17/ticks.sh <sha>`); (2) THE FINDING OF pending.test's measured case: on the client's
+  lines at 300 ms the 0.25 s lead of request lead-20 (a trip, a pass, a flush) does not cover the replica's own lead - the
+  word and the input come 26 ticks after the decision, the replica draws 18 ahead, so it stands 14 ticks past the change and
+  replays from it (held: the server's at every settled tick, nothing asked); no replay at the change needs a lead of about
+  0.4 s at 300 ms - the lead's to weigh (universe-directory-49 B names the case); (3) `UNIVERSE_RULE_TIMERS` has no entry for
+  `time.rateChangeLead` ('upTime', like roundTripAllowance): the lead's file, outside my leave; (4) request netcode-client-16
+  (contact-docking builder 24: a tick an undelivered outcome will still change is not settled, `Bot.compare`) - OPEN, not
+  touched; (5) the review on e8d0ce16 (docs/qa/v2/netcode-client.review-2.md): builder 18's; (6) builder 16's list after its
+  item 1 (the browser batch, seed 231, the rig on more lines, contact-docking-19's answer flown, ...).
 
 ## BUILDER 16 (2026-12-08): THE LINES AFTER THE CRASH LAW, THE SEEDS OF netcode-client-13, THE RIG ON THE PRODUCT'S SHARD, THE WIRE'S UNSTATED RULE - RUNNING STATE, read this first; it overrides every section below where they differ
 
