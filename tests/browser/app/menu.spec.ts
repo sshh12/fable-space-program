@@ -87,7 +87,9 @@ test('by keyboard from the title to the pad: craft, pad, briefing, the transit, 
   console.log(`  the turntable: hero ${onTurntable.hero.subject}, display craft ${onTurntable.display ? `${onTurntable.display.vehicleId} on ${onTurntable.display.padId}` : 'none'}`);
   if (empty) {
     expect(onTurntable.hero.subject, 'the turntable is the hero of "Choose a craft"').toBe('turntable');
-    expect(onTurntable.display?.padId, 'the display craft stands on the home pad of the empty universe').toBe(onTurntable.homePad);
+    // (On a pad of its own class, request app-integration-42: the Pathfinder on a light pad, not the home pad's heavy mount.)
+    const classes = onTurntable.display as unknown as { craftClass: string | null; padClass: string | null } | null;
+    expect(classes?.padClass, 'the display craft stands on a pad of its own class').toBe(classes?.craftClass);
     expect((await state(page)).vessels, 'the display craft is not a craft of the universe').toEqual([]);
   }
   await key(page, 'Enter', 'deploy/pad');

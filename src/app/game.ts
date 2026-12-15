@@ -1262,8 +1262,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       // The menu's camera (the planet from its orbit, a turntable, a site, a pad, the transit): the same outputs the view manager builds.
       const observers = buildLodObservers(defs, shown, menuCamera, terrain);
       // (From the title's key on, the turntable's ground asked ahead where the terrain keeps an observer's tiles: menu.ts `groundAhead`.)
-      const ahead = bootTimeline.play !== null ? menu!.groundAhead() : null;
-      if (ahead) observers.push({ positionRoot: ahead, radiusBias: 0 });
+      if (bootTimeline.play !== null) for (const ahead of menu!.groundAhead()) observers.push({ positionRoot: ahead, radiusBias: 0 });
       view = { camera: menuCamera, target: menuCamera, observers, listener: buildAudioListener(defs, shown, menuCamera) };
     } else {
       view = views.update(snapshot, mapper.map(f, realDt, { pointerConsumed: map.consumed, ...(map.focus ? { focus: map.focus } : {}) }), realDt, f.pressed);
@@ -1444,8 +1443,8 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       features.vessels.askTextures(opening.vehicleId);
       features.site.askTextures(opening.site, opening.pad);
     }
-    const turntable = menu.turntablePad();
-    if (turntable) features.site.askTextures(turntable.site, turntable.pad);
+    // (The pads the turntable stands the offered crafts on: one of each class, request app-integration-42.)
+    for (const t of menu.turntablePads()) features.site.askTextures(t.site, t.pad);
     // Then every other craft the list offers, the player's next move on "Choose a craft" (run q2 of builder 7, pages
     // of 1577f12d: the lunar stack's reduced maps, 4.41 MB asked when the focus came to it, were on screen 2.8 to 2.9 s
     // after "Choose a craft", and its arrival 2.95 to 3.13 s). Their full maps wait for the hero as the others'.

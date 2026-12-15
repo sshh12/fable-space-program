@@ -253,16 +253,18 @@ export interface MenuHost {
    * list opens on the beginner's craft, whose pad is another). Null when no craft is offered or no pad takes it.
    */
   openingChoice(): { vehicleId: string; site: string; pad: string } | null;
-  /** The pad of the home site the turntable's craft stands on now (the first free one); null when every pad is taken. */
-  turntablePad(): { site: string; pad: string } | null;
   /**
-   * THE GROUND OF THE TURNTABLE ASKED AHEAD (builder 7, item 1): while the turntable's pad has not been seen whole on
-   * this page and no cover stands over it, a point a little above that pad (ROOT frame, the last frame's) for the
-   * terrain's LOD observers - so that its tiles deepen while the camera is elsewhere, as far as the terrain's selection
-   * keeps an observer's tiles (those within its ring, above the camera's horizon: request terrain-render-16); null
-   * otherwise.
+   * The pads of the home site the turntable stands the offered crafts on now, one of each class at most (a craft
+   * stands on a pad of its own class: request app-integration-42), in the list's order - the craft it opens on first.
    */
-  groundAhead(): Vec3 | null;
+  turntablePads(): { site: string; pad: string }[];
+  /**
+   * THE GROUND OF THE TURNTABLE ASKED AHEAD (builder 7, item 1): for each of those pads not yet seen whole on this page,
+   * while no cover stands, a point a little above it (ROOT frame, the last frame's) for the terrain's LOD observers - so
+   * that its tiles deepen while the camera is elsewhere, as far as the terrain's selection keeps an observer's tiles
+   * (those within its ring, above the camera's horizon: request terrain-render-16).
+   */
+  groundAhead(): Vec3[];
   /** One frame while the menu or the transit has the view: the camera to render with; null in flight. */
   frame(snapshot: SimSnapshot, realDt: number, frameMs: number): CameraState | null;
   /**
@@ -491,13 +493,32 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
   /** How far each part of a vehicle is lifted in the stage view drawn fully apart, by part instance: made once per vehicle. */
   const apart = new Map<string, Map<string, number>>();
   /**
-   * The pad of the home site the display craft stands on: the first one no craft of the universe stands on or is
-   * bound for (the pads store's word); null when every pad is taken (the vehicle is then listed over the planet).
+   * THE PAD OF THE HOME SITE THE DISPLAY CRAFT STANDS ON, OF THE CRAFT'S OWN CLASS (request app-integration-42, the
+   * lead's rule of 2026-12-15): a pad's mount - its deck, its opening, its clamp seats - is built to its class, so the
+   * craft stands on the first pad of its `padInterface.class` that no craft of the universe stands on or is bound for
+   * (the pads store's word); when every pad of its class is taken, on the first pad of its class all the same (the
+   * craft that stands there is not drawn while the display craft does: `present`); never on a pad of another class.
+   * A vehicle that states no class stands on the first free pad of any class, as before. Null when the site has no pad
+   * for it (the vehicle is then listed over the planet).
    */
-  const displayPad = (): string | null => {
+  const displayPad = (vehicleId: string): string | null => {
+    const cls = defs.vehicles[vehicleId]?.padInterface?.class ?? null;
     const taken = new Set(stores.pads.get().filter((p) => p.siteId === site.id && p.state !== 'free').map((p) => p.padId));
-    return padsOf(site).find((p) => !taken.has(p.id))?.id ?? null;
+    if (cls === null) return padsOf(site).find((p) => !taken.has(p.id))?.id ?? null;
+    const ofClass = padsOf(site).filter((p) => p.class === cls);
+    return (ofClass.find((p) => !taken.has(p.id)) ?? ofClass[0])?.id ?? null;
   };
+  /** The pads the turntable stands the offered crafts on now, one of each class at most, in the list's order (the craft it opens on first). */
+  const turntablePads = (): { site: string; pad: string }[] => {
+    const out: { site: string; pad: string }[] = [];
+    for (const v of offeredVehicles(defs)) {
+      const pad = presentable.has(v.id) ? displayPad(v.id) : null;
+      if (pad !== null && !out.some((x) => x.pad === pad)) out.push({ site: site.id, pad });
+    }
+    return out;
+  };
+  /** The vessel of the universe that stands on the display craft's pad now (its pads store row 'occupied'), if any. */
+  const occupantOf = (padId: string): string | null => stores.pads.get().find((p) => p.siteId === site.id && p.padId === padId && p.state === 'occupied')?.vesselId ?? null;
   const displayCraft = (snapshot: SimSnapshot, d: NonNullable<typeof display>): VesselSnapshot | null => {
     const body = snapshot.bodies.find((b) => b.id === site.bodyId);
     if (!body) return null;
@@ -902,7 +923,7 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
           // craft the view follows when it is of that vehicle; a vehicle with neither is listed over the planet.
           const wanted = i.subject === 'turntable' && i.vehicleId !== null && presentable.has(i.vehicleId) ? i.vehicleId : null;
           const followed = wanted !== null && snap !== null && snap.vessels.some((v) => v.vehicleId === wanted && v.id === snap!.followedVesselId);
-          const padId = wanted !== null && !followed ? (display?.vehicleId === wanted ? display.padId : displayPad()) : null;
+          const padId = wanted !== null && !followed ? (display?.vehicleId === wanted ? display.padId : displayPad(wanted)) : null;
           if (wanted !== null && padId !== null) display = { vehicleId: wanted, padId, explode: display?.vehicleId === wanted ? display.explode : 0, want: i.exploded ? 1 : 0 };
           const subject: HeroSubject = i.subject === 'flight' || (i.subject === 'turntable' && !followed && padId === null) ? 'earth' : i.subject;
           const next: Hero = { subject, siteId: i.siteId, padId: i.padId, vehicleId: i.vehicleId, quiet: i.quiet, free: i.free };
@@ -1177,18 +1198,18 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       const pad = recommendedPad(defs, stores.pads.get(), caps.padClass, liveTick, fit);
       return pad ? { vehicleId: vehicle.id, site: pad.site, pad: pad.pad } : null;
     },
-    turntablePad() {
-      const pad = displayPad();
-      return pad !== null ? { site: site.id, pad } : null;
-    },
+    turntablePads: () => turntablePads(),
     groundAhead() {
-      const pad = display?.padId ?? displayPad();
-      if (pad === null || !snap || !owns || transit || cover?.phase === 'held' || stageSeen.has(`pad:${pad}`) || !padStatesElevation(site, pad)) return null;
-      const body = snap.bodies.find((b) => b.id === site.bodyId);
-      if (!body) return null;
-      const f = padFrame(site, pad);
-      // (About where the turntable's camera stands over the pad: GROUND_AHEAD_M up.)
-      return fixedToRoot(body, v3.add(f.position, v3.scale(f.u, GROUND_AHEAD_M)));
+      const body = snap?.bodies.find((b) => b.id === site.bodyId);
+      if (!body || !owns || transit || cover?.phase === 'held') return [];
+      // (About where the turntable's camera stands over each pad: GROUND_AHEAD_M up.)
+      return turntablePads()
+        .map((t) => t.pad)
+        .filter((pad) => !stageSeen.has(`pad:${pad}`) && padStatesElevation(site, pad))
+        .map((pad) => {
+          const f = padFrame(site, pad);
+          return fixedToRoot(body, v3.add(f.position, v3.scale(f.u, GROUND_AHEAD_M)));
+        });
     },
     rehearsalLaunch() {
       const id = Object.keys(defs.scenarios)
@@ -1217,7 +1238,11 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       const step = Math.max(0, realDt) / EXPLODE_S;
       display.explode = display.explode < display.want ? Math.min(display.want, display.explode + step) : Math.max(display.want, display.explode - step);
       const craft = displayCraft(snapshot, display);
-      return craft ? { ...snapshot, vessels: [...snapshot.vessels, craft] } : snapshot;
+      if (!craft) return snapshot;
+      // (Every pad of the craft's class taken: the display craft stands on the first of them all the same, and the
+      // craft of the universe that stands there is not drawn meanwhile - never two crafts through each other.)
+      const occupant = occupantOf(display.padId);
+      return { ...snapshot, vessels: [...(occupant !== null ? snapshot.vessels.filter((v) => v.id !== occupant) : snapshot.vessels), craft] };
     },
     frame(snapshot, realDt, frameMs) {
       // A new ROOT origin (the frame follows a craft that changed its sphere of influence, or another session):
@@ -1260,7 +1285,8 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       acknowledged: acknowledged.slice(),
       // (A stage under cover is still arriving: what is seen is the frame the cover holds.)
       hero: { ...hero, lens, gliding: glide !== null, arriving: (arriving || cover !== null) && !transit && owns },
-      display: display ? { ...display } : null,
+      // (With the classes of the craft and of its pad: a craft stands on a pad of its own class, request app-integration-42.)
+      display: display ? { ...display, craftClass: defs.vehicles[display.vehicleId]?.padInterface?.class ?? null, padClass: padsOf(site).find((p) => p.id === display!.padId)?.class ?? null, occupantHidden: occupantOf(display.padId) } : null,
       // What the stage draws (the shell's `heroShown`) and the stage's cross-fades (request app-integration-41).
       heroShown: drawnStage(),
       stageFade: deps.fadeStats?.() ?? null,
