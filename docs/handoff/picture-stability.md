@@ -2,7 +2,19 @@
 
 ## ROUND 9 (builder of round 9, 2026-12-15; the lead's list: item 1 request core-22 (an interior view has two exposures), item 2 request core-23 as ruled (the giants' deck tells its lit surface; rule 10's seat at sunny 16 + 0.767), item 3 rule 11 (b) (every exterior emitter dimmed), item 4 the critic's deep-space exposures and the stars (review-1 items 15, 9), item 5 the atmosphere suite's one red)
 
-STATE (the newest line is the truth): step 1 (18:35Z) - ITEMS 1, 2 AND 3 BUILT IN THE WORKING TREE, NOT YET COMMITTED (a
+STATE (the newest line is the truth): step 2 (19:11Z) - THE CODE IS COMMITTED: f76e4219 (core: items 1-4 - core-22 behind
+its switch, OFF; rule 10's seat TOLD_SEAT_EV 0.767 setting the target, `LitHint.geometry`; rule 11 (b); RULE 12, a hull in
+its own shadow with nothing in the sun's beam opens the exposure, stage `meterShadowOpens` ON) and 309c7168 (planet-render,
+by the lead's leave: the deck's hint). UNIT ON THE EXPORTS (class cpu, 19:10-19:11Z, logs/unit.log): f76e4219 render-core
+363 of 363, giants' suites 256 of 256; 309c7168 363 of 363 and 259 of 259 (the lead's command's suites). Request core-22:
+"the core's side is in" written (4b267551; restated in 98f35841 - A RULE SLIP OF MINE: 4b267551 quoted figures of the
+HARNESS_SERVE=worktree precheck in the request, and f76e4219's message says that run passed; taken out of the request).
+Request vehicle-pad-18 written (in f76e4219: the craft's materials in hard sunlight - item 4's three pictures are lit and
+exposed as a camera would; the foil's one broad glint, the flat capsule, the blanket's squares are the materials'). QUEUED
+(19:11Z): j2 (gpu-shared: the giants' sheet B at the new seat, F5, the rings from the shadow). NEXT, ONE AT A TIME: j7 (deep
+space + the ghost, gpu-shared), j3 (the night lift-off, gpu), j4a / j4b with TWO=1 (the gate, gpu-shared) and the three
+cockpit views with the switch off, j5 (the cost, gpu-quiet), j6 (the five moments, when the cockpit's side is committed).
+Step 1 (18:35Z) - ITEMS 1, 2 AND 3 BUILT IN THE WORKING TREE, NOT YET COMMITTED (a
 shader change: its precheck page load and the unit suite come first). Item 1, request core-22 as its dated section of 18:05Z
 says (82fc6d4c): contract `MATERIAL_ID.interior`, `FrameContext.cabinExposure` / `cabinEv100`; gbuffer chunk
 `MATERIAL_INTERIOR`; deferred.ts (RT5 alone, sunlit share 0, an early return); exposure.ts `outsideMeterInput`,
