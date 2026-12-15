@@ -1541,7 +1541,13 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     const k = smoothBlend(h.t);
     const pose = mixAbout(pivot, { positionRoot: v3.add(pivot, h.offset), qViewToRoot: h.q }, v.camera, k);
     // (Into the chase view this is `v.camera` itself; into a cabin the outside's kind until the eye is at its seat.)
-    const camera: CameraState = { ...handOverPresented(h.from, v.camera, k), positionRoot: pose.positionRoot, qViewToRoot: pose.qViewToRoot };
+    // The lens shift is blended with the pose: the chase rig puts its view axis at the HUD's free area's centre (the
+    // flight's law, src/camera chaseSubject.ts), the transit's at the menu's.
+    const a = h.from.lensShift ?? [0, 0];
+    const b = v.camera.lensShift ?? [0, 0];
+    const shift: [number, number] = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+    const { lensShift: _rigShift, ...presented } = handOverPresented(h.from, v.camera, k);
+    const camera: CameraState = { ...presented, positionRoot: pose.positionRoot, qViewToRoot: pose.qViewToRoot, ...(shift[0] !== 0 || shift[1] !== 0 ? { lensShift: shift } : {}) };
     return { camera, target: v.target, observers: buildLodObservers(defs, snapshot, camera, terrain), listener: buildAudioListener(defs, snapshot, camera) };
   };
 
