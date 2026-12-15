@@ -388,6 +388,8 @@ function machineLoad() {
 }
 /** Second line of a quiet waiter's ticket while another stack stands in its way (see the waiting loop). */
 const YIELDS = 'YIELDS: a stack is up';
+/** Second line of a quiet waiter's ticket while a GPU job stands in its way: later CPU jobs alone go (see the loop). */
+const YIELDS_CPU = 'YIELDS TO CPU: a gpu job is up';
 function touchTicket(note = '') {
   try {
     fs.writeFileSync(ticketFile, note ? `${label}\n${note}` : label);
@@ -439,6 +441,7 @@ function olderWaiter(line = queueKey, holding = false) {
           continue; // removed meanwhile
         }
         if (text.split('\n').includes(YIELDS)) continue;
+        if (cls === 'cpu' && text.split('\n').includes(YIELDS_CPU)) continue;
       }
       return name;
     }
@@ -470,7 +473,19 @@ for (;;) {
   // THE SAME FOR ANY JOB THAT HAS HELD ITS SLOT FOR MORE THAN TWENTY MINUTES (the rule is that a job lasts less;
   // one that lasts longer ends nobody knows when - the same evening a forty-minute fuzz run stood in front of a
   // quiet job and the whole line behind it). The quiet job itself still starts only when that job has ended.
-  touchTicket(cls === QUIET && (excludedBy(cls, ['stack']) !== null || longHolder(cls) !== null) ? YIELDS : '');
+  // AND IT YIELDS TO CPU JOBS ALONE WHILE A GPU JOB IS UP (2026-12-15: with six GPU builders a quiet ticket stood
+  // behind one twenty-minute GPU job after another, and three test runs waited behind it with two cpu slots free
+  // all day). It cannot start beside that GPU job anyway: later cpu jobs go; later GPU, bake and stack jobs still
+  // wait behind it, so that when the GPU job ends nothing new starts and it runs once the cpu jobs then running end.
+  const quietYield =
+    cls !== QUIET
+      ? ''
+      : excludedBy(cls, ['stack']) !== null || longHolder(cls) !== null
+        ? YIELDS
+        : excludedBy(cls, ['gpu', 'gpu-shared']) !== null
+          ? YIELDS_CPU
+          : '';
+  touchTicket(quietYield);
   // The line: a nested job in the quiet class does not stand in it (its parent holds a slot the others of
   // that line wait for; the slot's exclusive creation still admits one). A job of another class that is not
   // nested waits behind every quiet waiter that came before it and holds.
