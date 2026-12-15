@@ -445,6 +445,36 @@ test('R2 jupiter: the detail is strongest where the planet shears (the 23.7 N je
 });
 
 // ---------------------------------------------------------------------------------------------------------------
+// RULING A (request planet-render-3): THE WEATHER BEGINS WHERE THE MAP ENDS. Jupiter's disc at phase 0 from 20, 8 and 4
+// radii through one lens (fov 7: 242, 85 and 36 km a pixel; the map's texel 110 km), with the map alone (detail=0) and
+// with the weather; the line: a belt's edge deviates from its parallel by no more than the map's own deviation there
+// plus one pixel (acceptance/measure.ts edgeDeviation, the four strongest edges of the central columns).
+// ---------------------------------------------------------------------------------------------------------------
+test('A jupiter: a belt\'s edge against its parallel at 20 / 8 / 4 radii - the map\'s own deviation plus one pixel at most', async ({ page, pageLog }) => {
+  test.setTimeout(600_000);
+  const views: [string, GiantView][] = [
+    ['r20', { radii: 20, phaseDeg: 0, fovDeg: 7 }],
+    ['r08', { radii: 8, phaseDeg: 0, fovDeg: 7 }],
+    ['r04', { radii: 4, phaseDeg: 0, fovDeg: 7 }],
+  ];
+  const map: Record<string, M.Picture> = {};
+  await open(page, 'jupiter', '&stars=0&detail=0');
+  for (const [name, view] of views) map[name] = (await shot(page, `A-jupiter-map-${name}`, view)).pic;
+  await open(page, 'jupiter', '&stars=0');
+  const out: Record<string, unknown> = {};
+  for (const [name, view] of views) {
+    const s = await shot(page, `A-jupiter-${name}`, view);
+    // The central columns (|x| < 0.4 of the disc's half-width at 20 radii; the frame's middle 60 % when the disc overfills it), the rows between.
+    const box: [number, number, number, number] = name === 'r20' ? [0.5 - (0.4 * 295) / 1280, 0.15, 0.5 + (0.4 * 295) / 1280, 0.85] : [0.2, 0.1, 0.8, 0.9];
+    const edges = M.edgeDeviation(s.pic, map[name]!, box);
+    out[name] = { ev: s.ev, edges };
+    for (const e of edges) expect.soft(e.picture, `${name}: the edge at row ${e.row} deviates from its parallel ${e.picture.toFixed(2)} px (the map's own ${e.map.toFixed(2)} px + 1)`).toBeLessThanOrEqual(e.map + 1);
+  }
+  record('A-jupiter-edges', out);
+  await expectNoErrors(page, pageLog);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
 // RULING B (request planet-render-3): THE DISC's EXPOSURE IS CHOSEN FROM A SHEET. Jupiter's disc at phase 0 and 60,
 // Saturn with its rings at phase 30 (2017-05-01, the rings open), each at the meter's own settled EV and at one third,
 // two thirds and one stop less light (the renderer's exposure override); under each picture the EV and the

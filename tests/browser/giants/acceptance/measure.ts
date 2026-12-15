@@ -693,3 +693,104 @@ export function registeredResidual(a: Picture, b: Picture, opts: { scale?: numbe
   const rmsB = Math.sqrt(sb / n);
   return { residual: Math.sqrt(err(bx, by)) / Math.max(rmsB, 1e-12), shift: [bx, by], rmsB };
 }
+
+export interface EdgeRow {
+  /** The edge's mean row in the box (px of the picture) and its strength (the column mean of |dL/dy| there, linear luminance per px). */
+  row: number;
+  strength: number;
+  /** RMS (px) of the edge's row about a quadratic in x (its parallel's projection): on the map alone and on the picture. */
+  map: number;
+  picture: number;
+  /** RMS (px) of the picture's edge row minus the map's, column by column. */
+  added: number;
+  columns: number;
+}
+
+/**
+ * Round 5, ruling A (request planet-render-3): A BELT's EDGE AGAINST ITS PARALLEL. `ref` is the same view with the map
+ * alone (the lab's detail=0). In the box (fractions of the picture) the edges are the `k` strongest peaks of ref's
+ * column-mean signed vertical gradient (at least 2 `win` px apart); for each edge and each column, the row where the
+ * signed gradient (dL/dy over two rows, smoothed over three columns) is largest within +-`win` px of the edge's mean row,
+ * refined by a parabola - in ref and in the picture. The deviation from the parallel is the RMS of those rows about
+ * their least-squares quadratic in x.
+ */
+export function edgeDeviation(p: Picture, ref: Picture, box: [number, number, number, number], k = 4, win = 6): EdgeRow[] {
+  const w = p.width;
+  const h = p.height;
+  const x0 = Math.round(box[0] * w);
+  const x1 = Math.round(box[2] * w);
+  const y0 = Math.max(win + 2, Math.round(box[1] * h));
+  const y1 = Math.min(h - win - 3, Math.round(box[3] * h));
+  const grad = (pic: Picture): Float64Array => {
+    const L = luminance(pic);
+    const g = new Float64Array(w * h);
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        let s = 0;
+        for (let dx = -1; dx <= 1; dx++) s += L[(y + 1) * w + x + dx]! - L[(y - 1) * w + x + dx]!;
+        g[y * w + x] = s / 6;
+      }
+    }
+    return g;
+  };
+  const gm = grad(ref);
+  const gp = grad(p);
+  const profile: number[] = [];
+  for (let y = y0; y < y1; y++) {
+    let s = 0;
+    for (let x = x0; x < x1; x++) s += gm[y * w + x]!;
+    profile.push(s / (x1 - x0));
+  }
+  const peaks: { row: number; strength: number; sign: number }[] = [];
+  for (let i = 1; i + 1 < profile.length; i++) {
+    const a = Math.abs(profile[i]!);
+    if (a > Math.abs(profile[i - 1]!) && a >= Math.abs(profile[i + 1]!)) peaks.push({ row: y0 + i, strength: a, sign: Math.sign(profile[i]!) });
+  }
+  peaks.sort((a, b) => b.strength - a.strength);
+  const chosen: typeof peaks = [];
+  for (const pk of peaks) if (chosen.length < k && chosen.every((c) => Math.abs(c.row - pk.row) >= 2 * win)) chosen.push(pk);
+  const rowsOf = (g: Float64Array, e: { row: number; sign: number }): number[] => {
+    const out: number[] = [];
+    for (let x = x0; x < x1; x++) {
+      let best = e.row;
+      let bv = -Infinity;
+      for (let y = e.row - win; y <= e.row + win; y++) {
+        const v = e.sign * g[y * w + x]!;
+        if (v > bv) {
+          bv = v;
+          best = y;
+        }
+      }
+      const a = e.sign * g[(best - 1) * w + x]!;
+      const c = e.sign * g[(best + 1) * w + x]!;
+      const den = a - 2 * bv + c;
+      out.push(best + (den < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / den)) : 0));
+    }
+    return out;
+  };
+  const aboutQuadratic = (rows: number[]): number => {
+    // Least squares of row = c0 + c1 t + c2 t^2, t = (x - centre) / half-width.
+    const n = rows.length;
+    const ts = rows.map((_, i) => (i - (n - 1) / 2) / ((n - 1) / 2));
+    const S = [0, 0, 0, 0, 0].map((_, p2) => ts.reduce((s, t) => s + t ** p2, 0));
+    const B = [0, 1, 2].map((p2) => rows.reduce((s, r, i) => s + r * ts[i]! ** p2, 0));
+    const M = [
+      [S[0]!, S[1]!, S[2]!],
+      [S[1]!, S[2]!, S[3]!],
+      [S[2]!, S[3]!, S[4]!],
+    ];
+    const det = (m: number[][]): number => m[0]![0]! * (m[1]![1]! * m[2]![2]! - m[1]![2]! * m[2]![1]!) - m[0]![1]! * (m[1]![0]! * m[2]![2]! - m[1]![2]! * m[2]![0]!) + m[0]![2]! * (m[1]![0]! * m[2]![1]! - m[1]![1]! * m[2]![0]!);
+    const D = det(M);
+    const c = [0, 1, 2].map((j) => det(M.map((r, i) => r.map((v, jj) => (jj === j ? B[i]! : v)))) / D);
+    return Math.sqrt(rows.reduce((s, r, i) => s + (r - (c[0]! + c[1]! * ts[i]! + c[2]! * ts[i]! ** 2)) ** 2, 0) / n);
+  };
+  return chosen
+    .sort((a, b) => a.row - b.row)
+    .map((e) => {
+      const rm = rowsOf(gm, e);
+      const rp = rowsOf(gp, e);
+      const diff = rp.map((r, i) => r - rm[i]!);
+      const md = diff.reduce((s, v) => s + v, 0) / diff.length;
+      return { row: e.row, strength: e.strength, map: aboutQuadratic(rm), picture: aboutQuadratic(rp), added: Math.sqrt(diff.reduce((s, v) => s + (v - md) ** 2, 0) / diff.length), columns: rm.length };
+    });
+}
