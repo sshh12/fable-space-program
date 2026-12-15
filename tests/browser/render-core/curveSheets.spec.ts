@@ -28,7 +28,9 @@ const manifest = readBaselineManifest();
 const [width, height] = manifest.viewport;
 const list = (v: string | undefined): string[] => (v ?? '').split(',').map((s) => s.trim()).filter((s) => s !== '');
 const only = list(process.env['CURVE_ONLY']);
-const ALT = process.env['CURVE_ALT'] !== undefined ? list(process.env['CURVE_ALT']) : ['pad-sunset', 'leo-nadir-day', 'ocean-climb-2m', 'reentry-peak-heating', 'sweep-cockpit-leo', 'lunar-surface-cockpit'];
+// (The alternatives, looks 5 and 6, were shown on six checkpoints and not taken (2026-12-15): they are deleted, and
+// the sheets are look 3 - the BEFORE, on the measurement handle - against look 4, the game's.)
+const ALT: string[] = [];
 const OUT = path.join(repoRoot, 'out', 'screens', 'picture-stability-4', 'curve');
 /** The knee's level for a grey (tonemap.ts HUE_SHOULDERS: 0.7 pre-exposed, 217.0) and the thresholds of the measure. */
 const UNDER = [215, 216, 217];
@@ -80,7 +82,7 @@ for (const name of names) {
     await runBaselineSteps(page, entry.setup ?? [], 180_000);
     const reference = fs.readFileSync(path.join(repoRoot, manifest.dir, entry.file!));
     const setLook = (look: number): Promise<void> => page.evaluate((l) => (globalThis as unknown as { __core: { setLook(l: number): void } }).__core.setLook(l), look);
-    const looks = ALT.includes(name) ? [3, 4, 5, 6] : [3, 4];
+    const looks = ALT.includes(name) ? [3, 4] : [3, 4];
     const out: Record<string, unknown> = { name, exact: entry.exact === true };
     for (const look of looks) {
       await setLook(look);

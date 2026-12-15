@@ -1,12 +1,12 @@
 /**
- * THE HUE-TRUE SHOULDER (round picture-stability 4, item 1; the lead's decision of 2026-12-08), looks 4, 5 and 6 behind
- * the measurement handle until the lead has chosen: look 3 to the bit while the brightest channel of the inset
+ * THE HUE-TRUE SHOULDER (round picture-stability 4, item 1; the lead's decision of 2026-12-08), look 4, the game's display
+ * curve since the lead accepted it on 2026-12-15: look 3 to the bit while the brightest channel of the inset
  * primaries is at or under the knee (0.7 pre-exposed), and above it a shoulder on that channel that is C1 at the knee,
  * monotone and white only at infinity, the colour lifted along its own ray and desaturated towards white by the share
  * of the way from the knee to white. On the CPU twin of the shader and the shader texts.
  */
 import { describe, expect, it } from 'vitest';
-import { agxDisplayLinear, CAMERA_GAIN, cameraGrey, DEFAULT_LOOK, displayLinear, HUE_SHOULDERS, hueShoulderGrey, srgbEncode, tonemapBaseWgsl, tonemapWgsl, type HueShoulderLook } from '@/render/core/post/tonemap';
+import { agxDisplayLinear, CAMERA_GAIN, cameraGrey, DEFAULT_LOOK, displayLinear, HUE_SHOULDER, hueShoulderGrey, srgbEncode, tonemapBaseWgsl, tonemapWgsl, type HueShoulderLook } from '@/render/core/post/tonemap';
 
 type Rgb = [number, number, number];
 const code = (x: number): number => 255 * srgbEncode(Math.min(Math.max(x, 0), 1));
@@ -35,14 +35,14 @@ const COLOURS: Record<string, Rgb> = {
   'sky blue': [0.3, 0.5, 1.0],
   'sunset sky': [1.0, 0.55, 0.25],
 };
-const LOOKS: HueShoulderLook[] = [4, 5, 6];
+const LOOKS: HueShoulderLook[] = [4];
 /** A colour scaled so that its luminance is `y` pre-exposed. */
 const atLuminance = (c: Rgb, y: number): Rgb => scaled(c, y / luma(c));
 
-describe('the hue-true shoulder (looks 4, 5, 6): look 3 under the knee to the bit, a C1 shoulder on the brightest channel above it', () => {
-  it('stays behind the switch: the default is look 3; the three shoulders share the knee 0.7 and differ in their length', () => {
-    expect(DEFAULT_LOOK).toBe(3);
-    expect(HUE_SHOULDERS).toEqual({ 4: { knee: 0.7, power: 0.4, desaturate: 2 }, 5: { knee: 0.7, power: 0.7, desaturate: 2 }, 6: { knee: 0.7, power: 0.28, desaturate: 2 } });
+describe('the hue-true shoulder (look 4, the game\'s): look 3 under the knee to the bit, a C1 shoulder on the brightest channel above it', () => {
+  it('is the default since the lead accepted it (2026-12-15); its knee is 0.7, its power 0.4, its desaturation the square of the way to white', () => {
+    expect(DEFAULT_LOOK).toBe(4);
+    expect(HUE_SHOULDER).toEqual({ knee: 0.7, power: 0.4, desaturate: 2 });
     // The knee is on look 2's straight line (its own shoulder begins at 0.758), at 217 of 255 for a grey.
     expect(Math.round(10 * grey(0.7, 4)) / 10).toBe(217);
   });
@@ -64,10 +64,8 @@ describe('the hue-true shoulder (looks 4, 5, 6): look 3 under the knee to the bi
   it('a grey: C1 at the knee, monotone, white only at infinity; the levels at 1, 2, 4, 8 and 16 times sunlit white', () => {
     const levels = (look: HueShoulderLook): number[] => [1, 2, 4, 8, 16].map((x) => Math.round(10 * grey(x, look)) / 10);
     expect(levels(4)).toEqual([232.7, 241.6, 245.7, 248.2, 250]);
-    expect(levels(5)).toEqual([235.3, 246, 250.1, 252.1, 253.3]);
-    expect(levels(6)).toEqual([230.9, 238.5, 242.3, 244.8, 246.8]);
     for (const look of LOOKS) {
-      const s = HUE_SHOULDERS[look];
+      const s = HUE_SHOULDER;
       // Value and slope at the knee are look 2's line's.
       expect(hueShoulderGrey(s.knee, s)).toBe(cameraGrey(s.knee));
       const h = 1e-6;
@@ -152,7 +150,7 @@ describe('the hue-true shoulder (looks 4, 5, 6): look 3 under the knee to the bi
     const three = tonemapWgsl(3);
     for (const look of LOOKS) {
       const text = tonemapWgsl(look);
-      const s = HUE_SHOULDERS[look];
+      const s = HUE_SHOULDER;
       const start = text.indexOf('  if (camM > 0.700000000) {');
       expect(start).toBeGreaterThan(0);
       const end = text.indexOf('\n  }\n', start) + '\n  }\n'.length;

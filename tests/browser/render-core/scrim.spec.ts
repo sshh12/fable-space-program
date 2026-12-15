@@ -166,8 +166,8 @@ test('the scrim inside scissors is the scrim of the one draw to the bit: none, r
   save('none-before-the-scrim', before.image);
   expect(none.draw.drawn).toBe('single');
   expect(before.draw.drawn).toBe('base');
-  // (The page runs the game's look: 3 since the flip of 2026-12-01; it was 2, and 1 before 2026-11-24.)
-  expect(now.draw, 'no rectangle: the pass without the scrim alone').toMatchObject({ drawn: 'base', scissors: 0, scissorPixels: 0, look: 3 });
+  // (The page runs the game's look: 4 since 2026-12-15 (round picture-stability 4); 3 from the flip of 2026-12-01; it was 2, and 1 before 2026-11-24.)
+  expect(now.draw, 'no rectangle: the pass without the scrim alone').toMatchObject({ drawn: 'base', scissors: 0, scissorPixels: 0, look: 4 });
   const dBefore = difference(none.image, before.image);
   const dNow = difference(none.image, now.image);
   console.log(`  no rectangle: the pass before the scrim against the one draw: ${told(dBefore)}; the pass as it runs: ${told(dNow)}`);
@@ -304,7 +304,7 @@ for (const live of LIVE) {
     const now = await shot(page, 'auto', `${live.name}, no rectangle`);
     save(`live-${live.name}-none`, now.image);
     expect(sweep.draw.drawn).toBe('single');
-    expect(now.draw).toMatchObject({ drawn: 'base', scissors: 0, look: 3 });
+    expect(now.draw).toMatchObject({ drawn: 'base', scissors: 0, look: 4 });
     const dBefore = difference(sweep.image, before.image);
     const dNow = difference(sweep.image, now.image);
     console.log(`  ${live.name}, no rectangle: the pass before the scrim against the sweep's pass: ${told(dBefore)}; the pass as it runs: ${told(dNow)}`);

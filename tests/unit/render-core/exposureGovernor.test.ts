@@ -844,10 +844,12 @@ describe('interior metering: bright areas of a few per cent of the frame (reques
     const patchExposed = 30 * 64 * exposureFromEv100(r.targetEv100);
     expect(patchExposed).toBeGreaterThan(2.33);
     expect(255 * srgbEncode(displayLinear([patchExposed, patchExposed, patchExposed], 2)[1])).toBeGreaterThan(254.9);
-    // ... and with the game's look since the flip (look 3: look 2 up to sunlit white, then a long shoulder
-    // that is white only at 16 pre-exposed) the patch is bright and not blank: over sunlit white's 245, under 254.
-    expect(patchLevel).toBeGreaterThan(246);
-    expect(patchLevel).toBeLessThan(254);
+    // ... and with the game's look (look 4 since 2026-12-15: look 3 under its knee at 0.7 pre-exposed, then the
+    // hue-true shoulder, white only at infinity) the patch is bright and not blank: over sunlit white's 233 (look 3's
+    // 245; look 3 had the patch over 246), under 250.
+    expect(patchLevel).toBeGreaterThan(240);
+    expect(patchLevel).toBeLessThan(250);
+    expect(255 * srgbEncode(displayLinear([patchExposed, patchExposed, patchExposed], 3)[1])).toBeGreaterThan(246);
     // ... and the cabin readable, a stop or two under its own exposure.
     expect(cabinLevel).toBeGreaterThan(40);
     expect(r.targetEv100 - base.targetEv100).toBeLessThanOrEqual(INTERIOR_BRIGHT_MAX_EV + 0.3);

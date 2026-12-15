@@ -30,8 +30,8 @@ const BLUE: Rgb = [0.35, 0.55, 1];
 const YELLOW: Rgb = [1, 0.85, 0.5];
 
 describe('look 3: look 2 up to sunlit white, the long shoulder per channel above it, four tenths of the hue held', () => {
-  it('is the default; its knee is at sunlit white (1.0 pre-exposed) and it is white at 16; the switch has the values 1, 2 and 3', () => {
-    expect(DEFAULT_LOOK).toBe(3);
+  it('was the default until look 4 (2026-12-15) and is look 4 under its knee; its knee is at sunlit white (1.0 pre-exposed) and it is white at 16; the switch has the values 1 to 4', () => {
+    expect(DEFAULT_LOOK).toBe(4);
     expect(LONG_SHOULDER).toEqual({ knee: 1, white: 16, power: 2, desaturate: 1.5, hue: 0.4 });
     // A value that is not a look is not compiled: the type has three members and the renderer's switch maps anything else to the default.
     const looks: Look[] = [1, 2, 3];

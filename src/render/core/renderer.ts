@@ -89,13 +89,14 @@ export interface RendererOptions {
   contactShader?: ContactShader;
   /**
    * The one switch of the display curve and the meter's bounds (requests ocean-10, ocean-13; RENDER_API
-   * section 13.1). 3 (the default since the lead's decision of 2026-12-01, DEFAULT_LOOK) = the camera curve
-   * above mid-grey with a long shoulder above sunlit white (post/tonemap.ts) and the meter's bounds on small
-   * bright subjects and under a low sun (post/exposure.ts); 2 = the same without the long shoulder (the
-   * default from 2026-11-24 to 2026-12-01), kept for one round; 1 = curve and meter as they were before
-   * that, to the pixel, kept for one round as the comparison. Also by the page's address, `corelook=3|2|1`
-   * (`look` is taken by two labs' cameras; any other value is the default), and by the env of the page's
-   * server, VITE_CORE_LOOK (a run that exercises a whole suite with it).
+   * section 13.1). 4 (the default since the lead's acceptance of 2026-12-15, DEFAULT_LOOK) = look 3 under a knee at
+   * 0.7 pre-exposed and above it the hue-true shoulder (post/tonemap.ts HUE_SHOULDER), with the meter's bounds on
+   * small bright subjects and under a low sun (post/exposure.ts); 3 = the camera curve above mid-grey with a long
+   * shoulder per channel above sunlit white (the default from 2026-12-01 to 2026-12-15), on a measurement page only
+   * (`corelook=3&coredebug=1`); 2 = the camera curve without a long shoulder; 1 = curve and meter as they were
+   * before 2026-11-24. Also by the page's address, `corelook=2|1` (`look` is taken by two labs' cameras; any other
+   * value is the default), and by the env of the page's server, VITE_CORE_LOOK (a run that exercises a whole suite
+   * with it).
    */
   look?: Look;
   /**
@@ -520,9 +521,9 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   const contactAsked = pageQuery.get('contact') ?? VITE_ENV?.VITE_CORE_CONTACT;
   const contactShader: ContactShader = opts.contactShader ?? (contactAsked === 'first' ? 'first' : 'near');
   const lookAsked = pageQuery.get('corelook') ?? VITE_ENV?.VITE_CORE_LOOK;
-  // (The hue-true shoulders, looks 4 to 6 (round picture-stability 4), only on a page with the measurement handle until the lead has chosen.)
-  const hueShoulderAsked = pageQuery.get('coredebug') === '1' && (lookAsked === '4' || lookAsked === '5' || lookAsked === '6');
-  const look: Look = opts.look ?? (lookAsked === '1' ? 1 : lookAsked === '2' ? 2 : lookAsked === '3' ? 3 : hueShoulderAsked ? (Number(lookAsked) as Look) : DEFAULT_LOOK);
+  // (Look 3, the game's until round picture-stability 4, only on a page with the measurement handle: the BEFORE of a pair.)
+  const lookThreeAsked = pageQuery.get('coredebug') === '1' && lookAsked === '3';
+  const look: Look = opts.look ?? (lookAsked === '1' ? 1 : lookAsked === '2' ? 2 : lookThreeAsked ? 3 : DEFAULT_LOOK);
   // The meter's incident-light bound, on by default (post/exposure.ts, INCIDENT_BOUND_DEFAULT): never darker than the
   // incident-light exposure. `coreincident=0` / VITE_CORE_INCIDENT=0 turn it off.
   let incidentBound = incidentBoundAsked(opts.incidentBound, pageQuery.get('coreincident') ?? VITE_ENV?.VITE_CORE_INCIDENT);

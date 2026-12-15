@@ -46,25 +46,23 @@ const luma = (c: Rgb): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 /**
  * Which display curve (the one switch of request ocean-10 and ocean-13, RendererOptions.look): 1 = the curve
  * as it was before 2026-11-24; 2 = the camera curve above mid-grey (below) and, in the meter, the bounds of
- * exposure.ts; 3 = look 2 at and under sunlit white and a long shoulder above it (LONG_SHOULDER); 4, 5 and 6 =
- * look 3 under a knee at 0.7 pre-exposed and above it the hue-true shoulder (HUE_SHOULDERS: the proposal, a
- * shorter and a longer one; round picture-stability 4, item 1), reached only through the measurement handle
- * until the lead has chosen.
+ * exposure.ts; 3 = look 2 at and under sunlit white and a long shoulder above it (LONG_SHOULDER); 4 = look 3 under
+ * a knee at 0.7 pre-exposed and above it the hue-true shoulder (HUE_SHOULDER; round picture-stability 4, item 1).
  */
-export type Look = 1 | 2 | 3 | 4 | 5 | 6;
-/** The looks of the hue-true shoulder (HUE_SHOULDERS). */
-export type HueShoulderLook = 4 | 5 | 6;
-export const isHueShoulderLook = (look: Look): look is HueShoulderLook => look >= 4;
+export type Look = 1 | 2 | 3 | 4;
+/** The look of the hue-true shoulder (HUE_SHOULDER). */
+export type HueShoulderLook = 4;
+export const isHueShoulderLook = (look: Look): look is HueShoulderLook => look === 4;
 /**
- * The game's look: LOOK 3, since the flip of 2026-12-01 (lead decision of 2026-12-01; commit 92a7368d): the
- * camera curve of look 2 at and under sunlit white to the bit, and above it a long shoulder per channel with
- * four tenths of the hue held (`LONG_SHOULDER`). The meter's rules are look 2's and do not follow this
- * constant. Look 2 (the game's look from 2026-11-24 to the flip) stays reachable for one round, and look 1
- * (the curve and the meter as they were before that) as before: `RendererOptions.look`, `corelook=2` or `=1`
- * in a page's address, VITE_CORE_LOOK. (Until 2026-12-02 this curve was the switch's value 6 and was called
- * "3c"; the candidates it was chosen from, then 3, 4 and 5, are deleted.)
+ * The game's look: LOOK 4, since the lead's acceptance of 2026-12-15 (round picture-stability 4; the sheets of the 33
+ * checkpoints under out/screens/picture-stability-4/curve-sheets/): look 3 to the bit while the brightest inset channel
+ * is at or under the knee (0.7 pre-exposed), and above it the hue-true shoulder (`HUE_SHOULDER`). The meter's rules
+ * are look 2's and do not follow this constant. Look 3 (the game's look from 2026-12-01 to this flip) is reachable on
+ * a measurement page only (`corelook=3&coredebug=1`, `__core.setLook(3)`: the BEFORE of the round's pairs); looks 2
+ * and 1 as before (`RendererOptions.look`, `corelook=2` or `=1`, VITE_CORE_LOOK). The candidates looks 5 and 6 (a
+ * shorter and a longer shoulder) were not taken and are deleted.
  */
-export const DEFAULT_LOOK: Look = 3;
+export const DEFAULT_LOOK: Look = 4;
 
 /**
  * The camera curve (look 2; lead decision in docs/requests/ocean-10.md). The present curve shows sunlit white
@@ -149,7 +147,8 @@ export const longShoulderGrey = (x: number, s: LongShoulder = LONG_SHOULDER): nu
  * THE HUE-TRUE SHOULDER (round picture-stability 4, item 1; the lead's decision of 2026-12-08: "the display curve
  * gets a shoulder, and nothing under the knee moves"). Look 3 stands at 245, 249 and 253 of 255 for one, two and four
  * times sunlit white (1.0 pre-exposed), each channel by itself: everything over white is one flat white within eight
- * levels, and an emitter three stops over the scene is a white ball whatever the meter does. The looks 4, 5 and 6:
+ * levels, and an emitter three stops over the scene is a white ball whatever the meter does. Look 4 (the game's since
+ * the lead accepted it on 2026-12-15):
  *   - AT AND UNDER THE KNEE, on the largest channel of the inset primaries (`m`), the pixel is look 3's to the bit:
  *     the same statements of the shader run, and nothing else does. The knee is 0.7 pre-exposed (display-linear
  *     0.692, 217 of 255 for a grey): of the 33 reference images' pixels 3.4 % stand at or over that level
@@ -158,8 +157,8 @@ export const longShoulderGrey = (x: number, s: LongShoulder = LONG_SHOULDER): nu
  *     slope (CAMERA_GAIN: C1 at the knee) and rises towards white without reaching it:
  *       d(m) = 1 - r (1 + (m - knee) CAMERA_GAIN / (power r))^-power,   r = 1 - d(knee)
  *     (1 - d falls as a power of the scene's value: by half every 1 / power stops far above the knee). `power` sets
- *     the shoulder's length: 0.4 (look 4, the proposal) puts 1, 2, 4, 8 and 16 pre-exposed at 233, 242, 246, 248 and
- *     250 of 255; 0.7 (look 5) is shorter, 0.28 (look 6) longer (`hueShoulderGrey`).
+ *     the shoulder's length: 0.4 puts 1, 2, 4, 8 and 16 pre-exposed at 233, 242, 246, 248 and 250 of 255
+ *     (`hueShoulderGrey`; the candidates 0.7, shorter, and 0.28, longer, were shown and not taken).
  *   - THE COLOUR: the pixel's colour at the knee's brightness (its inset primaries scaled until the brightest stands
  *     at the knee, through look 2's lines: what look 3 shows of it at 217) is lifted along its own ray, every channel
  *     by d(m) / d(knee), so its ratios, and with them its hue through the look and the outset, are the knee's; and it
@@ -176,11 +175,7 @@ export interface HueShoulder {
   /** The exponent of the desaturation on the share of the way from the knee to white. */
   desaturate: number;
 }
-export const HUE_SHOULDERS: Readonly<Record<HueShoulderLook, HueShoulder>> = {
-  4: { knee: 0.7, power: 0.4, desaturate: 2 },
-  5: { knee: 0.7, power: 0.7, desaturate: 2 },
-  6: { knee: 0.7, power: 0.28, desaturate: 2 },
-};
+export const HUE_SHOULDER: Readonly<HueShoulder> = { knee: 0.7, power: 0.4, desaturate: 2 };
 /** A grey's display-linear value under a hue-true shoulder (look 2's line up to the knee). */
 export const hueShoulderGrey = (x: number, s: HueShoulder): number => {
   if (x <= s.knee) return cameraGrey(x);
@@ -190,7 +185,7 @@ export const hueShoulderGrey = (x: number, s: HueShoulder): number => {
 
 /** AgX with the pass's look: pre-exposed scene-linear sRGB -> display-linear sRGB (before the OETF). */
 export function agxDisplayLinear(c: Rgb, look: Look = DEFAULT_LOOK): [number, number, number] {
-  if (isHueShoulderLook(look)) return agxHueShoulder(c, HUE_SHOULDERS[look]);
+  if (isHueShoulderLook(look)) return agxHueShoulder(c, HUE_SHOULDER);
   return agxLook(c, look);
 }
 
@@ -505,12 +500,12 @@ fn camLook2(lin: vec3f) -> vec3f {
   v = mix(v, pow(max(camGrey, vec3f(0.0)), vec3f(${f(1 / AGX_GREY_POWER)})), camMix);
 ${held}`;
   if (look === 3) return text.replace(from, toPer).replace(agxHead, helper + agxHead);
-  // Looks 4 to 6 (HUE_SHOULDERS): look 3's statements as they are, then, over the knee only, the hue-true shoulder
-  // in place of what they gave: the colour at the knee lifted along its ray and mixed towards the grey of the shoulder.
-  const h = HUE_SHOULDERS[look];
+  // Look 4 (HUE_SHOULDER): look 3's statements as they are, then, over the knee only, the hue-true shoulder in place
+  // of what they gave: the colour at the knee lifted along its ray and mixed towards the grey of the shoulder.
+  const h = HUE_SHOULDER;
   const r = 1 - cameraGrey(h.knee);
   const hueTrue = `  if (camM > ${f(h.knee)}) {
-    // The hue-true shoulder (tonemap.ts, HUE_SHOULDERS[${look}]): the brightest channel's grey, C1 with look 2's line at the knee, white only at infinity.
+    // The hue-true shoulder (tonemap.ts, HUE_SHOULDER): the brightest channel's grey, C1 with look 2's line at the knee, white only at infinity.
     let hsD = 1.0 - ${f(r)} * pow(1.0 + (camM - ${f(h.knee)}) * ${f(CAMERA_GAIN / (h.power * r))}, ${f(-h.power)});
     let hsAtKnee = pow(max(camLook2(lin * (${f(h.knee)} / camM)), vec3f(0.0)), vec3f(${f(AGX_GREY_POWER)})) * (hsD / ${f(1 - r)});
     let hsW = pow(max(hsD - ${f(1 - r)}, 0.0) / ${f(r)}, ${f(h.desaturate)});
@@ -522,7 +517,7 @@ ${held}`;
 
 /**
  * The pass's shader with its scrim step under a look: look 1 is TONEMAP_WGSL itself, look 2 the camera
- * curve, look 3 (the game's) the camera curve with the long shoulder.
+ * curve, look 3 the camera curve with the long shoulder, look 4 (the game's) look 3 with the hue-true shoulder.
  */
 export function tonemapWgsl(look: Look): string {
   return withLook(TONEMAP_WGSL, look);

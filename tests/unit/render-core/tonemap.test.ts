@@ -131,16 +131,17 @@ describe("the camera curve (look 2; request ocean-10): the scene's own line abov
         expect(displayLinear(c, 2)).toEqual(displayLinear(c, 1));
       }
     }
-    // The default is look 3 since the flip of 2026-12-01 (it was the switch's value 6, "3c", until the renaming of
-    // 2026-12-02): the camera curve of look 2 at and under sunlit white TO THE BIT, and above it a long shoulder
-    // per channel, never brighter than look 2. Look 2 was the default from 2026-11-24 to the flip; look 1 is the
-    // text the pass always compiled.
-    expect(DEFAULT_LOOK).toBe(3);
+    // The default is look 4 since the lead's acceptance of 2026-12-15 (round picture-stability 4): look 3 under the
+    // knee at 0.7 pre-exposed TO THE BIT, and above it the hue-true shoulder (tonemapHueShoulder.test.ts). Look 3 (the
+    // default from the flip of 2026-12-01) is the camera curve of look 2 at and under sunlit white to the bit, and above
+    // it a long shoulder per channel, never brighter than look 2; look 1 is the text the pass always compiled.
+    expect(DEFAULT_LOOK).toBe(4);
     for (let s = -8; s <= 8; s += 0.5) {
       const c = grey(s);
-      expect(displayLinear(c)).toEqual(displayLinear(c, 3));
-      if (c[1] <= 1) expect(displayLinear(c)).toEqual(displayLinear(c, 2));
-      else expect(displayLinear(c)[1]).toBeLessThanOrEqual(displayLinear(c, 2)[1]);
+      if (c[1] <= 0.69) {
+        expect(displayLinear(c)).toEqual(displayLinear(c, 3));
+        expect(displayLinear(c)).toEqual(displayLinear(c, 2));
+      } else expect(displayLinear(c)[1]).toBeLessThanOrEqual(displayLinear(c, 2)[1]);
     }
     expect(tonemapWgsl(1)).toBe(TONEMAP_WGSL);
   });
