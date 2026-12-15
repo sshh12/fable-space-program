@@ -8,11 +8,37 @@
   reproduce its figures on its own captures - and the photographs' numbers acceptance/references.ts) and FLOWN RED ON
   ROUND 2's PAGES (pages of 955ea69d, gpu-shared, 3.3 min; out/screens/planet-render/r3/red-r2/, log
   out/scratch/planet-render/r3/red-r2.log): 12 cases red, 1 green (below). Requests filed (15ce775c): core-17 (finding 5),
-  core-18 (finding 8), lead-27 (DeckRenderDef.detail). ITEM 1 COMMITTED as 9110dea2 (the deck's detail below its map,
-  on by default; the lab's `detail=0` is round 2's deck): its F1 cases on its commit, the approach and the pass, the
-  cost pair and the sheets follow below as they are flown. RULE SLIP: two of the deck files (jupiter, saturn
-  .deck.json) were changed once with `sed -i` (the detail's gain and warp, 09:20Z) instead of the Edit tool; the content
-  was checked line by line before 9110dea2 committed it.
+  core-18 (finding 8), lead-27 (DeckRenderDef.detail), core-19 (finding 10; b5a21b7c). ITEM 1 COMMITTED (9110dea2, then
+  b35f2623 and 8ea9edce after its pictures; on by default, the lab's `detail=0` is round 2's deck). ITEM 3 COMMITTED
+  (1ff93acc). ITEM 2 NOT BUILT: it cannot be met as ruled (below; the lead's to decide). Items 4 and 5 not begun beyond
+  what item 1 does to the ice giants' maps and the requests. RULE SLIPS: two deck files (jupiter, saturn .deck.json)
+  were changed once with `sed -i` (09:20Z) and tests/unit/giants/rings.test.ts was appended to once with a heredoc
+  (09:55Z), instead of the Edit tool; both contents checked line by line before their commits (9110dea2, 1ff93acc).
+- **ITEM 1 ON b35f2623 (pages of 06b35ea5, gpu-shared; out/screens/planet-render/r3/item13-b/, sheets in its sheets/):**
+  Jupiter fine contrast 3.73 / 3.71 / 3.42 / 3.93 / 3.69 % at 1.25 r, 1.1 r, 3,000, 1,000, 300 km (line >= 3: MET; round
+  2 0.60 / 0.51 / 0.51 / 0.51 / 0.51). Saturn 1.27 / 1.23 / 1.17 / 1.28 / 1.33 (line >= 1.2: 3,000 km SHORT by 0.03 -
+  gain 40 -> 46 in 8ea9edce, not yet flown). Uranus anisotropy 1.46 / 1.24 / 1.25 / 1.19 / 1.10 (line <= 1.4: 1.25 r
+  SHORT - resolved scale 545 -> 1,000 km in 8ea9edce, not yet flown); Neptune 1.00-1.17 (met). THE APPROACH (60
+  frames, 30,000 -> 300 km): fine contrast 3.28 % or more in every frame at or under 17,900 km (met), no pop (the
+  largest step of the fine contrast between frames |ln| 0.041, line 0.15: met), the detail registered by the zoom from
+  frame to frame with a residual of 0.49 to 0.62 (MY line 0.5, set before building: SHORT on most steps; round 2 1.0-1.17,
+  independent patterns about 1.4; the strip shows features carried from frame to frame and growing, nothing that
+  boils). THE PASS at 1,000 km, ten seconds at x1 (frames 0.5 s apart): fine contrast 3.50 % or more, the deck moves
+  11.0 px a half second (29 km/s over the deck, as the orbit and the rotation give) and registers with a residual of
+  0.42-0.43 (met). The detail at 17,900 and 7,150 km beside Juno's PIA21973 (sheets/sbs-jupiter-close.png): WHAT I SEE -
+  a pale pastel field (round 2's albedo; item 2) with a fine, faint, east-west-drawn grain concentrated where the map
+  has edges; at 1,000 and 300 km a marbled, streaky cloud texture; NOT YET "THE SAME KIND OF PLACE" as PIA21973: no
+  vortex, no bright convective cloud, no deep brown lane - the contrast and colour range are the pastel's, and the
+  structure is a noise's, not a flow's.
+- **ITEM 3 ON 1ff93acc (the same run):** the rings' sunlit face against Salo & French 2010 at the review's geometry: C
+  0.0617 / 0.0559 / 0.0518 (line 0.060 / 0.055 / 0.050 +-12 %: MET; round 2 0.093 / 0.092 / 0.092), B 0.531 / 0.461 /
+  0.352 (0.52 / 0.45 / 0.35: MET), A 0.358 / 0.318 / 0.254 (0.35 / 0.31 / 0.25: MET; round 2 0.533 / 0.491 / 0.435), A/B
+  0.690 (0.65-0.75: MET; round 2 0.998), the B ring's structure 0.180 (>= 0.12: MET; round 2 0.031). Pictures:
+  sheets/sbs-rings-lit-ansa.png (before | after | PIA06175: the B ring banded, the A ring darker than the B, the C ring
+  dark; the print's contrast is still steeper), sheets/sbs-rings-along.png (200 km over the B ring looking along it:
+  ringlets converge to the horizon on the lit face as under it - the lit view exposed bright, finding 5's meter).
+  F11 unchanged by these (the lit line unbroken; the unlit face broken at 0.1 deg, 0.64 / 0.05 of columns, gone at 0.05;
+  the lit line's light 0.16 and 0.23 per halving of the elevation, line 0.33-0.67): item 5, NOT BUILT.
 - **ITEM 2 CANNOT BE MET AS RULED, BY ARITHMETIC (for the lead):** under D1 (a Lambert deck, albedo under its ceiling)
   the published light leaves no room for PIA04866's belts. Karkoschka 1998's measured albedo spectra (PDS
   ESO-J/S/N/U-SPECTROPHOTOMETER-4-V2.0, 1995low.tab, SHA-256 d8071e07..., integrated with the CIE 1931 functions
