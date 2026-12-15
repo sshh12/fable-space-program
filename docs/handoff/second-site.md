@@ -14,9 +14,15 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   REFERENCES ALONG THE SURF since builder 5's last two commits (4a744df7, bcd720b2) and are not re-recorded until the
   pool behind Ka Lae's shore rocks (a flat white patch with a hard outline, foam-kalae-noon-coast-100m.png lower right)
   is cured: those three reading different is the sea's, known - do not hunt it.
-- NOW (16:23Z): JOB b6-t2 RUNNING (gpu-shared, queued 16:22Z, logs/b6-t2-terms.log: `bash out/scratch/second-site/b6/
-  t2.sh 1f14cb18` - the splash's terms again, the far view at noon +0.83 / +1 s and the game's chase +10 s). The pool's
-  cure WRITTEN, NOT COMMITTED (surfaceWgsl.ts oceanSurfSheltered; page check and pictures owed).
+- NOW (16:32Z): job b6-c2 QUEUED (16:29Z, behind the lead's q1; the page check on the tree of the pool's cure,
+  worktree, gpu-shared). The pool's cure WRITTEN, NOT COMMITTED (surfaceWgsl.ts oceanSurfSheltered). NEXT, one job on
+  its commit: the splash's terms again (t2.sh) and the coasts' foam views (pool.sh), then the cost pair (k1.sh).
+- JOB t2 (16:22-16:29Z, 2 passed) - ITS SPLASH TERMS ARE VOID, MY SPEC's FAULT: the frame-exact captures restart the
+  features' temporal state and the ocean's reset drops the impacts it has seen ("impacts: none" from the first terms
+  capture at +0.83 s on); the measure keeps them (setTemporalReset(false)), flyTerms did not - fixed in the spec (not
+  committed yet). What t2 still shows: the game's chase at +10 s by the low sun (qa-drogues; sheet out/screens/ocean/
+  splashdown/b6-sheets/terms-chase-low-10s-1f14cb18.png) - only the lap at the hull draws there (a thin line at the
+  waterline, gone with hullLap off); but that is after the impact was dropped too.
 - FINDING 1 - THE "SHEET" PICTURES ARE TWELVE DAYS OLD: out/screens/mission/17-splashdown-splash-plus-{0.2s,1s,3s,10s}-
   chase.png are dated 2026-12-03 (the URL path's run of that day); TODAY's flight through the menu (pages of 32e4dea3)
   wrote out/screens/mission-menu/17-splashdown-*. In today's flight the game's chase camera at its default framing frames
