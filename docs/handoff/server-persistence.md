@@ -1,4 +1,19 @@
-# server-persistence: hand-off (RUNNING STATE; builder 22 of several; a successor continues from the list below, then section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 23 of several; a successor continues from the list below, then section 6)
+
+**STATE OF BUILDER 23 (2026-12-15 from 20:25Z machine time; builder 22's lines below stand where these do not say otherwise).
+THE NEWEST LINE, 20:30Z: STARTED. THE DISK 407 GB free. THE TREE IS CLEAN OF MY HUNKS (nothing of mine in server/, src/net,
+deploy/, tests/). HEAD 3b5c3410. FOUND BY READING, NOT YET FLOWN: REQUEST -27's STACK CASE NEVER CONNECTS ITS CLIENT -
+tests/net/server/timeWindow.test.ts makes the account (`WireClient.create`) and sends the spawn without `connect()` /
+`untilOnline` (every other stack suite does both): its "spawn not answered within 20 s" on 46aac77a is the case's own, not
+the server's. RUNNING (stack slot): `bash out/scratch/server-persistence/b23/runs.sh R1 scratch-launchWait` - the launch's
+wait BY MEASURE on HEAD (b23/launchWait.test.ts: a lone pilot's first launch at Ka Lae, a second and third from the same site,
+a cold launch at Madrakah and a second there - five pilots from pads -, request -27's ladder with the first pilot, then a
+booking killed while its ground warms and the time until the restored directory seats it; what each pilot is told
+meanwhile). Scratch: out/scratch/server-persistence/b23/ (runs.sh, runs.log). THE LEAD's LIST, IN ORDER: (1) the kill suite
+and the lone launch (the wait measured and what it is made of; the pilot told the truth; a booking survives a kill as a
+booking, the kill check restated from the measure; the kill suite 0-59 60 of 60; five pilots from pads; -27's stack case);
+(2) request -25 line (a) as decided at 20:25Z; (3) review 2's 6 (second half), 9's rest, 13's rest, -23; (4) seeds 31, 54,
+249, the craft that passed through another, -26 when lead-26's measure is in; (5) the image only if the lead says Docker is up.**
 
 **STATE OF BUILDER 22 (2026-12-15 from 17:15Z machine time; builder 21's lines below stand where these do not say otherwise).
 THE NEWEST LINE, 20:21Z, AT MY STOP: NOTHING OF MINE RUNS - the queued five, image and seeds STOPPED BY ME by their ids before
