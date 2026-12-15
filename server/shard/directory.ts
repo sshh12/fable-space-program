@@ -33,6 +33,7 @@ import type { SessionInput, StoreBatch } from '../db/store';
 import type { HostGone } from '@/universe/hostGone';
 import type { CensusAnswer, FromShard, LiveAnswer, LobbyFacts, StatusAnswer } from '../link/messages';
 import type { ClosingMark } from './closing';
+import { own as ownEntry } from './validate';
 import { encodeBounded } from './wireBound';
 
 /** What of a shard's settings the directory's half reads. */
@@ -833,7 +834,7 @@ export class DirectoryCore implements DirectoryDoor {
       const relevant = this.docs!.relevant(s.accountId, s.relevantDistance, s.fullRelevant);
       s.fullRelevant = false;
       if (relevant) out.push(relevant);
-      if (s.sites.length > 0) out.push(padsMessageOf(u, s.sites.filter((id) => this.deps.defs.sites[id] !== undefined)));
+      if (s.sites.length > 0) out.push(padsMessageOf(u, s.sites.filter((id) => ownEntry(this.deps.defs.sites, id) !== undefined)));
       // The feed ticker's lines the directory made for this pilot since the last second; the newest of anybody's are `live.json`'s.
       const feed = this.docs!.feedOf(part.second.lines);
       if (feed) {
@@ -913,7 +914,9 @@ export class DirectoryCore implements DirectoryDoor {
   }
 
   private censusOf(soi: string, since: number | null): CensusAnswer | null {
-    if (this.deps.defs.bodies[soi] === undefined) return { document: null, kept: null };
+    // (A name over the wire is looked up among the library's own bodies, never its table's prototype: review 2's finding 1 -
+    // `/census/constructor` was a 200 with an empty snapshot of a sphere that does not exist.)
+    if (ownEntry(this.deps.defs.bodies, soi) === undefined) return { document: null, kept: null };
     this.book ??= new CensusBook(this.u, 0, CENSUS_KEEP);
     const up = this.time.upMs();
     let c = this.censusKept.get(soi);

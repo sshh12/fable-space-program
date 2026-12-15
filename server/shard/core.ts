@@ -57,6 +57,7 @@ import type { Effect, VehicleFacts } from '@/universe/records';
 import type { SessionInput } from '../db/store';
 import type { FromShard, IslandLine, ShardMetrics, ToShard } from '../link/messages';
 import { ClosingWatch, type ClosingMark } from './closing';
+import { own, refusalOf } from './validate';
 import { decodeSweep, type DecodeSweepReport } from './decodeSweep';
 import { DirectoryCore, rulesOfSettings, type DirectoryDoor, type IslandPart, type SessionPart } from './directory';
 import { homeGround, ShardGround, type PadGround } from './ground';
@@ -174,6 +175,8 @@ const SLOW_PASSES_KEPT = 32;
 const DEBRIS_TOLD_KEPT = 4096;
 /** How many of an account's newest lever samples are remembered by the host's number (five seconds of sixty a second: the input buffer's span). */
 const HOST_SEQS_KEPT = 300;
+/** How many accounts the count of refused messages is kept for (`ShardCore.refuseClient`): emptied past it. */
+const CLIENT_REFUSALS_KEPT = 4096;
 /**
  * THE COLLISION SURFACE UNDER A PAD IS WARMED IN SLICES BEFORE A CRAFT IS BUILT ON IT (`awaitPadSurface`; builder 17
  * of server-persistence, the lead's item 4: "a spawn's pass holds the shard's thread 40 to 60 ms"). The craft's own
@@ -256,6 +259,10 @@ export class ShardCore {
   private readonly carried = new Set<string>();
   /** Members a gateway session was not sent a state-form outcome of, told to their island (`ToShard` `replicaLost`: `Island.outcomeLost`). */
   private replicasLost = 0;
+  /** Messages of sessions `refusalOf` refused (./validate.ts): in all, by account, and when the last was logged (up-time, ms). */
+  private clientRefused = 0;
+  private readonly clientRefusals = new Map<string, number>();
+  private clientRefusalLoggedUp = -Infinity;
   /** THE ENDS OF FOLLOWINGS of the host's islands (`watch`, ./closing.ts), and the marks of this pass that every session is told before its frame (`partOf`). */
   private closing: ClosingWatch | null = null;
   private closingMarks: ClosingMark[] = [];
@@ -340,7 +347,7 @@ export class ShardCore {
     const known = this.padGrounds.get(siteId);
     if (known) return known;
     const out: PadGround[] = [];
-    const site = this.deps.defs.sites[siteId];
+    const site = own(this.deps.defs.sites, siteId);
     if (site && this.frames.base(site.bodyId).hasTerrain) {
       const pads = this.port.padPoints();
       for (const pad of sitePads(site)) {
@@ -368,7 +375,7 @@ export class ShardCore {
    * else waits with it: the passes go on.
    */
   private awaitGround(s: Session, m: Extract<ClientMessage, { type: 'spawn' | 'attach' }>, siteId: string): boolean {
-    if (this.deps.defs.sites[siteId] === undefined || this.ground.siteIn(siteId)) return false;
+    if (own(this.deps.defs.sites, siteId) === undefined || this.ground.siteIn(siteId)) return false;
     this.groundWaits++;
     const settle = (fn: () => void): void => {
       this.groundWaits--;
@@ -402,9 +409,9 @@ export class ShardCore {
     const known = this.padDiscs.get(key);
     if (known !== undefined) return known;
     const defs = this.deps.defs;
-    const site = defs.sites[siteId];
+    const site = own(defs.sites, siteId);
     let disc: PadDisc | null = null;
-    if (site && defs.vehicles[vehicleId] && sitePads(site).some((p) => p.id === padId) && this.frames.base(site.bodyId).hasTerrain) {
+    if (site && own(defs.vehicles, vehicleId) && sitePads(site).some((p) => p.id === padId) && this.frames.base(site.bodyId).hasTerrain) {
       const tick = this.deps.settings.epochTick;
       const ut = utOfTick(tick);
       const sc: ScenarioDef = { id: `pad-surface:${key}`, name: key, vehicle: vehicleId, site: siteId, pad: padId, startUt: ut, start: { kind: 'pad' }, stagesAlreadyFired: 0, target: null, suggestedLanding: null, milestones: [] };
@@ -463,8 +470,8 @@ export class ShardCore {
     const slash = rec.pad.indexOf('/');
     const siteId = rec.pad.slice(0, slash);
     const padId = rec.pad.slice(slash + 1);
-    const site = this.deps.defs.sites[siteId];
-    if (!site || !this.deps.defs.vehicles[craft.vehicleId]) return null;
+    const site = own(this.deps.defs.sites, siteId);
+    if (!site || !own(this.deps.defs.vehicles, craft.vehicleId)) return null;
     // (Never a height that is not the pad's: a path that seats a craft on a site nobody waited for is a fault that names itself.)
     if (!this.ground.siteIn(siteId)) throw new Error(`shard: a craft is seated on ${rec.pad} and the ground under the pads of "${siteId}" is not in`);
     const tick = rec.headTick;
@@ -691,8 +698,8 @@ export class ShardCore {
 
   private spawn(s: Session, m: Extract<ClientMessage, { type: 'spawn' }>): void {
     const defs = this.deps.defs;
-    const site = defs.sites[m.request.site];
-    const vehicle = defs.vehicles[m.request.vehicleId];
+    const site = own(defs.sites, m.request.site);
+    const vehicle = own(defs.vehicles, m.request.vehicleId);
     if (!site || !vehicle) {
       this.seat(s, m.reqId, { ok: false, reason: site ? `No such vehicle: ${m.request.vehicleId}` : `No such site: ${m.request.site}`, alternative: null });
       return;
@@ -758,6 +765,44 @@ export class ShardCore {
     if (up - this.refusalLoggedUp < 1000) return;
     this.refusalLoggedUp = up;
     this.deps.log('input-refused', { session: s.n, reason, refused: this.inputsRefused });
+  }
+
+  /**
+   * A MESSAGE `refusalOf` REFUSED (./validate.ts): its sender is told why where the message has an answer (a launch or a
+   * seat: `seat`; a command, a time request, a detach: `cmd`; an input: `drop`), and the refusal is counted against the
+   * account (`clientRefusals`, the metrics' `clientRefused`) and logged once a second at most. Nothing else is done.
+   */
+  private refuseClient(s: Session, m: ClientMessage, reason: string): void {
+    this.clientRefused++;
+    if (this.clientRefusals.size >= CLIENT_REFUSALS_KEPT && !this.clientRefusals.has(s.accountId)) this.clientRefusals.clear();
+    this.clientRefusals.set(s.accountId, (this.clientRefusals.get(s.accountId) ?? 0) + 1);
+    switch (m.type) {
+      case 'spawn':
+      case 'attach':
+        this.seat(s, m.reqId, { ok: false, reason, alternative: null });
+        break;
+      case 'command':
+      case 'time':
+        this.gate.hold({ t: 'cmd', session: s.n, cmdId: m.cmdId, ok: false, appliedTick: null, reason, alternative: null });
+        break;
+      case 'detach':
+        this.gate.hold({ t: 'cmd', session: s.n, cmdId: m.reqId, ok: false, appliedTick: null, reason, alternative: null });
+        break;
+      case 'input':
+        for (const sample of m.samples) this.say({ t: 'drop', session: s.n, seq: sample.seq });
+        break;
+      default:
+        break;
+    }
+    const up = this.time.upMs();
+    if (up - this.clientRefusalLoggedUp < 1000) return;
+    this.clientRefusalLoggedUp = up;
+    this.deps.log('client-refused', { session: s.n, accountId: s.accountId, type: m.type, reason: reason.slice(0, 200), refused: this.clientRefused, byAccount: this.clientRefusals.get(s.accountId) });
+  }
+
+  /** How many of an account's messages were refused by `refusalOf` (`refuseClient`; bounded, emptied past `CLIENT_REFUSALS_KEPT` accounts). */
+  refusalsOf(accountId: string): number {
+    return this.clientRefusals.get(accountId) ?? 0;
   }
 
   /** The session flies the craft it was seated in (its first input): the stay on the pad counts from here (9.4). */
@@ -883,7 +928,14 @@ export class ShardCore {
           for (const c of decoded.messages as ClientMessage[]) if (c.type === 'input') this.inputCounts.noSession += c.samples.length;
           return;
         }
-        for (const c of decoded.messages as ClientMessage[]) this.client(s, c);
+        for (const c of decoded.messages as ClientMessage[]) {
+          // A CLIENT'S MESSAGE IS VALIDATED WHOLE BEFORE IT TOUCHES STATE (./validate.ts, review 2's finding 1): one that
+          // names what is not, or a number its field cannot mean, is refused to its sender and counted against her; it
+          // has changed nothing.
+          const why = refusalOf(c, this.deps.defs, this.port.clocks);
+          if (why !== null) this.refuseClient(s, c, why);
+          else this.client(s, c);
+        }
         if (!decoded.ok) this.deps.log('link-frame-bad', { session: m.session, error: decoded.error.code });
         return;
       }
