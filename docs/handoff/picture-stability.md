@@ -2,7 +2,7 @@
 
 ## ROUND 8 (builder of round 8, 2026-12-15; the lead's list: item 1 request core-20 (the blink meter's period) and B11's records re-read, item 2 request core-21 (rule 10 inside a planet's shadow), item 3 request atmosphere-clouds-16 and core-19's second half (both sides, by the lead's leave), item 4 the night lift-off told (after vfx-17))
 
-STATE (the newest line is the truth): step 8 (16:30Z) - THE IMAGE GATE COMPARED, NOT RECORDED (j5a, j5b, gpu-shared,
+STATE (the newest line is the truth): step 8 (16:28Z; first written as 16:30Z before reading the clock - a time slip) - THE IMAGE GATE COMPARED, NOT RECORDED (j5a, j5b, gpu-shared,
 16:10-16:28Z, against the lead's references bdbdf4c0 + 07127a84; pages of fd33f398 (half a) and ab25c29d (half b), both
 holding 3728e918, 03397631 and 6331422c; logs/j5{a,b}-gate.log; actuals out/screens/picture-stability-8/gate-{a,b}/):
 30 OF 33 CLEAN - every exact one 0 px, the tolerance ones within (lunar-touchdown 2.49 % as recorded) - among them every view
