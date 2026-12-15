@@ -39,8 +39,11 @@
   (hashLibrary of each export with its own loader): 8b2078ac821ebfbb at 9110dea2^ (round 2's end 8c90a06c:
   89b74b7d8b1cc2d0, others' commits between) -> 91099d1047a9c384 at 18145b91 -> c5079d53286f5dfd at 3fc199f5; every
   definition commit between is mine (9110dea2, 1ff93acc, b35f2623, 8ea9edce, 3fc199f5). The lead's rule since 10:50Z: a
-  shader commit only after one page has loaded on the tree about to be committed. The unit suites and the golden
-  flight on the export of HEAD: below when flown.
+  shader commit only after one page has loaded on the tree about to be committed. ON EXPORTS (cpu): the golden flight
+  on the export of a74efbaf (holds the loader commits 18145b91 and 3fc199f5): 38 of 39, the one red the tile-identity
+  line that waits for the user; the line before it (THE FLIGHT MOVED: the state hash is not the golden) held - THE
+  GOLDEN FLIGHT DID NOT MOVE (looks only; out/scratch/planet-render/r3/export-mission.log). tests/unit/bodies,
+  tests/unit/giants, src/core/defs on the export of aebb04d9: 247 of 247 (export-unit.log).
 - **ITEM 1 ON b35f2623 (pages of 06b35ea5, gpu-shared; out/screens/planet-render/r3/item13-b/, sheets in its sheets/):**
   Jupiter fine contrast 3.73 / 3.71 / 3.42 / 3.93 / 3.69 % at 1.25 r, 1.1 r, 3,000, 1,000, 300 km (line >= 3: MET; round
   2 0.60 / 0.51 / 0.51 / 0.51 / 0.51). Saturn 1.27 / 1.23 / 1.17 / 1.28 / 1.33 (line >= 1.2: 3,000 km SHORT by 0.03 -
