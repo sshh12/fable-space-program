@@ -16,9 +16,9 @@ const shell = (rayleigh: [number, number, number], H: number, absorb: [number, n
   mieAbsorption: 0,
   mieScaleHeight: H,
   miePhaseG: 0.7,
-  ozoneAbsorption: absorb,
-  ozoneCenterAltitude: 0,
-  ozoneHalfWidth: halfWidth,
+  absorberAbsorption: absorb,
+  absorberCenterAltitude: 0,
+  absorberHalfWidth: halfWidth,
   groundAlbedo: 0.5,
 });
 

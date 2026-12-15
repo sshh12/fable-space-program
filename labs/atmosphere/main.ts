@@ -166,7 +166,7 @@ async function boot(): Promise<void> {
       for (const pair of (query.get('ap') ?? '').split(';').filter(Boolean)) {
         const [k, v] = pair.split(':');
         if (!render.atmosphere || !k) continue;
-        // (`key.i` = component i of a vector tunable, e.g. ozoneAbsorption.0.)
+        // (`key.i` = component i of a vector tunable, e.g. absorberAbsorption.0.)
         const [name, index] = k.split('.');
         const target = render.atmosphere as unknown as Record<string, number | number[]>;
         if (index === undefined) target[name!] = Number(v);

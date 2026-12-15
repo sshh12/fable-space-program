@@ -18,9 +18,9 @@ interface AtmoDef {
   mieAbsorption: number;
   mieScaleHeight: number;
   miePhaseG: number;
-  ozoneAbsorption: [number, number, number];
-  ozoneCenterAltitude: number;
-  ozoneHalfWidth: number;
+  absorberAbsorption: [number, number, number];
+  absorberCenterAltitude: number;
+  absorberHalfWidth: number;
   groundAlbedo: number;
 }
 

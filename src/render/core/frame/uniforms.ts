@@ -146,10 +146,10 @@ export function packBody(f: Float32Array, o: number, pose: BodyPose, def: BodyDe
     if (atm) {
       f.set([atm.rayleighScattering[0], atm.rayleighScattering[1], atm.rayleighScattering[2], atm.rayleighScaleHeight], o + 40);
       f.set([atm.mieScattering, atm.mieAbsorption, atm.mieScaleHeight, atm.miePhaseG], o + 44);
-      f.set([atm.ozoneAbsorption[0], atm.ozoneAbsorption[1], atm.ozoneAbsorption[2], atm.ozoneCenterAltitude], o + 48);
+      f.set([atm.absorberAbsorption[0], atm.absorberAbsorption[1], atm.absorberAbsorption[2], atm.absorberCenterAltitude], o + 48);
     }
     const cl = r.clouds;
-    f.set([atm?.ozoneHalfWidth ?? 0, atm?.groundAlbedo ?? 0, cl ? radius + cl.bottomAltitude : 0, cl ? radius + cl.topAltitude : 0], o + 52);
+    f.set([atm?.absorberHalfWidth ?? 0, atm?.groundAlbedo ?? 0, cl ? radius + cl.bottomAltitude : 0, cl ? radius + cl.topAltitude : 0], o + 52);
   }
   // A body with a shape (request core-14): the scales of its sphere space, R / a across the spin axis (fixedZ) and
   // R / c along it, and the flag; all 0 for a sphere.

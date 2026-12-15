@@ -10,13 +10,13 @@
   "mieAbsorption": 0.0000023,
   "mieScaleHeight": 1200,
   "miePhaseG": 0.8,
-  "ozoneAbsorption": [
+  "absorberAbsorption": [
     0.0000019,
     0.000001721,
     0
   ],
-  "ozoneCenterAltitude": 25000,
-  "ozoneHalfWidth": 15000,
+  "absorberCenterAltitude": 25000,
+  "absorberHalfWidth": 15000,
   "groundAlbedo": 0.3,
   "airglow": [
     { "altitude": 95000, "thickness": 9000, "zenithLuminance": 0.00008, "color": [0.7, 1.0, 0.3] },

@@ -9,9 +9,9 @@
     "mieAbsorption": "The haze's grey absorption, the red band's single-scattering albedo 0.99 of its scattering: 3.3613e-6 x (1 / 0.99 - 1).",
     "mieScaleHeight": "89.25 km: 1.5 times the gas's 59.5 km (see $haze).",
     "miePhaseG": "0.65 (see $haze).",
-    "ozoneAbsorption": "The model's one absorbing layer (a tent about ozoneCenterAltitude, named for the Earth's ozone): on Saturn THE HAZE'S BLUE ABSORPTION, where the stratospheric haze is: centred 178.5 km over the deck (3 gas scale heights, about 50 mbar), half width 89.25 km, column 89,250 m; vertical absorption optical depth 0.005 / 0.03 / 0.10 at 650 / 550 / 444 nm, which with the Mie terms gives the single-scattering albedo by band of $haze.",
-    "ozoneCenterAltitude": "178.5 km (see ozoneAbsorption).",
-    "ozoneHalfWidth": "89.25 km (see ozoneAbsorption).",
+    "absorberAbsorption": "The model's one absorbing layer (a tent about absorberCenterAltitude, named for the Earth's ozone): on Saturn THE HAZE'S BLUE ABSORPTION, where the stratospheric haze is: centred 178.5 km over the deck (3 gas scale heights, about 50 mbar), half width 89.25 km, column 89,250 m; vertical absorption optical depth 0.005 / 0.03 / 0.10 at 650 / 550 / 444 nm, which with the Mie terms gives the single-scattering albedo by band of $haze.",
+    "absorberCenterAltitude": "178.5 km (see absorberAbsorption).",
+    "absorberHalfWidth": "89.25 km (see absorberAbsorption).",
     "groundAlbedo": "The deck's albedo over the disc's centre after the load normalisation of round 2 (src/render/giants/photometry.ts, GiantStatus.normalisation.centreAlbedo), luminance, rounded; it only feeds the multiple scattering's ground bounce."
   },
   "topAltitude": 600000,
@@ -21,8 +21,8 @@
   "mieAbsorption": 0.00000003395,
   "mieScaleHeight": 89250,
   "miePhaseG": 0.65,
-  "ozoneAbsorption": [0.00000005602, 0.00000033613, 0.0000011205],
-  "ozoneCenterAltitude": 178500,
-  "ozoneHalfWidth": 89250,
+  "absorberAbsorption": [0.00000005602, 0.00000033613, 0.0000011205],
+  "absorberCenterAltitude": 178500,
+  "absorberHalfWidth": 89250,
   "groundAlbedo": 0.75
 }

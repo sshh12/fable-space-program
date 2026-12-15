@@ -303,8 +303,8 @@ export function atmosphereTransmittanceAlong(point: Vec3, dir: Vec3, snapshot: S
       const h = v3.len(p) - R;
       const dR = Math.exp(-h / atm.rayleighScaleHeight) * dt;
       const dM = Math.exp(-h / atm.mieScaleHeight) * (atm.mieScattering + atm.mieAbsorption) * dt;
-      const dO = Math.max(0, 1 - Math.abs(h - atm.ozoneCenterAltitude) / atm.ozoneHalfWidth) * dt;
-      for (let c = 0; c < 3; c++) tau[c]! += atm.rayleighScattering[c]! * dR + dM + atm.ozoneAbsorption[c]! * dO;
+      const dO = Math.max(0, 1 - Math.abs(h - atm.absorberCenterAltitude) / atm.absorberHalfWidth) * dt;
+      for (let c = 0; c < 3; c++) tau[c]! += atm.rayleighScattering[c]! * dR + dM + atm.absorberAbsorption[c]! * dO;
     };
     // Two segments from the closest approach outwards, t = tm +- L u^2 (dt = 2 L u du): dense near tm.
     const N = 128;

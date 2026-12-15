@@ -32,14 +32,14 @@ export function mediumAt(a: ReferenceAtmosphere, h: number): Medium {
   const hc = Math.max(h, -1000);
   const dR = Math.exp(-hc / d.rayleighScaleHeight);
   const dM = Math.exp(-hc / d.mieScaleHeight);
-  const dO = Math.max(0, 1 - Math.abs(hc - d.ozoneCenterAltitude) / d.ozoneHalfWidth);
+  const dO = Math.max(0, 1 - Math.abs(hc - d.absorberCenterAltitude) / d.absorberHalfWidth);
   const scatR: Vec3Tuple = [d.rayleighScattering[0] * dR, d.rayleighScattering[1] * dR, d.rayleighScattering[2] * dR];
   const scatM = d.mieScattering * dM;
   const mieExt = (d.mieScattering + d.mieAbsorption) * dM;
   return {
     scatR,
     scatM,
-    ext: [scatR[0] + mieExt + d.ozoneAbsorption[0] * dO, scatR[1] + mieExt + d.ozoneAbsorption[1] * dO, scatR[2] + mieExt + d.ozoneAbsorption[2] * dO],
+    ext: [scatR[0] + mieExt + d.absorberAbsorption[0] * dO, scatR[1] + mieExt + d.absorberAbsorption[1] * dO, scatR[2] + mieExt + d.absorberAbsorption[2] * dO],
   };
 }
 

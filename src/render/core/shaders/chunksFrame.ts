@@ -65,8 +65,8 @@ struct BodyUniform {
   ocean: vec4f,         // rgb = absorption per metre, a = wind speed at 10 m (m/s)
   rayleigh: vec4f,      // rgb = Rayleigh scattering per metre, a = Rayleigh scale height (m)
   mie: vec4f,           // scattering, absorption (per metre), scale height (m), phase g
-  ozone: vec4f,         // rgb = ozone absorption per metre, a = ozone layer centre altitude (m)
-  misc: vec4f,          // ozone half width (m), ground albedo, cloud bottom radius, cloud top radius (0 = no clouds)
+  ozone: vec4f,         // the ABSORBING LAYER (AtmosphereRenderDef.absorber*; the Earth's ozone, the ice giants' methane, the giants' haze): rgb = absorption per metre at the tent's peak, a = its centre altitude (m)
+  misc: vec4f,          // absorbing layer's half width (m), ground albedo, cloud bottom radius, cloud top radius (0 = no clouds)
   shape: vec4f,         // a body with BodyDef.shape (request core-14): x = R / a, y = R / c (its SPHERE SPACE, bodyToSphere), z = 1; all 0 for a sphere
   rings: vec4f,         // a body with rings (request core-15): BodyDef.rings[0]'s inner and outer radius (m), its optical depth scale, w = 1; all 0 without
 }

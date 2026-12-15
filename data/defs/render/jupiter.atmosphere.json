@@ -9,9 +9,9 @@
     "mieAbsorption": "The haze's grey absorption, the red band's single-scattering albedo 0.99 of its scattering: 1.8519e-6 x (1 / 0.99 - 1).",
     "mieScaleHeight": "54 km: twice the gas's 27 km (see $haze).",
     "miePhaseG": "0.65 (see $haze).",
-    "ozoneAbsorption": "The model's one absorbing layer (a tent about ozoneCenterAltitude, named for the Earth's ozone): on Jupiter THE HAZE'S BLUE ABSORPTION, where the stratospheric haze is: centred 94.5 km over the deck (3.5 gas scale heights, about 30 mbar), half width 40.5 km (1.5 scale heights: 10 to 100 mbar), column 40,500 m; vertical absorption optical depth 0.001 / 0.0065 / 0.0256 at 650 / 550 / 444 nm, which with the Mie terms gives the haze's single-scattering albedo by band 0.98 / 0.93 / 0.79 ($haze).",
-    "ozoneCenterAltitude": "94.5 km (see ozoneAbsorption).",
-    "ozoneHalfWidth": "40.5 km (see ozoneAbsorption).",
+    "absorberAbsorption": "The model's one absorbing layer (a tent about absorberCenterAltitude, named for the Earth's ozone): on Jupiter THE HAZE'S BLUE ABSORPTION, where the stratospheric haze is: centred 94.5 km over the deck (3.5 gas scale heights, about 30 mbar), half width 40.5 km (1.5 scale heights: 10 to 100 mbar), column 40,500 m; vertical absorption optical depth 0.001 / 0.0065 / 0.0256 at 650 / 550 / 444 nm, which with the Mie terms gives the haze's single-scattering albedo by band 0.98 / 0.93 / 0.79 ($haze).",
+    "absorberCenterAltitude": "94.5 km (see absorberAbsorption).",
+    "absorberHalfWidth": "40.5 km (see absorberAbsorption).",
     "groundAlbedo": "The deck's albedo over the disc's centre after the load normalisation of round 2 (src/render/giants/photometry.ts, GiantStatus.normalisation.centreAlbedo), luminance, rounded; it only feeds the multiple scattering's ground bounce."
   },
   "topAltitude": 300000,
@@ -21,8 +21,8 @@
   "mieAbsorption": 0.000000018705,
   "mieScaleHeight": 54000,
   "miePhaseG": 0.65,
-  "ozoneAbsorption": [0.0000000247, 0.0000001605, 0.000000632],
-  "ozoneCenterAltitude": 94500,
-  "ozoneHalfWidth": 40500,
+  "absorberAbsorption": [0.0000000247, 0.0000001605, 0.000000632],
+  "absorberCenterAltitude": 94500,
+  "absorberHalfWidth": 40500,
   "groundAlbedo": 0.72
 }

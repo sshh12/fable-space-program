@@ -309,7 +309,7 @@ describe('sun, eclipses and planetshine', () => {
     const ground = v3.addScaled(earth.rRoot, up, R + 1);
     const t = atmosphereTransmittanceAlong(ground, up, snap, defs);
     for (let c = 0; c < 3; c++) {
-      const tau = atm.rayleighScattering[c]! * atm.rayleighScaleHeight * Math.exp(-1 / atm.rayleighScaleHeight) + (atm.mieScattering + atm.mieAbsorption) * atm.mieScaleHeight + atm.ozoneAbsorption[c]! * atm.ozoneHalfWidth;
+      const tau = atm.rayleighScattering[c]! * atm.rayleighScaleHeight * Math.exp(-1 / atm.rayleighScaleHeight) + (atm.mieScattering + atm.mieAbsorption) * atm.mieScaleHeight + atm.absorberAbsorption[c]! * atm.absorberHalfWidth;
       expect(t[c]).toBeCloseTo(Math.exp(-tau), 3);
     }
     // From a 200 km orbit along the same line outwards: no air in the way.

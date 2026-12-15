@@ -408,9 +408,9 @@ export interface AtmosphereDef {
   mieScattering: number;
   mieAbsorption: number;
   mieScaleHeight: number;
-  ozoneAbsorption: [number, number, number];
-  ozoneCenterAltitude: number;
-  ozoneHalfWidth: number;
+  absorberAbsorption: [number, number, number];
+  absorberCenterAltitude: number;
+  absorberHalfWidth: number;
 }
 
 export const earthAtmosphere = (): AtmosphereDef => JSON.parse(fs.readFileSync(path.join(repoRoot, 'data', 'defs', 'render', 'earth.atmosphere.json'), 'utf8')) as AtmosphereDef;
@@ -428,8 +428,8 @@ export function airTransmittance(a: AtmosphereDef, radius: number, from: readonl
     const h = Math.hypot(from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t) - radius;
     const rayleigh = Math.exp(-h / a.rayleighScaleHeight);
     const mie = (a.mieScattering + a.mieAbsorption) * Math.exp(-h / a.mieScaleHeight);
-    const ozone = Math.max(0, 1 - Math.abs(h - a.ozoneCenterAltitude) / a.ozoneHalfWidth);
-    for (let c = 0; c < 3; c++) tau[c] = tau[c]! + (a.rayleighScattering[c]! * rayleigh + mie + a.ozoneAbsorption[c]! * ozone) * (len / N);
+    const ozone = Math.max(0, 1 - Math.abs(h - a.absorberCenterAltitude) / a.absorberHalfWidth);
+    for (let c = 0; c < 3; c++) tau[c] = tau[c]! + (a.rayleighScattering[c]! * rayleigh + mie + a.absorberAbsorption[c]! * ozone) * (len / N);
   }
   return [Math.exp(-tau[0]!), Math.exp(-tau[1]!), Math.exp(-tau[2]!)];
 }

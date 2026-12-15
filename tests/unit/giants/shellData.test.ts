@@ -73,18 +73,18 @@ describe('the render data of the bodies without a surface', () => {
       BANDS.forEach((l, c) => expect(atm.rayleighScattering[c]! / rayleigh(gas.T, gas.x, l), `${id} band ${c}`).toBeCloseTo(1, 2));
       expect(atm.rayleighScaleHeight).toBe(defs.bodies[id]!.atmosphere!.scaleHeight);
       const raw = readJson(`render/${id}.atmosphere.json`) as { $sources?: Record<string, string> };
-      for (const key of ['rayleighScattering', 'rayleighScaleHeight', 'topAltitude', 'ozoneAbsorption', 'groundAlbedo']) expect(raw.$sources?.[key], `${id}: $sources.${key}`).toBeTruthy();
+      for (const key of ['rayleighScattering', 'rayleighScaleHeight', 'topAltitude', 'absorberAbsorption', 'groundAlbedo']) expect(raw.$sources?.[key], `${id}: $sources.${key}`).toBeTruthy();
     }
   });
 
   it('the absorbing layer: methane in the ice giants (red most), the haze\'s absorption in Jupiter and Saturn (blue most)', () => {
     for (const id of ['jupiter', 'saturn']) {
-      const k = defs.bodies[id]!.render.atmosphere!.ozoneAbsorption;
+      const k = defs.bodies[id]!.render.atmosphere!.absorberAbsorption;
       expect(k[2]).toBeGreaterThan(k[1]!);
       expect(k[1]).toBeGreaterThan(k[0]!);
     }
     for (const id of ['uranus', 'neptune']) {
-      const k = defs.bodies[id]!.render.atmosphere!.ozoneAbsorption;
+      const k = defs.bodies[id]!.render.atmosphere!.absorberAbsorption;
       expect(k[0]).toBeGreaterThan(k[1]!);
       expect(k[1]).toBeGreaterThan(k[2]!);
     }

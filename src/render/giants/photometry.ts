@@ -90,7 +90,7 @@ export function hgForwardShare(g: number): number {
 export function shellColumns(atm: AtmosphereRenderDef): ShellColumns {
   const mieS = atm.mieScattering * atm.mieScaleHeight;
   const mieA = atm.mieAbsorption * atm.mieScaleHeight;
-  const tent = tentColumn(atm.ozoneCenterAltitude, atm.ozoneHalfWidth);
+  const tent = tentColumn(atm.absorberCenterAltitude, atm.absorberHalfWidth);
   const rayleigh: Rgb = [0, 0, 0];
   const scattering: Rgb = [0, 0, 0];
   const absorption: Rgb = [0, 0, 0];
@@ -100,7 +100,7 @@ export function shellColumns(atm: AtmosphereRenderDef): ShellColumns {
     const sc = ray + mieS;
     rayleigh[c] = ray;
     scattering[c] = sc;
-    absorption[c] = mieA + atm.ozoneAbsorption[c]! * tent;
+    absorption[c] = mieA + atm.absorberAbsorption[c]! * tent;
     back[c] = sc > 0 ? (ray * phaseR(-1) + mieS * phaseM(-1, atm.miePhaseG)) / sc : 0;
   }
   return { rayleigh, mie: mieS, scattering, absorption, backscatterPerSr: back, mieG: atm.miePhaseG };

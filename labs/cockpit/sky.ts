@@ -176,7 +176,7 @@ export function skyRadiance(p: Vec3, d: Vec3, sun: Vec3, sunE: [number, number, 
         const h = Math.max(0, v3.len(q) - atmo.R);
         const rR = Math.exp(-h / a.rayleighScaleHeight);
         const rM = Math.exp(-h / a.mieScaleHeight);
-        const rO = Math.max(0, 1 - Math.abs(h - a.ozoneCenterAltitude) / a.ozoneHalfWidth);
+        const rO = Math.max(0, 1 - Math.abs(h - a.absorberCenterAltitude) / a.absorberHalfWidth);
         let tsun = [1, 1, 1];
         const gs = hit(q, sun, atmo.R);
         if (gs && gs[0] > 0) tsun = [0, 0, 0];
@@ -185,12 +185,12 @@ export function skyRadiance(p: Vec3, d: Vec3, sun: Vec3, sunE: [number, number, 
           const od = [0, 0, 0];
           for (let j = 0; j < 4; j++) {
             const hq = Math.max(0, v3.len(v3.addScaled(q, sun, (st * (j + 0.5)) / 4)) - atmo.R);
-            for (let c = 0; c < 3; c++) od[c]! += (a.rayleighScattering[c]! * Math.exp(-hq / a.rayleighScaleHeight) + (a.mieScattering + a.mieAbsorption) * Math.exp(-hq / a.mieScaleHeight) + a.ozoneAbsorption[c]! * Math.max(0, 1 - Math.abs(hq - a.ozoneCenterAltitude) / a.ozoneHalfWidth)) * (st / 4);
+            for (let c = 0; c < 3; c++) od[c]! += (a.rayleighScattering[c]! * Math.exp(-hq / a.rayleighScaleHeight) + (a.mieScattering + a.mieAbsorption) * Math.exp(-hq / a.mieScaleHeight) + a.absorberAbsorption[c]! * Math.max(0, 1 - Math.abs(hq - a.absorberCenterAltitude) / a.absorberHalfWidth)) * (st / 4);
           }
           tsun = od.map((x) => Math.exp(-x));
         }
         for (let c = 0; c < 3; c++) {
-          const ext = a.rayleighScattering[c]! * rR + (a.mieScattering + a.mieAbsorption) * rM + a.ozoneAbsorption[c]! * rO;
+          const ext = a.rayleighScattering[c]! * rR + (a.mieScattering + a.mieAbsorption) * rM + a.absorberAbsorption[c]! * rO;
           const sc = a.rayleighScattering[c]! * rR * pR + a.mieScattering * rM * pM;
           L[c]! += Math.exp(-tau[c]! - ext * ds * 0.5) * sc * tsun[c]! * ds * sunE[c]!;
           tau[c]! += ext * ds;

@@ -193,9 +193,14 @@ export interface AtmosphereRenderDef {
   mieAbsorption: number;
   mieScaleHeight: number;
   miePhaseG: number;
-  ozoneAbsorption: Vec3Tuple;
-  ozoneCenterAltitude: number;
-  ozoneHalfWidth: number;
+  /**
+   * The model's one ABSORBING LAYER (request lead-19 part 2, approved 2026-12-08; was `ozone*`): absorption per metre
+   * (linear sRGB) at the peak of a tent profile max(0, 1 - |h - centre| / halfWidth) - the Earth's ozone, the methane
+   * of Uranus and Neptune, the blue absorption of Jupiter's and Saturn's hazes.
+   */
+  absorberAbsorption: Vec3Tuple;
+  absorberCenterAltitude: number;
+  absorberHalfWidth: number;
   groundAlbedo: number;
   /** Airglow layers (request atmosphere-clouds-9); absent = none. */
   airglow?: AirglowLayerDef[];

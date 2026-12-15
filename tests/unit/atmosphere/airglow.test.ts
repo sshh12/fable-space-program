@@ -10,9 +10,9 @@ const base: AtmosphereRenderDef = {
   mieAbsorption: 2e-6,
   mieScaleHeight: 1200,
   miePhaseG: 0.8,
-  ozoneAbsorption: [0.65e-6, 1.88e-6, 0.085e-6],
-  ozoneCenterAltitude: 25000,
-  ozoneHalfWidth: 15000,
+  absorberAbsorption: [0.65e-6, 1.88e-6, 0.085e-6],
+  absorberCenterAltitude: 25000,
+  absorberHalfWidth: 15000,
   groundAlbedo: 0.3,
 };
 

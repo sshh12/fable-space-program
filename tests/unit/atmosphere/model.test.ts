@@ -172,14 +172,14 @@ describe('atmosphere and cloud definitions of the shipped bodies', () => {
     // which both the pink of the arch and the blue of the twilight zenith hold (sky.spec.ts measures both).
     const red680 = (1.881e-6 * o3(680)) / o3(550);
     expect(oz[0]!, 'band average of the red primary').toBeGreaterThan(3 * red680);
-    expect(a.ozoneAbsorption[0]).toBeGreaterThan(red680);
-    expect(a.ozoneAbsorption[0]).toBeLessThan(oz[0]! * 1.05);
-    expect(a.ozoneAbsorption[1] / oz[1]!, `ozone green: band value ${oz[1]!.toExponential(3)}`).toBeGreaterThan(0.9);
-    expect(a.ozoneAbsorption[1] / oz[1]!).toBeLessThan(1.1);
+    expect(a.absorberAbsorption[0]).toBeGreaterThan(red680);
+    expect(a.absorberAbsorption[0]).toBeLessThan(oz[0]! * 1.05);
+    expect(a.absorberAbsorption[1] / oz[1]!, `ozone green: band value ${oz[1]!.toExponential(3)}`).toBeGreaterThan(0.9);
+    expect(a.absorberAbsorption[1] / oz[1]!).toBeLessThan(1.1);
     expect(Math.abs(oz[2]!)).toBeLessThan(1e-7);
-    expect(a.ozoneAbsorption[2]).toBeLessThan(1e-7);
+    expect(a.absorberAbsorption[2]).toBeLessThan(1e-7);
     // Red is absorbed at least as much as green: what keeps the twilight zenith blue instead of purple.
-    expect(a.ozoneAbsorption[0]).toBeGreaterThanOrEqual(a.ozoneAbsorption[1]);
+    expect(a.absorberAbsorption[0]).toBeGreaterThanOrEqual(a.absorberAbsorption[1]);
   });
 });
 
@@ -391,7 +391,7 @@ describe('reference atmosphere (float64 model)', () => {
   it('optical depth of the vertical Rayleigh column is beta x scale height', () => {
     const body = Object.values(defs.bodies).find((b) => b.render.atmosphere)!;
     const d = body.render.atmosphere!;
-    const a = referenceAtmosphere(body.radius, { ...d, mieScattering: 0, mieAbsorption: 0, ozoneAbsorption: [0, 0, 0] });
+    const a = referenceAtmosphere(body.radius, { ...d, mieScattering: 0, mieAbsorption: 0, absorberAbsorption: [0, 0, 0] });
     const tau = opticalDepth(a, 0, 1, d.topAltitude, 2000);
     for (let c = 0; c < 3; c++) expect(tau[c]! / (d.rayleighScattering[c]! * d.rayleighScaleHeight)).toBeCloseTo(1, 3);
     expect(mediumAt(a, d.rayleighScaleHeight).scatR[1]).toBeCloseTo(d.rayleighScattering[1] / Math.E, 12);
