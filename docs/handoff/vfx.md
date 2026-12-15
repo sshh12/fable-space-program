@@ -2,14 +2,13 @@
 
 ## STATE OF THE ROUND (2026-12-15; read first, the first lines are always true)
 
-- NOW (06:45Z): ITEM 1 DONE AND FLOWN (below). ITEM 2: job c-wip1 (class gpu) flying the crown's sunset arm on a WIP
-  commit object 7d13990b (HEAD a69e28cd + my uncommitted item-2 files), log out/scratch/vfx/logs/c-wip1.log. ITEM 2
-  WRITTEN, NOT COMMITTED (src/render/vfx/sprayLight.ts new;
-  splash.ts, particles.ts, common.ts, feature.ts, data.ts, index.ts; plumes.json; tests/browser/vfx/crown.spec.ts):
-  its shaders are flown first on a commit object of my own on no branch (out/scratch/vfx/wip.sh: HEAD with my files,
-  through an index of its own - the shared index untouched) so that no shader that does not compile reaches the shared
-  tree; then committed; then the jobs c-after, c-before (out/scratch/vfx/c1.sh) and the cost pair p1 (class gpu-quiet,
-  out/scratch/vfx/p1.sh). My paths otherwise clean.
+- NOW (07:55Z): ITEM 1 DONE AND FLOWN, request vfx-15 resolved (below). ITEM 2 COMMITTED (85178894; flown before on
+  commit objects of my own on no branch, out/scratch/vfx/wip.sh, so that no shader that does not compile reached the
+  shared tree: WIP 7d13990b and 526af706, logs c-wip1.log, c-wip2.log). QUEUED: job c-after (class gpu) `node
+  tools/dev/heavy.mjs --class=gpu -- bash out/scratch/vfx/c1.sh 85178894 app,sunset,noon after`, log
+  out/scratch/vfx/logs/c-after.log; then c-before (`... c1.sh swap:85178894:a79bd7c9:src/render/vfx+data/defs/visuals/
+  plumes.json app,sunset,noon before`), the cost pair p1 (`node tools/dev/heavy.mjs --class=gpu-quiet -- bash
+  out/scratch/vfx/p1.sh 85178894 a79bd7c9`), the image gate (compare only). My paths clean.
 - ITEM 1 (vfx-15): src/render/vfx/actuation.ts. (1) A vessel ON RAILS draws nothing of its engines and thrusters (no
   plume, residual, light, meter hint, trail, pad cloud, dust) - PER VESSEL from the snapshot, which already says it:
   `VesselSnapshot.translationMode === 'rails'` (src/sim/view/host.ts: an island member in 'rails' or 'armed', a far
