@@ -8,6 +8,21 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ### STATE OF BUILDER 8 (the lead's list of 2026-12-15: the camera's and the HUD's faults of mission-pictures review 1; this round builder 8 also holds the package flight-ui - src/camera, src/ui, src/input, labs/flight-ui, tests/*/flight-ui - by the lead's leave, for the items of that list)
 
+- 2026-12-15 17:57Z, BUILDER 8: THE ENTRY ARM FLOWN (tests/browser/app/chaseLaw.spec.ts, qa-entry-day with the test
+  pilot, class gpu-shared, PAGES OF 2e0ecfc5; log out/scratch/app-integration-1/logs/b8-g2-law-entry-28d63941.log;
+  pictures out/screens/app-integration-1/b8-law/after-entry-*.png): six stops pictured at the default framing, then
+  the splash stops timed out - THE SCENARIO COMES DOWN ON LAND (the page at the timeout: "Altitude · radar · landed",
+  so no splash event; the spec now ends that arm at the touchdown and flies the splash from qa-drogues). LOOKED AT
+  (sheets out/screens/app-integration-1/b8-sheet/b8-before-after-entry-01.png and -chutes-01.png; left today's
+  flight, right the law): AT PEAK HEATING AND PEAK g the camera stands ahead of the capsule and to the side - the
+  shield's glowing rim, the capsule's back shell and the start of the trail in frame, the Earth below; no white-out,
+  no wake (the old view at peak heating looked along the wake from behind). AT THE DROGUES' DEPLOY AND +3 s the
+  canopies, their lines and the capsule stand in the free area (the stop holds the frame while the spring settles,
+  so even the deploy's own picture shows them). AT THE MAINS +0 AND +8 s THE PICTURES ARE A UNIFORM GREY: the rig
+  stood at 65 m and 152 m (the canopies' fit) inside a cloud deck at 2.6 to 2.8 km in that day scenario - they show
+  nothing either way; the splash arm pictures the mains in clear air. HUD: no "Limited to" note in any after picture;
+  the recovery panel named one zone at every stop (South Pacific, a different place and date from the mission's).
+
 - 2026-12-15 17:25Z (first written as 17:27Z before the clock was read: a rule slip, corrected), BUILDER 8: THE MISSION's FIRST PART THROUGH THE MENU ON THE LAW's PAGES - GREEN BUT FOR THE
   KNOWN LINE (`MISSION_VIA=menu MISSION_UNTIL=STAGE_SEP_1`, class gpu, PAGES OF 5f13c42f, which hold dcf46772,
   ad459b17, 5e23bcb4; log out/scratch/app-integration-1/logs/b8-g1-mission-sep1-28d63941.log; record
