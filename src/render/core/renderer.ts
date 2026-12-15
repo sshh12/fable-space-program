@@ -528,9 +528,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   const contactAsked = pageQuery.get('contact') ?? VITE_ENV?.VITE_CORE_CONTACT;
   const contactShader: ContactShader = opts.contactShader ?? (contactAsked === 'first' ? 'first' : 'near');
   const lookAsked = pageQuery.get('corelook') ?? VITE_ENV?.VITE_CORE_LOOK;
-  // (Look 3, the game's until round picture-stability 4, only on a page with the measurement handle: the BEFORE of a pair.)
-  const lookThreeAsked = pageQuery.get('coredebug') === '1' && lookAsked === '3';
-  const look: Look = opts.look ?? (lookAsked === '1' ? 1 : lookAsked === '2' ? 2 : lookThreeAsked ? 3 : DEFAULT_LOOK);
+  // (Look 3, the game's until round picture-stability 4, only on a page with the measurement handle: the BEFORE of a pair;
+  // look 7, the shoulder's second form of round picture-stability 6, likewise: for the lead's eyes.)
+  const measuring = pageQuery.get('coredebug') === '1';
+  const look: Look = opts.look ?? (lookAsked === '1' ? 1 : lookAsked === '2' ? 2 : measuring && lookAsked === '3' ? 3 : measuring && lookAsked === '7' ? 7 : DEFAULT_LOOK);
   // The meter's incident-light bound, on by default (post/exposure.ts, INCIDENT_BOUND_DEFAULT): never darker than the
   // incident-light exposure. `coreincident=0` / VITE_CORE_INCIDENT=0 turn it off.
   let incidentBound = incidentBoundAsked(opts.incidentBound, pageQuery.get('coreincident') ?? VITE_ENV?.VITE_CORE_INCIDENT);

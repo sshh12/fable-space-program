@@ -801,7 +801,8 @@ test('f-sunrise-moon: an orbital sunrise over the Moon, from before the limb to 
  */
 // (An entry `<look>+aim` captures that look with rule 7's aim by night on - item 3, the core's stage meterEmitterAim; an
 // entry without it, with the aim off. Round 5: the aim is on in the game, so `4+aim` is the game's and `4` the A/B's arm.)
-const PAIR_LOOKS = (process.env['CURVE_LOOKS'] ?? '3,4').split(',').map((s) => s.trim()).filter((s) => /^[1-6](\+aim)?$/.test(s));
+// (Round 6: look 7, the shoulder's second form, on the measurement handle.)
+const PAIR_LOOKS = (process.env['CURVE_LOOKS'] ?? '3,4').split(',').map((s) => s.trim()).filter((s) => /^[1-47](\+aim)?$/.test(s));
 async function setLook(page: Page, look: number): Promise<void> {
   await page.evaluate((l) => (globalThis as unknown as { __core: { setLook(l: number): void } }).__core.setLook(l), look);
 }
@@ -857,7 +858,10 @@ const curveWanted = (id: string): boolean => WANTED.length > 0 && WANTED.include
 
 test('c4-entry: the night entry (qa-entry) and the sunlit one (qa-entry-day) at the peak heating, the chase camera at 16, 60 (and by day 120) m', async ({ page, pageLog }) => {
   test.skip(!curveWanted('c4-entry'), 'not in STABILITY_SCENES (named whole: c4-entry)');
-  for (const [scenario, tag, dists] of [['qa-entry', 'c4-entry-night', [16, 60]], ['qa-entry-day', 'c4-entry-day', [16, 60, 120]]] as const) {
+  // (STABILITY_ENTRY_DISTS, round 6: the chase distances to hold, e.g. "16"; default each flight's own.)
+  const only = (process.env['STABILITY_ENTRY_DISTS'] ?? '').split(',').map(Number).filter((d) => d > 0);
+  const pick = (ds: readonly number[]): readonly number[] => (only.length > 0 ? ds.filter((d) => only.includes(d)) : ds);
+  for (const [scenario, tag, dists] of [['qa-entry', 'c4-entry-night', pick([16, 60])], ['qa-entry-day', 'c4-entry-day', pick([16, 60, 120])]] as const) {
     await openPage(page, url(`scenario=${scenario}&pilot=1&view=chase&chasemax=3000`), { timeoutMs: 300_000 });
     await assertDiscreteGpu(page);
     await revealed(page);
