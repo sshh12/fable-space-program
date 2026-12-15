@@ -41,13 +41,27 @@ interface Moment {
   cabin?: { eye: [number, number, number]; look: [number, number, number]; up: 'seat' | 'nose'; fovDeg: number };
   /** The chase view: the lab's orbit of the vessel (yaw, pitch, distance). */
   chase: [number, number, number];
+  /**
+   * A stated stand-in for the outside's EV100 where the chase frame's own is not what the exterior meter gives the
+   * windows' picture (the night: what the meter gives a frame with nothing lit, EV_DARK_FLOOR); default: the chase
+   * view's EV100.
+   */
+  outsideEv?: { ev100: number; why: string };
 }
 
 const MOMENTS: Moment[] = [
   { name: 'orbit-game', what: "the parking orbit as the mission flew it (the real simulation, qa-leo: 06-earth-orbit-cockpit's moment)", query: 'sim=real&scenario=qa-leo&vehicle=meridian-lunar', seat: [0, 20], chase: [30, 12, 40] },
   { name: 'orbit-day', what: 'Earth orbit by day, the Earth in the forward windows (FakeSim lowOrbit, rolled 180 degrees)', query: 'scene=lowOrbit&roll=180&vehicle=meridian-lunar', sun: 'console', seat: [0, 20], chase: [30, 12, 40] },
   { name: 'orbit-limb', what: 'Earth orbit by day, rolled 135 degrees (the limb in a forward window)', query: 'scene=lowOrbit&roll=135&vehicle=meridian-lunar', sun: 'console', seat: [0, 20], chase: [30, 12, 40] },
-  { name: 'orbit-night', what: 'Earth orbit by night (the sun behind the Earth)', query: 'scene=lowOrbit&roll=180&vehicle=meridian-lunar', sun: 'eclipse', seat: [0, 20], chase: [30, 12, 40] },
+  {
+    name: 'orbit-night',
+    what: 'Earth orbit by night (the sun behind the Earth)',
+    query: 'scene=lowOrbit&roll=180&vehicle=meridian-lunar',
+    sun: 'eclipse',
+    seat: [0, 20],
+    chase: [30, 12, 40],
+    outsideEv: { ev100: -6, why: "the exterior meter's dark floor (EV_DARK_FLOOR) for windows with nothing lit in them; the chase frame here meters 10.75 and shows nothing" },
+  },
   { name: 'pad', what: 'on the pad (the boost cover over every window but the port of one forward window)', query: 'scene=pad&vehicle=meridian-lunar', seat: [0, 20], chase: [30, 8, 60] },
   { name: 'moon', what: "on the Moon's surface (the sun 12 degrees up), from the seat (10-lunar-touchdown-cockpit's view: the forward windows look up)", query: 'scene=lunarSurface&vehicle=meridian-lunar', seat: [0, 20], chase: [30, 10, 30] },
   {
@@ -298,7 +312,9 @@ for (const m of MOMENTS) {
     // The chase view first: its exposure is the outside's.
     await call(page, 'chase', m.chase);
     shots.push(await shoot(page, m, 'chase'));
-    const evChase = shots[0]!.ev100;
+    // (The outside's stand-in: the chase view's EV100, or the moment's stated value.)
+    const evChase = m.outsideEv?.ev100 ?? shots[0]!.ev100;
+    if (m.outsideEv) console.log(`  ${m.name}: the outside's stand-in EV ${m.outsideEv.ev100} (${m.outsideEv.why}), not the chase frame's ${shots[0]!.ev100.toFixed(2)}`);
     expect(await call(page, m.cabin ? 'cabin' : 'seat', m.cabin ?? m.seat), 'the cabin view').toBe(true);
     shots.push(await shoot(page, m, 'before'));
     await call(page, 'layers', 0);
@@ -339,7 +355,7 @@ for (const m of MOMENTS) {
           { label: 'the outside alone (no window glass)', file: byWhatOf(x.name, 'outside') },
           { label: "the glass's reflection of the cabin alone", file: byWhatOf(x.name, 'reflection') },
           { label: "the glass's dust and scratches in the sun alone", file: byWhatOf(x.name, 'film') },
-          { label: `the outside at the chase view's EV ${ev(x.name, 'chase')}`, file: byWhatOf(x.name, 'outsideEv') },
+          { label: `the outside at EV ${ev(x.name, 'outsideEv')} (${x.outsideEv ? 'stated' : "the chase view's"})`, file: byWhatOf(x.name, 'outsideEv') },
         ],
       })),
       400,
@@ -353,7 +369,7 @@ for (const m of MOMENTS) {
         cells: [
           { label: `chase view, EV ${ev(x.name, 'chase')}`, file: byWhatOf(x.name, 'chase') },
           { label: `before: EV ${ev(x.name, 'before')}`, file: byWhatOf(x.name, 'before') },
-          { label: `after: frame EV ${ev(x.name, 'after')}, cabin EV ${ev(x.name, 'shut')}`, file: byWhatOf(x.name, 'after') },
+          { label: `after: frame EV ${ev(x.name, 'after')}${x.outsideEv ? ' (stated)' : ''}, cabin EV ${ev(x.name, 'shut')}`, file: byWhatOf(x.name, 'after') },
         ],
       })),
       560,

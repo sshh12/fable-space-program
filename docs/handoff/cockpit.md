@@ -2,14 +2,30 @@
 
 ## ROUND STATE (round of 2026-12-15, after the mission critic's faults 1 and 6; the lead's list: item 1 the windows, item 2 the panel)
 
-- NOW (2026-12-15 18:10Z): C2 COMMITTED (0ef42855), its unit suite on its export 29 files, 379 passed; RUN B FLOWN
+- NOW: C3 IS THIS COMMIT (cockpit-25 by the panel's own light, the lit caps' lettering bolder, the coating 0.15, the
+  night's stated stand-in; checked
+  before it: typecheck, the package's unit suite on the working tree, its shaders loaded on the working tree). Queued
+  after it, in this order: its unit suite on its export, run B2 (every moment on its pages: the judge's final sheet,
+  out/screens/cockpit/windows/sheet-two-exposures.png), the image gate on its pages (out/screens/cockpit/gate3), the
+  cost (cockpit.perf.spec, gpu-quiet, two runs). The image gate on C2's pages ran before it (out/screens/cockpit/gate).
+- THE IMAGE GATE ON C2's PAGES (pages of 37f4c637, which hold C2; out/screens/cockpit/gate; compared, never recorded;
+  diff boxes by out/scratch/lead/bbox.mjs). MINE, the cockpit or its cabin seen through a window: sweep-cockpit-leo
+  914,446 px (max 223, the whole frame), sweep-app-cockpit 841,677 (max 240, the whole frame), lunar-surface-cockpit
+  776,700 (max 86, the whole frame); from outside, the lit cabin behind a window: leo-day 43 px (max 37, x 631..657,
+  y 350..373), leo-terminator 55 (max 33, x 570..700, y 298..466), leo-night 76 (max 5, x 457..757, y 284..380),
+  reentry-peak-heating 62 (max 27, x 607..625, y 358..370). NOT MINE: pad-noon 2,134 / pad-sunset 896 / shoreline
+  7,266 (the surf, as the lead said), lunar-touchdown (tolerance view; the ground under the lander: vfx round 3's
+  dust, in those pages; the lander itself does not differ), sweep-app-pad (88 % of the frame: the app's HUD of those
+  pages - "ALTITUDE . RADAR . ON PAD 0.0 m" - app builder 8's). The other 19 the same, to the bit. C3 moves the
+  cockpit's views again: the final boxes are the gate on C3's pages.
+- (2026-12-15 18:10Z) C2 COMMITTED (0ef42855), its unit suite on its export 29 files, 379 passed; RUN B FLOWN
   on its pages (pages of 5acdf7e3, 9 passed in 6.7 min; out/screens/cockpit/windows/runB-c2/: sheet-two-exposures.png
   THE JUDGE's SHEET, chase | the game's one exposure | the two exposures with stand-ins, eight moments; sheet-layers.png).
   The image gate on C2's pages is in the GPU's line. SAVED FOR C3 (not committed): request cockpit-25 met by the
   panel's own light (run B: the attitude display's p99 134 cd/m^2 against the face's 3.3 - C2's cap on the cabin's
   MEAN light does not bind where the console stands in the cabin's shade), the coating 0.3 -> 0.15 (the floods'
   images still blobs at the lunar window), the night's stated stand-in (below).
-- CORE-22 IS BEING BUILT (the lead, 18:0xZ: round picture-stability 9's first item); its answer before building is in
+- CORE-22 IS BEING BUILT (the lead's message, read at about 18:05Z: round picture-stability 9's first item); its answer before building is in
   the request (18:05Z): as written, the material id's twin in the contract, the deferred pass gives a MATERIAL_INTERIOR
   pixel its RT5 alone whatever the switch (the cockpit's views move by that when it writes the id), the outside's
   prior is the frame's (a window onto black space in the sun: sunny 16; in the shadow: the dark floor). Nothing of it
@@ -1214,16 +1230,21 @@ The round's running state is the ROUND STATE at the head of this file; this sect
   out/screens/cockpit/windows/sheet-layers.png and sheet-two-exposures.png.
 
 ### 14.2 The panel
-- Lit annunciator caps (`LEGEND_PLATE` 0.3 of the lamp's luminance, `LEGEND_INK_BLOCK` 0.94): the coloured plate
+- Lit annunciator caps (`LEGEND_PLATE` 0.3 of the lamp's luminance, `LEGEND_INK_BLOCK` 0.94, the ink's coverage x
+  `LEGEND_INK_GAIN` 1.8 since C3: bold paint, thin strokes filtered at a distance went pale): the coloured plate
   glows, its painted lettering stays dark (it was lit lettering at 1.0 on a lit field at 0.3: both clipped).
-- Request cockpit-25: a display's white never over a white card (0.9) in the cabin's light (the ambient pass:
-  brightness = clamp(min(sqrt(E / displayFullAmbient), 0.9 E / pi / displayLuminance), displayMinBrightness, 1));
-  a lamp's cap and a readout's segments (the control's `prevOffset.w` = 1; the floods are not) are dimmed to the
-  same white card - what they show (a cap: its plate, LEGEND_PLATE of the stated luminance) never over 0.9 E / pi
-  with E the cabin's mean illuminance (`cabinAmb[0].y`), never under `INSTRUMENT_DIM_FLOOR` 0.25 of the stated
-  luminance (C1 dimmed them by the displays' brightness, whose floor is 0.06: a lit lamp read as unlit).
-- The window panes' coating (`windows.coating` in the layout, 0.3: a single-layer anti-reflection coat): what the
-  panes mirror of the lit cabin is that share of bare glass's Fresnel reflection (expo.z).
+- Request cockpit-25 (C3): a screen's white never stands over a white card (0.9) in the light of the panel where it
+  stands: brightness = clamp(min(the ambient sensor's sqrt(E_cabin / displayFullAmbient), 0.9 E_panel / pi /
+  displayLuminance), displayMinBrightness, 1), E_panel the probe's bounce irradiance about the screen's normal plus
+  the sun on it (DISPLAY_WGSL). A lamp's cap and a readout's segments (the control's `prevOffset.w` = 1; the floods'
+  light is whole) show at most 0.9 E / pi with E the point's own irradiance (its polygon sources, the lamps through
+  their maps, the bounce), at least `INSTRUMENT_DIM_FLOOR` 0.25 of their stated luminance. (C1 dimmed instruments by
+  the displays' brightness, floor 0.06: a lit lamp read as unlit; C2 capped everything by the cabin's MEAN light,
+  which in a sunlit, Earth-lit cabin stands far over the shaded console's: the attitude display's p99 stayed at 134
+  cd/m^2 against the face's 3.3.) The ambient pass and the probe keep the cabin-wide brightness for what the screens
+  throw into the cabin.
+- The window panes' coating (`windows.coating` in the layout, 0.15 since C3, 0.3 in C2: a multi-layer anti-reflection
+  coat): what the panes mirror of the lit cabin is that share of bare glass's Fresnel reflection (expo.z).
 - Panel hardware where the critic saw blank plates (kestrel.json; section 14.3).
 - MFD 3 (src/ui/mfd/mfdPainter.ts, by the lead's item 2(b)): `layoutResources` lays the systems page's resource
   column out as boxes that never overlap (every bar when all fit at the page's text size, else one line per stage

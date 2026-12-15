@@ -297,7 +297,7 @@
     "ior": 1.47,
     "dust": 0.35,
     "scratches": 0.25,
-    "coating": 0.3,
+    "coating": 0.15,
     "shades": {},
     "coverGlass": { "reflectance": 0.12, "roughness": 0.32 }
   },

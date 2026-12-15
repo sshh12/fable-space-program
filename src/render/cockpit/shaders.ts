@@ -322,6 +322,8 @@ const POOL_MIN2 = 0.1;
 /// luminance, and the share of the plate's light its painted lettering blocks.
 const LEGEND_PLATE = 0.3;
 const LEGEND_INK_BLOCK = 0.94;
+/// The lit cap's lettering coverage is the atlas's ink times this (bold paint: thin strokes filtered at a distance).
+const LEGEND_INK_GAIN = 1.8;
 /// The least share of its stated luminance an instrument's light is dimmed to (request cockpit-25).
 const INSTRUMENT_DIM_FLOOR = 0.25;
 
@@ -1429,7 +1431,10 @@ fn shade(in: VOut, eye: vec3f, decal: bool, probe: bool) -> Shaded {
     }
   }
 
-  // Emitters: lamp lenses (legend brighter than the lens field), seven-segment segments, floodlight diffusers.
+  // Emitters: lamp lenses (a lit cap: the plate glows, the lettering dark), seven-segment segments, floodlight
+  // diffusers. A flood's light goes into the emission here; an instrument's waits for the light this point receives.
+  var instrumentLight = vec3f(0.0);
+  var instrumentShown = 0.0;
   if ((flags & FLAG_EMISSIVE) != 0u && in.ctl.x > 0u) {
     let C = controls[in.ctl.x - 1u];
     var lit = C.emit.w;
@@ -1441,20 +1446,17 @@ fn shade(in: VOut, eye: vec3f, decal: bool, probe: bool) -> Shaded {
     // stated luminance), its lettering is opaque paint and stays dark, so the legend reads whatever the exposure
     // does to the plate (the mission critic's fault 6: lit lamps whose bright letters on a lit field clipped
     // together into a glowing blank). A lamp without a legend (a lens alone) glows whole.
-    let legend = select(1.0, LEGEND_PLATE * (1.0 - LEGEND_INK_BLOCK * ink), isLabel);
-    // An instrument's light (a lamp's cap, a readout's segments; not a flood) is dimmed to the panel's light
-    // (request cockpit-25): never over a white card (0.9) in the cabin's mean light, never under
-    // INSTRUMENT_DIM_FLOOR of its stated luminance (a lit lamp stays lit in a dark cabin).
-    var dim = 1.0;
-    if (C.prevOffset.w > 0.5) {
-      let shown = luminance(C.emit.rgb) * select(1.0, LEGEND_PLATE, isLabel);
-      dim = clamp(0.9 * cabinAmb[0].y / PI / max(shown, 1e-3), INSTRUMENT_DIM_FLOOR, 1.0);
-    }
-    emissive += C.emit.rgb * lit * legend * dim;
+    // (The lettering's coverage is boosted: a thin stroke a few pixels wide filters to a partial coverage and the
+    // legend went pale on a bright plate - the image gate's sweep-cockpit-leo at 1280 x 720.)
+    let legend = select(1.0, LEGEND_PLATE * (1.0 - LEGEND_INK_BLOCK * saturate(ink * LEGEND_INK_GAIN)), isLabel);
+    // An instrument's light (a lamp's cap, a readout's segments; not a flood) is dimmed to the panel's light below,
+    // once the light this point receives is known (request cockpit-25).
+    instrumentLight = C.emit.rgb * lit * legend;
+    instrumentShown = select(0.0, luminance(C.emit.rgb) * select(1.0, LEGEND_PLATE, isLabel), C.prevOffset.w > 0.5);
     if (isLabel) {
       // Unlit legend: light grey lettering on the dark lens; lit: the lettering's paint, dark, in the cabin's light.
       albedo = mix(albedo, vec3f(0.42), ink * (1.0 - lit));
-      albedo = mix(albedo, vec3f(0.03), ink * lit);
+      albedo = mix(albedo, vec3f(0.03), saturate(ink * LEGEND_INK_GAIN) * lit);
     }
   }
 
@@ -1492,6 +1494,11 @@ fn shade(in: VOut, eye: vec3f, decal: bool, probe: bool) -> Shaded {
     Edirect = Ev + cabinLampLight(world, n, in.part, nPart, in.occ4, in.occ5, luminance(Ebounce) + luminance(Ev));
   }
   let E = Edirect + Ebounce;
+  // Request cockpit-25: an instrument's light never shows more than a white card (0.9) in the light this point
+  // receives, never less than INSTRUMENT_DIM_FLOOR of its stated luminance (a lit lamp stays lit in a dark cabin);
+  // a flood's light whole.
+  let dimmed = select(1.0, clamp(0.9 * luminance(E) / PI / max(instrumentShown, 1e-3), INSTRUMENT_DIM_FLOOR, 1.0), instrumentShown > 0.0);
+  emissive += instrumentLight * dimmed;
   // In the probe a metal counts as a diffuse reflector of its own colour (it holds no specular light).
   let diffuseColor = select(albedo * (1.0 - metallic), albedo, probe);
   var reflected = diffuseColor * E / PI;
@@ -1754,7 +1761,13 @@ const PANEL_ALBEDO = vec3f(0.012, 0.013, 0.015);
   // 0: the core's deferred pass adds nothing. (As MATERIAL_ID.display the core lit the screen as a glossy
   // dielectric with every local light: a plume's lights washed the pages out, request app-integration-5.)
   let toEye = 1.0 - pow5(1.0 - saturate(dot(n, normalize(-toRoot(cabin.m0, cabin.m1, cabin.m2, in.part)))));
-  let luminance = img * (cabin.display.x * amb.brightness * toEye) + sunLit;
+  // Request cockpit-25: the screen's white never stands over a white card (0.9) in the light of the panel around it -
+  // what the cabin's surfaces throw onto the screen's face (the probe's bounce about its normal) and the sun on it -
+  // and never under the night floor. (The cabin's MEAN light, the ambient pass's brightness, stands far over the
+  // panel's own in a sunlit or Earth-lit cabin: the console's face is in the cabin's shade.)
+  let ePanel = luminance(cabinBounce(normalize(in.nPart))) + luminance(cabinSunIlluminance(amb) * sunVis) * max(dot(n, cabin.sun.xyz), 0.0);
+  let bright = clamp(min(amb.brightness, 0.9 * ePanel / PI / cabin.display.x), cabin.display.y, 1.0);
+  let luminance = img * (cabin.display.x * bright * toEye) + sunLit;
   return gbufferPack(vec3f(0.0), 0.0, n, 1.0, 1.0, MATERIAL_STANDARD, 0.0,
                      velocityFromClip(in.currClip, in.prevClip), luminance * (frame.exposure.x * cabin.expo.x));
 }
