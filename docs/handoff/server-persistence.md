@@ -1,4 +1,37 @@
-# server-persistence: hand-off (RUNNING STATE; builder 19 of several; a successor continues from the list below, then section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 20 of several; a successor continues from the list below, then section 6)
+
+**BUILDER 20's STATE LINE (kept true at every commit; the newest line is the truth): 09:24Z BEGUN, NOTHING CHANGED YET. Item 1
+(where the server stands before any change) flying: the kill suite's seeds 0-19 on HEAD queued behind a gpu-quiet job of the
+lead's at the gate's head (the stack slot free). `shared: true` NOT STATED YET (item 2).**
+
+**BUILDER 20's RUNNING STATE (2026-12-15 from 09:19Z machine time; builder 19's list below stands where this one does not
+say otherwise). THE LEAD'S ORDER, IN ORDER: (1) where the server stands today before any change - the unit suite
+(boundaries, tests/unit/server, tests/unit/net), the kill suite seeds 0-59 and one restore lane on an export of HEAD,
+each against builder 19's figures (375 passed, 3 red, 2 skipped of 380; the kill suite 60 of 60), a new red traced to
+the commit that moved it; headSnapshot's red inside an export (environment or fault) and decodeSweep.test.ts:224 (a codec
+step need not change an old blob's body) made to hold what they mean; (2) request -24 part 2: `shared: true` in
+`makeUniverse`, and what its dated section says to fly; (3) the budget's classes under a spent burst: MEASURED on the
+product's shard, a proposal for the outcome that ends a following, not built; (4) universe-directory-45's server side only
+once its dated section for this package is written. WHAT IS NOT TOUCHED: `COMPACT_OUTCOMES`, `WITHHOLD_POSES`,
+wreckStream's link case, the deploy manifests, anything of a hosting provider. Scratch: `out/scratch/server-persistence/b20/`
+(`step.sh <name> [in-overlay] -- <command>` one gated cpu step, a line in `b20/cpu.log`; `runs.sh <label> <suite>[+w]` one
+stack run through at-head, a line in `b20/runs.log`; builder 19's with this directory; `vitest.config.ts` for scratch
+tests).**
+
+WHAT MOVED UNDER THE SERVER SINCE BUILDER 19 (2026-12-08), each read where it is stated: THE WIRE IS PROTOCOL 11
+(netcode-client's 9979c243: `ahead` on a carried input, the rules' `time.rateChangeLead` and the work bound's six weights,
+`ClockState.pending`; a Hello of 10 is refused); THE ISLAND CODEC IS 9 (contact-docking's 857877c1: a seat's
+`latchOpenTick` left the island - an island with no seat has version 8's body to the byte; a craft's sleep and wake told at
+their tick); THE HOST's WORK BOUND IS IN UNITS OF COST (b0f14cee, `contact.islandWorkPerTick` 833; tests/unit/server/
+stepBound.test.ts restated by the universe's F22 at 7585c25b by the lead's leave); `time.rateChangeLead` 0.4 s (87f85248);
+the universe gives the island no socket timers (29f372af, request universe-directory-50).
+
+REQUEST server-persistence-23 (contact-docking builder 22, 2026-12-08; open): (1) the identity step's rollout is a DRAIN -
+every island checkpointed by the old build, the new one restoring with no tail to replay - stated in this hand-off and held
+where the rollout is made (a version check of the journal against the island codec at a restore: a refusal, not a
+divergence); (2) the decode sweep reads the island fixtures island-v7b and island-v8 (it lists the directory: nothing to
+change - it reads v8b too); (3) no product store holds welded debris across the step (the lead's decision). STILL STANDS:
+(1) is not built (no check of a journal's version at a restore); (2) is met by the sweep's listing.
 
 **BUILDER 19's STATE LINE (19:45Z, AT ITS STOP; everything committed but scratch; nothing of this builder's runs; the stack
 slot free of it): ALL FIVE ITEMS DONE, TWO PARTS OF ITEM 5 NOT FLOWN. (1) 9ece5b03: the two frameless takes were the rig's
