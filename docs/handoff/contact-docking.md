@@ -8,6 +8,11 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-15 08:20Z, builder 25, RUNNING (section 30; context: about 320k tokens used): **ITEM 2 COMMITTED: 7a2cd117 (30.4) -
+  the sleep and the wake told at their tick, the rest counted on both sides, the wake a rule both run.** restTold.test.ts RED
+  BEFORE on 4cd36e38's export (4 of 5, by the rest count; the probe there: the word 1 to 3 ticks late), GREEN on the tree (the
+  package's three directories 905 passed; followedEnds without builder 24's excuse). The client's section is in request
+  contact-docking-21. RUNNING: the golden flight on 7a2cd117's export; next the gate on it. Not yet resolved: contact-docking-21.
 - 2026-12-15 08:03Z, builder 25, RUNNING (section 30; context: about 290k tokens used): **ITEM 1 WHOLE AND PROVEN ON 857877c1's
   EXPORT - REQUEST contact-docking-20 RESOLVED.** The golden flight 38 of 39 (596,915 steps, d534fd6218d2189d; :526 the tile
   line). THE GATE (`b25/gate-857877c1.log`): 2,664 passed, 5 red, 7 skipped - the known three (transport's proxy, wreckStream's
@@ -5063,3 +5068,9 @@ REPLICA IS THE SERVER'S ISLAND TO THE BYTE AT EVERY TICK (2,640 of 2,640). A cra
 throttle and the stage command. A lander asleep when a second touches down 12 m off (beside it) and 5 m off (its legs against
 the first's: followed, and put to sleep in that contact) - the first never woken (nothing wakes a held craft by a contact), the
 second asleep in turn, both on both sides at the same tick.
+RED BEFORE on 4cd36e38's export (src/sim as 857877c1's; `restTold-before.log`): 4 of 5 - the relaunch both ways and both landers'
+scenes, by the rest count from the first control tick after the touchdown (lander.vessel.restTimer 0.0333 | 0 at ..008); the pad
+green (nothing rests there). THE PROBE ON THE SAME SRC (`restProbe-before-4cd36e38.txt`) shows the word a tick to three late:
+the 12 m second put to sleep at ..083 and told at ..084; the 5 m second ..499 / ..500; two pieces of the 3.5 m wreck ..934 /
+..936; the lander's wake ..173 / ..176 - and on this tree (`restProbe.txt`) each told at its tick, the lone touchdown and the
+12 m landers' islands to the byte at every tick (0 of 2,640 and of 1,920).
