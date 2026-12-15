@@ -31,7 +31,14 @@ brightest inset channel, 1 / 2 / 4 / 8 / 16 x sunlit white at 233 / 242 / 246 / 
 own ray and desaturated by the square of the way to white; alternatives look 5 (shorter: 235 / 246 / 250 / 252 / 253)
 and look 6 (longer: 231 / 239 / 242 / 245 / 247).
 
-STATE (the newest line is the truth): step 3 - ITEM 2 FOUND AND CURED, PROOF QUEUED (j3). j2 (pages of the commit
+STATE (the newest line is the truth): step 4 - THE ACCOUNT WAS CUT on 2026-12-08 at about 21:52Z while j3 ran (its
+log out/scratch/picture-stability-4/logs/j3-cabin-entry-cut.log: started on the pages of 54fcde69, no result);
+resumed 2026-12-15: j3 queued again (the cabin's proof with 0212b715, the entry's pairs with looks 3, 4 and 4 with
+item 3's aim, the giants' meter for core-16); then j4 (the lift-off's plume by day and night, the Sun at a limb and
+at sunny 16, the Moon at noon, the clouds at noon, the splashdown), j5 (item 5: the night lift-off with the jitter
+frozen and with the volume filter off), the perf A/B (item 4, class gpu) and the image gate. Nothing of mine was
+uncommitted at the cut.
+Step 3 - ITEM 2 FOUND AND CURED, PROOF QUEUED (j3). j2 (pages of the commit
 after 95562c0f; log j2-cabin.log; pictures out/screens/picture-stability-4/j2-cabin/): THE WHITE IS THE ESCAPE
 MOTOR'S EXHAUST VOLUME DRAWN INSIDE THE CABIN. At x1 the white lasts 24 frames (MET 182.4-182.8 s, mean luma to
 254.9; frames over 200: 24), the exposure 3.9 -> 6.2 (1-s +2.34 EV); held 0.2 s after the jettison the HDR target's
