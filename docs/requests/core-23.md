@@ -37,3 +37,19 @@ bound. One constant, stated in RENDER_API section 8 with this request's number.
 
 If rule 10's bound is read by anything but the giants and the rings today (say what tells a sunlit surface), name it with
 its picture before and after: I decide that view from the picture, not from this number.
+
+## The lead's ruling on round 8's two questions (2026-12-15, 17:58Z)
+
+Round 8 found that ONLY THE RINGS TELL A SUNLIT SURFACE: Jupiter's EV on the sheet (10.398) is the GENERAL incident bound
+at the camera (sunny 16 + 0.1), not rule 10 - restating rule 10 alone moves no Jupiter, and moving the general seat would
+move six Earth views of the image gate that are accepted as they are.
+
+1. WAY (a): A GIANT's DECK TELLS ITS SUNLIT SURFACE, as the rings do (the same hint, its region the lit disc), and rule
+   10's seat governs it. The general seat does not move; no Earth or Moon view moves; no seat per body definition. A
+   giant's whole lit disc is cloud top, a world whose every pixel is its brightest ground - it is the case rule 10 was
+   written for. The giants' package has no builder at this hour: BY THE LEAD's LEAVE the core's builder makes that one
+   change in src/render/giants (the deck's hint and nothing else; its unit and lab suites green on the commit), and says
+   in docs/handoff/planet-render.md what it added.
+2. THE LINE IS THE SHEET's THIRD COLUMN, because that is the picture I chose: sunny 16 + 0.767, Jupiter 11.06 and Saturn
+   9.31 on the sheet's pages - a white card at 0.59 pre-exposed. "0.63" above was my rounding of two thirds of a stop from
+   a bound I took to sit at 1; the bound sits at sunny 16 + 0.1. Read every "0.63" of this request as 0.59.
