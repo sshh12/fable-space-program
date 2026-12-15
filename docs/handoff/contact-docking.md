@@ -8,6 +8,15 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-15 07:55Z, builder 25, RUNNING (section 30; context: about 215k tokens used): **ITEM 1 BUILT AND COMMITTED: 857877c1,
+  ISLAND CODEC 9 - THE SEAT's TICK OF AN OUTAGE LEFT THE ISLAND (30.1); the socket's two timers change no state (nothing
+  depended on the tick: no line read it).** Item 0 8debd191 (island-v8b.bin: a latch open). The case outageNotState.test.ts RED
+  BEFORE on 8debd191's export (1,080 and 1,560 of 1,680 ticks), GREEN after. THE GOLDEN FLIGHT ON 857877c1's EXPORT: 38 of 39,
+  :524 and :525 green (596,915 steps, d534fd6218d2189d), :526 the tile line (`b25/mission-857877c1.log`). RUNNING: the gate on
+  857877c1's export; then the reviewer's edges A on it. ITEM 2 DECIDED (30.2): WAY (b) FOR THE SLEEP - (a) REFUTED BY A
+  TOUCHDOWN (two landers 5 m apart: the second put to sleep while followed through its contact, the replica's copy 2.6 cm/s
+  off); the rest count counted by both, the sleep and the wake told AT THEIR TICK, the wake still the rule on both sides (my one
+  departure from "decides neither", and why). The `!predict` list: 30.3. Request universe-directory-50 filed.
 - 2026-12-15 07:33Z, builder 25, RUNNING (section 30; context: about 100k tokens used): **BEGUN: REQUESTS contact-docking-20 (THE
   SEAT's `latchOpenTick` LEAVES THE ISLAND) AND -21 (A CRAFT THE SERVER LETS REST IS THE REPLICA's CRAFT AT THAT TICK).** Read: the
   rules, section 29, both requests, netcode-client-17's rulings, review 2's findings 5 and 5a, STATUS. THE LEAD's QUESTION ANSWERED
@@ -4906,3 +4915,111 @@ READ FROM THE CODE (src/sim/island/island.ts as of 1723e91a, the last commit of 
   applied at once answers its caller with the refusal; a queued one answered `accepted: true` when it was taken).
 So the law of ruling 3 is broken on the server's side for a queued input across a change of id: the cure is the island's (an
 input that names the SEAT, resolved when it is applied) - the lead's design, to be built next round.
+
+### 30.1 Item 1, request contact-docking-20: THE SEAT's TICK OF AN OUTAGE LEAVES THE ISLAND - ISLAND CODEC 9 (857877c1)
+
+WHAT DEPENDED ON IT: NOTHING IN THE ISLAND. `Seat.latchOpenTick` was written by the `timer` input's 'socketLost' (the island's
+tick) and 'socketBack' (null) and read by no line of src/sim, src/universe, src/session, src/client or server (one test read
+it: sim-island island.test.ts:126). The latch's and the dead-man timers run on up-time in the directory
+(src/universe/sessions.ts 195-221, `u.arm(...)`), and WHAT THEY DO comes as their own inputs - 'latchEnd' (the levers neutral),
+'deadManRotation', 'deadManThrottle', 'graceEnd' (the seat ends, a helm passes by rule): island state, unchanged. So the two
+socket timers are NO-OPS IN THE ISLAND (island.ts, the `timer` case): judged as every timer ('No vessel', 'No such pilot'),
+accepted, stepping as the kind does ('always'), changing nothing. Request universe-directory-50 tells the universe's builder
+(they may stay or go; and an older line of the restore, host.ts:1305, that names every version before 9 as "older").
+THE BYTES (the package's rule for a codec step: item 0's fixture before, one commit for the step, the proofs on its export):
+- ITEM 0 (8debd191, tests and fixtures only): fixtures/island-v8b.bin (4,782 B, body hash 701ca941a1024109) written BY THE
+  EXPORT OF 9580163d (a commit that writes 8; `b25/write-v8b.test.ts`, `write-v8b.log`): two Meridian stacks in LEO, pilot-a's
+  socket lost in a burn (HER LATCH OPEN - no fixture before held one: `b25/latchScan.test.ts` read every fixture's seats), pilot-b's
+  lost and back; queued her latchEnd, her socketBack, his socketLost and deadManThrottle. fixtureV8b.test.ts.
+- THE STEP (857877c1): version 9 = version 8 without a seat's optional tick after its velocity reference. A reader takes 1 to 9
+  (a seat's tick of 1 to 8 read and dropped); written in an older version every seat states none; the input encoding writes 9
+  (its layout is 7's). AN ISLAND WITH NO SEAT HAS VERSION 8's BODY TO THE BYTE (and its hash). The state copy and `seatOf` lose
+  the field. fixtureV8b restated: decoded without the latch, written in 8 with it as none (8 B fewer: the latch's tick), its
+  version-9 body 10 B fewer (two seats' flags), flown 240 ticks on to the writer's record but the tick (her levers neutral at
+  the latch's end: the real state, kept).
+THE CASE (tests/unit/docking/outageNotState.test.ts, 3; the reviewer's edges A at the island's level): a server and the
+island-level replica; her craft burns, her socket lost at 1 s, her latch's end at 4 s (given to both: a real input), back at
+10 s, flown to 14 s; the replica given every input but the socket's two / the socket lost and never back (what the reviewer's
+server held) / every input: THE SERVER'S ISLAND TO THE BYTE at every tick (the replicated bytes and the hash). RED BEFORE on
+8debd191's export (src/sim as 1723e91a's; `outage-before.log`): 1,080 of 1,680 ticks (from the loss to the return) and 1,560 of
+1,680 (to the end); GREEN on 857877c1.
+RESTATED: sim-island island.test (the dead-man timers' levers; no tick in her seat), inputCarrier (version 9; its `timer` case is
+pilot-b's graceEnd - a socket lost is no state change any more, and a replica not given it is NOT different), docking
+islandBytes (version 9). The server's decodeSweep reads island-v8b with the rest (4 passed on the tree).
+
+### 30.2 Item 2, request contact-docking-21: WAY (b) FOR THE SLEEP - DECIDED BEFORE BUILDING, AND WHY
+
+WHAT THE CODE DOES TODAY (read, and flown: `b25/restProbe.test.ts` on the tree of 857877c1, `restProbe.txt`): THE SLEEP IS
+ALREADY A THRESHOLD OUTCOME THE ISLAND REPORTS - `thresholdOutcomes` (island.ts 4804-4805) sees a step that put a member asleep
+or woke it, and its `outcome` operation (the member whole: a held member is never in the state form) is written AT THE NEXT
+CONTROL TICK, 0 to 3 ticks after the decision. What a replica has NOT had: (1) the sleep at its tick (between the decision and
+the control tick it steps a craft the server holds); (2) THE REST COUNT - the predicting integrator sets `restTimer` to 0 at
+every step (integrator.ts 1000-1005: the counting sits inside `if (!predict && ...)`), so from the touchdown to the sleep every
+control tick differs by it (the touchdown at 1 m/s: 63 control ticks, by the rest count alone; then equal through the stand, the
+lift-off and the coast - the island-level replica WAS told the sleep). (So the client's replica stepping 1,866 steps on is not
+the island's silence: the island told it, at the control tick; request contact-docking-21's section for the client says what
+its replica must do with the word.)
+WHY NOT (a): ITS CONDITION FAILS, SHOWN BY A TOUCHDOWN. A replica would have to hold, at the tick of the decision, every value
+the rule reads to the bit (ground speed against 0.05 m/s, the rate relative to the ground against 0.2 deg/s, the legs, the
+count). TWO LANDERS 5 m APART (the second set down 6 s after the first, its legs against the first's): the island FOLLOWS the
+second through that contact (`contactTolerance` non-null) and puts it to sleep at tick ..499 - where the replica's copy stands
+0.4 mm and 2.6 cm/s off the server's (v.x -4.41803 | -4.39185: half the rule's speed). A replica running the rule would sleep it
+at another tick or never, and no replica knows which members it holds to the bit (`contactTolerance` is the server's). (12 m
+apart, not followed, the replica's pose at the sleep is the server's to the bit: why (a) looks right on a lone touchdown.)
+WHAT (b) BUILDS:
+1. THE SLEEP TOLD AT ITS TICK: the step in which a member fell asleep writes its `outcome` (`asleep`, with whatever else the
+   member had since the last control tick) at the step's end, stamped with that tick, THE MEMBER WHOLE - its hold, surface,
+   mode 'landed', anchor, rest count and the vessel entire, every item of the hash. A replica applies it there as every
+   operation. A predicting island never puts a craft to sleep.
+2. THE REST COUNT IS COUNTED ON BOTH SIDES, THE SLEEP DECIDED ON ONE: the predicting integrator counts `restTimer` by the
+   server's rule and stops there (the decision at the count's limit is the server's) - continuous state of the member like a
+   temperature or the splash timer (which both count already), held to the bit wherever the member is; within a followed
+   contact held as the pose is, and put right by the outcomes. Builder 24's excuse of the rest count in followedEnds goes.
+3. THE WAKE TOLD AT ITS TICK TOO (`awake`, the member whole) - BUT A PREDICTING ISLAND STILL WAKES BY THE RULE (thrust wanted:
+   the pilot's levers, the engines' switches). THE ONE PLACE I DEPART FROM THE BRIEF's "DECIDES NEITHER", for three reasons:
+   (i) the wake passes the test (a) fails - a craft asleep is held, not integrated, moved by no contact (pass.ts 702: two held
+   vessels are 'free'; damage.ts 198: a held vessel takes no g) and, told whole at its sleep's tick, held by a replica to the
+   bit; the levers are inputs both apply at one tick: the case holds the lift-off to the bit at every tick; (ii) the request's
+   own "what must not change: the waking (a lift-off, a contact) as it is"; (iii) a replica that waited for the server's word
+   would not predict its own pilot's lift-off from rest: every lift-off would start a round trip late and jump. To make it the
+   server's alone after all is one guard (`!predict` on the wake, integrator.ts 558); the case would then still hold at the
+   island's level (the word applied at its tick), and the client would pay (iii).
+   (A NEIGHBOUR'S TOUCHDOWN DOES NOT WAKE A SLEEPING LANDER - nothing in the island wakes a held craft by a contact: the second
+   lander at 5 m rests against the first, which stays asleep, and at 3.5 m it lands on the first's legs and breaks, the first
+   asleep and whole. Whether a contact should wake it is behaviour, the lead's: the case holds what the island does.)
+
+### 30.3 Every other `!predict` branch, and how a replica learns its outcome (the list, not the cures)
+
+THE INTEGRATOR AND ITS MODULES (src/sim/dynamics, src/sim/vessel/modules):
+- integrator.ts 723 (`st.buried && !predict`): a vessel wholly under the terrain is destroyed - the `destroy` operation AT ITS
+  TICK (the step's stamp) and the departure.
+- integrator.ts 809 (`run.events = predict ? unconfirmed : ...`): the TOUCHDOWN and SPLASH events of a contact run - the
+  `touchdown` / `splash` outcome, the member whole AT THE NEXT CONTROL TICK (an event: no state of the member differs by it).
+- integrator.ts 943 (the splash confirmed at SPLASH_TIME: `surface` 'splashed', canopies cut) - the `splashed` outcome, the
+  member whole AT THE NEXT CONTROL TICK, 0 to 3 ticks after the decision: THE SLEEP'S FAMILY (the splash timer is counted by
+  both, as the rest count will be).
+- integrator.ts 965-969 (a leg's collapse and a crushed part suppressed): a crushed part by the `destroy` AT ITS TICK; A LEG'S
+  COLLAPSE is the member's state (`legs.broken`), told by the `jointBroken` outcome, the member whole AT THE NEXT CONTROL TICK.
+- integrator.ts 986: the sleep (this item: at its tick).
+- thermal.ts 173 (predict holds a surface at its limit): the part destroyed by the `destroy` AT ITS TICK.
+- failure.ts 207 (predict holds the g dose at its limit): the crew lost (`crewAlive` false) - the `crewLost` outcome, the member
+  whole AT THE NEXT CONTROL TICK.
+- failure.ts 237 (predict holds a joint's stress at its limit): the joint broken - the `split` AT ITS TICK.
+- parachute.ts 65 (a canopy outside its envelope held as it is): the canopy failed - the `chuteFailed` outcome, the member whole
+  AT THE NEXT CONTROL TICK.
+THE ISLAND (src/sim/island):
+- island.ts 1704 / docking.ts 437-445, 643 (`dockingHead`, `dockingTail`, a docked link's strain): the capture, the miss, the
+  release, the hard dock, a slot dropped, a link broken by its strain - each an operation AT ITS TICK.
+- island.ts 2591 (contact is the pass's, the server's): a member it follows is told when it leaves the tolerances and exactly at
+  the following's end - AT CONTROL TICKS by design (held within the tolerances between).
+- island.ts 2774 (`collide`), 3013 and 3054 (blasts), 3101 (the floor): parts destroyed and joints broken - `destroy` / `split`
+  AT THEIR TICK, the members they moved whole at the control tick.
+- island.ts 3116 (the welds: `weldTouching`, `mergeFragments`): `remove` and `replace` AT THEIR TICK.
+- island.ts 3594 (the canonical cut: where an advance lands): the log's runs (`AdvanceReport.stepped`), stamped at a run's end;
+  a replica lands by them (`followSchedule`).
+- island.ts 3814 (`replicaRefuses`): the authoritative-only input (`destruct`) - its `destroy` AT ITS TICK.
+- Bookkeeping that decides nothing a replica holds: 2329 (`queueBlast`), 2357 (`thresholdOutcomes`, the reporting itself),
+  3123 (`nascentBefore`, a replica's own), the twins (`following`, `stepShadows`), `AUTHORITATIVE_ONLY.thresholdWatch` (written
+  as a fixed value in the replicated form).
+THE FAMILY (decided at a tick, told at the next control tick, the member differing 0 to 3 ticks): `splashed`, `crewLost`,
+`chuteFailed`, a leg's collapse - and, until this item, `asleep` and `awake`.
