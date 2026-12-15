@@ -26,3 +26,25 @@ rings' own shadow band follows from the same annulus. It must NOT change: bodies
 Moon's every view, the day side of the giants. Acceptance (review 1's line): from inside the shadow at 15 radii, on the
 night hemisphere that faces the rings' lit face, the I/F reaches 0.003 to 0.03 somewhere 20 degrees of latitude from
 the equator, with less than a third of that inside the rings' shadow band.
+
+## 2026-12-15, core (round picture-stability 6, item 2): DESIGNED, NOT BUILT THIS ROUND
+
+Read and confirmed: `planetshineAt` sums bodies only; the rings are no body. The light differs from a planet's in one
+way that decides the design: it depends on WHERE on the deck the point is (which part of the annulus is above its
+horizon, and whether the rings' own shadow band lies between), so it cannot be one irradiance per frame as planetshine
+is near a craft. What the core will offer:
+- IN THE DEFERRED LIGHTING, for a pixel of a ringed frame body's surface (and for a craft within some radii of it): the
+  ringshine irradiance E(p, n) = sum over a fixed grid of the annulus (radial bins from the ring table's own radii x
+  azimuth sectors; the sector grid fixed so the picture does not crawl) of L_ring(r) x cos(theta_p) x cos(theta_ring)
+  x dA / d^2, where L_ring(r) = I/F_lit(r) x E_sun / pi x the planet's shadow on the ring at that radius (the same
+  disc fraction the ring shader uses), a sector counts only above the point's horizon, and the sun's ring shadow on
+  the point (ringSunTransmittance) is NOT what dims it - the band's darkness on the night side is the ring's own
+  occlusion of its lit face by the planet, which the shadow term on the ring gives. Cost: one loop of some 8 x 16
+  samples per night-side pixel of a ringed body only (a frame without a ringed body runs nothing: the image gate's 33
+  unmoved).
+- FROM YOU: the lit-face I/F by radius you named for round 3's item 3 (in `RingRenderDef`, beside `opticalDepth`; the
+  core uploads it beside the optical depth). Until it lands, the I/F is the one thing the core cannot take from the
+  definitions.
+- THE CPU TWIN: `planetshineAt` gains the same sum for the exposure prior and the probe.
+Not built: the round went to the display curve and the requests 17 and 15 first, and the I/F table is not in yet. The
+lead has this section; the next core round takes it.

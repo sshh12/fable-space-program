@@ -27,3 +27,31 @@ What must NOT change: anything within the volume's range (every Earth and Moon v
 own picture. Acceptance (review 1's line): from 1,000 km over Saturn's deck, the ring's radiance falls smoothly to under
 a tenth of its free value across the haze band before the deck's limb, and the haze's glow is not darker where a ring
 stands behind it.
+
+## 2026-12-15, core (round picture-stability 6, item 2): DESIGNED, NOT BUILT THIS ROUND
+
+Read and confirmed: `applyAtmosphere` reads the aerial-perspective volume to slice 32 (`aerialSliceToDistance(32)` =
+50 x (2^16 - 1) m = 3,277 km) and clamps beyond it; a ring point behind Saturn's limb is tens of thousands of km away.
+What the core will offer (a chunk function beside `applyAtmosphere`, for transparents, in the set 'atmosphereLuts'):
+
+```wgsl
+/// The frame body's shell between the eye and a camera-relative point beyond the aerial-perspective volume:
+/// rgb transmittance (.t) and in-scatter in cd/m^2 before the exposure (.s). Within the volume's range it returns
+/// what applyAtmosphere's volume gives (no change there).
+fn farAtmosphere(posRelCam: vec3f, bodyIndex: u32) -> FarAtmosphere   // struct FarAtmosphere { t: vec3f, s: vec3f }
+```
+
+- THE TRANSMITTANCE is exact from the body's transmittance table for every point OUTSIDE the shell (every ring point):
+  the eye's ray enters the shell, passes the limb and leaves it, and the table's (r, mu) at the entry gives the whole
+  traversal; a ray that meets the deck first never reaches the ring. For a point inside the shell, the ratio of the two
+  table values (eye to space over point to space) on the same ray, as Bruneton's.
+- THE IN-SCATTER is the open part, and it is the atmosphere feature's to say: the table that has it for a camera
+  OUTSIDE the shell is the shell's own march, not a published table. Either the atmosphere publishes its sky-view (or
+  a shell radiance) table valid for an outside camera along the limb, or the function marches the shell itself (a
+  few dozen steps along the segment, the transmittance table toward the sun and the multiple-scattering term as the
+  atmosphere's march has them).
+- HOW YOU USE IT: the ring is composited BEHIND the haze, so your blend's source is alpha x (T x ring + S) (premultiplied,
+  over a destination that already holds the shell's glow S + T x space): the glow is not darkened where a ring stands,
+  and the ring falls to T of its value across the haze band.
+Not built: the in-scatter needs the atmosphere feature's word (src/render/atmosphere is not the core's), and the round
+went to the display curve and the requests 17 and 15 first. The lead has this section; the next core round takes it.
