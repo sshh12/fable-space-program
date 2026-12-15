@@ -3,6 +3,18 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
+## BUILDER 18 (2026-12-15): REVIEW 2 BY THE LEAD's RULINGS (request netcode-client-17) - RUNNING STATE, read this first; it overrides every section below where they differ
+
+STATE (the newest line is the truth; times `date -u`):
+- 06:48Z AT THE START: HEAD 9ddbbaaa; `git status --short` of src/client, labs/net, tests/net/client, tests/unit/client, this
+  file, src/net, src/core/contracts: EMPTY. Since builder 17's 9979c243, in the package's paths and the wire's: nothing; F22
+  (universe-directory) committed request -49's A (1c3705fe, `ahead` owned) and C (b0f14cee, the bound in cost,
+  `islandWorkPerTick` 69 -> 833 in net.ts); its part B (the rate change's lead, `ClockState.pending` set by the planner) NOT
+  YET. Runners and logs: `out/scratch/netcode-client/b18/` (builder 17's runners write into b17/ with TAG=b18).
+- 06:55Z ITEM 0 QUEUED (`b18/item0.sh 9979c243`, one gated cpu job at a time; all three cpu slots held by others at the
+  launch): `b17/final.sh 9979c243 dock rigdock landings rev rig flights` (logs `b17/<step>-b18-9979c243.log`), then
+  `b17/ticks.sh 9979c243`, then seed 231's probe on each stream (`b18/parts231-*`). Meanwhile: reading for finding 1.
+
 ## BUILDER 17 (2026-12-08): PROTOCOL 11's WIRE HALF - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth):
