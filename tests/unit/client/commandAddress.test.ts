@@ -69,15 +69,16 @@ const UNDOCK: KindCounts = { queued: 500 * SCALE, atOperation: 20 * SCALE, atEnt
  * the assembly whole and hid it.) THE CURE: the word is judged at the settled stamp (`PredictingReplica.ownDropped`): the replay
  * that brings the merge applies it to the assembly, as the server's island did, and the false word is then counted as a
  * difference (below).
- * THE SERVER's WORD (request universe-directory-54): a command taken naming an id the dock or her undock retires (every 5 of her
- * undock: fineControl stamped ..898760; every 3 and 7 of the dock: Bob's rcs stamped ..905177) is told DROPPED by the universe's
- * host ('The craft left its island before the command was applied') while the server's island applies it by her seat; her
- * replica applied it too at the settled stamp, so the session counts it and asks for the island (ruling 3(c)):
- * `ownInputs.differs` and one resync, at most one a flight.
+ * THE SERVER's WORD IS TRUE (request universe-directory-54, RESOLVED by the universe's 80270d6b): until then a command taken
+ * naming an id the dock or her undock retires (every 5 of her undock: fineControl stamped ..898760; every 3 and 7 of the dock:
+ * Bob's rcs stamped ..905177) was told DROPPED by the universe's host while the server's island applied it by her seat, and the
+ * session counted it (`ownInputs.differs`) and asked for the island; the host now keeps such an input under her seat's member.
+ * HELD: no command of hers said dropped, none counted as differing, no island asked for (builder 21's overlay over b8fd821c, the
+ * rig and the harness, both streams: 0 in every flight).
  */
 const OPEN_DOCK_HERE: OpenFinding = OPEN_DOCK;
 const SWITCH_TICKS_OPEN = 0;
-const DROPPED_OPEN = 1;
+const DROPPED_OPEN = 0;
 
 let defs: DefLibrary;
 beforeAll(async () => {
@@ -149,6 +150,7 @@ function holdPilot(world: DockWorld, bot: Bot, ceilings: KindCounts, open: OpenF
   expect(st.reversals, words).toBe(0);
   // (Each island asked for is one the session's own comparison asked: the server's false 'dropped', universe-directory-54.)
   expect(st.ownInputs.differs, words).toBeLessThanOrEqual(DROPPED_OPEN);
+  expect(st.commandsDropped, words).toBeLessThanOrEqual(DROPPED_OPEN);
   expect(st.resyncsAsked, words).toBe(st.ownInputs.differs);
   // (`ownInputs.refusedAtStamp` is not 0 and is not a fault: Bob's station alone has no command authority - no crew, no probe
   // core - and the island refuses each of his presses until the hard dock makes it part of an assembly with Ann's crewed capsule,

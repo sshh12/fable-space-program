@@ -229,8 +229,9 @@ export interface ReplicaStats {
    * input is carried and the word is the only one. `restated`: words that name the rate in force before their tick (a clock
    * anchored again at the rate it ran at: a JUMP of the clock, builder 15) with no rate input carried for their tick - such a
    * word announces no input and changes nothing; one that a carried rate input of its tick contradicts is still `contradicted`.
+   * `entered`: of the `agreed`, those whose input came in the queue of an island sent (`enteredRates`; request netcode-client-19).
    */
-  rateWords: { told: number; agreed: number; unmatched: number; contradicted: number; above: number; restated: number };
+  rateWords: { told: number; agreed: number; unmatched: number; contradicted: number; above: number; restated: number; entered: number };
   /**
    * THE FORESEEN OUTCOME OF THE PILOT'S OWN CRAFT (`PredictingReplica.standsBefore`): steps of the authoritative
    * twin (`looks`), the times the replica stood before a tick for one (`stands`), and how each stand ended: the
@@ -644,7 +645,7 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0, landings: { rails: 0, offCut: 0, left: 0, replays: 0, ringRails: 0, guarded: 0 } }, ticksHeld: 0, inputs: { heard: 0, applied: 0, refused: 0, queued: 0, placedBack: 0, placedShort: 0, refusals: [] }, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, rateWords: { told: 0, agreed: 0, unmatched: 0, contradicted: 0, above: 0, restated: 0 }, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0, ownDiffers: { count: 0, words: [] }, ownDropped: { marked: 0, out: 0, left: 0, gone: 0 }, ownHeldAtEnter: 0 };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0, landings: { rails: 0, offCut: 0, left: 0, replays: 0, ringRails: 0, guarded: 0 } }, ticksHeld: 0, inputs: { heard: 0, applied: 0, refused: 0, queued: 0, placedBack: 0, placedShort: 0, refusals: [] }, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, rateWords: { told: 0, agreed: 0, unmatched: 0, contradicted: 0, above: 0, restated: 0, entered: 0 }, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0, ownDiffers: { count: 0, words: [] }, ownDropped: { marked: 0, out: 0, left: 0, gone: 0 }, ownHeldAtEnter: 0 };
   /** What became of the server's second words on own commands since the last `takeDropped`. */
   private droppedJudged: DroppedJudged[] = [];
   /** The island's input counters of the island objects the replica let go (`islandInputs`). */
@@ -732,6 +733,12 @@ export class PredictingReplica {
   private clockRates: RateRecord[] = [];
   /** The clock's words not yet held against the carried rate input of their tick (`checkRateWords`), and the last word told (`clockRate`). */
   private rateWords: RateRecord[] = [];
+  /**
+   * THE `rate` INPUTS THE ISLAND SENT HELD IN ITS QUEUE (`enter`), by their stamp: carried in its bytes, not by an operation (request
+   * netcode-client-19: a pilot's first change of rate away from the live clock forks her ship onto a clock of her own, and her island
+   * is sent whole with the change's input in its queue). The word of such a tick is held against it as against a carried one.
+   */
+  private readonly enteredRates = new Map<number, number>();
   private readonly lastWord = { word: '', pending: '' };
   /** The ticks of the changes the clock's words announced as pending (`clockWord`): withdrawn when a later word no longer names one. */
   private readonly pendingWords = new Set<number>();
@@ -1099,8 +1106,12 @@ export class PredictingReplica {
         const input = m.tick === w.tick ? this.inputOf.get(m) : undefined;
         if (input && input.kind === 'rate') carried = input.rate;
       }
+      // (Or carried in the bytes of the island sent: its queue held the input at the word's tick, `enteredRates`.)
+      const entered = carried === null && this.enteredRates.has(w.tick);
+      if (entered) carried = this.enteredRates.get(w.tick)!;
       if (carried === w.rate) {
         this.stats.rateWords.agreed++;
+        if (entered) this.stats.rateWords.entered++;
         continue;
       }
       // (A WORD THAT CHANGES NO RATE - the clock anchored again at the rate the island ran at before the word's tick, as at a
@@ -1330,6 +1341,13 @@ export class PredictingReplica {
     this.clockRates = [];
     this.rateWords = [];
     this.pendingWords.clear();
+    this.enteredRates.clear();
+    // (A change of rate the island holds in its queue is its own: where its grid changes, `noteRate`, and what its word is held against.)
+    for (const q of island.queued()) {
+      if (q.kind !== 'rate') continue;
+      this.enteredRates.set(q.tick, q.rate);
+      this.noteRate(q.tick, q.rate);
+    }
     this.offCut = null;
     this.states = [];
     this.told = [];
@@ -1964,7 +1982,22 @@ export class PredictingReplica {
     }
     e.dropped = { reason };
     this.stats.ownDropped.marked++;
+    // (Where the island's stream has already ended for her before the stamp, the word is the only one: taken out now, `takeOut`.)
+    if (this.island && this.streamEndedBy(e.late ?? e.stamp)) this.takeOut(e, true);
     return true;
+  }
+
+  /**
+   * A marked command taken out (`judgeDropped`): a replay without it from the first state that holds it. `ended`: the island's
+   * stream ended for her before its stamp (`left`), else this island did not apply it either (`out`).
+   */
+  private takeOut(e: OwnEntry, ended: boolean): void {
+    const executed = e.ok === true;
+    this.own = this.own.filter((x) => x !== e);
+    this.mark(heldFrom(e), 'refused');
+    if (ended) this.stats.ownDropped.left++;
+    else this.stats.ownDropped.out++;
+    this.droppedJudged.push({ id: e.id, end: ended ? 'left' : 'out', executed });
   }
 
   /** What became of the marked commands since the last call (`DroppedJudged`), in the order they were judged. */
@@ -1988,23 +2021,26 @@ export class PredictingReplica {
    *   (`ReplicaStats.ownDiffers`), the island ASKED FOR (`needsResync`: the server's island is the truth), and the command kept
    *   where the island put it until the island comes (`differs`).
    * One judgment that takes a command out marks a replay: the next is judged after it (its outcome may be another without it).
+   * AN ENDED STREAM IS JUDGED AT ONCE, whatever is pending: at the word itself where the replica already knows (`ownDropped`), and
+   * here BEFORE THE ADVANCE RUNS ON (`advance` calls this at its start, then the replay its marks ask for, then the run) - in a
+   * cruise one advance runs thousands of ticks, and a take-out judged after it reached behind the ring (the entry at rtt0 on
+   * 4a998369 / c0ff4a8c: "something arrived for tick ..396028, older than the replica's ring", asked at ..398030 at 1,000x).
    */
   private judgeDropped(): void {
     const island = this.island;
     if (!island) return;
     for (const e of [...this.own]) {
-      if (this.dirty !== Infinity) return;
       if (e.dropped === null) continue;
       const at = e.late ?? e.stamp;
-      const ended = this.streamEndedBy(at);
-      if (!ended && !(this.heard >= at && island.tick >= at)) continue;
+      if (this.streamEndedBy(at)) {
+        this.takeOut(e, true);
+        continue;
+      }
+      if (this.dirty !== Infinity) continue;
+      if (!(this.heard >= at && island.tick >= at)) continue;
       const executed = e.ok === true;
-      if (ended || !executed) {
-        this.own = this.own.filter((x) => x !== e);
-        this.mark(heldFrom(e), 'refused');
-        if (ended) this.stats.ownDropped.left++;
-        else this.stats.ownDropped.out++;
-        this.droppedJudged.push({ id: e.id, end: ended ? 'left' : 'out', executed });
+      if (!executed) {
+        this.takeOut(e, false);
         continue;
       }
       const words = `own ${e.input.kind === 'command' ? e.input.command.kind : e.input.kind} stamped ${e.stamp}${e.late !== null ? ` (applied at once at ${e.late})` : ''}: the server says "${e.dropped.reason ?? 'not applied'}", this replica's island applied it (settled: frames heard to ${this.heard})`;
@@ -2154,6 +2190,9 @@ export class PredictingReplica {
     if (!island) return null;
     this.nowMs = nowMs;
     let correction: Correction | null = null;
+    // (The server's word on an own command whose stamp is settled - an ended stream whatever is pending - before the replay, so
+    // that what it takes out is replayed now, before the run goes on: `judgeDropped`.)
+    this.judgeDropped();
     if (this.dirty !== Infinity) {
       const causes = [...this.causes];
       const wreck = this.wreck;
@@ -2332,8 +2371,9 @@ export class PredictingReplica {
       }
     }
     // The clock's rate the session heard from this tick (`clockRate`, a prediction): not where the log holds the server's own
-    // `rate` input, carried (applied above, in its place among the operations).
-    if (!this.ops.some((m) => m.tick === tick && this.inputOf.get(m)?.kind === 'rate')) for (const r of this.clockRates) if (r.tick === tick && r.tick > this.enteredTick && island.rate !== r.rate) island.applyInput({ kind: 'rate', rate: r.rate, tick, accountId: '', seq: 0 });
+    // `rate` input, carried (applied above, in its place among the operations), nor where the island sent holds it in its queue
+    // (`enteredRates`: the queue applies it at the head of the advance from here, as the server's did).
+    if (!this.ops.some((m) => m.tick === tick && this.inputOf.get(m)?.kind === 'rate') && !this.enteredRates.has(tick)) for (const r of this.clockRates) if (r.tick === tick && r.tick > this.enteredTick && island.rate !== r.rate) island.applyInput({ kind: 'rate', rate: r.rate, tick, accountId: '', seq: 0 });
     // The pilot's own, by the route the server took and in the order it took them (the order they were given in):
     // applied at once where it was late, queued for its stamp otherwise.
     for (const e of this.own) {
@@ -2628,6 +2668,7 @@ export class PredictingReplica {
     if (this.rates.length > 1 && this.rates[1]!.tick <= horizon) this.rates = this.rates.filter((r, i) => r.tick > horizon || this.rates[i + 1] === undefined || this.rates[i + 1]!.tick > horizon);
     if (this.clockRates.length > 0 && this.clockRates[0]!.tick < horizon) this.clockRates = this.clockRates.filter((r) => r.tick >= horizon);
     for (const t of this.pendingWords) if (t < horizon) this.pendingWords.delete(t);
+    for (const t of this.enteredRates.keys()) if (t < horizon) this.enteredRates.delete(t);
     // (Of the jumps, the last applied at or before the horizon - it may be in force there - and every later one.)
     if (this.jumps.length > 1 && this.jumps[1]!.tick <= horizon) this.jumps = this.jumps.filter((j, i) => j.tick > horizon || this.jumps[i + 1] === undefined || this.jumps[i + 1]!.tick > horizon);
     // (`heldAt` is not let go with the ring: a tick that held operations is marked when the stream comes past it, and one
