@@ -17,6 +17,43 @@ FLIGHT IN THE STACK: its first flight (13:13Z, 29a83fd5) saw NO PENDING WORD - b
 `shedGuests`): the case's scene, not the product's fault; flown again with a ferry each (queued). THE KILL SUITE 0-59 on
 29a83fd5 (holds 5836f1e9): flying. THE LEAD's N2 QUESTION: the next line.**
 
+**THE LEAD's QUESTION ON REVIEW 4's N2 - "CAN THE PRODUCT's SHARD DIE BETWEEN A REPORT THE DIRECTORY HAS ABSORBED AND THAT
+REPORT's JOURNAL WRITE?" - READ FROM THE CODE (builder 20, 13:16Z):**
+- **ONE ISOLATE (the product's default shape): NO, BY THIS ORDER.** (1) The host absorbs an island's report into the
+  directory in the call that stepped it (src/universe/host.ts:3170 `absorb`), and every row of the island's journal goes
+  into THE SAME PENDING BATCH as the directory's own writes, in the order made (host.ts:1851 `u.write({ kind: 'journal' })`).
+  (2) At a control tick at which anything but a stepped island's state was written the host cuts the batch (host.ts:3192
+  `u.flush()`), and the cut first writes the host's own unwritten part - step runs, each island's document with the tick it
+  stands at (src/universe/core.ts:782 `hostWrites.write()`): "a batch is the directory and its islands at one moment".
+  (3) At the pass's end the shard sends one list (server/shard/directory.ts:709-740 `flushOut`): the frames said in the
+  pass, then the batches; the role hands each batch to the single writer (server/roles/game.ts:437-445), which makes
+  batches durable IN ORDER AND WHOLE (server/db/store.ts: a failed transaction changes nothing, its batches kept in
+  order). So a kill leaves a prefix of whole batches. (4) A restore makes the directory and its islands of that prefix,
+  each island replayed through its journal to the tick it stood at in its last batch (host.ts:1013-1017 `stands`, 1244
+  `tail`) - the directory's tick of that batch - before it reports. What the directory absorbed after the last batch dies
+  with the island rows of it. WHAT LEAVES BEFORE THE STORE HOLDS IT, BY DESIGN: the pass's frames (provisional: an input is
+  acknowledged only when its batch is durable, host.ts:989; events are provisional until a `durable` names their tick; at
+  most the batch interval is flown again), and a stepped island's state before its step row (15.3: what is written is
+  the inputs and the events, not the state) - a function of what the store holds, flown again to the same state.
+- **ISLANDS IN A WORKER (`ISLAND_WORKERS=1`, off by default): YES, BY DESIGN, and the design's law is NEITHER of the two
+  the question names but the universe's rule for a host that is gone (src/universe/hostGone.ts, the lead's rule of
+  2026-12-03): the dead host's unbatched writes are taken out of the pending batch (core.ts:766 `withdraw`), its islands
+  fenced and held, the store read only once it holds every batch the directory handed it (server/shard/host.ts:283-316,
+  server/shard/directory.ts:545 `storeHoldsAll`), the islands restored from it in a new worker, and THE DIRECTORY FOLLOWS
+  THE RESTORED ISLAND BACK (hostGone.ts step 5: `setBack`, the one place a head decreases; rows born after the batch
+  rolled back, told `rolledBack`; a removed member entered again). The directory's decisions meanwhile were made from
+  reports the store had not been given, and they are taken back. Review 4's hand-made state - a store a pass behind a
+  directory that was never told its host is gone (no withdraw, no fence, no follow-back) - is not one the product makes
+  (server/shard/split.ts `workerGone` tells the universe first, every time). So: NOT A FINDING, NO REQUEST FILED.
+- **THE CASE: tests/unit/server/killAnyBatch.test.ts (29a83fd5, opt-in `KILL_ANY_BATCH=1`): ONE ISOLATE, the store cut at
+  EVERY batch from five before a flight's first birth (Ann's ferry staging) - every state a kill at any point of a pass
+  leaves - a shard made from each, Ann resumed, flown two seconds:** on the working tree 42 kills, 0 thrown, 0 births
+  refused, 0 restored inexactly, 0 island members without a row; ITS RUN ON ITS COMMIT's EXPORT: queued (b20/chain3.sh).
+  NOT A WRECK (two seeded stacks never met; a stack entered at the host by value passed through Ann's ferry with no
+  contact - not traced, a question for the island's owner). THE WORKER SHAPE IN A WRECK IS NOT FLOWN BY ME (a worker's host
+  cannot be given a scene by value): tests/unit/server/split.test.ts kills a worker with a pass under way in an ascent,
+  and the universe's restore lane kills shared hosts in process.
+
 **BUILDER 20's STATE LINE, 12:42Z. ITEM 1's LINES BEFORE ANY CHANGE, each against builder 19's: THE UNIT SUITE (boundaries,
 tests/unit/server, tests/unit/net) ON 0f7237d8's EXPORT: 389 tests, 384 passed, 3 red, 2 skipped (builder 19: 380, 375, 3
 red, 2) - the same three: headSnapshot and transport's stand-alone proxy (THE EXPORT's OWN: the case took its tree's root
