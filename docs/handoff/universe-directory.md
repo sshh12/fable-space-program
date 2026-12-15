@@ -20,6 +20,25 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F26 (2026-12-15): INDEPENDENT REVIEW 3 (docs/qa/v2/universe-directory.review-3.md, NOT READY, thirteen findings) BY THE LEAD's RULINGS, REQUEST -55. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 16:56Z, THE FIRST CODE COMMIT IS BEING MADE READY (NOTHING OF CODE COMMITTED YET).** In the working tree (src/universe,
+  tests/universe), each with its law of -55, its case and its twin switch: F13 (a) (tests/universe/mutation.test.ts scans server/,
+  deploy/, bots/, tools/), F1 (`U6.readFirst`, `U8.padRejoin`, `U8.sameTick`, `U8.ownRejoin`), F2 (`limits.slowFree`, `limits.climb`;
+  the session layers' half is REQUEST server-persistence-27, written), F3 (`terrain.ownGround`), F4 (`seat.queuedTravels`; the
+  fuzzers' pilot invariant restated), F5 (a) (`U6.idleLinked`) and (c) (`U8b.ownerFirst`, `U8b.aheadTold`), F6 (a)-(d)
+  (`U18.forkKeeps`, `U18.splitOwn`, `U18.whyTold`, `merge.oneClock`), F7 (`hold.aboard`), F9 (`hostGone.everyGone`,
+  `hostGone.inputsTold`), F10 (`U11.noticeIsland`). THE RED BEFORE THE CURE, on 2c2cef30 with the new case files alone (job R1,
+  f26/R1-files.log; P1-red-files.log): every case red - F1 pad "expected { ok: true, rate: 1, ... } to deeply equal" (clockId c5 for
+  live), F1 rejoin "expected null to match object { kind: 'rejoin', toClockId: 'live' }", F1 same tick "expected { ok: false, ... }",
+  F2 "keys of the ladder refused: expected [ ...(6) ] to deeply equal []", F3 "the clocks of two pilots nowhere near the part:
+  expected [ 'c5', 'c6' ] to deeply equal [ 'live', 'live' ]", F4 "passes at which the island and the directory gave two answers:
+  expected [ ...(2) ]", F7 "the reservation of Bob's ship while he holds in it: expected { ok: true }". The first full run on the
+  cure (P1, 3 min) had 4 red, all mended in the tree since (a transient climb record a restored directory lacked - now stored; F3's
+  hold in `step`/`advanceTo`/`land` too; two cases of rules-u6-u11 restated to F1 and F7). RUNNING: `pre.sh P2` (red of F5, F6, F9,
+  F10 on 2c2cef30; then typecheck, boundaries, the new cases, the whole of tests/universe on HEAD + the tree's files).
+  A RULE SLIP AND A MACHINE EVENT: the disk was full (213 MB free on C:, a write of mine failed ENOSPC); I removed the 86 snapshot
+  trees of my lane's scratch (out/scratch/universe-directory/f16 to f26, tree-*; F16's to F24's and three of mine), each's
+  junctions removed AS LINKS first and none left within six levels before the delete; data/ and node_modules checked intact after;
+  19.2 GB free then (under the 25 GB of rule 13d: what fills the disk is not my lane's).
 - **2026-12-15 16:29Z, BEGUN (HEAD 0cf8f223; src/universe, tests/universe and my documents clean against HEAD; no commit in src/universe,
   tests/universe or src/sim since F25's 80270d6b, so 80270d6b's proofs hold for today's code). THE LIST (request -55's order): F1, F2;
   F4 with -51's two paths, F7; F3; F5; F6 (a)-(d); F9; F10; F11; F8; F12's probe (a table, not built); F13 (a) with the first code
