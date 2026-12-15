@@ -10,12 +10,23 @@ state now: the rule of a replica, the remaining messages, the pressure rule's no
 pass on a grid, the rules fields; and what is NOT done: 0.F), and 3D (SECTION 0.00, which is the state now:
 the four adversarial cases written whole, the fuzzer's lane on real islands with the overlap invariant, the
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
-fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F21, FOLLOW NEWEST FIRST: SECTION F21 IS THE STATE NOW, F20's,
-F19's, F18's, F17's and F16's under it hold what F21 did not touch (F15 was
+fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F22, FOLLOW NEWEST FIRST: SECTION F22 IS THE STATE NOW, F21's,
+F20's, F19's, F18's, F17's and F16's under it hold what F22 did not touch (F15 was
 cut off at its start by the account's spend limit and left nothing); section 0.00000000000000000 (F14) holds the state
 it builds on; section 0.000000000000000 (F12) holds THE TRANSPORT CONTRACT of the directory seam for the server's
 builder (F13's and F14's sections say what they add to it); THE DIRECTORY SEAM after F8's section is the answer to
 the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
+
+## F22 (2026-12-15): PROTOCOL 11's UNIVERSE HALF (REQUEST -49: C THE BOUND IN COST, A `ahead`, B THE RATE CHANGE's LEAD), SEED 1696, REQUEST -45. A RUNNING STATE: READ THIS FIRST
+
+**STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- AT THE START (2026-12-15 05:56Z, HEAD 05906362): src/universe, tests/universe and src/core/contracts clean against HEAD;
+  protocol 11's two lines in src/universe (messages.ts `ahead`, clock.ts `pending: null`) are committed in 9979c243 (the
+  client's builder 17). Scratch: out/scratch/universe-directory/f22/ (gate.mjs copied from f21/). THE LEAD's LIST, IN ORDER:
+  1 request -49 C (`workOf` by the six weights, the default `islandWorkPerTick` 69 -> 833 in the same commit, -44's cases, the
+  review's probe before | after); 2 -49 A (`ahead`); 3 -49 B (the planner's lead on a shared host); 4 seed 1696's trace; 5
+  request -45 (a pad held before the seat, way (a)); 6 the restore lane with shared hosts 501-1,000 and the p-host probe.
+  NOTHING OF IT IS BUILT YET.
 
 ## F21 (2026-12-08): A HAND-OVER CANNOT BE TOLD; THE ISLAND GATE WITH SHARED HOSTS; THE DAY'S REQUESTS. A RUNNING STATE: READ THIS FIRST
 
