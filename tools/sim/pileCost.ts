@@ -190,7 +190,8 @@ if (process.env.PILE_SCENES === 'ident') {
  * island's work a tick by the counts the island reports (src/universe/host.ts `workOf`, request universe-directory-44); this
  * flies its scenes and the lead's - the review's lattice of 8, 10, 20, 30, 60, 100 and 200 launched craft 8 m apart (the
  * universe's F20 probe made them so), one to four ferries docking at one station, two ferries colliding at 150 m/s (30 s), a
- * bump at 3 m/s, a lander from 30 m to rest, the wreck of tens of outcomes coming to rest, free flight - and gives per scene the
+ * bump at 3 m/s, a lander from 30 m to rest, a craft at rest on its pad in its clamps (the universe's F23, by the lead's leave),
+ * the wreck of tens of outcomes coming to rest, free flight - and gives per scene the
  * counts a step and the wall time a step (the mean of the middle 80 % of the steps by time), then ONE SET OF NON-NEGATIVE
  * WEIGHTS of the terms `PILE_TERMS` names (default `step,free,pair,pieceMeasures,contactPoints`: a constant a step and the
  * counters of `IslandCounters` and `PairWorkCounters`) fitted by least squares RELATIVE to each scene's cost to the scenes
@@ -283,6 +284,21 @@ if (process.env.PILE_SCENES === 'work') {
     v.v = v3.cross(s.system.spin('moon'), v.r);
     island.add(v, { pilot: PILOT, attended: true });
     measure('a lander on the Moon from 30 m to rest, 15 s', island, 1800, () => {}, 100);
+  }
+  {
+    // A CRAFT AT REST ON ITS PAD IN ITS CLAMPS (the universe's F23, by the lead's leave of 2026-12-15 in request lead-26, answer
+    // 3: this one scene): the island of a session of the launch scenario `lunar-direct` (its craft seated on its pad, held by
+    // its clamps, nothing pressed), taken as its bytes as tests/unit/docking/grindingPair.test.ts takes it, stepped 10 s.
+    const { createLocalSession } = await import('../../src/session');
+    const { decodeIsland } = await import('../../src/sim/island');
+    const { flatTerrain } = await import('../../tests/unit/session/fixtures');
+    const sim = createLocalSession(s.defs, 'lunar-direct', { terrain: flatTerrain(s.defs) });
+    await sim.ready;
+    const bytes = sim.island.encode();
+    sim.dispose();
+    const island = decodeIsland(s.deps, bytes);
+    if (!island.members.some((m) => m.vessel.hold === 'clamps')) throw new Error('pileCost: the pad scene holds no craft in its clamps');
+    measure('a craft at rest on its pad in its clamps, 10 s', island, 1300, () => {}, 100);
   }
   {
     const sc = wreckOfTens(s, shedPieces(s));
