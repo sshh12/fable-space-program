@@ -20,6 +20,15 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F24 (2026-12-15): REQUEST -51 (ONE ANSWER TO "WHERE IS BOB"), THE WORK BOUND's WEIGHTS BY THE LEAD's SECOND ANSWER IN lead-26 (WHEN `heldSteps` IS COMMITTED), REQUEST -45 WAY (a), C5's RESULTS. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 12:35Z: ITEM 2's FITS FLOWN AGAIN FROM THE FIRST. A FAULT OF MY SNAPSHOT: f24/fit-tree-9175e4e4's `data` was a
+  junction to the WORKING TREE's data/ (as F23's gate.mjs snapshots make it), so a fit read other builders' unsaved definitions:
+  fit-2 died at its load on another builder's half-written data/defs/render/jupiter.deck.json (f24/fit-2-treedefs-crashed.log),
+  and fit-1 (12:05Z; kept as f24/fit-1-treedefs.log: plain fit step 7.43 / free 1.28 / pair 19.1 / piece measure 3.97, free
+  flight 0.65 of its cost) read the tree's defs. The snapshot now holds 9175e4e4's own data/defs and data/staged, with junctions
+  only for tiles, sky, cache, packs, baselines. RUNNING, one after another (`bash out/scratch/universe-directory/f24/next.sh`,
+  f24/next.log): fit-1..3 (gpu-quiet), then D3 on 9c586d49, then E1 (tests/universe on 4ec96ff7). THE GATE's LINE of fit-1's
+  first start, quoted: "heavy: gpu-quiet STARTS BESIDE cpu[2] (held for more than 45 min: taken as hung), the machine's load
+  16.3 % over the last polls - NOT CALM after 2 min at the head of the line (the load is not the gate's jobs)".**
 - **2026-12-15 12:15Z, THE LEAD's SECOND MESSAGE: REQUEST -53 (contact's, follow-out.test.ts:150) RESTATED IN 4ec96ff7 to the
   law AN OUTCOME IS TOLD AT THE TICK IT HAPPENS (its sentence in the case's name). WHAT IT DEPENDED ON: the one operation of the
   island on the control tick after her craft's destroy was the outcome of the other craft in that step (beta's, of the family
