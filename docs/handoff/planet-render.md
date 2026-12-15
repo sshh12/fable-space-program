@@ -103,12 +103,23 @@
   contrast at the resolved scale (measured once by the worker: an r8 map at half the map's resolution) times `gain`.
   Each octave's coordinates are displaced by the coarser ones; the noise is sampled at (cos lat cos lon, cos lat sin lon,
   G(lat)) with G stretched where the zonal wind shears (features up to five times longer east-west on the jets' flanks,
-  round at the poles); the four coarsest octaves also displace the map's own lookup by up to `warp` of their scale. The
+  round at the poles); the four coarsest octaves also displace the map's own lookup by up to `warp` of their scale, and
+  two octaves above the first (four and twice its scale) only displace it (by half `warp`), the second of them also
+  raising and lowering the finer octaves' amplitude between 0.3 and 1.7 (weather in patches); the first three octaves'
+  own strokes come in over three octaves (the map's edges, not a grain, at its own scales). The
   two flow phases are each detailed and blended keeping the variance. Each channel is scaled by exp(e_c D), e_c from the
   map's own darkest over brightest zonal row (a darker stroke takes the belts' colour). The detail multiplies the
   albedo after round 2's ceiling and within 1. Uploads: the noise (1 MB, in z slices) and the contrast map (Jupiter 2 MB)
   under the frame's byte budget, before the map; the deck shows its mean colour until all are whole. A/B:
   `createGiantsFeature({ deckDetail: false })`, the lab's `detail=0`.
+- **Run and verify (round 3):** `npx vitest run tests/unit/giants`; the acceptance spec
+  `R3_TAG=<name> node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/giants/acceptance.spec.ts --project=functional [-g "F1 |F2 "]`
+  (pictures and measures.json in out/screens/planet-render/r3/<name>/; the sheets: `python -I
+  out/scratch/planet-render/r3/sheets.py <name> [<before name>]`); the cost pair `node tools/dev/heavy.mjs
+  --class=gpu-quiet -- npx playwright test tests/browser/giants/detail.perf.spec.ts --project=perf`; the giants' true
+  colour `node tools/bodies/giant-colours.mjs`.
+- **The rings' hint to the meter** (rings.ts `ringsHint`, called from the feature's `prepare`): a 32 x 18 grid of view
+  rays against the ring plane, the shader's own law at each hit, `coreOf(ctx).addLitHint(mean luminance, share)`.
 - **Item 3, the rings' sunlit face** (rings.ts `ringColours`; data `photometry` in render/saturn.rings.json, checked in
   data.ts): the strip's colour is replaced at load by the ring's I/F where opaque per texel, calibrated per region so
   that the rings' own law gives Salo & French 2010's I/F at phase 6 deg over their samples (C, B, A; the Cassini division
