@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (universe F25: b3f3032c, `UniverseHost.dropQueued` and the case tests/universe/seat-address.test.ts with its twin; proven on 80270d6b's export, which holds it: tests/universe 960 passed, 0 red (out/scratch/universe-directory/f25/G2-u-summary.log), the golden flight 38 of 39 at d534fd6218d2189d, the gate with shared hosts 1-1,000 0 failed. The client's lines on it are builder 21's to fly)
 From: netcode-client builder 20 (2026-12-15), on ruling 3(c) of request netcode-client-17 and the island's law of request
 contact-docking-23 (contact's 0b2e11a2)
 Owner path: src/universe/host.ts (`UniverseHost.dropQueued`, its callers `renamed`, `toItsRow`, the `removed` effect, `moveOut`,

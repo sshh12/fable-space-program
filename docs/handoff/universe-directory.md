@@ -20,6 +20,21 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F25 (2026-12-15): THE WORK BOUND's FLOWN LINES (lead-26, the lead's first answer 5: (a), (b), (c)), REVIEW 4's N2 (THE FOLLOW-BACK IN A WRECK AFTER A HOST DIES BETWEEN BATCHES), REQUEST -54, REQUEST -51 WAY (b). A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 15:50Z, THE ROUND's STATE. THE CODE IS 80270d6b, EVERY LINE PROVEN ON ITS EXPORT (`chain.sh G2 80270d6b`, class cpu,
+  one job at a time, f25/G2-*): tests/universe 960 passed, 3 skipped, 0 red; the golden flight 38 of 39, d534fd6218d2189d at
+  596,915 steps; THE ISLAND GATE WITH SHARED HOSTS AND DIRECTORIES 1-1,000: 0 FAILED (U5 pairs 139); THE RESTORE LANE WITH
+  SHARED HOSTS 501-750 (1,503 kills and restores) AND 751-1,000 (1,499): 0 DIFFER; REVIEW 4's p-host ON IT (f25/p-host.out.txt,
+  100-ms passes): one collision behind in 0 of 900 passes, seven 0 of 120, FIFTEEN 3 of 120 (20 ticks short at the end; review 4
+  had 0 under the pile term's 0); THE REVIEWER's KILLS WITHOUT THE FLUSH (f25/q-kill.test.ts): ON f82c6ce7's EXPORT the review's
+  figures exactly (6 craft: 7 threw, 149 births refused, 1 at odds; 10 craft: 5 threw, 43 refused; q-kill.f82-plain.out.txt),
+  ON 80270d6b's 0 births refused, 0 at odds, no throw of the universe (3 of the harness's own, a kill before any batch;
+  q-kill.G2-law.out.txt; 290 kills). b3f3032c alone: 2 red (line below). REQUESTS RESOLVED: lead-26 (for the universe; the
+  named scenes are the lead's decision), -54. OPEN AND MINE: -51 way (b) (two paths read, not flown, not built: the dated
+  section of -51). WRITTEN FOR OTHERS: server-persistence-26 (the capacity sentence). THE NEXT JOBS, IN ORDER: (1) the lead's
+  decision on the named scenes (the fifteen collisions at 833; the one, seven, fifteen and the bump at 208); (2) -51 way (b):
+  fly the two paths (an assembly of her own docked by another's in the gap; a queued seat whose vessel leaves its island in the
+  gap), then the host's word of a seat refused at its stamp and the directory's undo; (3) the client's builder 21 flies -54's
+  lines (commandAddress "through her own undock") on 80270d6b or later.**
 - **2026-12-15 15:04Z: THE CODE IS NOW 80270d6b (b3f3032c + two cures). b3f3032c ITSELF IS NOT 0 RED ON ITS EXPORT: tests/universe
   958 passed, 2 red (f25/G1-u-summary.log, 14:57-15:01Z) - step-bound's 200 craft (a window of passes 131,453 units against
   130,746 allowed: the refill kept up to the island's last step's cost, and the lent step on top of it made two) and rate-lead's
