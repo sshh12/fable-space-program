@@ -1,34 +1,47 @@
 /**
- * THE DECK CLOSE UP IS WEATHER, NOT GRAIN (planet-render round 4; the lead's request planet-render-2, ruling 2). What
- * the deck shader does below the map's resolution, and the pure pieces it is made of:
+ * THE DECK CLOSE UP IS WEATHER, NOT GRAIN (planet-render round 4; the lead's request planet-render-2, ruling 2), AND THE
+ * WEATHER BEGINS WHERE THE MAP ENDS (round 5; request planet-render-3, ruling A). What the deck shader does below the
+ * map's resolution, and the pure pieces it is made of:
  *
- *   1. THE DETAIL MOVES THE LOOKUP AND ADDS NO COLOUR: a pixel shows the deck's albedo map at a DISPLACED latitude and
- *      longitude - the planet's own colours stirred, belt stuff drawn into zones and zone stuff into belts.
- *   2. THE DISPLACEMENT IS A FLOW: each octave the CURL of a noise potential, D = (dPsi/dn, -dPsi/de) on the sphere
- *      (east, north in metres), which has no divergence (it swirls, it does not pile up). The potential is
- *      Psi_k = a_k A(lat) psi(q_k), psi one small tiling noise volume (WEATHER_SIZE^3) that holds psi and its gradient
- *      (`potentialVolume`: one fetch an octave, the curl from the stored gradient), q_k the deck's point in cells of the
- *      octave's scale s_k (the latitude stretched where the wind shears, as round 3's detail: detail.ts stretchTable);
- *      a_k makes the octave's displacement `share` x s_k x A where A = 1, so that the far view is the near view's mean
- *      and nothing appears at a distance: each octave is always there, faded out only as it passes from eight pixels to four (at two to four pixels the
- *      displaced map read as a scaly texture over the whole disc: round 4's first pictures).
- *      Octaves from `largestKm` down by halves; each octave read where the coarser ones have moved the point (the
- *      cascade that folds the colours into eddies and filaments).
- *   3. IT IS STRONGEST WHERE THE PLANET SHEARS: A(lat) = calm + (1 - calm) |du/dlat| / max |du/dlat| (`shearProfile`,
- *      from the zonal wind the flow already reads; smoothed over a few degrees); A is inside the potential, so the field
- *      keeps no divergence where A changes.
- *   4. VORTICES ARE THINGS (`vortexSet`): named ones where the map holds them (the Great Red Spot, the white ovals) and a
- *      sparse seeded set per band; each a rotation of the lookup about its centre that winds the colours around it into
- *      a spiral (rigid per ring of its ellipse: no area changes), its core drawn from the band's lightest or reddest
- *      row (the map's own colours); they ride in the map's coordinates, so they drift with the zonal flow.
- *   5. IT MOVES AS WEATHER: the potential rides with the flow's two phases (flow.ts) - each phase restart, whose weight is
- *      0, brings the next realisation of the noise - so the weather turns over once a flow period, and nothing boils.
- *   6. THE COST IS DESIGNED IN: one 32^3 rgba8 volume (128 KB: it stays in cache), one fetch an octave, the octaves
- *      shared by the two phases (taken at the phases' weighted mean shift), the map read once per phase.
+ *   1. THE DETAIL MOVES THE LOOKUP AND ADDS NO COLOUR OF ITS OWN: a pixel shows the deck's albedo map at a DISPLACED
+ *      latitude and longitude.
+ *   2. WHAT THE MAP RESOLVES, THE WEATHER DOES NOT REARRANGE (ruling A). The coarsest octave's wavelength is at most four
+ *      of the map's texels (the displacement's power peaks at WEATHER_WAVELENGTH_CELLS cells of an octave: the feature
+ *      refuses a `largestKm` whose wavelength is over four texels), and THE DISPLACEMENT NEVER FOLDS: at every octave
+ *      the largest singular value of the displacement's gradient (metres per metre on the deck) stays under one half, so
+ *      two points of the map never trade places (the unit case holds it over the volume and each giant's tables; scales
+ *      are what a folded lookup looks like - round 4's share of 0.9 had a gradient of 9 at the noise's peaks). From any
+ *      distance where the map's texel is under a pixel the disc is the map (every octave is then under four pixels and
+ *      faded out). The only motions of resolved features are the zonal flow's (flow.ts) and the named vortices' turn.
+ *   3. THE DISPLACEMENT IS A FLOW: each octave the CURL of a noise potential, D = (dPsi/dn, -dPsi/de) on the sphere (east,
+ *      north in metres), no divergence. Psi_k = a_k (A / S)(lat) psi(q_k), psi one small tiling noise volume
+ *      (WEATHER_SIZE^3, psi and its gradient: one fetch an octave), q_k the deck's point in cells of the octave's scale
+ *      s_k with the latitude stretched by S (detail.ts stretchTable), each octave read where WEATHER_STIR times the
+ *      coarser ones' displacement carried the point; the MAP is moved by the coarsest octave alone. THE FETCH IS SMOOTH (ruling C): the fraction of the lattice coordinate is warped by the quintic
+ *      6t^5 - 15t^4 + 10t^3 before the filtered fetch, so the interpolation has no kink at a lattice plane (no
+ *      straight-sided contour at any distance).
+ *   4. IT IS DRAWN OUT ALONG THE JETS: an octave's cells are S times longer east-west than north-south, S = 1 + |du/dy| x
+ *      turnoverHours - the length to which the local shear draws a feature out over the time the octave's noise lives
+ *      (`weatherTables`; 1 where the wind's table is flat; about 2.3 on Jupiter's strongest flank). The amplitude is
+ *      divided by S, so that the north-south displacement (which would fold an east-west edge) falls as the cell
+ *      lengthens while the east-west one keeps the strength A.
+ *   5. IT IS STRONGEST WHERE THE PLANET SHEARS AND LEAST AT THE JETS: A = calm + (1 - calm) (|du/dy| / max)^SHEAR_POWER
+ *      from the wind table smoothed over WIND_SMOOTH_DEG (its extrema are its jets: |du/dy| is nil there), on rows every
+ *      WEATHER_LAT_STEP_DEG (Jupiter's jets lie two to five degrees apart). The edges of belts are jets: the weather is
+ *      least on them.
+ *   6. VORTICES ARE THINGS: the NAMED ones of the data turn what the map shows inside them about their own centre, by an
+ *      angle that returns - each flow phase turns the interior by turn x (shift / period) (flow.ts: the two phases are
+ *      blended with weights nil where one restarts), so the Great Red Spot stays the map's oval and its interior turns.
+ *   7. IT MOVES AS WEATHER: each octave's noise is moved through whole periods of the volume (finer faster).
+ *   8. THE RELIEF: the same octaves carry a height relief x (A / S) x s_k x psi; its slope tilts the deck's normal
+ *      (its north-south slope keeps the strength A, as the east-west displacement does). ITS COLOUR (ruling D): the
+ *      octaves' psi x A, summed, moves the albedo along the map's own local light-dark axis (RELIEF_COLOUR).
  * Pure float64, unit-tested (tests/unit/giants/weather.test.ts): the shader's twin is `weatherDisplacement`.
  */
 import type { DeckRenderDef } from '@/core/contracts/defs';
-import { prng } from './detail';
+import type { ZonalWindTable } from './data';
+import { stretchTable, prng } from './detail';
+import { planetographicDeg, windAt } from './flow';
 
 /** Edge of the potential volume (texels); it tiles. */
 export const WEATHER_SIZE = 32;
@@ -40,9 +53,58 @@ export const WEATHER_MAX_OCTAVES = 11;
 export const WEATHER_TANGENT_RMS = Math.SQRT2;
 /** Stored values: 0.5 + v / WEATHER_RANGE in 8 bits, v clamped to +-WEATHER_RANGE / 2. */
 export const WEATHER_RANGE = 8;
+/**
+ * The wavelength (cells of an octave) at which the displacement's power peaks: 1.6 measured on the volume's curl with the
+ * quintic fetch (power spectrum along lines; its power-weighted mean wavelength 1.55). Ruling A's "wavelength" of an
+ * octave is this times its scale.
+ */
+export const WEATHER_WAVELENGTH_CELLS = 1.6;
+/** Rows of the weather's tables: planetocentric latitudes -90 .. 90 deg every WEATHER_LAT_STEP_DEG. */
+export const WEATHER_LAT_STEP_DEG = 0.25;
+export const WEATHER_LAT_ROWS = 180 / WEATHER_LAT_STEP_DEG + 1;
+/** The wind table is smoothed over this (deg, a Gaussian's sigma) before its shear is taken: the tables are read to about a degree. */
+export const WIND_SMOOTH_DEG = 1;
+/**
+ * The strength's power on the shear x (over the planet's largest): A = calm + (1 - calm) x^SHEAR_POWER. 0.5 lifts the
+ * weak flanks between two jets (Jupiter's weakest, about 48 N, has 0.075 of the planet's largest shear: 0.35 + 0.65 x
+ * 0.27 = 0.53 against 0.35) and keeps the strength smooth by latitude: a steeper rise from the jets makes the gradient
+ * of the displacement's strength term spike (measured: 38 to 141 per unit share where 17 to 24).
+ */
+export const SHEAR_POWER = 0.5;
+
+/**
+ * THE RELIEF's COLOUR (ruling D of planet-render-3): the albedo moves along the map's local light-dark axis (photometry.ts
+ * axisOfBlocks: one local standard deviation of the luminance) by relief x RELIEF_COLOUR x the colour's height, at most
+ * one axis either way. The colour's height is the sum of the octaves' psi x A, each faded as its octave: every scale
+ * carries the same share (the relief's height in units of each octave's own), so the fine contrast it makes is the
+ * same from 3,000 km to 300 km and nothing appears at a distance. 20 with Jupiter's relief 0.04: a shift of 0.8 local
+ * standard deviations per unit of height (the height's RMS about 1.5 with six octaves drawn); 5 left the deck with the
+ * sun overhead at 0.6 % of fine contrast where 1.5 is asked (the tree's pages, 15:5xZ).
+ */
+export const RELIEF_COLOUR = 20;
+/**
+ * The relief (its slope and its colour's height) takes an octave in as it passes from sixteen pixels to eight - an octave
+ * later than the displacement (eight to four): octaves of four to eight pixels drew the relief as a grain at 7,150 and
+ * 3,000 km (the tree's pages, 15:5xZ), where the folds of the coarser ones are the fluid.
+ */
+export const reliefFade = (scale: number, footprint: number): number => Math.min(1, Math.max(0, Math.log2(scale / footprint) - 3));
+
+/**
+ * THE STIR OF THE RELIEF (round 5): each octave is read where WEATHER_STIR times the coarser octaves' displacement has
+ * carried the point - round 4's strength (30 x 0.015 = 0.45 of a scale) - so the relief's height, its shading and its
+ * colour, is folded into filaments and eddies (a fluid: out/scratch/planet-render/r5/probe-relief.ts drew the same
+ * octaves carried once and thirty times: plain noise against marbling). The MAP's lookup is moved by the coarsest
+ * octave's displacement alone, read where nothing has carried it: that one never folds (the unit case), and the finer
+ * octaves - a percent and a half of scales under the map's texel - would move it by nothing to see. So no point of the
+ * map trades places; the folds are the relief's own pattern.
+ */
+export const WEATHER_STIR = 30;
 
 /** The fixed rotation between octaves (orthonormal; the shader's WEATHER_TURN), so that no octave's lattice lines up with another's. */
 export const WEATHER_TURN: readonly number[] = [0.0, 0.8, 0.6, -0.8, 0.36, -0.48, -0.6, -0.48, 0.64];
+
+/** The quintic 6t^5 - 15t^4 + 10t^3: the fetch's warp of a lattice fraction (C2 at the lattice planes). */
+export const quintic = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
 
 /**
  * The potential volume: tileable 3D gradient noise psi (WEATHER_CELLS cells over WEATHER_SIZE texels) and its gradient
@@ -68,7 +130,6 @@ export function potentialVolume(seed: number): Uint8Array {
     const i = (wrap(iz) * C + wrap(iy)) * C + wrap(ix);
     return grad[i * 3]! * fx + grad[i * 3 + 1]! * fy + grad[i * 3 + 2]! * fz;
   };
-  const fade = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
   const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
   const noise = (px: number, py: number, pz: number): number => {
     const ix = Math.floor(px);
@@ -77,9 +138,9 @@ export function potentialVolume(seed: number): Uint8Array {
     const fx = px - ix;
     const fy = py - iy;
     const fz = pz - iz;
-    const u = fade(fx);
-    const v = fade(fy);
-    const w = fade(fz);
+    const u = quintic(fx);
+    const v = quintic(fy);
+    const w = quintic(fz);
     return lerp(
       lerp(lerp(g(ix, iy, iz, fx, fy, fz), g(ix + 1, iy, iz, fx - 1, fy, fz), u), lerp(g(ix, iy + 1, iz, fx, fy - 1, fz), g(ix + 1, iy + 1, iz, fx - 1, fy - 1, fz), u), v),
       lerp(lerp(g(ix, iy, iz + 1, fx, fy, fz - 1), g(ix + 1, iy, iz + 1, fx - 1, fy, fz - 1), u), lerp(g(ix, iy + 1, iz + 1, fx, fy - 1, fz - 1), g(ix + 1, iy + 1, iz + 1, fx - 1, fy - 1, fz - 1), u), v),
@@ -122,59 +183,112 @@ export function potentialVolume(seed: number): Uint8Array {
   return out;
 }
 
+/** The meridian's arc per radian of planetocentric latitude (m) on the spheroid a, c. */
+function meridianArc(phi: number, a: number, c: number): number {
+  const cc = Math.cos(phi);
+  const ss = Math.sin(phi);
+  const q = c * c * cc * cc + a * a * ss * ss;
+  const r = (a * c) / Math.sqrt(q);
+  const dr = (-(a * c) * (a * a - c * c) * ss * cc) / q ** 1.5;
+  return Math.hypot(r, dr);
+}
+
 /**
- * The weather's strength by latitude, at the rows of the flow's table (planetocentric -90 .. 90 every `stepDeg`):
- * A = calm + (1 - calm) x |du/dlat| / max |du/dlat| (u = omega rho / R up to a constant: the flow's angular rates
- * `rates` times cos(lat)), smoothed over +-`smoothDeg`, and its slope dA/dlat (per radian) between the rows.
+ * The zonal wind's shear |du/dy| (1/s) at the weather's rows (planetocentric -90 .. 90 every WEATHER_LAT_STEP_DEG): the
+ * table read in its own latitude (planetographic or planetocentric: flow.ts), smoothed by a Gaussian of WIND_SMOOTH_DEG,
+ * differentiated along the meridian of the spheroid a, c, each row the least within half a row of it. Nil at the wind's
+ * extrema - its jets - and on the row nearest each.
  */
-export function shearProfile(rates: Float64Array, stepDeg: number, calm: number, smoothDeg = 3): { amplitude: Float64Array; slope: Float64Array } {
-  const n = rates.length;
+export function windShear(table: ZonalWindTable, a: number, c: number): Float64Array {
+  // On a grid ten times finer than the rows; each row then holds the least shear within half a row of it, so that the
+  // row nearest a jet (which falls between rows) holds the jet's nil.
+  const sub = 10;
+  const n = (WEATHER_LAT_ROWS - 1) * sub + 1;
+  const step = WEATHER_LAT_STEP_DEG / sub;
   const d = Math.PI / 180;
-  const u = Array.from(rates, (w, i) => w * Math.cos((-90 + i * stepDeg) * d));
-  const shear = new Float64Array(n);
+  const u = new Float64Array(n);
   for (let i = 0; i < n; i++) {
-    const a = u[Math.max(0, i - 1)]!;
-    const b = u[Math.min(n - 1, i + 1)]!;
-    shear[i] = Math.abs(b - a) / ((Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * stepDeg * d);
+    const latC = -90 + i * step;
+    u[i] = windAt(table, table.latitude === 'planetographic' ? planetographicDeg(latC, a, c) : latC);
   }
-  const k = Math.max(0, Math.round(smoothDeg / stepDeg));
+  const k = Math.ceil((3 * WIND_SMOOTH_DEG) / step);
+  const kernel = Array.from({ length: 2 * k + 1 }, (_, j) => Math.exp(-0.5 * (((j - k) * step) / WIND_SMOOTH_DEG) ** 2));
   const smooth = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     let s = 0;
-    let c = 0;
-    for (let j = Math.max(0, i - k); j <= Math.min(n - 1, i + k); j++) {
-      s += shear[j]!;
-      c++;
+    let w = 0;
+    for (let j = -k; j <= k; j++) {
+      const x = i + j;
+      if (x < 0 || x >= n) continue;
+      s += kernel[j + k]! * u[x]!;
+      w += kernel[j + k]!;
     }
-    smooth[i] = s / c;
+    smooth[i] = s / w;
   }
+  const fine = new Float64Array(n);
+  for (let i = 1; i + 1 < n; i++) fine[i] = Math.abs(smooth[i + 1]! - smooth[i - 1]!) / (2 * step * d * meridianArc((-90 + i * step) * d, a, c));
+  const shear = new Float64Array(WEATHER_LAT_ROWS);
+  for (let r = 1; r + 1 < WEATHER_LAT_ROWS; r++) {
+    let least = Infinity;
+    for (let j = r * sub - sub / 2; j <= r * sub + sub / 2; j++) least = Math.min(least, fine[j]!);
+    shear[r] = least;
+  }
+  return shear;
+}
+
+export interface WeatherTables {
+  /** The strength A by row (calm .. 1). */
+  strength: Float64Array;
+  /** The cells' aspect S by row (>= 1): east-west over north-south. */
+  aspect: Float64Array;
+  /** The stretched latitude G by row (detail.ts stretchTable), the shader's `stretch`. */
+  stretch: Float64Array;
+  /** A / S by row: the amplitude inside the potential, the shader's `shear`. */
+  amplitude: Float64Array;
+}
+
+/**
+ * THE WEATHER's TABLES at its rows from the wind's shear (`windShear`, 1/s): A = calm + (1 - calm) (shear /
+ * max)^SHEAR_POWER, S = 1 + shear x turnover (s), G = the latitude stretched by S, and A / S (the potential's factor).
+ */
+export function weatherTables(shear: Float64Array, calm: number, turnoverS: number): WeatherTables {
   let max = 0;
-  for (const v of smooth) max = Math.max(max, v);
-  const amplitude = Float64Array.from(smooth, (v) => calm + (1 - calm) * (max > 0 ? v / max : 0));
-  const slope = new Float64Array(n);
-  for (let i = 0; i + 1 < n; i++) slope[i] = (amplitude[i + 1]! - amplitude[i]!) / (stepDeg * d);
-  slope[n - 1] = slope[n - 2]!;
-  return { amplitude, slope };
+  for (const v of shear) max = Math.max(max, v);
+  const strength = Float64Array.from(shear, (v) => calm + (1 - calm) * (max > 0 ? (v / max) ** SHEAR_POWER : 0));
+  const aspect = Float64Array.from(shear, (v) => 1 + v * turnoverS);
+  return { strength, aspect, stretch: stretchTable(aspect, WEATHER_LAT_STEP_DEG), amplitude: Float64Array.from(strength, (v, i) => v / aspect[i]!) };
 }
 
-/** A table by latitude (rows -90 .. 90 every `stepDeg`) at lat (rad): the value, linear between rows, and the row's slope. */
+/**
+ * A table by latitude (rows -90 .. 90 every `stepDeg`) at lat (rad): the value, a Catmull-Rom spline through the rows (C1:
+ * its slope has no step at a row, so the displacement built on it has no tear along a parallel), and its slope (per rad).
+ */
 export function tableAt(table: Float64Array, stepDeg: number, latRad: number): { value: number; slope: number } {
-  const x = Math.min(Math.max((latRad * 180) / Math.PI + 90, 0) / stepDeg, table.length - 1);
-  const i = Math.min(Math.floor(x), table.length - 2);
+  const n = table.length;
+  const x = Math.min(Math.max((latRad * 180) / Math.PI + 90, 0) / stepDeg, n - 1);
+  const i = Math.min(Math.floor(x), n - 2);
   const f = x - i;
-  const a = table[i]!;
-  const b = table[i + 1]!;
-  return { value: a + (b - a) * f, slope: (b - a) / ((stepDeg * Math.PI) / 180) };
+  const p0 = table[Math.max(i - 1, 0)]!;
+  const p1 = table[i]!;
+  const p2 = table[i + 1]!;
+  const p3 = table[Math.min(i + 2, n - 1)]!;
+  const c1 = p2 - p0;
+  const c2 = 2 * p0 - 5 * p1 + 4 * p2 - p3;
+  const c3 = 3 * (p1 - p2) + p3 - p0;
+  return { value: p1 + 0.5 * f * (c1 + f * (c2 + f * c3)), slope: (0.5 * c1 + f * (c2 + 1.5 * f * c3)) / ((stepDeg * Math.PI) / 180) };
 }
 
-/** Trilinear sample of the potential volume (repeating), as the GPU's filtering sampler reads it: [psi, dx, dy, dz]. */
+/**
+ * Sample of the potential volume (repeating) as the shader reads it: the lattice fraction warped by the quintic, then the
+ * GPU's trilinear filtering of [psi, dx, dy, dz].
+ */
 export function samplePotential(volume: Uint8Array, q: readonly [number, number, number]): [number, number, number, number] {
   const N = WEATHER_SIZE;
   // q in cells; texel centres at (i + 0.5) / (N / C) cells.
   const per = N / WEATHER_CELLS;
   const t = q.map((v) => v * per - 0.5);
   const i0 = t.map(Math.floor);
-  const f = t.map((v, k) => v - i0[k]!);
+  const f = t.map((v, k) => quintic(v - i0[k]!));
   const out: [number, number, number, number] = [0, 0, 0, 0];
   for (let dz = 0; dz < 2; dz++) {
     for (let dy = 0; dy < 2; dy++) {
@@ -194,13 +308,13 @@ export function samplePotential(volume: Uint8Array, q: readonly [number, number,
 /** The most vortices a deck draws (the shader's uniform array). */
 export const MAX_VORTICES = 32;
 
-/** One vortex as the shader takes it: centre (rad, the map's coordinates), semi-axes (m, east and north), winding. */
+/** One vortex as the shader takes it: centre (rad, the map's coordinates), semi-axes (m, east and north), its turn. */
 export interface Vortex {
   lat: number;
   lon: number;
   a: number;
   b: number;
-  /** The lookup's turn at the centre (rad; positive anticlockwise seen from outside, north up), falling off outward. */
+  /** The interior's turn over one flow period (rad; positive anticlockwise seen from outside, north up). */
   turn: number;
   /** The core's lookup latitude (rad) and how much of the core is drawn from it (0: the map's own, a named vortex). */
   coreLat: number;
@@ -210,12 +324,13 @@ export interface Vortex {
 type VortexData = DeckRenderDef['detail']['vortices'];
 
 /**
- * THE VORTICES OF A DECK (ruling 2 point 4): the named ones of the data where the map holds them, then per band of the
- * data `count` procedural ones, seeded (`seed`): longitude uniform, latitude within +-1 degree of the band's, the
- * semi-axis east-west uniform in the band's range and north-south by its aspect; a procedural vortex that would overlap
- * an earlier one (closer than the sum of their east-west semi-axes) is not placed. `coreLatOf(latRad, core)` gives the
- * latitude whose colour the core is drawn from (the band's lightest or reddest zonal row of the deck). At most
- * MAX_VORTICES.
+ * THE VORTICES OF A DECK: the named ones of the data where the map holds them, then per band of the data `count`
+ * procedural ones, seeded (`seed`): longitude uniform, latitude within +-1 degree of the band's, the semi-axis east-west
+ * uniform in the band's range and north-south by its aspect; a procedural vortex that would overlap an earlier one
+ * (closer than the sum of their east-west semi-axes) is not placed. `coreLatOf(latRad, core)` gives the latitude whose
+ * colour a seeded core is drawn from (the band's lightest or reddest zonal row of the deck). At most MAX_VORTICES. (Round
+ * 5, ruling A: a seeded vortex of the size the map resolves would rearrange what it resolves - the giants' data hold no
+ * bands now.)
  */
 export function vortexSet(data: VortexData, seed: number, radius: number, coreLatOf: (latRad: number, core: 'light' | 'red') => number): Vortex[] {
   const d = Math.PI / 180;
@@ -244,13 +359,21 @@ export function vortexSet(data: VortexData, seed: number, radius: number, coreLa
   return out;
 }
 
+/** The share of a vortex's turn at r (its semi-axes): the whole inside 0.7, nil at its edge (smoothstep down from 0.7 to 1). */
+export const vortexProfile = (r: number): number => {
+  const x = Math.min(Math.max((r - 0.7) / 0.3, 0), 1);
+  return 1 - x * x * (3 - 2 * x);
+};
+
 /**
- * THE SHADER's TWIN (deckVortices): the lookup (lat, lon; rad) after the vortices: within two semi-axes of a centre the
- * offset from it, in units of the semi-axes, turned by -turn x exp(-1.5 r^2) (the colour at a point came from where
- * the vortex had not yet turned it: rigid on each ellipse, no area changes); in the core (r under 0.45) the latitude
- * drawn toward the core's by coreWeight x (1 - smoothstep(0.15, 0.45, r)).
+ * THE SHADER's TWIN (deckVortices): the lookup (lat, lon; rad) of one flow phase after the vortices. `phase` is the
+ * phase's place in its period less a half (shift / period, -0.5 .. 0.5): inside a vortex's ellipse the offset from its
+ * centre, in units of the semi-axes, turned by -turn x phase x vortexProfile(r) (the colour at a point came from where
+ * the vortex had not yet turned it: rigid on each ellipse, no area changes, the oval itself unmoved); the angle returns
+ * with the phase. In a seeded core (r under 0.45) the latitude drawn toward the core's by coreWeight x
+ * (1 - smoothstep(0.15, 0.45, r)).
  */
-export function vortexLookup(vortices: readonly Vortex[], radius: number, lat: number, lon: number): { lat: number; lon: number } {
+export function vortexLookup(vortices: readonly Vortex[], radius: number, lat: number, lon: number, phase: number): { lat: number; lon: number } {
   let la = lat;
   let lo = lon;
   for (const v of vortices) {
@@ -258,13 +381,13 @@ export function vortexLookup(vortices: readonly Vortex[], radius: number, lat: n
     const u = (dl * radius * Math.cos(v.lat)) / v.a;
     const w = ((la - v.lat) * radius) / v.b;
     const r2 = u * u + w * w;
-    if (r2 >= 4) continue;
-    const t = -v.turn * Math.exp(-1.5 * r2);
+    if (r2 >= 1) continue;
+    const r = Math.sqrt(r2);
+    const t = -v.turn * phase * vortexProfile(r);
     const c = Math.cos(t);
     const s = Math.sin(t);
     const u2 = c * u - s * w;
     const w2 = s * u + c * w;
-    const r = Math.sqrt(r2);
     const x = Math.min(Math.max((r - 0.15) / 0.3, 0), 1);
     const core = v.coreWeight * (1 - x * x * (3 - 2 * x));
     la = v.lat + (w2 * v.b) / radius;
@@ -277,8 +400,7 @@ export function vortexLookup(vortices: readonly Vortex[], radius: number, lat: n
 /**
  * THE SHADER's TWIN (deckVortexCalm): how much of the weather the vortices leave at (lat, lon) in the map's coordinates -
  * 1 outside every vortex, smoothstep(0.6, 1.6, r) inside one (r in its semi-axes): a vortex is a coherent thing and the
- * turbulence goes round it. (The weather's displacement is multiplied by it: its divergence is then no longer nil
- * within 1.6 semi-axes of a vortex, where the vortex's own rotation, which keeps areas, takes over.)
+ * turbulence goes round it.
  */
 export function vortexCalm(vortices: readonly Vortex[], radius: number, lat: number, lon: number): number {
   let keep = 1;
@@ -295,64 +417,92 @@ export function vortexCalm(vortices: readonly Vortex[], radius: number, lat: num
 export interface WeatherParams {
   /** Mean radius of the deck (m): east-north metres to angles. */
   radius: number;
-  /** The coarsest octave's scale (m) and each octave's displacement as a share of its scale where A = 1. */
+  /** The coarsest octave's scale (m) and each octave's displacement as a share of its scale where A / S = 1. */
   largest: number;
   share: number;
-  /** The relief: an octave's height is relief x A x its scale x psi (its slope tilts the deck's normal). */
+  /** The relief: an octave's height is relief x (A / S) x its scale x psi (its slope tilts the deck's normal). */
   relief: number;
   /** The noise's offset of this body and phase cycle (cells). */
   offset: [number, number, number];
-  /** The stretched latitude G (detail.ts stretchTable), the strength A (shearProfile), their rows' step (deg). */
+  /** The stretched latitude G and the potential's factor A / S (`weatherTables`) at the weather's rows. */
   stretch: Float64Array;
   amplitude: Float64Array;
-  stepDeg: number;
+}
+
+/** The octaves' lattice turn of octave k (WEATHER_TURN^k, row-major). */
+export function octaveTurn(k: number): number[] {
+  const mul = (a: readonly number[], b: readonly number[]): number[] => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => a[r * 3]! * b[c]! + a[r * 3 + 1]! * b[3 + c]! + a[r * 3 + 2]! * b[6 + c]!));
+  let M: number[] = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  for (let i = 0; i < k; i++) M = mul(WEATHER_TURN, M);
+  return M;
 }
 
 /**
- * THE SHADER's TWIN (deckWeather): the displacement (east, north; m) of the lookup at the deck's point (lat, lon; rad)
- * for a pixel footprint (m), the octaves cascaded; with `octaves` the field of each octave at the point it was read
- * at (for the tests: each is a curl).
+ * One octave's field at the deck's point (la, lo; rad) where it is read: its displacement (east, north; m) and its
+ * height's slope (east, north), with `fade` (0..1). M = octaveTurn(k), s = its scale (m). The tables are read once, at
+ * the pixel's own latitude `lat0` (the octaves' points lie within a few km of it: the shader reads them once a pixel),
+ * the stretched latitude carried from there along its slope.
  */
-export function weatherDisplacement(volume: Uint8Array, p: WeatherParams, lat: number, lon: number, footprint: number): { east: number; north: number; slopeE: number; slopeN: number; octaves: { lat: number; lon: number; east: number; north: number; fade: number; scale: number }[] } {
+export function octaveField(volume: Uint8Array, p: WeatherParams, M: readonly number[], s: number, la: number, lo: number, fade: number, lat0 = la, rfade = fade): { east: number; north: number; slopeE: number; slopeN: number; height: number } {
+  const g = tableAt(p.stretch, WEATHER_LAT_STEP_DEG, lat0);
+  const a = tableAt(p.amplitude, WEATHER_LAT_STEP_DEG, lat0);
+  const cl = Math.cos(la);
+  const sl = Math.sin(la);
+  const pm = [cl * Math.cos(lo), cl * Math.sin(lo), g.value + g.slope * (la - lat0)].map((v) => (v * p.radius) / s);
+  const qv = [0, 1, 2].map((r) => M[r * 3]! * pm[0]! + M[r * 3 + 1]! * pm[1]! + M[r * 3 + 2]! * pm[2]! + p.offset[r]!) as [number, number, number];
+  const n = samplePotential(volume, qv);
+  // The gradient per metre in the embedding: M^T grad_q / s.
+  const gw = [0, 1, 2].map((c) => (M[c]! * n[1] + M[3 + c]! * n[2] + M[6 + c]! * n[3]) / s);
+  const eHat = [-Math.sin(lo), Math.cos(lo), 0];
+  const nHat = [-sl * Math.cos(lo), -sl * Math.sin(lo), g.slope];
+  const dPsiDe = gw[0]! * eHat[0]! + gw[1]! * eHat[1]!;
+  const dPsiDn = gw[0]! * nHat[0]! + gw[1]! * nHat[1]! + gw[2]! * nHat[2]!;
+  const amp = (fade * p.share * s * s) / WEATHER_TANGENT_RMS;
+  return {
+    east: amp * (a.value * dPsiDn + (n[0] * a.slope) / p.radius),
+    north: -amp * a.value * dPsiDe,
+    // THE RELIEF: the octave's height relief x (A / S) x s x psi; its slope east and north (faded by `rfade`, reliefFade).
+    slopeE: rfade * p.relief * a.value * s * dPsiDe,
+    slopeN: rfade * p.relief * a.value * s * dPsiDn,
+    // ...and the colour's height: psi x A (A = (A / S) x S, S = G' / cos lat), faded as the relief.
+    height: rfade * a.value * Math.max(g.slope / Math.max(Math.cos(lat0), 1e-3), 1) * n[0],
+  };
+}
+
+/**
+ * THE SHADER's TWIN (deckWeather): at the deck's point (lat, lon; rad) for a pixel footprint (m), the octaves cascaded -
+ * each read where WEATHER_STIR times the coarser ones' displacement carried the point - each faded out as it passes from
+ * eight pixels to four: the map's displacement (east, north; m: the coarsest octave's, read at the point itself), the
+ * relief's slope and the colour's height (every octave's); with `octaves` the field of each octave where it was read.
+ */
+export function weatherDisplacement(volume: Uint8Array, p: WeatherParams, lat: number, lon: number, footprint: number): { east: number; north: number; slopeE: number; slopeN: number; height: number; octaves: { lat: number; lon: number; east: number; north: number; fade: number; scale: number }[] } {
   let east = 0;
   let north = 0;
   let slopeE = 0;
   let slopeN = 0;
+  let height = 0;
   let s = p.largest;
   const octaves: { lat: number; lon: number; east: number; north: number; fade: number; scale: number }[] = [];
-  let M: number[] = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  const mul = (a: readonly number[], b: readonly number[]): number[] => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => a[r * 3]! * b[c]! + a[r * 3 + 1]! * b[3 + c]! + a[r * 3 + 2]! * b[6 + c]!));
+  let carriedE = 0;
+  let carriedN = 0;
   for (let k = 0; k < WEATHER_MAX_OCTAVES; k++) {
     const fade = Math.min(1, Math.max(0, Math.log2(s / footprint) - 2));
     if (fade <= 0) break;
-    // The point as the coarser octaves have moved it.
-    const la = lat + north / p.radius;
-    const lo = lon + east / (p.radius * Math.max(Math.cos(lat), 0.05));
-    const g = tableAt(p.stretch, p.stepDeg, la);
-    const a = tableAt(p.amplitude, p.stepDeg, la);
-    const cl = Math.cos(la);
-    const sl = Math.sin(la);
-    const pm = [cl * Math.cos(lo), cl * Math.sin(lo), g.value].map((v) => (v * p.radius) / s);
-    const qv = [0, 1, 2].map((r) => M[r * 3]! * pm[0]! + M[r * 3 + 1]! * pm[1]! + M[r * 3 + 2]! * pm[2]! + p.offset[r]!) as [number, number, number];
-    const n = samplePotential(volume, qv);
-    // The gradient per metre in the embedding: M^T grad_q / s.
-    const gw = [0, 1, 2].map((c) => (M[c]! * n[1] + M[3 + c]! * n[2] + M[6 + c]! * n[3]) / s);
-    const eHat = [-Math.sin(lo), Math.cos(lo), 0];
-    const nHat = [-sl * Math.cos(lo), -sl * Math.sin(lo), g.slope];
-    const dPsiDe = gw[0]! * eHat[0]! + gw[1]! * eHat[1]!;
-    const dPsiDn = gw[0]! * nHat[0]! + gw[1]! * nHat[1]! + gw[2]! * nHat[2]!;
-    const amp = (fade * p.share * s * s) / WEATHER_TANGENT_RMS;
-    const de = amp * (a.value * dPsiDn + (n[0] * a.slope) / p.radius);
-    const dn = -amp * a.value * dPsiDe;
-    // THE RELIEF: the octave's height relief x A x s x psi; its slope (dimensionless) east and north.
-    slopeE += fade * p.relief * a.value * s * dPsiDe;
-    slopeN += fade * p.relief * a.value * s * dPsiDn;
-    octaves.push({ lat: la, lon: lo, east: de, north: dn, fade, scale: s });
-    east += de;
-    north += dn;
-    // (The next octave: the lattice turned; its scale halved, which doubles the point's coordinates in cells.)
-    M = mul(WEATHER_TURN, M);
+    // The point as the coarser octaves' flow, stirred, has carried it.
+    const la = lat + carriedN / p.radius;
+    const lo = lon + carriedE / (p.radius * Math.max(Math.cos(lat), 0.05));
+    const f = octaveField(volume, p, octaveTurn(k), s, la, lo, fade, lat, reliefFade(s, footprint));
+    octaves.push({ lat: la, lon: lo, east: f.east, north: f.north, fade, scale: s });
+    if (k === 0) {
+      east = f.east;
+      north = f.north;
+    }
+    carriedE += WEATHER_STIR * f.east;
+    carriedN += WEATHER_STIR * f.north;
+    slopeE += f.slopeE;
+    slopeN += f.slopeN;
+    height += f.height;
     s *= 0.5;
   }
-  return { east, north, slopeE, slopeN, octaves };
+  return { east, north, slopeE, slopeN, height, octaves };
 }

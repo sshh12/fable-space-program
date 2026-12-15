@@ -3,8 +3,8 @@
  * latitude), and the loader's checks of the deck's weather and photometry and of the rings' photometry.
  */
 import { describe, expect, it } from 'vitest';
-import { stretchTable, DETAIL_SHEAR_STRETCH } from '@/render/giants/detail';
-import { FLOW_LAT_ROWS, FLOW_LAT_STEP_DEG, zonalRates } from '@/render/giants/flow';
+import { stretchTable } from '@/render/giants/detail';
+import { weatherTables, windShear, WEATHER_LAT_ROWS, WEATHER_LAT_STEP_DEG } from '@/render/giants/weather';
 import { giantDataOf } from '@/render/giants/data';
 import type { BodyDef, DefLibrary } from '@/core/contracts/defs';
 import { loadDefs, validateLibrary } from '@/core/defs/loader';
@@ -14,26 +14,28 @@ describe('the stretched latitude', () => {
   // Jupiter's zonal wind table (data/defs/render/jupiter.deck.json): strong shear at the 23.7 N jet.
   const lat = [-90, -72, -65, -61, -57, -53, -48, -45, -41, -37, -34, -31, -27, -24, -20, -17, -12, -7, -3, 0, 3, 7, 12, 17, 21, 23.7, 26, 29, 31, 33, 35, 38, 40, 43, 46, 48, 52, 56, 60, 65, 72, 90];
   const u = [0, 10, 30, 5, 35, -15, 30, -10, 25, -15, 40, -20, 40, 15, -10, -60, 0, 130, 90, 80, 95, 130, 15, -25, 30, 150, -15, 30, 10, -10, 25, -10, 25, -10, 30, 10, 25, 15, 25, 10, 10, 0];
-  const rates = zonalRates({ latitude: 'planetographic', latitudeDeg: lat, eastwardMps: u }, 71492000, 66854000);
-  const G = stretchTable(rates, FLOW_LAT_STEP_DEG);
+  const tables = weatherTables(windShear({ latitude: 'planetographic', latitudeDeg: lat, eastwardMps: u }, 71492000, 66854000), 0.35, 36000);
+  const G = tables.stretch;
   it('is monotonic, 0 at the equator, odd about it', () => {
-    expect(G.length).toBe(FLOW_LAT_ROWS);
-    expect(G[(FLOW_LAT_ROWS - 1) / 2]).toBe(0);
+    expect(G.length).toBe(WEATHER_LAT_ROWS);
+    expect(G[(WEATHER_LAT_ROWS - 1) / 2]).toBe(0);
     for (let i = 1; i < G.length; i++) expect(G[i]!).toBeGreaterThan(G[i - 1]!);
   });
-  it('stretches by at most 1 + DETAIL_SHEAR_STRETCH, and at least 1 (sin(lat) where the wind is even)', () => {
-    const d = (FLOW_LAT_STEP_DEG * Math.PI) / 180;
+  it('stretches by the cells\' aspect: at least 1, at most the table\'s largest', () => {
+    const d = (WEATHER_LAT_STEP_DEG * Math.PI) / 180;
+    const most = Math.max(...tables.aspect);
+    expect(most).toBeGreaterThan(1.5);
     for (let i = 1; i < G.length; i++) {
-      const latMid = ((-90 + (i - 0.5) * FLOW_LAT_STEP_DEG) * Math.PI) / 180;
+      const latMid = ((-90 + (i - 0.5) * WEATHER_LAT_STEP_DEG) * Math.PI) / 180;
       const s = (G[i]! - G[i - 1]!) / (Math.cos(latMid) * d);
       if (Math.cos(latMid) < 0.05) continue;
       expect(s).toBeGreaterThan(0.99);
-      expect(s).toBeLessThan(1 + DETAIL_SHEAR_STRETCH + 0.05);
+      expect(s).toBeLessThan(most + 0.01);
     }
   });
   it('a calm planet is the sphere: G = sin(lat)', () => {
-    const calm = stretchTable(new Float64Array(FLOW_LAT_ROWS), FLOW_LAT_STEP_DEG);
-    for (let i = 0; i < FLOW_LAT_ROWS; i++) expect(calm[i]!).toBeCloseTo(Math.sin(((-90 + i * FLOW_LAT_STEP_DEG) * Math.PI) / 180), 3);
+    const calm = stretchTable(new Float64Array(WEATHER_LAT_ROWS).fill(1), WEATHER_LAT_STEP_DEG);
+    for (let i = 0; i < WEATHER_LAT_ROWS; i++) expect(calm[i]!).toBeCloseTo(Math.sin(((-90 + i * WEATHER_LAT_STEP_DEG) * Math.PI) / 180), 4);
   });
 });
 
@@ -47,7 +49,7 @@ describe('the deck\'s weather and photometry and the rings\' photometry in the d
     const withDetail = (detail: unknown): DefLibrary => ({ ...defs, bodies: { ...defs.bodies, jupiter: { ...jupiter, render: { ...jupiter.render, deck: { ...deck, detail } } } as BodyDef } });
     expect(() => validateLibrary(withDetail(undefined))).toThrow(/bodies\/jupiter\.json.*render\.deck\.detail/);
     expect(() => validateLibrary(withDetail({ ...deck.detail, resolvedKm: 0 }))).toThrow(/resolvedKm/);
-    expect(() => validateLibrary(withDetail({ ...deck.detail, largestKm: 50 }))).toThrow(/largestKm/);
+    expect(() => validateLibrary(withDetail({ ...deck.detail, largestKm: 0 }))).toThrow(/largestKm/);
     expect(() => validateLibrary(withDetail({ ...deck.detail, share: 2.5 }))).toThrow(/share/);
     expect(() => validateLibrary(withDetail({ ...deck.detail, calm: -0.1 }))).toThrow(/calm/);
     expect(() => validateLibrary(withDetail({ ...deck.detail, turnoverHours: 0 }))).toThrow(/turnoverHours/);

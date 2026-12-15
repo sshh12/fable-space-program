@@ -291,11 +291,12 @@ export interface DeckRenderDef {
     /** km, > 0: the finest scale at which the cloud-top map holds the planet's own structure (its source's resolution; the data file cites it). */
     resolvedKm: number;
     /**
-     * THE DECK CLOSE UP IS WEATHER (round 4, the lead's request planet-render-2 ruling 2; src/render/giants/weather.ts):
-     * the lookup displaced by a divergence-free flow of octaves from `largestKm` (km, > resolvedKm) down by halves, each
-     * moving it by `share` (0..2) of its scale where the zonal wind shears hardest and `calm` (0..1) of that where it
-     * shears least; the noise of the coarsest octave renewed every `turnoverHours` (> 0, hours of universe time), finer
-     * ones faster.
+     * THE DECK CLOSE UP IS WEATHER (round 4, the lead's request planet-render-2 ruling 2; src/render/giants/weather.ts),
+     * BEGINNING WHERE THE MAP ENDS (round 5, planet-render-3 ruling A): the lookup displaced by a divergence-free flow of
+     * octaves from `largestKm` (km, > 0; its wavelength at most four of the map's texels, which the giants feature checks)
+     * down by halves, each moving it by `share` (0..2) of its scale where the zonal wind shears hardest and `calm` (0..1)
+     * of that at its jets, never folding; the noise of the coarsest octave renewed every `turnoverHours` (> 0, hours of
+     * universe time), finer ones faster.
      */
     largestKm: number;
     share: number;
@@ -307,7 +308,8 @@ export interface DeckRenderDef {
     seed: number;
     /**
      * Vortices: `named` where the map holds them (centre in the map's planetocentric latitude and longitude, deg;
-     * semi-axes east and north, km; `turns` > 0 anticlockwise seen from outside, north up), and per band of `bands`
+     * semi-axes east and north, km; `turns` the interior's turn over one flow period, an angle that returns with the
+     * flow's phases, > 0 anticlockwise seen from outside, north up), and per band of `bands`
      * `count` seeded ones (semi-axis east-west in `radiusKm`, north-south by `aspect`; the core drawn from the band's
      * lightest or reddest zonal row).
      */

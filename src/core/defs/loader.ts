@@ -412,7 +412,8 @@ function validateDeckAndRings(b: BodyDef): void {
     const d = deck.detail;
     if (!d || typeof d !== 'object') fail('render.deck.detail (the deck\'s weather below its map) is required');
     if (!finite(d.resolvedKm) || d.resolvedKm <= 0) fail('render.deck.detail.resolvedKm must be a positive number (km)');
-    if (!finite(d.largestKm) || d.largestKm <= d.resolvedKm) fail('render.deck.detail.largestKm must be a number of km over resolvedKm');
+    // (Round 5, ruling A of planet-render-3: its wavelength at most four of the map's texels - the giants feature checks that against the map.)
+    if (!finite(d.largestKm) || d.largestKm <= 0) fail('render.deck.detail.largestKm must be a positive number of km');
     if (!finite(d.share) || d.share < 0 || d.share > 2) fail('render.deck.detail.share must lie in [0, 2]');
     if (!finite(d.calm) || d.calm < 0 || d.calm > 1) fail('render.deck.detail.calm must lie in [0, 1]');
     if (!finite(d.turnoverHours) || d.turnoverHours <= 0) fail('render.deck.detail.turnoverHours must be a positive number of hours');

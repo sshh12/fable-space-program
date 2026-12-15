@@ -5,9 +5,6 @@
  * latitude that draws features out east-west where the zonal wind shears. Pure float64, unit-tested.
  */
 
-/** Where the zonal wind shears hardest, features are this many times as long east-west as north-south (1 + this). */
-export const DETAIL_SHEAR_STRETCH = 2;
-
 /** A small deterministic generator (mulberry32). */
 export function prng(seed: number): () => number {
   let a = seed >>> 0;
@@ -21,37 +18,16 @@ export function prng(seed: number): () => number {
 }
 
 /**
- * The stretched latitude coordinate of the weather's noise, at the rows of the flow's table (planetocentric -90 .. 90
- * every `stepDeg`): G(lat) = integral of s(lat) cos(lat) dlat from the equator, s = 1 + DETAIL_SHEAR_STRETCH x
- * |du / dlat| / max |du / dlat| (the zonal wind's shear, u = omega cos(lat) up to the radius, `rates` the flow's
- * angular rates; smoothed over +-`smoothDeg`). With the noise sampled at (cos lat cos lon, cos lat sin lon, G(lat)) a
- * feature is s times shorter north-south than east-west; at the poles the stretched axis is the vertical and features
- * are round. G is monotonic.
+ * The stretched latitude coordinate of the weather's noise, at rows by latitude (planetocentric -90 .. 90 every
+ * `stepDeg`): G(lat) = integral of s(lat) cos(lat) dlat from the equator, s the cells' aspect at the row (weather.ts
+ * weatherTables: 1 + the wind's shear x the noise's lifetime). With the noise sampled at (cos lat cos lon, cos lat sin
+ * lon, G(lat)) a feature is s times shorter north-south than east-west; at the poles the stretched axis is the vertical
+ * and features are round. G is monotonic.
  */
-export function stretchTable(rates: Float64Array, stepDeg: number, smoothDeg = 4): Float64Array {
-  const n = rates.length;
+export function stretchTable(aspect: Float64Array, stepDeg: number): Float64Array {
+  const n = aspect.length;
   const d = Math.PI / 180;
-  const u = Array.from(rates, (w, i) => w * Math.cos((-90 + i * stepDeg) * d));
-  const shear = new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    const a = u[Math.max(0, i - 1)]!;
-    const b = u[Math.min(n - 1, i + 1)]!;
-    shear[i] = Math.abs(b - a) / ((Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * stepDeg * d);
-  }
-  const k = Math.max(0, Math.round(smoothDeg / stepDeg));
-  const smooth = new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    let s = 0;
-    let c = 0;
-    for (let j = Math.max(0, i - k); j <= Math.min(n - 1, i + k); j++) {
-      s += shear[j]!;
-      c++;
-    }
-    smooth[i] = s / c;
-  }
-  let max = 0;
-  for (const v of smooth) max = Math.max(max, v);
-  const s = Array.from(smooth, (v) => 1 + (max > 0 ? (DETAIL_SHEAR_STRETCH * v) / max : 0));
+  const s = aspect;
   const G = new Float64Array(n);
   const mid = (n - 1) / 2;
   // Trapezoids of s(lat) cos(lat) outward from the equator's row.

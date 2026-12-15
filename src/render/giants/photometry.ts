@@ -477,3 +477,64 @@ export function unprintTexel(fit: Pick<Unprint, 'gamma' | 'k' | 'ceiling'>, s: r
   const f = fit.ceiling / m;
   return [a[0] * f, a[1] * f, a[2] * f];
 }
+
+/**
+ * THE MAP's LOCAL LIGHT-DARK AXIS (round 5; the lead's request planet-render-3, ruling D - the relief's colour moves along
+ * it). The deck's albedo is summed in blocks (AXIS_WIDTH across, the map's aspect down); over each block and its eight
+ * neighbours the axis is Cov(albedo, L) / sigma_L per channel (L the luminance): the colour one standard deviation of the
+ * local luminance lighter, less the mean - for a neighbourhood of two colours in equal parts, half their difference, from
+ * the darker toward the lighter. Nil where the map is flat. Its colours are the map's own (no hue of its own).
+ */
+export const AXIS_WIDTH = 512;
+/** Sums a block holds: n, r, g, b, L, rL, gL, bL, LL. */
+export const AXIS_SUMS = 9;
+
+/** The block sums' array for a map of width w and height h (blocks of w / AXIS_WIDTH texels). */
+export function axisBlocks(w: number, h: number): { sums: Float64Array; aw: number; ah: number; block: number } {
+  const aw = Math.min(AXIS_WIDTH, w);
+  const block = w / aw;
+  if (!Number.isInteger(block) || h % block !== 0) throw new Error(`a ${w} x ${h} map does not split into ${aw} blocks across`);
+  const ah = h / block;
+  return { sums: new Float64Array(aw * ah * AXIS_SUMS), aw, ah, block };
+}
+
+/** Add a texel's linear albedo to its block. */
+export function addToBlock(sums: Float64Array, i: number, r: number, g: number, b: number): void {
+  const l = LUMA[0] * r + LUMA[1] * g + LUMA[2] * b;
+  const o = i * AXIS_SUMS;
+  sums[o]! += 1;
+  sums[o + 1]! += r;
+  sums[o + 2]! += g;
+  sums[o + 3]! += b;
+  sums[o + 4]! += l;
+  sums[o + 5]! += r * l;
+  sums[o + 6]! += g * l;
+  sums[o + 7]! += b * l;
+  sums[o + 8]! += l * l;
+}
+
+/** The axis per block (rgba: the axis' three channels, its luminance sigma_L), longitude wrapping, latitude clamped. */
+export function axisOfBlocks(sums: Float64Array, aw: number, ah: number): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(aw * ah * 4);
+  const s = new Float64Array(AXIS_SUMS);
+  for (let y = 0; y < ah; y++) {
+    for (let x = 0; x < aw; x++) {
+      s.fill(0);
+      for (let dy = -1; dy <= 1; dy++) {
+        const yy = Math.min(Math.max(y + dy, 0), ah - 1);
+        for (let dx = -1; dx <= 1; dx++) {
+          const o = (yy * aw + ((x + dx + aw) % aw)) * AXIS_SUMS;
+          for (let k = 0; k < AXIS_SUMS; k++) s[k]! += sums[o + k]!;
+        }
+      }
+      const n = Math.max(s[0]!, 1);
+      const lm = s[4]! / n;
+      const varL = Math.max(s[8]! / n - lm * lm, 0);
+      const sd = Math.sqrt(varL);
+      const o = (y * aw + x) * 4;
+      for (let c = 0; c < 3; c++) out[o + c] = sd > 1e-6 ? (s[5 + c]! / n - (s[1 + c]! / n) * lm) / sd : 0;
+      out[o + 3] = sd;
+    }
+  }
+  return out;
+}

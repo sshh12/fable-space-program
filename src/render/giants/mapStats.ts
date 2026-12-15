@@ -26,6 +26,8 @@ export interface MapStats {
   areaMean: Rgb;
   /** The deck's zonal mean albedo per row (row 0 north; r, g, b): the vortices' cores are drawn from its rows (weather.ts vortexSet). */
   rows: Float32Array<ArrayBuffer>;
+  /** The map's local light-dark axis (photometry.ts axisOfBlocks): rgba per block, width x height blocks, row 0 north. */
+  axis: { width: number; height: number; texels: Float32Array<ArrayBuffer> };
   /** Milliseconds the worker took to measure, fit and write the map. */
   fitMs: number;
 }

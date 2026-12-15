@@ -15,17 +15,19 @@
  * sphere space. Premultiplied over the scene, through applyAtmosphere.
  */
 import { FLOW_LAT_ROWS, FLOW_LAT_STEP_DEG } from './flow';
-import { MAX_VORTICES, WEATHER_CELLS, WEATHER_MAX_OCTAVES, WEATHER_RANGE, WEATHER_TANGENT_RMS, WEATHER_TURN } from './weather';
+import { MAX_VORTICES, RELIEF_COLOUR, WEATHER_STIR, WEATHER_CELLS, WEATHER_LAT_ROWS, WEATHER_LAT_STEP_DEG, WEATHER_MAX_OCTAVES, WEATHER_RANGE, WEATHER_SIZE, WEATHER_TANGENT_RMS, WEATHER_TURN } from './weather';
 
-/** vec4s that hold the flow's angular rates (FLOW_LAT_ROWS floats), and as many the weather's stretched latitude and strength. */
+/** vec4s that hold the flow's angular rates (FLOW_LAT_ROWS floats). */
 export const RATE_VEC4S = Math.ceil(FLOW_LAT_ROWS / 4);
+/** vec4s that hold each of the weather's tables (WEATHER_LAT_ROWS floats: the stretched latitude, the potential's factor). */
+export const WEATHER_VEC4S = Math.ceil(WEATHER_LAT_ROWS / 4);
 
 /** Floats of the deck uniform block, and where its arrays begin. */
 export const DECK_OCTAVES_AT = 56;
 export const DECK_RATES_AT = DECK_OCTAVES_AT + 4 * WEATHER_MAX_OCTAVES;
 export const DECK_STRETCH_AT = DECK_RATES_AT + 4 * RATE_VEC4S;
-export const DECK_SHEAR_AT = DECK_STRETCH_AT + 4 * RATE_VEC4S;
-export const DECK_VORTICES_AT = DECK_SHEAR_AT + 4 * RATE_VEC4S;
+export const DECK_SHEAR_AT = DECK_STRETCH_AT + 4 * WEATHER_VEC4S;
+export const DECK_VORTICES_AT = DECK_SHEAR_AT + 4 * WEATHER_VEC4S;
 export const DECK_UNIFORM_FLOATS = DECK_VORTICES_AT + 8 * MAX_VORTICES;
 
 /** The octaves' turn as WGSL (column-major: column c holds row-major entries c, 3 + c, 6 + c, so that M v is weather.ts's). */
@@ -46,12 +48,12 @@ struct DeckU {
   dm2: vec4f,
   t: vec4f,
   weather: vec4f,  // THE WEATHER (weather.ts): x = the map's lowest mip level (its resolved scale), y = the coarsest octave's scale (m), z = the share, w = 1: drawn (0: the map alone, an A/B switch)
-  weather2: vec4f, // x = the vortices' count, y = the radius the weather's metres are taken on (m), z = the relief (a height of relief x A x scale an octave; 0: none)
+  weather2: vec4f, // x = the vortices' count, y = the radius the weather's metres are taken on (m), z = the relief (a height of relief x A / S x scale an octave; 0: none), w = the flow's period (s)
   octave: array<vec4f, ${WEATHER_MAX_OCTAVES}>,  // xyz = each octave's offset in the potential (cells): the body's, and the turnover's in z
   rates: array<vec4f, ${RATE_VEC4S}>,   // angular rate of the zonal drift (rad/s) at planetocentric latitudes -90 .. 90 every ${FLOW_LAT_STEP_DEG} deg
-  stretch: array<vec4f, ${RATE_VEC4S}>, // the weather's stretched latitude G at the same latitudes (detail.ts stretchTable)
-  shear: array<vec4f, ${RATE_VEC4S}>,   // the weather's strength A at the same latitudes (weather.ts shearProfile)
-  vortices: array<vec4f, ${2 * MAX_VORTICES}>, // per vortex: (lat, lon, a, b) and (turn, the core's latitude, the core's weight, 0) (weather.ts Vortex)
+  stretch: array<vec4f, ${WEATHER_VEC4S}>, // the weather's stretched latitude G at planetocentric latitudes -90 .. 90 every ${WEATHER_LAT_STEP_DEG} deg (weather.ts weatherTables)
+  shear: array<vec4f, ${WEATHER_VEC4S}>,   // the potential's factor A / S at the same latitudes (weather.ts weatherTables)
+  vortices: array<vec4f, ${2 * MAX_VORTICES}>, // per vortex: (lat, lon, a, b) and (its turn over a flow period, the core's latitude, the core's weight, 0) (weather.ts Vortex)
 }
 `;
 
@@ -64,6 +66,7 @@ ${DECK_STRUCT}
 @group(1) @binding(2) var mapSampler: sampler;
 @group(1) @binding(3) var potential: texture_3d<f32>;
 @group(1) @binding(4) var potentialSampler: sampler;
+@group(1) @binding(5) var mapAxis: texture_2d<f32>;
 
 struct VOut {
   @builtin(position) pos: vec4f,
@@ -113,62 +116,97 @@ fn deckRate(lat: f32) -> f32 {
   return mix(a, b, f);
 }
 
-/// A table by latitude (rows -90 .. 90 every ${FLOW_LAT_STEP_DEG} deg; weather.ts tableAt): x = the value, linear between
-/// rows, y = the row's slope (per rad). which: 0 the stretched latitude G, 1 the weather's strength A.
+/// One row of a weather table (clamped to the table). which: 0 the stretched latitude G, 1 the potential's factor A / S.
+fn deckRow(which: u32, row: i32) -> f32 {
+  let i = u32(clamp(row, 0, ${WEATHER_LAT_ROWS - 1}));
+  if (which == 0u) { return deck.stretch[i / 4u][i % 4u]; }
+  return deck.shear[i / 4u][i % 4u];
+}
+
+/// A table of the weather by latitude (rows -90 .. 90 every ${WEATHER_LAT_STEP_DEG} deg; weather.ts tableAt): x = the value,
+/// a Catmull-Rom spline through the rows (C1: no tear along a parallel), y = its slope (per rad).
 fn deckTable(which: u32, lat: f32) -> vec2f {
-  let x = clamp((lat * ${(180 / Math.PI).toFixed(10)} + 90.0) / ${FLOW_LAT_STEP_DEG.toFixed(1)}, 0.0, ${(FLOW_LAT_ROWS - 1).toFixed(1)});
-  let i = min(u32(floor(x)), ${FLOW_LAT_ROWS - 2}u);
+  let x = clamp((lat * ${(180 / Math.PI).toFixed(10)} + 90.0) / ${WEATHER_LAT_STEP_DEG.toFixed(2)}, 0.0, ${(WEATHER_LAT_ROWS - 1).toFixed(1)});
+  let i = min(i32(floor(x)), ${WEATHER_LAT_ROWS - 2});
   let f = x - f32(i);
-  var a: f32;
-  var b: f32;
-  if (which == 0u) {
-    a = deck.stretch[i / 4u][i % 4u];
-    b = deck.stretch[(i + 1u) / 4u][(i + 1u) % 4u];
-  } else {
-    a = deck.shear[i / 4u][i % 4u];
-    b = deck.shear[(i + 1u) / 4u][(i + 1u) % 4u];
-  }
-  return vec2f(mix(a, b, f), (b - a) / ${((FLOW_LAT_STEP_DEG * Math.PI) / 180).toFixed(10)});
+  let p0 = deckRow(which, i - 1);
+  let p1 = deckRow(which, i);
+  let p2 = deckRow(which, i + 1);
+  let p3 = deckRow(which, i + 2);
+  let c1 = p2 - p0;
+  let c2 = 2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3;
+  let c3 = 3.0 * (p1 - p2) + p3 - p0;
+  return vec2f(p1 + 0.5 * f * (c1 + f * (c2 + f * c3)), (0.5 * c1 + f * (c2 + 1.5 * f * c3)) / ${((WEATHER_LAT_STEP_DEG * Math.PI) / 180).toFixed(10)});
 }
 
 /// The octaves' turn (weather.ts WEATHER_TURN), so that no octave's lattice lines up with another's.
 const WEATHER_TURN = ${TURN_WGSL};
 
+/// The potential at q (cells) as weather.ts samplePotential reads it (ruling C of planet-render-3): the lattice fraction
+/// warped by the quintic 6t^5 - 15t^4 + 10t^3 before the filtered fetch, so the interpolation has no kink at a lattice
+/// plane (no straight-sided contour, however near). [psi, d psi / dq] in their stored units.
+fn deckPotential(q: vec3f) -> vec4f {
+  let t = q * ${(WEATHER_SIZE / WEATHER_CELLS).toFixed(1)} - 0.5;
+  let i = floor(t);
+  let f = t - i;
+  let w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  return (textureSampleLevel(potential, potentialSampler, (i + w + 0.5) * ${(1 / WEATHER_SIZE).toFixed(8)}, 0.0) - 0.5) * ${WEATHER_RANGE.toFixed(1)};
+}
+
+struct DeckWeather {
+  d: vec2f,       // the lookup's displacement (east, north; m)
+  slope: vec2f,   // the relief's slope (east, north)
+  height: f32,    // the colour's height: each octave's psi x A, faded (weather.ts weatherDisplacement)
+}
+
 /// THE WEATHER (weather.ts weatherDisplacement, its twin): the displacement of the lookup (east, north; m) at the
-/// deck's point (lat, lon). Each octave is the curl of the potential A psi, read where the coarser octaves have moved
-/// the point; a share of its own scale; faded out as it passes from eight pixels to four.
-fn deckWeather(lat0: f32, lon0: f32, footprint: f32) -> vec4f {
+/// deck's point (lat, lon). Each octave is the curl of the potential (A / S) psi, read where the coarser octaves have
+/// moved the point; a share of its own scale, never folding (weather.ts); faded out as it passes from eight pixels to four.
+fn deckWeather(lat0: f32, lon0: f32, footprint: f32) -> DeckWeather {
   let R = deck.weather2.y;
   var d = vec2f(0.0);
+  var carried = vec2f(0.0);
+  var height = 0.0;
   // THE RELIEF (the lead's word on round 4: the deck has relief): a height of the cloud tops from the same potential,
-  // relief x A x s_k x psi an octave; its slope (east, north) tilts the deck's normal.
+  // relief x (A / S) x s_k x psi an octave; its slope (east, north) tilts the deck's normal.
   var slope = vec2f(0.0);
   var s = deck.weather.y;
   var m = mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);
   let toEast = 1.0 / (R * max(cos(lat0), 0.05));
+  // The tables once, at the pixel's own latitude (the octaves' points lie within a few km of it); the stretched
+  // latitude carried from there along its slope.
+  let g = deckTable(0u, lat0);
+  let a = deckTable(1u, lat0);
+  // The strength A = (A / S) x S, S the cells' aspect (G' = S cos lat).
+  let strength = a.x * max(g.y / max(cos(lat0), 1e-3), 1.0);
   for (var k = 0u; k < ${WEATHER_MAX_OCTAVES}u; k++) {
     let fade = saturate(log2(s / footprint) - 2.0);
     if (fade <= 0.0) { break; }
-    let la = lat0 + d.y / R;
-    let lo = lon0 + d.x * toEast;
-    let g = deckTable(0u, la);
-    let a = deckTable(1u, la);
+    // (Read where the coarser octaves' flow, stirred WEATHER_STIR times, has carried the point: weather.ts.)
+    let la = lat0 + carried.y / R;
+    let lo = lon0 + carried.x * toEast;
     let cl = cos(la);
     let sl = sin(la);
     let co = cos(lo);
     let so = sin(lo);
-    let q = m * (vec3f(cl * co, cl * so, g.x) * (R / s)) + deck.octave[k].xyz;
-    let n = (textureSampleLevel(potential, potentialSampler, q * ${(1 / WEATHER_CELLS).toFixed(6)}, 0.0) - 0.5) * ${WEATHER_RANGE.toFixed(1)};
+    let q = m * (vec3f(cl * co, cl * so, g.x + g.y * (la - lat0)) * (R / s)) + deck.octave[k].xyz;
+    let n = deckPotential(q);
     let gw = (transpose(m) * n.yzw) / s;
     let amp = fade * deck.weather.z * s * s * ${(1 / WEATHER_TANGENT_RMS).toFixed(6)};
     let gE = dot(gw, vec3f(-so, co, 0.0));
     let gN = dot(gw, vec3f(-sl * co, -sl * so, g.y));
-    d += amp * vec2f(a.x * gN + n.x * a.y / R, -a.x * gE);
-    slope += (fade * deck.weather2.z * a.x * s) * vec2f(gE, gN);
+    let dk = amp * vec2f(a.x * gN + n.x * a.y / R, -a.x * gE);
+    // The map's lookup takes the coarsest octave's displacement alone (it never folds); every octave carries the next.
+    if (k == 0u) { d = dk; }
+    carried += ${WEATHER_STIR.toFixed(1)} * dk;
+    // (The relief takes an octave in from sixteen pixels to eight: weather.ts reliefFade.)
+    let rfade = saturate(log2(s / footprint) - 3.0);
+    slope += (rfade * deck.weather2.z * a.x * s) * vec2f(gE, gN);
+    height += rfade * strength * n.x;
     m = WEATHER_TURN * m;
     s *= 0.5;
   }
-  return vec4f(d, slope);
+  return DeckWeather(d, slope, height);
 }
 
 /// How much of the weather a vortex leaves at (lat, lon) in the map's coordinates (weather.ts vortexCalm): 1 outside every
@@ -187,9 +225,10 @@ fn deckVortexCalm(lat: f32, lon: f32) -> f32 {
   return keep;
 }
 
-/// THE VORTICES (weather.ts vortexLookup, its twin): the lookup (lat, lon) wound about each vortex's centre, rigid on
-/// each ellipse, more at the centre; the core drawn toward its latitude.
-fn deckVortices(lat: f32, lon: f32) -> vec2f {
+/// THE VORTICES (weather.ts vortexLookup, its twin): one flow phase's lookup (lat, lon) turned about each vortex's centre
+/// by the vortex's turn x phase (the phase's shift over the period, -0.5 .. 0.5: an angle that returns), rigid on each
+/// ellipse, the whole inside 0.7 of the semi-axes and nothing at the oval's edge; a seeded core drawn toward its latitude.
+fn deckVortices(lat: f32, lon: f32, phase: f32) -> vec2f {
   let R = deck.weather2.y;
   var la = lat;
   var lo = lon;
@@ -202,13 +241,14 @@ fn deckVortices(lat: f32, lon: f32) -> vec2f {
     let u = dl * R * cv / v0.z;
     let w = (la - v0.x) * R / v0.w;
     let r2 = u * u + w * w;
-    if (r2 >= 4.0) { continue; }
-    let t = -v1.x * exp(-1.5 * r2);
+    if (r2 >= 1.0) { continue; }
+    let r = sqrt(r2);
+    let t = -v1.x * phase * (1.0 - smoothstep(0.7, 1.0, r));
     let c = cos(t);
     let sn = sin(t);
     let u2 = c * u - sn * w;
     let w2 = sn * u + c * w;
-    let core = v1.z * (1.0 - smoothstep(0.15, 0.45, sqrt(r2)));
+    let core = v1.z * (1.0 - smoothstep(0.15, 0.45, r));
     la = v0.x + w2 * v0.w / R;
     la += (v1.y - la) * core;
     lo = v0.y + u2 * v0.z / (R * cv);
@@ -216,6 +256,34 @@ fn deckVortices(lat: f32, lon: f32) -> vec2f {
   return vec2f(la, lo);
 }
 
+
+/// The map's colour at uv (ruling C of planet-render-3: the map is never magnified into stripes). Where a texel of the
+/// map's resolved level covers more than four pixels, a cubic B-spline over that level's texels (four bilinear taps: C2,
+/// no texel steps - the map's smoothed local colour), wholly from eight pixels a texel; elsewhere the filtered read.
+fn deckMap(uv: vec2f, lod: f32, texelPx: f32) -> vec3f {
+  let k = smoothstep(4.0, 8.0, texelPx);
+  if (k <= 0.0) { return textureSampleLevel(cloudMap, mapSampler, uv, lod).rgb; }
+  let level = u32(round(deck.weather.x));
+  let lv = f32(level);
+  let size = vec2f(textureDimensions(cloudMap, level));
+  let st = uv * size - 0.5;
+  let i = floor(st);
+  let f = st - i;
+  let f2 = f * f;
+  let f3 = f2 * f;
+  let w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0;
+  let w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+  let w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0;
+  let w3 = f3 / 6.0;
+  let g0 = w0 + w1;
+  let g1 = w2 + w3;
+  let h0 = (i - 0.5 + w1 / g0) / size;
+  let h1 = (i + 1.5 + w3 / g1) / size;
+  let spline = g0.y * (g0.x * textureSampleLevel(cloudMap, mapSampler, h0, lv).rgb + g1.x * textureSampleLevel(cloudMap, mapSampler, vec2f(h1.x, h0.y), lv).rgb)
+             + g1.y * (g0.x * textureSampleLevel(cloudMap, mapSampler, vec2f(h0.x, h1.y), lv).rgb + g1.x * textureSampleLevel(cloudMap, mapSampler, h1, lv).rgb);
+  if (k >= 1.0) { return spline; }
+  return mix(textureSampleLevel(cloudMap, mapSampler, uv, lod).rgb, spline, k);
+}
 
 @fragment fn fs(in: VOut) -> Out {
   let bi = u32(deck.info.x);
@@ -258,27 +326,40 @@ fn deckVortices(lat: f32, lon: f32) -> vec2f {
     // a pixel shows the colour the map holds at the displaced place, and nothing else.
     var dLat = 0.0;
     var dLon = 0.0;
+    var height = 0.0;
     if (deck.weather.w > 0.5) {
       // (Calmed inside the vortices, which ride in the map's coordinates: the phases' blend has no mean shift, flow.ts.)
       let calm = deckVortexCalm(lat, lon);
-      let w = deckWeather(lat, lon, footprint) * calm;
-      dLat = w.y / deck.weather2.y;
-      dLon = w.x / (deck.weather2.y * max(cos(lat), 0.05));
+      let w = deckWeather(lat, lon, footprint);
+      dLat = w.d.y * calm / deck.weather2.y;
+      dLon = w.d.x * calm / (deck.weather2.y * max(cos(lat), 0.05));
+      height = w.height * calm;
       // The relief tilts the normal: east and north on the deck from the spin axis (ROOT axes).
       let east = normalize(cross(z, n) + vec3f(1e-7, 0.0, 0.0));
       let north = cross(n, east);
-      shade = normalize(n - east * w.z - north * w.w);
+      shade = normalize(n - (east * w.slope.x + north * w.slope.y) * calm);
     }
     let la = clamp(lat + dLat, -0.5 * PI, 0.5 * PI);
     var p0 = vec2f(la, lon - omega * deck.flow.z + dLon);
     var p1 = vec2f(la, lon - omega * deck.flow.w + dLon);
     if (deck.weather.w > 0.5) {
-      p0 = deckVortices(p0.x, p0.y);
-      p1 = deckVortices(p1.x, p1.y);
+      // (The named vortices turn with each phase's own shift: the angle returns as the phase does.)
+      p0 = deckVortices(p0.x, p0.y, deck.flow.z / deck.weather2.w);
+      p1 = deckVortices(p1.x, p1.y, deck.flow.w / deck.weather2.w);
     }
-    let c0 = textureSampleLevel(cloudMap, mapSampler, vec2f(p0.y / TWO_PI + 0.5, 0.5 - p0.x / PI), lod).rgb;
-    let c1 = textureSampleLevel(cloudMap, mapSampler, vec2f(p1.y / TWO_PI + 0.5, 0.5 - p1.x / PI), lod).rgb;
+    // The map's texel at its resolved level, in pixels: over four, its smoothed colour (deckMap).
+    let texelPx = TWO_PI * deck.shape.w / deck.info.y * exp2(round(deck.weather.x)) / footprint;
+    let c0 = deckMap(vec2f(p0.y / TWO_PI + 0.5, 0.5 - p0.x / PI), lod, texelPx);
+    let c1 = deckMap(vec2f(p1.y / TWO_PI + 0.5, 0.5 - p1.x / PI), lod, texelPx);
     albedo = mix(c1, c0, deck.flow.y);
+    // THE RELIEF's COLOUR (ruling D of planet-render-3): the height moves the colour between the map's local lighter and
+    // darker - along the map's own local axis (photometry.ts axisOfBlocks), read where the phases' weighted lookup is
+    // (no step: a phase's weight is nil where it restarts), at most one local standard deviation; no hue of its own.
+    if (deck.weather.w > 0.5 && deck.weather2.z > 0.0) {
+      let shift = mix(deck.flow.w, deck.flow.z, deck.flow.y);
+      let axis = textureSampleLevel(mapAxis, mapSampler, vec2f((lon - omega * shift + dLon) / TWO_PI + 0.5, 0.5 - la / PI), 0.0).rgb;
+      albedo = max(albedo + clamp(height * deck.weather2.z * ${RELIEF_COLOUR.toFixed(1)}, -1.0, 1.0) * axis, vec3f(0.0));
+    }
   }
 
   let prev = p + vec3f(dot(deck.dm0.xyz, p), dot(deck.dm1.xyz, p), dot(deck.dm2.xyz, p)) + deck.t.xyz;

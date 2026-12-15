@@ -7,7 +7,7 @@
  * the weather's potential volume, it makes it.
  */
 import type { MapWorkerReply, MapWorkerRequest } from './mapStats';
-import { LUMA, unprintFit, type MapHistograms, type Rgb } from './photometry';
+import { addToBlock, axisBlocks, axisOfBlocks, LUMA, unprintFit, type MapHistograms, type Rgb } from './photometry';
 import { potentialVolume } from './weather';
 
 const scope = self as unknown as { onmessage: ((e: MessageEvent<MapWorkerRequest>) => void) | null; postMessage(m: MapWorkerReply, transfer?: Transferable[]): void };
@@ -117,9 +117,12 @@ scope.onmessage = (e) => {
       const disc = [0, 0, 0];
       const area = [0, 0, 0];
       const rows = new Float64Array(h * 3);
+      // The map's local light-dark axis (photometry.ts axisOfBlocks), from the albedo as written.
+      const blocks = axisBlocks(w, h);
       let wDisc = 0;
       let wArea = 0;
       for (let y = 0; y < h; y++) {
+        const blockRow = Math.floor(y / blocks.block) * blocks.aw;
         const ca = Math.cos(latOf(y));
         const c3 = ca * ca * ca;
         for (let x = 0; x < w; x++) {
@@ -191,12 +194,14 @@ scope.onmessage = (e) => {
           rows[y * 3]! += lr / w;
           rows[y * 3 + 1]! += lg / w;
           rows[y * 3 + 2]! += lb / w;
+          addToBlock(blocks.sums, blockRow + Math.floor(x / blocks.block), lr, lg, lb);
         }
         wDisc += c3 * w;
         wArea += ca * w;
       }
       const deck = await createImageBitmap(image, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
       const deckRows = Float32Array.from(rows);
+      const axis = axisOfBlocks(blocks.sums, blocks.aw, blocks.ah);
       const stats = {
         width: w,
         height: h,
@@ -204,9 +209,10 @@ scope.onmessage = (e) => {
         discMean: [disc[0]! / wDisc, disc[1]! / wDisc, disc[2]! / wDisc] as Rgb,
         areaMean: [area[0]! / wArea, area[1]! / wArea, area[2]! / wArea] as Rgb,
         rows: deckRows,
+        axis: { width: blocks.aw, height: blocks.ah, texels: axis },
         fitMs: performance.now() - t0,
       };
-      scope.postMessage({ id, bitmap: deck, stats }, [deck, deckRows.buffer]);
+      scope.postMessage({ id, bitmap: deck, stats }, [deck, deckRows.buffer, axis.buffer]);
     } catch (err) {
       scope.postMessage({ id, error: err instanceof Error ? err.message : String(err) });
     }
