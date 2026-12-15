@@ -146,7 +146,7 @@ for (const kind of KINDS) {
       300_000,
     );
     rule(
-      ['hostGone.hold', 'hostGone.unbatched', 'hostGone.flyTo', 'hostGone.behind', 'U18.rejoin'],
+      ['hostGone.hold', 'hostGone.unbatched', 'hostGone.flyTo', 'hostGone.behind', 'U18.rejoin', 'hostGone.inputsTold'],
       'KILLED INSIDE A BATCH, A PILOT ABOARD: fenced and held, her clock stands with the held text and nobody else\'s moves; what the dead host wrote after its last batch is in none; the island comes back as that batch left it AND FLIES TO WHERE ITS DEAD HOST LAST REPORTED IT BEFORE IT REPORTS (the lever no batch held is lost with that host; no record goes back), and she is behind by the outage with the rejoin offered, told in words, never forced',
       async () => {
         const f = await flight(kind);
@@ -247,6 +247,8 @@ for (const kind of KINDS) {
         expect(notices).toHaveLength(1);
         const text = (notices[0] as Extract<ServerMessage, { type: 'notice' }>).text;
         expect(text).toMatch(/^Flight restored: the server that flew it failed\. It stood for 5\.0 s, and its last 0\.1 s are flown again\. You are (\d+\.\d) s behind the clock you were on: REJOIN is offered/);
+        // (Review 3, request -55, F9: the notice says that what she did in the lost seconds is gone - her lever of 0.5 was.)
+        expect(text, 'the restore\'s notice says her inputs of the lost interval are gone').toMatch(/What you did in those 0\.1 s is lost with that server: the flight was flown again without it\.$/);
         expect((reported - saved.tick) / TPS).toBeLessThan(0.15);
         expect(Number(/You are (\d+\.\d) s behind/.exec(text)![1])).toBeCloseTo(behind, 1);
         // THE FLIGHT GOES ON under its pilot, at 1x, with the lever the store held (the one no batch held was lost with its host).

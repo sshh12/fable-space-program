@@ -427,6 +427,8 @@ export interface AccountRec {
   timeMessageUpMs: number[];
   /** 26, `limits.replanCpuBudget`: what the account's time requests took of the directory's CPU, each with the up-time it was spent at (one window of them). Transient. */
   cpuSpent: { upMs: number; ms: number }[];
+  /** 26 (review 3, finding 2): the climb of the warp ladder in the present window - its first raise's up-time and the highest rate asked since (`timeRules.timeCharge`); stored with the account, as `timeMessageUpMs` is (a restored directory counts the next raise as the one that never stopped). Absent: none. */
+  timeClimb?: { sinceUpMs: number; top: number };
   lastProposalUpMs: number | null;
   cooldowns: Map<string, number>;
   /** Retention shortened by the pressure rule, s; null = the rules' retention. */

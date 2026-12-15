@@ -8,7 +8,7 @@
  *   3. nothing under src/ can switch a rule off: no source file but the seam itself names `switchRulesOff`,
  *      and the seam's set is not reachable from any exported object.
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as seam from '@/universe/ruleSwitch';
@@ -16,11 +16,13 @@ import { RULE_SWITCHES, ruleOff, switchRulesOff, type RuleSwitch } from '@/unive
 
 const ROOT = join(__dirname, '..', '..');
 
-function files(dir: string, out: string[] = []): string[] {
+/** The source files under `dir` (`skipDeps`: not inside a node_modules directory, nor the directories git ignores beside them). */
+function files(dir: string, out: string[] = [], skipDeps = false): string[] {
   for (const name of readdirSync(dir)) {
+    if (skipDeps && (name === 'node_modules' || name === 'dist' || name === '.git')) continue;
     const path = join(dir, name);
-    if (statSync(path).isDirectory()) files(path, out);
-    else if (/\.(ts|tsx|mts|js|mjs)$/.test(name)) out.push(path);
+    if (statSync(path).isDirectory()) files(path, out, skipDeps);
+    else if (/\.(ts|tsx|mts|cts|js|mjs|cjs)$/.test(name)) out.push(path);
   }
   return out;
 }
@@ -70,6 +72,24 @@ describe('the mutation seam', () => {
     // The reader lives in src/universe alone: a session, a host option or a message cannot carry a switch.
     const outside = files(join(ROOT, 'src')).filter((f) => !f.replace(/\\/g, '/').includes('/src/universe/') && /ruleOff\(/.test(readFileSync(f, 'utf8')));
     expect(outside).toEqual([]);
+  });
+
+  // REVIEW 3, FINDING 13 (a) (request universe-directory-55, F13 (a)): NO SWITCH CAN BE OFF IN THE PRODUCT, and the product is
+  // more than src/: the server, its deployment, the bots and the tools import src/universe too. In none of them may any file
+  // name the seam at all - not its reader, not its writer, not its table (the tests that switch rules off live under tests/).
+  const PRODUCT_DIRS = ['server', 'deploy', 'bots', 'tools'];
+  const namesSeam = (text: string): boolean => /ruleSwitch|switchRulesOff|RULE_SWITCHES|\bruleOff\(|anyRuleOff/.test(text);
+  it('nothing in the server, its deployment, the bots or the tools names the seam (review 3, F13 (a))', () => {
+    // (The scan itself is shown to see what it is for: a line of each form is caught.)
+    expect(["import { switchRulesOff } from '@/universe/ruleSwitch';", 'const off = RULE_SWITCHES;', "if (ruleOff('U3')) x();"].every(namesSeam)).toBe(true);
+    expect(namesSeam("import { Universe } from '@/universe/universe';")).toBe(false);
+    const offenders: string[] = [];
+    for (const dir of PRODUCT_DIRS) {
+      const at = join(ROOT, dir);
+      if (!existsSync(at)) continue;
+      for (const f of files(at, [], true)) if (namesSeam(readFileSync(f, 'utf8'))) offenders.push(f.slice(ROOT.length + 1).replace(/\\/g, '/'));
+    }
+    expect(offenders).toEqual([]);
   });
 
   it('a switch is off only between the call and its restore', () => {

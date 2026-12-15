@@ -24,7 +24,7 @@ import { limit, newClock, reanchor, scheduleTick, upMsAtTick } from './clock';
 import type { UniverseCore } from './core';
 import { isLost, removeVessel } from './expiry';
 import { armFateTimer, repaceFrom } from './fates';
-import { dissolveIsland, handOver, islandInput, joinDistance, openIsland, stamp } from './islands';
+import { dissolveIsland, handOver, islandInput, islandPilots, joinDistance, openIsland, stamp } from './islands';
 import { TPS, byId, ticksOf, type ClockRec, type MemberRec, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
 import { screenAgainstClock, screenClock, screenVessel } from './screening';
@@ -38,6 +38,29 @@ const CLOCK_STOP = timerKind('clockStop', (u, clockId: string) => onClockStop(u,
 const CLOCK_CHANGE = timerKind('clockChange', (u, clockId: string) => onClockChange(u, clockId));
 
 const DEG = Math.PI / 180;
+
+/** Two pilots linked by both their words (a party, 5.5). */
+export const linkedBoth = (u: UniverseCore, a: string, b: string): boolean => u.accountRec(a)?.links.has(b) === true && u.accountRec(b)?.links.has(a) === true;
+
+/**
+ * THOSE A PILOT's ARRIVAL ON A CLOCK CONCERNS (review 3, finding 10; request -55, F10): the members of `clock` whose vessel is
+ * within the join distance of hers at `tick` (the island she arrives beside), and those linked with a pilot aboard her.
+ */
+export function arrivalConcerns(u: UniverseCore, rec: VesselRec, clock: ClockRec, tick: number): string[] {
+  const aboard = u.pilotsAboard(rec.id).map((p) => p.accountId);
+  const out: string[] = [];
+  for (const m of [...clock.members.values()].sort((a, b) => (a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0))) {
+    if (m.vesselId === rec.id) continue;
+    if (ruleOff('U11.noticeIsland') || aboard.some((a) => linkedBoth(u, a, m.accountId))) {
+      out.push(m.accountId);
+      continue;
+    }
+    const other = u.vessels.get(m.vesselId);
+    const sep = other ? u.separation(rec, other, Math.max(tick, other.headTick)) : null;
+    if (sep && sep.distance - rec.radius - other!.radius <= joinDistance(u, sep.closingSpeed)) out.push(m.accountId);
+  }
+  return out;
+}
 
 /** State of a coasting row at `tick` in BCI of its body; null when it is not computed there. */
 export function localState(u: Pick<UniverseCore, 'chainOf'>, rec: VesselRec, tick: number): { bodyId: string; r: { x: number; y: number; z: number }; v: { x: number; y: number; z: number } } | null {
@@ -150,7 +173,7 @@ export function settle(u: UniverseCore, rec: VesselRec, tick: number): void {
   u.setState(rec, tick, s.bodyId, false, s.r, s.v);
 }
 
-interface Situation {
+export interface Situation {
   cap: number;
   limitedBy: TimeLimit | null;
 }
@@ -174,10 +197,14 @@ export function holdsRate(u: UniverseCore, clock: ClockRec, vesselId: string): b
   });
 }
 
-/** What the situation of ONE vessel allows by itself (the cap a pilot's own craft sets, whoever's clock it is on). */
-function ownCap(u: UniverseCore, clock: ClockRec, rec: VesselRec, tick: number): number {
+/** What the situation of ONE vessel allows by itself (the cap a pilot's own craft sets, whoever's clock it is on), and what limits it. */
+export function ownSituation(u: UniverseCore, clock: ClockRec, rec: VesselRec, tick: number): Situation {
   const aboard = u.pilotsAboard(rec.id);
-  return situation(u, { ...clock, kind: 'private', hostAccountId: aboard[0]?.accountId ?? null, behindRate: null, vessels: new Set([rec.id]) }, tick).cap;
+  return situation(u, { ...clock, kind: 'private', hostAccountId: aboard[0]?.accountId ?? null, behindRate: null, vessels: new Set([rec.id]) }, tick);
+}
+
+function ownCap(u: UniverseCore, clock: ClockRec, rec: VesselRec, tick: number): number {
+  return ownSituation(u, clock, rec, tick).cap;
 }
 
 /**
@@ -882,8 +909,28 @@ export function forkVessel(u: UniverseCore, rec: VesselRec, tick: number, rate: 
   if (!leave.ok) return leave;
   const from = rec.clockId !== null ? u.clockOf(rec.clockId) : null;
   const stayed: string[] = [];
-  if (from) for (const m of from.members.values()) if (m.vesselId !== rec.id) stayed.push(m.accountId);
+  if (from) {
+    // A NOTICE GOES TO THOSE IT CONCERNS (review 3, finding 10; request -55, F10; U11: "the other pilots in the island"): the
+    // pilots of the island she leaves, and those linked with her - never every member of the clock (one key of 300 pilots
+    // on the live clock, thousands of km apart, told 299). Switch `U11.noticeIsland`.
+    const island = rec.islandId !== null ? u.islands.get(rec.islandId) : undefined;
+    const near = new Set(island ? islandPilots(u, island) : []);
+    const aboard = new Set(u.pilotsAboard(rec.id).map((p) => p.accountId));
+    for (const m of from.members.values()) {
+      if (m.vesselId === rec.id) continue;
+      if (ruleOff('U11.noticeIsland') || near.has(m.accountId) || [...aboard].some((a) => linkedBoth(u, a, m.accountId))) stayed.push(m.accountId);
+    }
+  }
+  // (BEHIND IS KEPT BY A FORK OFF A CLOCK THAT IS BEHIND - review 3, finding 6 (a); request -55, F6 (a): THE REJOIN KEY FOLLOWS
+  // EVERY PILOT. A guest who asked a rate on the clock her island fell onto forked onto a clock that was not `behind` and had
+  // no `behindOf`: her REJOIN key was gone. Switch `U18.forkKeeps`.)
+  const behindOf = from && from.behind && from.behindOf !== null && !ruleOff('U18.forkKeeps') ? from.behindOf : null;
   const clock = newPrivateClock(u, hostAccountId, tick, rate);
+  if (behindOf !== null) {
+    clock.behind = true;
+    clock.behindOf = behindOf;
+    if (from!.behindWhy !== undefined) clock.behindWhy = from!.behindWhy;
+  }
   clock.requestedRate = rate;
   if (hostAccountId !== null) clock.acceptedBy.add(hostAccountId);
   moveVesselToClock(u, rec, clock, tick, true);

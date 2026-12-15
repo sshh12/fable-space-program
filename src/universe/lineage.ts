@@ -113,7 +113,11 @@ export function dock(u: UniverseCore, baseId: string, otherId: string, at: numbe
   const island = u.islandRec(base.islandId);
   if (!island) return null;
   const tick = at ?? island.tick;
-  const pilots = [...u.pilotsAboard(base.id), ...u.pilotsAboard(other.id)];
+  // (EVERY PILOT ABOARD MOVES WITH THE DOCK, ONE AT HOLD INCLUDED - review 3, finding 7: a held pilot was left in the
+  // tombstone. Only those who fly make the assembly attended. Since F26 no island reserves a held ship, `hold.aboard`, so
+  // none docks: this is the one statement of who is aboard, not a second rule.)
+  const pilots = [...u.pilotsAboard(base.id, true), ...u.pilotsAboard(other.id, true)];
+  const flying = pilots.filter((p) => !p.holding);
   const crafts = [...base.crafts, ...other.crafts.map((c) => ({ ...c, joinedTick: tick }))];
   let keep: VesselRec;
   const gone: VesselRec[] = [];
@@ -136,7 +140,7 @@ export function dock(u: UniverseCore, baseId: string, otherId: string, at: numbe
       return null;
     }
     keep = old && old.status === 'tombstone' ? u.reopen(id, { ...body, tick: Math.max(tick, old.headTick) }) : u.addVessel({ id, ...body });
-    enterIsland(u, island, keep, pilots.length > 0);
+    enterIsland(u, island, keep, flying.length > 0);
     gone.push(base, other);
   }
   u.unindexOwners(keep);
@@ -145,7 +149,7 @@ export function dock(u: UniverseCore, baseId: string, otherId: string, at: numbe
   keep.radius = Math.max(keep.radius, base.radius + other.radius);
   keep.massKg = base.massKg + other.massKg;
   keep.integrated = base.integrated || other.integrated;
-  if (pilots.length > 0) keep.status = 'attended';
+  if (flying.length > 0) keep.status = 'attended';
   u.indexOwners(keep);
   // (5.2: the craft aboard the row changed in place. The clock's limit is a minimum over the same craft as before
   // the dock; which vessel holds it is not the same, and the clock says so when the limit is what holds it.)
@@ -245,7 +249,8 @@ export function undock(u: UniverseCore, assemblyVesselId: string, pieces: readon
       return [];
     }
   }
-  const pilots = u.pilotsAboard(whole.id);
+  // (Every pilot aboard goes with her piece, one at hold included: review 3, finding 7. Only one who flies attends it.)
+  const pilots = u.pilotsAboard(whole.id, true);
   const out: VesselRec[] = [];
   const ids: string[] = [];
   // (5.2: the craft aboard the row change in place; the pieces that get a row of their own enter the clock's vessels.)
@@ -285,7 +290,7 @@ export function undock(u: UniverseCore, assemblyVesselId: string, pieces: readon
     const index = pieces.findIndex((piece) => craftId !== null && piece.craftIds.includes(craftId));
     const rec = out[index >= 0 ? index : Math.max(0, keeper)]!;
     p.vesselId = rec.id;
-    rec.status = 'attended';
+    if (!p.holding) rec.status = 'attended';
     const clock = p.clockId !== null ? u.clockOf(p.clockId) : null;
     const m = clock?.members.get(p.accountId);
     if (m) m.vesselId = rec.id;
@@ -298,7 +303,7 @@ export function undock(u: UniverseCore, assemblyVesselId: string, pieces: readon
     clock?.vessels.delete(whole.id);
     whole.crafts = [];
     u.entomb(whole, tick, null, ids);
-  } else if (pilots.every((p) => p.vesselId !== whole.id)) whole.status = 'unattended';
+  } else if (pilots.every((p) => p.vesselId !== whole.id || p.holding)) whole.status = 'unattended';
   for (const rec of out) u.writeRow(rec);
   return out;
 }

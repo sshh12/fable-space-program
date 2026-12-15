@@ -525,7 +525,13 @@ function invariants(m: Model): void {
   }
   for (const p of u.pilots.values()) {
     if (p.clockId !== null && !u.clocks.get(p.clockId)?.members.has(p.accountId)) fail(`${p.accountId} sits on ${p.clockId}, which does not list it`);
-    if (p.vesselId !== null && !u.vessel(p.vesselId)) fail(`${p.accountId} sits in ${p.vesselId}, which is gone`);
+    // THE ONE FACT OF A SEAT (review 3, findings 4 and 7): not "sits in X, which is gone" through the lineage - a seat in a
+    // tombstone and a seated pilot on no clock passed it. The row she sits in is the row itself; a seated pilot is on a clock.
+    if (p.vesselId !== null) {
+      const row = u.vessels.get(p.vesselId);
+      if (!row || row.status === 'tombstone') fail(`${p.accountId} sits in ${p.vesselId}, which is ${row ? `a tombstone (it names ${row.mergedInto})` : 'gone'}`);
+      if (p.clockId === null) fail(`${p.accountId} is seated in ${p.vesselId}${p.holding ? ' at hold' : ''} and on no clock`);
+    }
   }
   for (const pad of u.pads.values()) if (!pad.timetable.consistent()) fail(`the timetable of ${pad.key} overlaps`);
   // What a player SEES of a pad: two vehicles on one pad on one clock, a seat unflown past its hold, a stay past

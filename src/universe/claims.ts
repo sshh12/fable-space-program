@@ -485,6 +485,10 @@ export function requestReservation(u: UniverseCore, islandId: string, epoch: num
   let reason: string | null = null;
   if (!rec || rec.status !== 'passive') reason = 'Not a passive vessel';
   else if (rec.reservation !== null && !ruleOff('U4.reserve.exclusive')) reason = 'Reserved';
+  // REVIEW 3, FINDING 7 (request -55, F7: A PILOT AT HOLD HAS NOT LEFT HER SHIP). A ship whose pilot sits in it at hold is
+  // passive for every purpose of U8 - but not another's to take: a grant would move it in time without her word (F5). No
+  // reservation, so no claim and no dock of it, while she holds.
+  else if (!ruleOff('hold.aboard') && u.pilotsAboard(rec.id, true).some((p) => p.holding)) reason = 'Its pilot is aboard, at hold';
   else if (u.busy.has(vesselId)) reason = `A ${u.busy.get(vesselId)} of the vessel is in progress`;
   else if (!clock) reason = 'No clock';
   else {

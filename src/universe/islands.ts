@@ -9,6 +9,7 @@
 import type { Vec3 } from '@/core/math/vec3';
 import type { IslandInput } from '@/sim/island';
 import { releaseCopy, tickClaims, tickClearing } from './claims';
+import { newPrivateClock, planClock, rebind, touchClock } from './clockPlan';
 import type { UniverseCore } from './core';
 import { isLost, removeVessel } from './expiry';
 import { watchFate } from './fates';
@@ -410,6 +411,9 @@ export function absorb(u: UniverseCore, islandId: string, vesselId: string): boo
 export function dissolveIsland(u: UniverseCore, island: IslandRec): void {
   if (island.dissolved) return;
   island.dissolved = true;
+  // (What its holder had told of it goes with it: `UniverseCore.heard` kept an entry per island ever told of - review 3,
+  // finding 11; request -55, F11. Switch `F11.heard`.)
+  if (!ruleOff('F11.heard')) u.heard.delete(island.id);
   if (!ruleOff('U4.release.dissolve')) for (const copy of [...island.copies.values()].sort(byVessel)) releaseCopy(u, island, copy.vesselId, 'dissolved');
   if (island.mergeWith !== null) {
     const other = u.islandRec(island.mergeWith);
@@ -431,7 +435,12 @@ export function dissolveIsland(u: UniverseCore, island: IslandRec): void {
 export function decideMerge(u: UniverseCore, aId: string, bId: string, mergeTick: number): boolean {
   const a = u.islandRec(aId);
   const b = u.islandRec(bId);
-  if (!a || !b || a === b || a.clockId !== b.clockId) return false;
+  if (!a || !b || a === b) return false;
+  // ISLANDS OF TWO CLOCKS NEVER MERGE (U3: two rows on two clocks are echoes to each other), SO AN ISLAND THAT IS BEHIND NEVER
+  // MERGES WITH ONE OF THE CLOCK IT LEFT (review 3, finding 6 (d); request -55, F6 (d), observed by the review and stated
+  // here): a pile that cannot hold real time, behind on a clock of its own, does not take a pilot on the live clock with it by
+  // coming near. Switch `merge.oneClock`.
+  if (a.clockId !== b.clockId && !ruleOff('merge.oneClock')) return false;
   if (a.mergeTick !== null || b.mergeTick !== null) return false;
   if (mergeTick < a.tick || mergeTick < b.tick) return false;
   for (const island of [a, b]) {
@@ -521,10 +530,45 @@ export function splitIsland(u: UniverseCore, islandId: string, vesselIds: readon
   const moving = vesselIds.filter((id) => island.vessels.has(id));
   if (moving.length === 0 || moving.length === island.vessels.size) return null;
   for (const id of moving) island.vessels.delete(id);
-  // 5.2: membership is sticky: the island that parts is an island OF THE SAME CLOCK.
-  const made = openIsland(u, ruleOff('clock.sticky') ? unstuck(u, clock, moving, island.tick) : clock, moving, island.tick, 'split');
+  // 5.2: membership is sticky: the island that parts is an island OF THE SAME CLOCK - BUT NOT OF A CLOCK THAT IS BEHIND FOR
+  // THE WORK OF THE ISLAND IT PARTS FROM (review 3, finding 6 (b); request -55, F6 (b): AFTER A SPLIT EACH ISLAND IS ON ITS
+  // OWN). The clock's `behindRate` is what the weight left in the other island achieved: the part that left it holds real
+  // time by its own bucket, on a clock of its own that keeps the REJOIN key (`behind`, `behindOf`) and runs at 1x - the
+  // island's executor puts it behind again only if it, alone, cannot hold real time. Switch `U18.splitOwn`.
+  const parted = !ruleOff('clock.sticky') && clock.behind && clock.behindRate !== null && !ruleOff('U18.splitOwn') ? partedFromBehind(u, clock, moving, island.tick) : null;
+  const made = openIsland(u, ruleOff('clock.sticky') ? unstuck(u, clock, moving, island.tick) : parted ?? clock, moving, island.tick, 'split');
   made.bodyId = island.bodyId;
+  if (parted) planClock(u, parted, island.tick, false);
   return made;
+}
+
+/** The vessels that part from an island whose clock is behind go onto a private clock of their own at 1x, keeping its key. */
+function partedFromBehind(u: UniverseCore, clock: ClockRec, vesselIds: readonly string[], tick: number): ClockRec {
+  const pilots = vesselIds.flatMap((id) => u.pilotsAboard(id).map((p) => p.accountId)).sort();
+  const own = newPrivateClock(u, pilots[0] ?? null, tick, 1);
+  own.behind = true;
+  own.behindOf = clock.behindOf;
+  if (clock.behindWhy !== undefined) own.behindWhy = clock.behindWhy;
+  own.requestedRate = 1;
+  for (const id of vesselIds) {
+    const rec = u.vessels.get(id);
+    if (!rec) continue;
+    clock.vessels.delete(id);
+    own.vessels.add(id);
+    rec.clockId = own.id;
+    for (const p of u.pilotsAboard(id)) {
+      const m = clock.members.get(p.accountId);
+      clock.members.delete(p.accountId);
+      own.members.set(p.accountId, { accountId: p.accountId, vesselId: id, bound: false, requestedRate: 1, accepted: m?.accepted ?? true });
+      p.clockId = own.id;
+      u.effect({ kind: 'seat', accountId: p.accountId, vesselId: id, clockId: own.id });
+    }
+    u.writeRow(rec);
+  }
+  rebind(u, own);
+  rebind(u, clock);
+  touchClock(u, clock);
+  return own;
 }
 
 /** (The mutation of `clock.sticky`: the vessels that part go onto a clock of their own, as distance would decide it.) */

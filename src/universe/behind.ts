@@ -14,7 +14,7 @@ import { limit } from './clock';
 import { mayLeave, newPrivateClock, planClock, rebind } from './clockPlan';
 import type { UniverseCore } from './core';
 import { islandPilots, reclockIsland } from './islands';
-import { TPS, type ClockRec, type TimeAnswer } from './records';
+import { TPS, type ClockRec, type PilotRec, type TimeAnswer } from './records';
 import { ruleOff } from './ruleSwitch';
 import { timeRequest } from './timeRules';
 
@@ -97,7 +97,30 @@ export function fallBehind(u: UniverseCore, islandId: string, rate: number, why:
   if (from.kind !== 'live' && from.kind !== 'cohort') planClock(u, from);
   else u.effect({ kind: 'clock', clockId: from.id });
   if (pilots.length > 0 && why !== 'host') u.effect({ kind: 'notice', accountIds: pilots, notice: 'behind', text, vesselIds: [...island.vessels].sort(), untilUpMs: null });
+  if (pilots.length > 0 && why === 'overload' && !ruleOff('U18.whyTold')) u.effect({ kind: 'notice', accountIds: pilots, notice: 'info', text: overloadWhy(u, [...island.vessels]), vesselIds: [], untilUpMs: null });
   return own;
+}
+
+/**
+ * THE NOTICE SAYS WHY AND WHAT TO DO (review 3, finding 6 (c); request -55, F6 (c)): whose craft weigh most in the island, and
+ * that parting from them returns her to real time. THE WEIGHT IS THE ISLAND's VESSELS each account's craft make (a vessel
+ * owned by several counts for each owner; nobody's debris for nobody): the work's per-vessel terms (a free step, a pair
+ * sub-step, a contact pair, a piece measure are counted per vessel or pair of vessels) - the island's counters themselves
+ * are kept per island, not per vessel (`host.workCounts`), so no finer share can be told. Switch `U18.whyTold`.
+ */
+function overloadWhy(u: UniverseCore, vesselIds: readonly string[]): string {
+  const weights = new Map<string, number>();
+  let nobody = 0;
+  for (const id of vesselIds) {
+    const rec = u.vessels.get(id);
+    const owners = rec ? [...new Set(rec.crafts.map((c) => c.ownerId).filter((o): o is string => o !== null))] : [];
+    if (owners.length === 0) nobody++;
+    for (const o of owners) weights.set(o, (weights.get(o) ?? 0) + 1);
+  }
+  const ranked = [...weights].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const top = ranked[0];
+  const most = top && top[1] >= nobody ? `${u.callsignOf(top[0])}'s craft (${top[1]} of its ${vesselIds.length} vessels)` : `pieces nobody owns (${nobody} of its ${vesselIds.length} vessels)`;
+  return `Why: this island carries more than a server steps in real time, most of it ${most}. Part from them - undock, leave their reach - and REJOIN returns you to real time.`;
 }
 
 /** The island holds real time again: its clock runs at what its pilots ask (it stays where it is: behind, until they rejoin). */
@@ -114,6 +137,23 @@ export function holdsAgain(u: UniverseCore, islandId: string): void {
   planClock(u, clock, island.tick, false);
 }
 
+/**
+ * The clock a pilot's REJOIN key goes back to: the clock her island left when it fell behind (U18); and (review 3, finding 1;
+ * request -55, F1: A PILOT ON A CLOCK OF HER OWN THAT IS NOT AHEAD OF THE LIVE CLOCK CAN ALWAYS REJOIN IT, from the pad
+ * included) THE LIVE CLOCK, for a pilot alone on a private clock of her own that asks no warp and stands at or behind the
+ * live clock's tick. Null: no key.
+ */
+function rejoinTarget(u: UniverseCore, pilot: PilotRec, clock: ClockRec): ClockRec | null {
+  if (clock.behind) {
+    // (A clock that left a behind one by a fork keeps its key, `clockPlan.forkVessel`: while it is not ahead of the clock it goes back to.)
+    const left = clock.behindOf !== null ? u.clocks.get(clock.behindOf) ?? null : null;
+    return left !== null && u.tickOf(clock) <= u.tickOf(left) ? left : null;
+  }
+  if (ruleOff('U8.ownRejoin') || pilot.holding || clock.unpaced || clock.kind !== 'private' || clock.hostAccountId !== pilot.accountId || clock.members.size !== 1) return null;
+  if (clock.requestedRate > 1 || clock.rate > 1) return null;
+  return u.tickOf(clock) <= u.liveTick() ? u.live : null;
+}
+
 /** The one key of U18: rejoin the clock that was left, offered when every vessel of the pilot's clock is quiescent. */
 export function rejoinOffer(u: UniverseCore, accountId: string): TimeOffer | null {
   // (A READ: the records are taken from the tables themselves. Through the accessors of a caller that may change
@@ -121,10 +161,11 @@ export function rejoinOffer(u: UniverseCore, accountId: string): TimeOffer | nul
   // for the next batch: request universe-directory-31, item 2.)
   const pilot = u.pilots.get(accountId);
   const clock = pilot?.clockId ? u.clocks.get(pilot.clockId) : null;
-  const left = clock?.behindOf ? u.clocks.get(clock.behindOf) : null;
+  const left = pilot && clock ? rejoinTarget(u, pilot, clock) : null;
   const rec = pilot?.vesselId ? u.vessel(pilot.vesselId) : null;
-  if (!clock || !left || !rec || !clock.behind || ruleOff('U18.rejoin')) return null;
-  if ((rec.integrated || rec.inContact || rec.softCapture) && !ruleOff('U18.quiescent')) return null;
+  if (!clock || !left || !rec || ruleOff('U18.rejoin')) return null;
+  // (Quiescent for a jump; level with the clock it goes back to there is no jump - `timeRules.jumpToClock`.)
+  if ((rec.integrated || rec.inContact || rec.softCapture) && u.tickOf(clock) !== u.tickOf(left) && !ruleOff('U18.quiescent')) return null;
   if (!mayLeave(u, rec, u.tickOf(clock)).ok) return null;
   // (`toClockId`, protocol 7, request universe-directory-16: the offer names the clock it rejoins, as a `jump` offer names its clock; the request it stands for is `jumpToClock { clockId: toClockId }`.)
   // THE KEY OF A FLIGHT THAT WAS RESTORED SAYS SO, AND BY HOW MUCH SHE IS BEHIND (15.4; the lead's rule of a host
@@ -138,11 +179,12 @@ export function rejoinOffer(u: UniverseCore, accountId: string): TimeOffer | nul
 export function rejoin(u: UniverseCore, accountId: string): TimeAnswer {
   const pilot = u.pilot(accountId);
   const clock = pilot?.clockId ? u.clockOf(pilot.clockId) : null;
-  if (!pilot || !clock || !clock.behind || clock.behindOf === null) return { ok: false, reason: 'Not behind' };
+  const left = pilot && clock ? rejoinTarget(u, pilot, clock) : null;
+  if (!pilot || !clock || !left) return { ok: false, reason: 'Not behind' };
   const account = u.account(accountId);
   const general = account.cooldowns.get('join');
   account.cooldowns.delete('join');
-  const answer = timeRequest(u, accountId, u.tickOf(clock), { kind: 'jumpToClock', clockId: clock.behindOf });
+  const answer = timeRequest(u, accountId, u.tickOf(clock), { kind: 'jumpToClock', clockId: left.id });
   if (general !== undefined) account.cooldowns.set('join', general);
   else account.cooldowns.delete('join');
   return answer;

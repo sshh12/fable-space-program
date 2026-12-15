@@ -459,7 +459,14 @@ function invariants(m: Model): void {
   }
   for (const p of u.pilots.values()) {
     if (p.clockId !== null && !u.clocks.get(p.clockId)?.members.has(p.accountId)) fail(`${p.accountId} sits on ${p.clockId}, which does not list it`);
-    if (p.vesselId !== null && !u.vessel(p.vesselId)) fail(`${p.accountId} sits in ${p.vesselId}, which is gone`);
+    // THE ONE FACT OF A SEAT (review 3, findings 4 and 7; request -55, F4: "its pilot invariant is restated so that it sees
+    // this finding and F7"). It read "sits in X, which is gone" THROUGH THE LINEAGE: a seat in a tombstone and a seated pilot
+    // on no clock passed. The row she sits in is the row itself, not a tombstone; a seated pilot is on a clock.
+    if (p.vesselId !== null) {
+      const row = u.vessels.get(p.vesselId);
+      if (!row || row.status === 'tombstone') fail(`${p.accountId} sits in ${p.vesselId}, which is ${row ? `a tombstone (it names ${row.mergedInto})` : 'gone'}`);
+      if (p.clockId === null) fail(`${p.accountId} is seated in ${p.vesselId}${p.holding ? ' at hold' : ''} and on no clock`);
+    }
   }
   lookAtPads(u, m.pads, `seed ${m.seed}`);
 
@@ -515,6 +522,10 @@ function invariants(m: Model): void {
     if (!row || row.status !== 'attended' || row.islandId === null) continue;
     const island = host.islands.get(row.islandId)!.island;
     if (!island.member(row.id)?.attended || island.seatOf(p.accountId)?.vesselId !== row.id) fail(`${p.accountId} is seated in ${row.id} and is not at a seat of it in island ${row.islandId}`);
+    // NEVER IN ANOTHER PILOT's CRAFT (review 3, finding 4): the craft her island seat sits in is hers, or nobody's.
+    const seat = island.seatOf(p.accountId)!;
+    const owner = seat.craftId !== null ? island.member(row.id)!.vessel.crafts.find((c) => c.craftId === seat.craftId)?.ownerId ?? null : null;
+    if (owner !== null && owner !== p.accountId) fail(`${p.accountId} is seated in the craft ${seat.craftId} of ${row.id}, which is ${owner}'s`);
   }
 
   // ---- NO VESSEL IS SOLID FOR A CLOCK WHILE OVERLAPPING ONE THAT WAS THERE FIRST (the module comment).

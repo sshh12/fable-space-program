@@ -23,8 +23,8 @@
  */
 import type { IslandInput, IslandTimer } from '@/sim/island';
 import { chainHorizon } from '@/sim/orbit/conjunction';
-import { fallBehind, holdsAgain } from './behind';
-import { commit, dropCopies, islandParty } from './claims';
+import { fallBehind, holdsAgain, secondsText } from './behind';
+import { commit, dropCopies, islandParty, releaseCopy } from './claims';
 import { reanchor, scheduleTick } from './clock';
 import { dropClockIfEmpty, forkVessel, mayLeave, newPrivateClock, planClock, rebind, settle, touchClock } from './clockPlan';
 import type { UniverseCore } from './core';
@@ -32,7 +32,7 @@ import { renew, sweep, sweepDue } from './expiry';
 import { padGivenUp, padSocketBack, padSocketLost, sessionGone } from './pads';
 import { repaceFrom } from './fates';
 import { appeared, islandInput, islandPilots, openIsland, reclockIsland, stamp, toPassive } from './islands';
-import { type ClockRec, type IslandRec, type MemberRec, type PilotRec, type VesselRec } from './records';
+import { TPS, type ClockRec, type IslandRec, type MemberRec, type PilotRec, type VesselRec } from './records';
 import { screenVessel } from './screening';
 import { ruleOff } from './ruleSwitch';
 import { isSolidFor, partyOf } from './solid';
@@ -535,11 +535,33 @@ function cleanToLive(u: UniverseCore, rec: VesselRec, accountId: string, liveTic
   return s.hits.length === 0 && s.computedTo >= liveTick;
 }
 
+/** A length of universe time as a pilot reads it: days, hours, or minutes and seconds. */
+function aheadText(seconds: number): string {
+  if (seconds >= 2 * 86400) return `${(seconds / 86400).toFixed(1)} days`;
+  if (seconds >= 2 * 3600) return `${(seconds / 3600).toFixed(1)} hours`;
+  return secondsText(seconds);
+}
+
 /**
  * U8b. Seat a pilot in one of its account's craft: leaving hold, attaching to a parked ship, returning
  * after a disconnect. `askedClockId` is honoured only as (ii) allows.
+ *
+ * A SEAT AHEAD OF THE LIVE CLOCK IS TOLD WITH THE DISTANCE (review 3, finding 5; request -55, F5 (c)): the seat's answer has
+ * no form that says it (protocol 11), so a notice goes with it, naming how far ahead of everybody on the live clock she now
+ * is. (The lead's ruling asks it for a seat more than a minute ahead: that number is a rules field the protocol does not
+ * have yet - protocol 12's list - and the notice is given for any seat ahead.)
  */
 export function seatPilot(u: UniverseCore, pilot: PilotRec, rec: VesselRec, askedClockId: string | null): SeatAnswer {
+  const before = { vesselId: pilot.vesselId, clockId: pilot.clockId, holding: pilot.holding };
+  const answer = seatPilotAt(u, pilot, rec, askedClockId);
+  if (!answer.ok || ruleOff('U8b.aheadTold') || (before.vesselId === answer.vesselId && before.clockId === answer.clockId && !before.holding)) return answer;
+  const clock = u.clocks.get(answer.clockId);
+  const ahead = clock ? u.tickOf(clock) - u.liveTick() : 0;
+  if (ahead >= TPS) u.effect({ kind: 'notice', accountIds: [pilot.accountId], notice: 'info', text: `You are seated ${aheadText(ahead / TPS)} ahead of the live clock: nobody on it can meet you until it gets there, and nobody can go back`, vesselIds: [answer.vesselId], untilUpMs: null });
+  return answer;
+}
+
+function seatPilotAt(u: UniverseCore, pilot: PilotRec, rec: VesselRec, askedClockId: string | null): SeatAnswer {
   if (rec.status === 'tombstone') return { ok: false, reason: 'The vessel is gone' };
   if (!rec.crafts.some((c) => c.ownerId === pilot.accountId && c.command)) return { ok: false, reason: 'Not a craft of this account with a command part' };
   if (u.busy.has(rec.id)) return { ok: false, reason: `A ${u.busy.get(rec.id)} of the vessel is in progress` };
@@ -589,6 +611,24 @@ export function seatPilot(u: UniverseCore, pilot: PilotRec, rec: VesselRec, aske
         }
         takeSeat(u, pilot, rec, clock, tick);
         return { ok: true, vesselId: rec.id, clockId: clock.id };
+      }
+    }
+    if (rec.reservation !== null && !rec.reservation.committed && !ruleOff('U8b.ownerFirst')) {
+      // AN OWNER's ATTACH TO HER OWN SHIP THAT A STRANGER's ISLAND HOLDS RESERVED AND UNTOUCHED RELEASES THE RESERVATION and
+      // seats her at her ship's own time by (ii) to (iv) (review 3, finding 5 (b); request -55, F5 (c): A PILOT's CLOCK MOVES
+      // ONLY BY HER OWN WORD). The reservation is a claim nobody has used (U4: a touch commits it): her attach was its commit,
+      // and seated her on the stranger's clock at his tick - 20 days ahead in the review's probe F2, with no offer and no
+      // notice. An island of her own party keeps it: she is seated on her friend's clock, as before (U4). So does an island
+      // that stands no later than HER SHIP's OWN TIME - the live clock's tick, or her head where it is ahead of that, where
+      // U8b (iii) and (iv) would seat her: U4's order seats her IN that island (the live clock beside her: `near-one-island`,
+      // rules-u1-u5 ORDER), and that moves her ship in time no further than her own seat would.
+      const island = u.islandRec(rec.reservation.islandId);
+      const own = Math.max(rec.headTick, u.liveTick());
+      if (island && island.tick > own && !islandParty(u, island).has(pilot.accountId)) {
+        releaseCopy(u, island, rec.id, 'parted');
+        // (A removal the reservation deferred is applied with the release, `claims.applyDeferred`: then there is no ship.)
+        const still = u.vessels.get(rec.id);
+        if (still !== rec || still.status === 'tombstone') return { ok: false, reason: 'The vessel is gone' };
       }
     }
     if (rec.reservation !== null && !ruleOff('U4.order.attach')) {

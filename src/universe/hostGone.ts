@@ -131,6 +131,14 @@ export function hostGone(u: UniverseCore, islandIds: readonly string[], unbatche
       island.gone = { upMs: u.up, tick: island.tick, clockId: island.clockId, heard: Math.max(island.lastReportTick, u.heard.get(id) ?? island.lastReportTick) };
       // (Its pilots' clock stands from here, with the held text: a clock of their own, so that nobody else's is touched.)
       if (pilots.length > 0 && !ruleOff('hostGone.hold')) fallBehind(u, id, 0, 'host');
+    } else if (!ruleOff('hostGone.everyGone')) {
+      // EVERY "GONE" FENCES (review 3, finding 9; request -55, F9). An island already held for a host that is gone, whose
+      // RESTORER is declared gone in its turn before it said `restored`, gets a new epoch too: what that restorer says
+      // afterwards - its `restored`, its journal rows, its steps - is of an old epoch and refused (`restoredIslands`,
+      // `Universe.holds`, `Universe.write`). It kept the epoch, and a third holder restoring the island would have held it
+      // at the same epoch beside the second. The first `gone` (its up-time, the tick its first dead host was heard at)
+      // stands: the flight is flown again to where that host was heard.
+      fenceIsland(u, id);
     }
     out.held.push({ islandId: id, epoch: island.epoch, tick: island.tick, clockId: island.clockId, pilots: islandPilots(u, island) });
   }
@@ -440,7 +448,7 @@ function release(u: UniverseCore, island: IslandRec, answer: IslandRestored): vo
   answer.behindSeconds = left ? Math.max(0, u.tickOf(left) - island.tick) / TPS : 0;
   const text = `Flight restored: the server that flew it failed. It stood for ${secondsText(stood)}${again > 0 ? `, and its last ${secondsText(again)} are flown again` : ''}. ${
     left ? `You are ${secondsText(answer.behindSeconds)} behind the clock you were on: REJOIN is offered when the flight is next at rest or coasting, and is yours to take or leave` : 'Your clock went on from where the flight was saved'
-  }.`;
+  }.${again > 0 && !ruleOff('hostGone.inputsTold') ? ` What you did in those ${secondsText(again)} is lost with that server: the flight was flown again without it.` : ''}`;
   u.effect({ kind: 'notice', accountIds: pilots, notice: 'behind', text, vesselIds: [...island.vessels].sort(), untilUpMs: null });
   // (A pilot whose socket was lost while the flight stood: the latch's time, and the dead-man's, begins where the flight flies again.)
   if (!ruleOff('hostGone.lostTimers')) for (const accountId of pilots) armLostTimers(u, accountId);

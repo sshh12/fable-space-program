@@ -76,10 +76,11 @@ describe('U6: rate', () => {
     const rg2 = await rig();
     rg2.u.addPassive({ id: 'p', kind: 'ship', crafts: [{ craftId: 'p', parent: null, ownerId: 'ann', vehicleId: 'meridian-lunar', name: 'p', command: true, station: false, advanceLimit: null, abandonedBy: null, joinedTick: 0 }], tick: rg2.u.liveTick(), bodyId: rg2.earth, landed: true, r: { x: lat, y: lon, z: 50 }, v: v3.zero(), radius: 5, massKg: 1e5 });
     fly(rg2, 'ann', 'p');
-    rg2.u.timeRequest('ann', rg2.u.liveTick(), { kind: 'setRate', warpIndex: level(1000) });
-    const c2 = clockOf(rg2, 'ann');
-    expect(c2.rate).toBe(1);
-    expect(c2.limitedBy?.kind).toBe('launchRange');
+    const inside = rg2.u.timeRequest('ann', rg2.u.liveTick(), { kind: 'setRate', warpIndex: level(1000) });
+    // (Review 3, finding 1; request -55, F1: A TIME REQUEST THAT CHANGES NOTHING MOVES NOBODY - inside the launch range the
+    // warp key answers its limit, and she stays on the live clock: no private clock of 1x is forked for her any more.)
+    expect(inside).toMatchObject({ ok: true, rate: 1, clockId: 'live', reason: 'Inside the launch range' });
+    expect(clockOf(rg2, 'ann').rate).toBe(1);
   });
 
   rule('U6.horizonStop', 'stops at the horizon of a member and drops to the physics warp there', async () => {
@@ -455,19 +456,20 @@ describe('U8: jump, hold, meet', () => {
     expect(rg.u.pilots.get('ann')!.holding).toBe(true);
     rg.wait(50);
     expect(rg.u.tickOf(clockOf(rg, 'ann'))).toBe(stamp);
-    // Passive for every purpose: another island may reserve it.
+    // Passive for every purpose of the clock - BUT NOT ANOTHER's TO TAKE (review 3, finding 7; request -55, F7: A PILOT AT
+    // HOLD HAS NOT LEFT HER SHIP): another island admits it as a copy, and its reservation is refused while she holds.
     ship(rg, 'b', 'bob', beside({ r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz } }, { x: 500, y: 0, z: 0 }), stamp);
     rg.u.connect('bob');
     expect(rg.u.attach('bob', 'b', clock.id).ok).toBe(true);
     const island = rg.u.islandOf('b')!;
     expect(rg.u.admit(island.id, 'a').ok).toBe(true);
-    expect(rg.u.reserve(island.id, island.epoch, 'a').ok).toBe(true);
-    // Leaving hold seats the pilot by U8b (i): on the clock of the island that has reserved the vessel.
+    expect(rg.u.reserve(island.id, island.epoch, 'a')).toEqual({ ok: false, reason: 'Its pilot is aboard, at hold' });
+    // Leaving hold seats the pilot by U8b: in her vessel, on a clock, attended.
     const back = rg.u.timeRequest('ann', stamp, { kind: 'hold', on: false });
     expect(back.ok).toBe(true);
-    expect(rg.u.pilots.get('ann')!.clockId).toBe(island.clockId);
+    expect(rg.u.pilots.get('ann')!.clockId).not.toBeNull();
+    expect(rg.u.pilots.get('ann')!.holding).toBe(false);
     expect(rg.u.vessel('a')!.status).toBe('attended');
-    expect(rg.u.vessel('a')!.islandId).toBe(island.id);
   });
 
   rule('U8.meet', 'MEET fixes a tick not earlier than either pilot; each warps there privately and they link on arrival', async () => {

@@ -742,6 +742,11 @@ function intervalOf(u: UniverseCore, rec: VesselRec): { pad: PadRec; interval: P
   return pad && interval ? { pad, interval } : null;
 }
 
+/** The clock the pad interval a vehicle stands in was booked on (5.9: its ticks are that clock's), or null when it stands on no pad. */
+export function padClockOf(u: UniverseCore, rec: VesselRec): string | null {
+  return intervalOf(u, rec)?.interval.clockId ?? null;
+}
+
 const PAD_TIMERS = ['padHold', 'padStay', 'padStayUp', 'padSafing', 'padGrace'] as const;
 type PadTimer = (typeof PAD_TIMERS)[number];
 
