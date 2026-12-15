@@ -14,13 +14,16 @@
  * shadow on the rings is analytic here: the visible share of the solar disc behind the ellipsoid, taken in the
  * sphere space. Premultiplied over the scene, through applyAtmosphere.
  */
+import { DETAIL_MAX_OCTAVES, DETAIL_OCTAVE_GAIN, NOISE_CELLS } from './detail';
 import { FLOW_LAT_ROWS, FLOW_LAT_STEP_DEG } from './flow';
 
-/** vec4s that hold the flow's angular rates (FLOW_LAT_ROWS floats). */
+/** vec4s that hold the flow's angular rates (FLOW_LAT_ROWS floats), and as many the detail's stretched latitude. */
 export const RATE_VEC4S = Math.ceil(FLOW_LAT_ROWS / 4);
 
-/** Floats of the deck uniform block. */
-export const DECK_UNIFORM_FLOATS = 4 * (14 + RATE_VEC4S);
+/** Floats of the deck uniform block, and where its tables begin. */
+export const DECK_UNIFORM_FLOATS = 4 * (17 + 2 * RATE_VEC4S);
+export const DECK_RATES_AT = 68;
+export const DECK_STRETCH_AT = DECK_RATES_AT + 4 * RATE_VEC4S;
 
 const DECK_STRUCT = /* wgsl */ `
 struct DeckU {
@@ -38,7 +41,11 @@ struct DeckU {
   t: vec4f,
   factor: vec4f,   // rgb = what the map is multiplied by: the load normalisation's k x the colour balance (photometry.ts)
   ceil: vec4f,     // x = the albedo's knee, y = its ceiling (photometry.ts softCeiling)
+  detail: vec4f,   // the detail (detail.ts): x = the map's lowest mip level (its resolved scale), y = the first octave's scale (m), z = amplitude per unit of the contrast map, w = the map's warp (share of an octave's scale)
+  detail2: vec4f,  // xyz = the body's offset in the noise (cells), w = 1: the detail drawn (0: the map alone, an A/B switch)
+  tint: vec4f,     // rgb = the detail's exponent per channel: the map's own darkest over brightest zonal row, ln(ratio_c) / ln(ratio_Y) (detail.ts detailTint)
   rates: array<vec4f, ${RATE_VEC4S}>,   // angular rate of the zonal drift (rad/s) at planetocentric latitudes -90 .. 90 every ${FLOW_LAT_STEP_DEG} deg
+  stretch: array<vec4f, ${RATE_VEC4S}>, // the detail's stretched latitude coordinate G at the same latitudes (detail.ts stretchTable)
 }
 `;
 
@@ -49,6 +56,9 @@ ${DECK_STRUCT}
 @group(1) @binding(0) var<uniform> deck: DeckU;
 @group(1) @binding(1) var cloudMap: texture_2d<f32>;
 @group(1) @binding(2) var mapSampler: sampler;
+@group(1) @binding(3) var noiseVol: texture_3d<f32>;
+@group(1) @binding(4) var contrastMap: texture_2d<f32>;
+@group(1) @binding(5) var noiseSampler: sampler;
 
 struct VOut {
   @builtin(position) pos: vec4f,
@@ -98,6 +108,48 @@ fn deckRate(lat: f32) -> f32 {
   return mix(a, b, f);
 }
 
+/// The detail's stretched latitude coordinate G (detail.ts stretchTable): linear in the table.
+fn deckStretch(lat: f32) -> f32 {
+  let x = clamp((lat * ${(180 / Math.PI).toFixed(10)} + 90.0) / ${FLOW_LAT_STEP_DEG.toFixed(1)}, 0.0, ${(FLOW_LAT_ROWS - 1).toFixed(1)});
+  let i = min(u32(floor(x)), ${FLOW_LAT_ROWS - 2}u);
+  let f = x - f32(i);
+  let a = deck.stretch[i / 4u][i % 4u];
+  let b = deck.stretch[(i + 1u) / 4u][(i + 1u) % 4u];
+  return mix(a, b, f);
+}
+
+/// A fixed rotation between octaves (orthonormal), so that no octave's lattice lines up with another's.
+const DETAIL_TURN = mat3x3f(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);
+
+/// THE DETAIL OF ONE FLOW PHASE (detail.ts): at the deck's point (longitude carried by the phase, latitude), the
+/// pixel's footprint (m) and the amplitude of the first octave: x = the luminance modulation (zero mean), yz = the
+/// displacement of the map's lookup (m, east and north). Octaves from deck.detail.y down by halves, each faded out as
+/// it passes under two pixels; each octave's coordinates displaced by the coarser ones (eddies, filaments).
+fn deckDetail(lon: f32, lat: f32, footprint: f32, amp: f32) -> vec3f {
+  let cl = cos(lat);
+  var s = deck.detail.y;
+  // Unit-sphere coordinates with the latitude stretched, in cells of the first octave, the body's offset added.
+  var x = vec3f(cl * cos(lon), cl * sin(lon), deckStretch(lat)) * (deck.shape.w / s) + deck.detail2.xyz;
+  var a = amp;
+  var d = 0.0;
+  var warp = vec2f(0.0);
+  for (var k = 0u; k < ${DETAIL_MAX_OCTAVES}u; k++) {
+    let fade = saturate(log2(s / footprint) - 1.0);
+    if (fade <= 0.0) { break; }
+    let n = (textureSampleLevel(noiseVol, noiseSampler, fract(x * ${(1 / NOISE_CELLS).toFixed(6)}), 0.0) - 0.5) * 8.0;
+    // A billow (the signed noise) and a filament (bright where the fourth channel crosses zero: |n| of unit RMS has
+    // a mean of about 0.8).
+    // (The first octaves, at the map's own scales, mostly curl the map's colours: their own strokes come in over
+    // three octaves, so that the map's edges, not a grain laid over it, are what the eye finds there.)
+    d += fade * a * min(1.0, f32(k + 1u) / 3.0) * (0.6 * n.x + 0.8 * (0.8 - abs(n.w)));
+    if (k < 4u) { warp += (fade * deck.detail.w * s) * n.yz; }
+    x = DETAIL_TURN * (x + 0.8 * n.yzw) * 2.0;
+    s *= 0.5;
+    a *= ${DETAIL_OCTAVE_GAIN.toFixed(4)};
+  }
+  return vec3f(d, warp);
+}
+
 /// The deck's albedo ceiling (photometry.ts ceilingOf): the texel compressed by its brightest channel, so that its
 /// hue is kept; as scaled below the knee, above it compressed towards the ceiling, which it never passes.
 fn deckSoftCeiling(x: vec3f) -> vec3f {
@@ -139,16 +191,38 @@ fn deckSoftCeiling(x: vec3f) -> vec3f {
     // The zonal flow: each phase shows the map displaced eastward by omega x shift.
     let omega = deckRate(lat);
     let v = 0.5 - lat / PI;
-    let u0 = (lon - omega * deck.flow.z) / TWO_PI + 0.5;
-    let u1 = (lon - omega * deck.flow.w) / TWO_PI + 0.5;
-    // Mip from the pixel's footprint on the deck (the map's texel is 2 pi a / width at the equator).
+    let lon0 = lon - omega * deck.flow.z;
+    let lon1 = lon - omega * deck.flow.w;
+    // Mip from the pixel's footprint on the deck (the map's texel is 2 pi a / width at the equator), never finer than
+    // the map's resolved scale: below it the map holds its source's noise, not the planet.
     let footprint = t * 2.0 * frame.cameraUp.w * frame.renderSize.w / max(dot(n, -d), 0.05);
-    let lod = log2(max(footprint * deck.info.y / (TWO_PI * deck.shape.w), 1.0));
-    let c0 = textureSampleLevel(cloudMap, mapSampler, vec2f(u0, v), lod).rgb;
-    let c1 = textureSampleLevel(cloudMap, mapSampler, vec2f(u1, v), lod).rgb;
-    albedo = mix(c1, c0, deck.flow.y);
+    let lod = max(log2(max(footprint * deck.info.y / (TWO_PI * deck.shape.w), 1.0)), deck.detail.x);
+    var w0 = vec2f(0.0);
+    var w1 = vec2f(0.0);
+    var detail = 0.0;
+    if (deck.detail2.w > 0.5) {
+      // The detail of each phase, from the map's local contrast there (detail.ts); blended so that its variance is
+      // kept (two independent patterns averaged would lose a third of it at the middle of the cross-fade).
+      let k0 = deck.detail.z * textureSampleLevel(contrastMap, mapSampler, vec2f(lon0 / TWO_PI + 0.5, v), 0.0).r;
+      let k1 = deck.detail.z * textureSampleLevel(contrastMap, mapSampler, vec2f(lon1 / TWO_PI + 0.5, v), 0.0).r;
+      let e0 = deckDetail(lon0, lat, footprint, k0);
+      let e1 = deckDetail(lon1, lat, footprint, k1);
+      let wa = deck.flow.y;
+      detail = (wa * e0.x + (1.0 - wa) * e1.x) / max(sqrt(wa * wa + (1.0 - wa) * (1.0 - wa)), 1e-3);
+      let toAngle = vec2f(1.0 / (deck.shape.w * max(cos(lat), 0.05)), 1.0 / deck.shape.w);
+      w0 = e0.yz * toAngle;
+      w1 = e1.yz * toAngle;
+    }
+    let c0 = textureSampleLevel(cloudMap, mapSampler, vec2f((lon0 + w0.x) / TWO_PI + 0.5, v - w0.y / PI), lod).rgb;
+    let c1 = textureSampleLevel(cloudMap, mapSampler, vec2f((lon1 + w1.x) / TWO_PI + 0.5, v - w1.y / PI), lod).rgb;
+    // The detail modulates the deck's albedo after its ceiling (a modulation squeezed by the ceiling's shoulder would
+    // vanish in the bright zones), within the G-buffer's 1.
+    // The detail darkens and brightens each channel as the map's own belts and zones differ (its tint): darker
+    // detail is the colour of the belts, brighter that of the zones.
+    albedo = min(deckSoftCeiling(mix(c1, c0, deck.flow.y) * deck.factor.rgb) * exp(deck.tint.rgb * detail), vec3f(1.0));
+  } else {
+    albedo = deckSoftCeiling(albedo * deck.factor.rgb);
   }
-  albedo = deckSoftCeiling(albedo * deck.factor.rgb);
 
   let prev = p + vec3f(dot(deck.dm0.xyz, p), dot(deck.dm1.xyz, p), dot(deck.dm2.xyz, p)) + deck.t.xyz;
   let g = gbufferPack(albedo, 1.0, n, 1.0, 0.0, MATERIAL_TERRAIN, 0.0,

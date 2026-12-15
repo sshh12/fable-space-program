@@ -18,7 +18,7 @@ tests/unit/giants/detail.test.ts ("the deck data's detail section").
 ## Requested change
 1. `DeckRenderDef.detail: { resolvedKm: number; gain: number; warp: number; seed: number }` (resolvedKm > 0 km, the
    finest scale at which the cloud-top map holds the planet's own structure; gain >= 0, the detail's amplitude over
-   the map's local contrast; warp in [0, 1], the share of an octave's scale by which the coarsest octaves displace the
+   the map's local contrast; warp in [0, 2], the share of an octave's scale by which the coarsest octaves displace the
    map's lookup; seed an integer >= 0), checked by the loader as `giantDataOf` checks it now. Then the giants feature
    drops its own type and check.
 2. Item 2 of the round (Jupiter's disc: the map un-printed, not squeezed) removes the albedo's knee: when it lands I

@@ -13,6 +13,7 @@
  *   &ut=<s>                   the universe's time (seconds since J2000; default the fake's)
  *   &giants=0 &atmosphere=0 &sky=0    switch a feature off (A/B)
  *   &ringFilter=0             the rings sampled as round 1 sampled them (full resolution, hard edges; A/B)
+ *   &detail=0                 the deck without its detail below the map (round 2's deck; A/B)
  * plus every parameter of createLabApp (paused=1 freezes the time, deterministic, ev, fov, scale, governor, perf).
  * Specs drive the rest through window.__giants.
  */
@@ -154,7 +155,7 @@ async function boot(): Promise<void> {
       if (query.get('atmosphere') !== '0') list.push(atmosphere);
       // The maps at /defs/render/<id>/ like the definitions (request lead-19, part 3: the frozen server reads them
       // through, the build ships them).
-      giants = createGiantsFeature({ ringFilter: query.get('ringFilter') !== '0' });
+      giants = createGiantsFeature({ ringFilter: query.get('ringFilter') !== '0', deckDetail: query.get('detail') !== '0' });
       if (query.get('giants') !== '0') list.push(giants);
       // Ballast for perf specs (a GPU at the clock of a real frame; RENDER_API section 14).
       heavy = createLabHeavy(num('heavy', 0));

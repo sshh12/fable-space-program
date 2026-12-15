@@ -23,9 +23,11 @@ import { giantDataOf, mapOf, ringOf, type GiantData, type MapDescriptor } from '
 import { halfTexels, ringMips } from './rings';
 import { boundingRadius, cameraInSphereSpace, spheroidOf, type Spheroid } from './ellipsoid';
 import { flowBounds, flowPhases, FLOW_LAT_ROWS, zonalRates } from './flow';
-import { HISTOGRAM_TOP, type MapStats, type MapWorkerReply, type MapWorkerRequest } from './mapStats';
+import { LOCAL_CONTRAST_SCALE, NOISE_CELLS, NOISE_SIZE, prng, stretchTable } from './detail';
+import { HISTOGRAM_TOP, type ContrastMap, type MapStats, type MapWorkerReply, type MapWorkerRequest } from './mapStats';
 import { CENTRE_BAND_DEG, deckNormalisation, EMPTY_SHELL, shellColumns, type DeckNormalisation } from './photometry';
-import { DECK_UNIFORM_FLOATS, DECK_WGSL, RING_UNIFORM_FLOATS, RING_WGSL } from './shaders';
+import { DECK_RATES_AT, DECK_STRETCH_AT, DECK_UNIFORM_FLOATS, DECK_WGSL, RING_UNIFORM_FLOATS, RING_WGSL } from './shaders';
+import { FLOW_LAT_STEP_DEG } from './flow';
 
 export interface GiantsFeatureOptions {
   /** Feature id (prefix of its passes) and order within each hook. */
@@ -40,7 +42,15 @@ export interface GiantsFeatureOptions {
    * with hard edges as round 1 drew them: an A/B switch for pictures and measures (the giants lab's `ringFilter=0`).
    */
   ringFilter?: boolean;
+  /**
+   * The deck's detail below its map (round 3, item 1; detail.ts) drawn (the default) or, false, the map alone as round
+   * 2 drew it: an A/B switch for pictures and the frame's cost (the giants lab's `detail=0`).
+   */
+  deckDetail?: boolean;
 }
+
+/** The noise volume's seed (detail.ts noiseVolume): one volume for every giant, each giant offset in it by its own seed. */
+const NOISE_SEED = 1;
 
 export interface GiantStatus {
   bodyId: string;
@@ -94,6 +104,11 @@ interface Giant {
   norm: DeckNormalisation | null;
   map: MapUpload | null;
   ring: { inner: number; outer: number; scale: number; strip: RingStrip; phase: GiantData['rings'] } | null;
+  /** The map's local contrast (detail.ts), uploaded in bands of rows before the map. */
+  contrast: { texture: GPUTexture; map: ContrastMap; rowsDone: number } | null;
+  /** The detail's stretched latitude by the flow's rows (detail.ts stretchTable) and the body's offset in the noise. */
+  stretch: Float64Array | null;
+  noiseOffset: [number, number, number];
   uploaded: number;
   deckBuffer: GPUBuffer;
   deckData: Float32Array<ArrayBuffer>;
@@ -114,6 +129,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
   const defsUrl = options.defsUrl ?? '/defs';
   const mapsUrl = options.mapsUrl ?? defsUrl;
   const ringFilter = options.ringFilter ?? true;
+  const deckDetail = options.deckDetail ?? true;
   let ctx: RenderContext;
   let core: CoreApi;
   let device: GPUDevice;
@@ -123,6 +139,10 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
   let ringPipeline: Tracked<GPURenderPipeline>;
   let ringScene: SceneBindings;
   let mapSampler: GPUSampler;
+  let noiseSampler: GPUSampler;
+  /** The detail's noise volume (detail.ts noiseVolume): made by the worker the first time a giant loads, then written in slices. */
+  let noise: { texture: GPUTexture; voxels: Uint8Array<ArrayBuffer> | null; slicesDone: number } | null = null;
+  let noiseAsked = false;
   let worker: Worker | null = null;
   let nextRequest = 1;
   const waiting = new Map<number, (r: MapWorkerReply) => void>();
@@ -142,28 +162,67 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     return res.json() as Promise<unknown>;
   };
 
-  const ask = (url: string, measure: boolean, row: boolean, meanColor: [number, number, number] = [1, 1, 1]): Promise<MapWorkerReply> => {
+  const ask = (part: Partial<Omit<MapWorkerRequest, 'id'>>): Promise<MapWorkerReply> => {
     worker ??= new Worker(new URL('./mapWorker.ts', import.meta.url), { type: 'module', name: `${id}-maps` });
     worker.onmessage = (e: MessageEvent<MapWorkerReply>) => {
       const done = waiting.get(e.data.id);
       waiting.delete(e.data.id);
       done?.(e.data);
     };
-    const request: MapWorkerRequest = { id: nextRequest++, url, measure, row, centreBandDeg: CENTRE_BAND_DEG, meanColor };
+    const request: MapWorkerRequest = { id: nextRequest++, url: '', measure: false, row: false, centreBandDeg: CENTRE_BAND_DEG, meanColor: [1, 1, 1], contrast: null, noiseSeed: null, ...part };
     return new Promise((resolve, reject) => {
       waiting.set(request.id, (r) => ('error' in r ? reject(new Error(r.error)) : resolve(r)));
       worker!.postMessage(request);
     });
   };
-  const decode = async (url: string, measure: boolean, meanColor?: [number, number, number]): Promise<{ bitmap: ImageBitmap; stats: MapStats | null }> => {
-    const r = await ask(url, measure, false, meanColor);
+  const decode = async (url: string, meanColor: [number, number, number], contrast: MapWorkerRequest['contrast']): Promise<{ bitmap: ImageBitmap; stats: MapStats | null; contrast: ContrastMap | null }> => {
+    const r = await ask({ url, measure: true, meanColor, contrast });
     if (!('bitmap' in r)) throw new Error(`${url}: the map worker answered without an image`);
-    return { bitmap: r.bitmap, stats: r.stats };
+    return { bitmap: r.bitmap, stats: r.stats, contrast: r.contrast };
   };
   const decodeRow = async (url: string): Promise<{ row: Uint8Array; width: number }> => {
-    const r = await ask(url, false, true);
+    const r = await ask({ url, row: true });
     if (!('row' in r)) throw new Error(`${url}: the map worker answered without the strip's texels`);
     return { row: r.row, width: r.width };
+  };
+  /** The detail's noise volume, asked of the worker once; written in z slices under the frame's byte budget. */
+  const askNoise = (g: Giant): void => {
+    if (noiseAsked) return;
+    noiseAsked = true;
+    ask({ noiseSeed: NOISE_SEED })
+      .then((r) => {
+        if (!('noise' in r)) throw new Error('the map worker answered without the noise volume');
+        noise!.voxels = r.noise;
+      })
+      .catch((err: unknown) => fail(g, `the detail's noise: ${err instanceof Error ? err.message : String(err)}`));
+  };
+  /** One frame's work on the noise volume; true when whole. */
+  const stepNoise = (g: Giant): boolean => {
+    const n = noise!;
+    if (n.slicesDone >= NOISE_SIZE) return true;
+    if (!n.voxels) return false;
+    const slice = NOISE_SIZE * NOISE_SIZE * 4;
+    while (n.slicesDone < NOISE_SIZE) {
+      if (!core.meshes.takeUploadBytes(slice, `${id}.noise`)) return false;
+      device.queue.writeTexture({ texture: n.texture, origin: [0, 0, n.slicesDone] }, n.voxels, { offset: n.slicesDone * slice, bytesPerRow: NOISE_SIZE * 4, rowsPerImage: NOISE_SIZE }, [NOISE_SIZE, NOISE_SIZE, 1]);
+      g.uploaded += slice;
+      n.slicesDone++;
+    }
+    n.voxels = null;
+    return true;
+  };
+  /** One frame's work on a giant's contrast map, in bands of rows; true when whole. */
+  const stepContrast = (g: Giant): boolean => {
+    const c = g.contrast!;
+    const { width, height, data } = c.map;
+    while (c.rowsDone < height) {
+      const n = Math.min(64, height - c.rowsDone);
+      if (!core.meshes.takeUploadBytes(n * width, `${id}.contrast.${g.id}`)) return false;
+      device.queue.writeTexture({ texture: c.texture, origin: [0, c.rowsDone, 0] }, data, { offset: c.rowsDone * width, bytesPerRow: width }, [width, n]);
+      g.uploaded += n * width;
+      c.rowsDone += n;
+    }
+    return true;
   };
 
   /** One frame's work on the ring strip: its levels, whole, while the frame's byte budget lasts. True when all are written. */
@@ -230,12 +289,18 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
       const ringFile = `render/${data.rings.maps}`;
       ringStrip = { desc: mapOf(await fetchJson(ringFile), ringFile, data.rings.map, 'radial'), file: ringFile };
     }
-    const decoded = await decode(`${mapsUrl}/render/${map.path}`, true, def.render.meanColor);
+    const texelKm = (2 * Math.PI * g.spheroid.a) / 1000 / map.width;
+    const decoded = await decode(`${mapsUrl}/render/${map.path}`, def.render.meanColor, { texelKm, resolvedKm: data.deck.detail.resolvedKm });
     if (decoded.bitmap.width !== map.width || decoded.bitmap.height !== map.height) {
       throw new Error(`${map.path} is ${decoded.bitmap.width} x ${decoded.bitmap.height}, its descriptor says ${map.width} x ${map.height}`);
     }
     const stats = decoded.stats!;
     g.stats = stats;
+    const cm = decoded.contrast!;
+    g.contrast = { texture: core.createTextureChecked({ label: `${id}.contrast.${g.id}`, format: 'r8unorm', size: [cm.width, cm.height], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }), map: cm, rowsDone: 0 };
+    g.stretch = stretchTable(g.rates!, FLOW_LAT_STEP_DEG);
+    const rnd = prng(data.deck.detail.seed + 1);
+    g.noiseOffset = [rnd() * NOISE_CELLS, rnd() * NOISE_CELLS, rnd() * NOISE_CELLS];
     const atm = def.render.atmosphere;
     g.norm = deckNormalisation(data.deck.photometry, { top: HISTOGRAM_TOP, balance: stats.balance, centreArea: stats.centreArea, centreSums: stats.centreSums, wholeArea: stats.wholeArea }, atm ? shellColumns(atm) : EMPTY_SHELL);
     g.map = makeUpload(`${id}.map.${g.id}`, decoded.bitmap, true);
@@ -270,6 +335,9 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
       norm: null,
       map: null,
       ring: null,
+      contrast: null,
+      stretch: null,
+      noiseOffset: [0, 0, 0],
       uploaded: 0,
       deckBuffer: device.createBuffer({ label: `${id}.deck.${def.id}`, size: DECK_UNIFORM_FLOATS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
       deckData: new Float32Array(DECK_UNIFORM_FLOATS),
@@ -313,6 +381,14 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     d.set([index, g.map!.width, 0, mapWhole ? 1 : 0], 0);
     d.set([k[0], k[1], k[2], 0], 48);
     d.set([g.norm!.knee, g.norm!.ceiling, 0, 0], 52);
+    // The detail (detail.ts): the map's lowest mip level (its resolved scale over its texel), the first octave's scale
+    // (twice the resolved one, m), the amplitude per unit of the contrast map, the map's warp; the body's offset.
+    const det = g.data!.deck.detail;
+    const texel = (2 * Math.PI * s.a) / g.map!.width;
+    d.set(deckDetail ? [Math.max(0, Math.log2((det.resolvedKm * 1000) / texel)), 2 * det.resolvedKm * 1000, det.gain * LOCAL_CONTRAST_SCALE, det.warp] : [0, 1, 0, 0], 56);
+    d.set([g.noiseOffset[0], g.noiseOffset[1], g.noiseOffset[2], deckDetail ? 1 : 0], 60);
+    const tint = g.stats!.tint;
+    d.set([tint[0], tint[1], tint[2], 0], 64);
     d.set([s.R / s.a, s.R / s.c, s.R, s.a], 4);
     d.set([cam.up.x, cam.up.y, cam.up.z, cam.distance], 8);
     d.set([cam.altitude, flow.weight[0], flow.shift[0], flow.shift[1]], 12);
@@ -330,7 +406,11 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     d.set([dm[6]!, dm[7]!, dm[8]! - 1, 0], 40);
     d.set([t.x, t.y, t.z, 0], 44);
     const rates = g.rates!;
-    for (let i = 0; i < FLOW_LAT_ROWS; i++) d[56 + i] = rates[i]!;
+    const stretch = g.stretch!;
+    for (let i = 0; i < FLOW_LAT_ROWS; i++) {
+      d[DECK_RATES_AT + i] = rates[i]!;
+      d[DECK_STRETCH_AT + i] = stretch[i]!;
+    }
     device.queue.writeBuffer(g.deckBuffer, 0, d);
     if (!g.deckGroup) {
       g.deckGroup = device.createBindGroup({
@@ -340,6 +420,9 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
           { binding: 0, resource: { buffer: g.deckBuffer } },
           { binding: 1, resource: g.map!.texture.createView() },
           { binding: 2, resource: mapSampler },
+          { binding: 3, resource: noise!.texture.createView({ dimension: '3d' }) },
+          { binding: 4, resource: g.contrast!.texture.createView() },
+          { binding: 5, resource: noiseSampler },
         ],
       });
     }
@@ -385,12 +468,21 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
         mipmapFilter: 'linear',
         maxAnisotropy: 8,
       });
+      noiseSampler = device.createSampler({ label: `${id}.noise`, addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat', magFilter: 'linear', minFilter: 'linear' });
+      noise = {
+        texture: core.createTextureChecked({ label: `${id}.noise`, format: 'rgba8unorm', dimension: '3d', size: [NOISE_SIZE, NOISE_SIZE, NOISE_SIZE], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }),
+        voxels: null,
+        slicesDone: 0,
+      };
       deckLayout = device.createBindGroupLayout({
         label: `${id}.deck`,
         entries: [
           { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
           { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
           { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+          { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '3d' } },
+          { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+          { binding: 5, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
         ],
       });
       ringScene = createSceneBindings(c, 1, 2, ['transparency']);
@@ -449,10 +541,14 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
         g.drawRings = false;
         frameGiants.push(g);
         if (g.state !== 'uploading' && g.state !== 'ready') continue;
-        let whole = stepUpload(g, g.map!, `${id}.map.${g.id}`);
+        // The detail's noise and the map's local contrast first (small), then the map; the deck shows its mean
+        // colour, without detail, until all of them are whole.
+        askNoise(g);
+        const detailWhole = stepNoise(g) && stepContrast(g);
+        let whole = detailWhole && stepUpload(g, g.map!, `${id}.map.${g.id}`);
         if (g.ring) whole = stepRing(g, g.ring.strip, `${id}.rings.${g.id}`) && whole;
         if (whole) g.state = 'ready';
-        g.drawDeck = writeDeck(g, frame, i, g.map!.levelsDone >= g.map!.levels);
+        g.drawDeck = writeDeck(g, frame, i, detailWhole && g.map!.levelsDone >= g.map!.levels);
         if (g.ring && g.ring.strip.levelsDone >= g.ring.strip.levels.length) {
           writeRings(g, frame, i);
           g.drawRings = true;
@@ -491,8 +587,10 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     },
 
     dispose() {
+      noise?.texture.destroy();
       for (const g of giants.values()) {
         g.map?.texture.destroy();
+        g.contrast?.texture.destroy();
         g.ring?.strip.texture.destroy();
         g.deckBuffer.destroy();
         g.ringBuffer.destroy();
@@ -510,7 +608,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
           error: g.error,
           normalisation: g.norm && g.stats ? { ...g.norm, discMean: g.stats.discMean, areaMean: g.stats.areaMean } : null,
           flow: bounds ? { periodS: g.periodS, maxShiftDeg: (bounds.maxShiftRad * 180) / Math.PI, maxShearDeg: (bounds.maxShearRad * 180) / Math.PI } : null,
-          vramBytes: mapBytes + (g.ring ? g.ring.strip.levels.reduce((a, l) => a + l.byteLength, 0) : 0),
+          vramBytes: mapBytes + (g.contrast ? g.contrast.map.data.byteLength : 0) + (g.ring ? g.ring.strip.levels.reduce((a, l) => a + l.byteLength, 0) : 0),
           uploadedBytes: g.uploaded,
           rings: g.ring !== null,
         };

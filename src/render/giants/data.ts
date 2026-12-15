@@ -7,7 +7,23 @@
  */
 import type { BodyDef, DeckRenderDef, RingRenderDef } from '@/core/contracts/defs';
 
-export type DeckData = DeckRenderDef;
+/**
+ * The deck's detail below its map (planet-render round 3, item 1; detail.ts): the deck data's `detail` section. Not
+ * yet a field of the contract's DeckRenderDef (request lead-27 asks for it); the loader keeps the section as it keeps
+ * every key that does not begin with '$', and `giantDataOf` checks it here.
+ */
+export interface DeckDetail {
+  /** The finest scale (km) at which the map holds the planet's own structure (its source's resolution). */
+  resolvedKm: number;
+  /** The detail's amplitude over the map's local contrast at that scale. */
+  gain: number;
+  /** How far the coarsest octaves displace the map's own lookup, as a share of their scale (0: not at all). */
+  warp: number;
+  /** The noise volume's seed. */
+  seed: number;
+}
+
+export type DeckData = DeckRenderDef & { detail: DeckDetail };
 export type RingData = RingRenderDef;
 export type ZonalWindTable = DeckRenderDef['zonalWind'];
 export type RingPhase = RingRenderDef['phase'];
@@ -42,7 +58,15 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 export function giantDataOf(def: BodyDef): GiantData {
   const deck = def.render.deck;
   if (!deck) throw new Error(`bodies/${def.id}.json: the body has surface 'none' and no render.deck: it has no deck`);
-  return { deck, rings: def.render.rings ?? null };
+  const detail = (deck as { detail?: unknown }).detail;
+  const file = `render/${def.id}.deck.json`;
+  if (!isObject(detail)) throw new Error(`${file}: "detail" (the deck's detail below its map) is required`);
+  const d = detail as unknown as DeckDetail;
+  if (!finite(d.resolvedKm) || d.resolvedKm <= 0) throw new Error(`${file}: detail.resolvedKm must be a positive number (km)`);
+  if (!finite(d.gain) || d.gain < 0) throw new Error(`${file}: detail.gain must be a number >= 0`);
+  if (!finite(d.warp) || d.warp < 0 || d.warp > 2) throw new Error(`${file}: detail.warp must lie in [0, 2]`);
+  if (!Number.isInteger(d.seed) || d.seed < 0) throw new Error(`${file}: detail.seed must be an integer >= 0`);
+  return { deck: { ...deck, detail: d }, rings: def.render.rings ?? null };
 }
 
 /** One map of a descriptor file (`render/<id>.maps.json`, parsed JSON), checked for what the renderer relies on. */

@@ -5,10 +5,12 @@
  * planetocentric latitude), the area mean, the colour balance to the body's meanColor, and the area histograms of a
  * texel's brightest balanced channel over the whole map and over the equatorial band that stands for the disc's
  * centre (with the band's per-channel sums in each bin: the deck's ceiling compresses a texel by its brightest
- * channel, keeping its hue).
+ * channel, keeping its hue); and for the deck's detail (round 3, detail.ts) the map's local contrast at its source's
+ * resolution and the detail's tint from its own belts and zones. Asked for the detail's noise volume, it makes it.
  */
-import { HISTOGRAM_BINS, HISTOGRAM_TOP, type MapWorkerReply, type MapWorkerRequest } from './mapStats';
-import { colourBalance, type Rgb } from './photometry';
+import { detailTint, localContrast, noiseVolume } from './detail';
+import { HISTOGRAM_BINS, HISTOGRAM_TOP, type ContrastMap, type MapWorkerReply, type MapWorkerRequest } from './mapStats';
+import { colourBalance, LUMA, type Rgb } from './photometry';
 
 const scope = self as unknown as { onmessage: ((e: MessageEvent<MapWorkerRequest>) => void) | null; postMessage(m: MapWorkerReply, transfer?: Transferable[]): void };
 
@@ -19,9 +21,14 @@ for (let i = 0; i < 256; i++) {
 }
 
 scope.onmessage = (e) => {
-  const { id, url, measure, row, centreBandDeg, meanColor } = e.data;
+  const { id, url, measure, row, centreBandDeg, meanColor, contrast: contrastOf, noiseSeed } = e.data;
   void (async (): Promise<void> => {
     try {
+      if (noiseSeed !== null) {
+        const noise = new Uint8Array(noiseVolume(noiseSeed));
+        scope.postMessage({ id, noise }, [noise.buffer]);
+        return;
+      }
       const res = await fetch(url);
       if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
       const bitmap = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
@@ -39,7 +46,7 @@ scope.onmessage = (e) => {
         return;
       }
       if (!measure) {
-        scope.postMessage({ id, bitmap, stats: null }, [bitmap]);
+        scope.postMessage({ id, bitmap, stats: null, contrast: null }, [bitmap]);
         return;
       }
       const w = bitmap.width;
@@ -53,6 +60,7 @@ scope.onmessage = (e) => {
       // Pass 1: the means.
       const disc = [0, 0, 0];
       const area = [0, 0, 0];
+      const rows = new Float64Array(h * 3);
       let wDisc = 0;
       let wArea = 0;
       for (let j = 0; j < h; j++) {
@@ -65,6 +73,7 @@ scope.onmessage = (e) => {
             const v = LINEAR[px[o + c]!]!;
             disc[c]! += v * c3;
             area[c]! += v * ca;
+            rows[j * 3 + c]! += v / w;
           }
         }
         wDisc += c3 * w;
@@ -101,9 +110,18 @@ scope.onmessage = (e) => {
       }
       if (!(wCentre > 0)) throw new Error(`${url}: no row of the map lies within ${centreBandDeg} deg of the equator`);
       const share = (a: Float64Array, wt: number): number[] => Array.from(a, (v) => v / wt);
+      // The map's local contrast at its source's resolution: what the deck's detail is made from (detail.ts).
+      let contrast: ContrastMap | null = null;
+      if (contrastOf) {
+        const luma = new Float32Array(w * h);
+        for (let i = 0; i < luma.length; i++) luma[i] = LUMA[0] * LINEAR[px[i * 4]!]! + LUMA[1] * LINEAR[px[i * 4 + 1]!]! + LUMA[2] * LINEAR[px[i * 4 + 2]!]!;
+        const c = localContrast(luma, w, h, contrastOf.texelKm, contrastOf.resolvedKm);
+        contrast = { data: new Uint8Array(c.data), width: c.width, height: c.height };
+      }
       scope.postMessage(
         {
           id,
+          contrast,
           bitmap,
           stats: {
             width: w,
@@ -111,12 +129,13 @@ scope.onmessage = (e) => {
             discMean,
             areaMean: [area[0]! / wArea, area[1]! / wArea, area[2]! / wArea],
             balance,
+            tint: detailTint(rows, h, balance),
             centreArea: share(centreArea, wCentre),
             centreSums: [share(centreSums[0]!, wCentre), share(centreSums[1]!, wCentre), share(centreSums[2]!, wCentre)],
             wholeArea: share(wholeArea, wArea),
           },
         },
-        [bitmap],
+        contrast ? [bitmap, contrast.data.buffer] : [bitmap],
       );
     } catch (err) {
       scope.postMessage({ id, error: err instanceof Error ? err.message : String(err) });

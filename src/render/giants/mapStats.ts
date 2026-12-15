@@ -15,6 +15,17 @@ export interface MapWorkerRequest {
   centreBandDeg: number;
   /** The body's `render.meanColor`: the map is balanced to its chromaticity before the brightest channel is taken. */
   meanColor: [number, number, number];
+  /** With a measured map: its local contrast at the source's resolution (detail.ts localContrast), or null. */
+  contrast: { texelKm: number; resolvedKm: number } | null;
+  /** Not a map: make the detail's noise volume of this seed (detail.ts noiseVolume); `url` is then not fetched. */
+  noiseSeed: number | null;
+}
+
+/** The map's local contrast at half its resolution, 8 bits (detail.ts localContrast). */
+export interface ContrastMap {
+  data: Uint8Array<ArrayBuffer>;
+  width: number;
+  height: number;
 }
 
 export interface MapStats {
@@ -26,6 +37,8 @@ export interface MapStats {
   areaMean: [number, number, number];
   /** The colour balance (photometry.ts colourBalance of discMean to meanColor). */
   balance: [number, number, number];
+  /** The deck detail's tint from the map's own belts and zones (detail.ts detailTint). */
+  tint: [number, number, number];
   /**
    * The equatorial band |latitude| <= centreBandDeg (the disc's centre), by the brightest balanced channel m of a
    * texel (bin i holds m in [i, i + 1) x HISTOGRAM_TOP / HISTOGRAM_BINS): per bin the area share, and per channel the
@@ -38,6 +51,7 @@ export interface MapStats {
 }
 
 export type MapWorkerReply =
-  | { id: number; bitmap: ImageBitmap; stats: MapStats | null }
+  | { id: number; bitmap: ImageBitmap; stats: MapStats | null; contrast: ContrastMap | null }
   | { id: number; row: Uint8Array<ArrayBuffer>; width: number }
+  | { id: number; noise: Uint8Array<ArrayBuffer> }
   | { id: number; error: string };
