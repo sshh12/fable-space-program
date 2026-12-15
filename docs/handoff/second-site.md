@@ -13,7 +13,10 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 - FOR EVERY BUILDER's COMPARE OF THE IMAGE GATE (the lead's message, received before 16:07Z): pad-noon, pad-sunset and shoreline DIFFER FROM THEIR
   REFERENCES ALONG THE SURF since builder 5's last two commits (4a744df7, bcd720b2) and are not re-recorded until the
   pool behind Ka Lae's shore rocks (a flat white patch with a hard outline, foam-kalae-noon-coast-100m.png lower right)
-  is cured: those three reading different is the sea's, known - do not hunt it.
+  is cured: those three reading different is the sea's, known - do not hunt it. (20:17Z: the pool's sheet is gone on
+  5357f3cc, a small residue at its far tip; the sea's views move further by 5357f3cc (the surf in sheltered water,
+  the running edge and swash gated) and 2279b738 (the impact's foam, a local light's specular on the near sea). THE
+  IMAGE GATE WAS NOT FLOWN BY ME: what moves is not yet named with its diff box.)
 - NOW (20:17Z): THE SEA STANDS AT 764c3bf7 (its ocean exactly 2279b738's); the ocean unit suite on its export queued
   (cpu). NOTHING ELSE OF MINE QUEUED OR RUNNING (d2 stopped by its id before it started). THE LEAD's CORRECTION (received
   20:13Z): item 1(a) - the near view's foam sheet - rested on the pictures of 2026-12-03 and is WITHDRAWN; the impact's
