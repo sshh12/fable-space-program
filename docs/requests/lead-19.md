@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (approved by the lead 2026-12-08, built in planet-render round 2: part 1 30532a52 DeckRenderDef / RingRenderDef validated by the loader, and 58d72315 the body generator writing the giants' render references; part 2 7381211b absorber*; part 3 4cba3e63 the frozen /defs/ reads binary files through, the build ships the render assets at defs/render/<id>/. Left to the app: src/app/features.ts may drop its mapsUrl, the default is now the definitions' URL)
 From: planet-render (round 1, 2026-12-08)
 Owner path: src/core/contracts/defs.ts (BodyRenderDef, AtmosphereRenderDef: the lead's); tools/server/dataPlugin.ts (the frozen /defs/ of the browser tests); tools/dev/build-client.mjs and the delivery of data/defs (what the built page serves)
 Blocking: no for the round (the workarounds below are inside planet-render's paths and said); yes for the giants in the built game: their maps are not served there at all

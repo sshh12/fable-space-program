@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (planet-render round 2 by the lead's leave, e26d09b7: BodyUniform.shape, bodyToSphere, nearestBody, the deferred lighting's upA / sunA, sunVisibility / shineVisibility and the CPU twins in the sphere space; image gate 30 of 33 on f4c167a4, every Earth and Moon view exact; docs/handoff/planet-render.md round 2 item 3. RENDER_API section 4 should name BodyUniform.shape, the lead's document)
 From: planet-render (round 1, 2026-12-08)
 Owner path: src/render/core (frame/uniforms.ts packBody; shaders/chunksFrame.ts nearestBody; shaders/chunksLighting.ts sunVisibility, shineVisibility, atmosphereSunTransmittance; lighting/deferred.ts the per-pixel body geometry; frame/math.ts their CPU twins)
 Blocking: yes   (decisions P1 + P2 of planet-render round 1: the giants' decks are lit by the frame's one lighting; on an oblate deck that lighting's atmosphere lookups are wrong in latitude bands)

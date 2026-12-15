@@ -20,7 +20,7 @@
   25 clean (see "Gates" below). The lead's five red rows of tests/unit/bodies/staged.test.ts: red since 5f76e91a
   (round 1's hand edit of the giants' render.atmosphere), cured at the source in 58d72315 (the body generator writes
   the giants' render references; the fixture restated with the files); its proof on an export in a cpu job and the
-  golden flight: see "Gates". NOT RUN this round: the frame's cost (giants.perf.spec.ts, class gpu). Pictures in
+  golden flight: see "Gates". The frame's cost: see "Cost". Pictures in
   out/screens/planet-render/r2/ (round 1's in out/screens/planet-render/ are the BEFORE); the sheets by
   out/scratch/planet-render/r2/sheets.py; ring crops by ringcrops.py there. Measures below.
 - **D1 as built:** the map balanced to `render.meanColor` (kept), then one factor k so that the planet's I/F at the
@@ -133,6 +133,15 @@ frameMath, loader, bodies green. tests/unit/bodies/staged.test.ts on the export 
 cpu job: 98 of 98 (out/scratch/planet-render/r2/staged-at-head.log). GOLDEN FLIGHT on the export of efa352c5: 38
 of 39, the one red the tile-identity line that waits for the user; its earlier assertions held the state hash
 d534fd6218d2189d at 596,915 steps (tests/mission/golden.json there; out/scratch/planet-render/r2/mission.log).
+
+**Cost** (class gpu, alone on the GPU, pages of 141ea3cd which hold all of the round; giants.perf.spec.ts as round 1:
+2560 x 1440, a 7 ms ballast; p50 / p99 ms; round 1's in brackets; out/scratch/planet-render/r2/perf-r2.log):
+Jupiter's deck fills the frame: giants 0.080 / 0.083 (0.080 / 0.083), atmosphere 0.496 / 0.739 (0.497 / 0.767), core
+lighting 0.291 (0.513), frame p99 8.97 (9.15). Jupiter's limb from 3,000 km: 0.042 / 0.044, 0.292 / 0.298, lighting
+0.144 (0.120), frame 8.55 (8.81). Saturn's disc and rings fill the frame (now with the rings' shadow): giants 0.029 /
+0.031 (rings 0.011; 0.010), atmosphere 0.229 / 0.237, lighting 0.077 (0.065), frame 8.40 (8.64). None in view:
+0.000, 0.000, lighting 0.002 (0.002), frame 8.04 (8.28): the rings' loop costs nothing measurable without a ringed
+body, and with Saturn the lighting's 0.012 ms more is within the run-to-run spread of these lines.
 
 ## ROUND 1
 
