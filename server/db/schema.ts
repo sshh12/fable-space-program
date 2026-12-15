@@ -29,12 +29,13 @@
  */
 import type pg from 'pg';
 
-export const SCHEMA_VERSION = 3;
+/** The newest migration's version (tests/unit/server/review2.test.ts holds them equal: 63d9e61b added migration 4 and left this at 3, and `migrate` refused its own schema). */
+export const SCHEMA_VERSION = 4;
 
 /** `vessel.state` (15.2: passive | reserved | cruising | island | tombstone), from the row's status. */
 export const VESSEL_STATE: Record<string, number> = { passive: 0, attended: 1, cruising: 2, unattended: 3, reduced: 4, tombstone: 5 };
 
-const MIGRATIONS: { version: number; statements: string[] }[] = [
+export const MIGRATIONS: readonly { version: number; statements: string[] }[] = [
   {
     version: 1,
     statements: [
