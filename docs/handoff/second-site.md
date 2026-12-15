@@ -4,6 +4,22 @@ Builder of the packages `terrain-render` (src/render/terrain) and `ocean` (src/r
 `second-site` (2026-12-08). Requests: `terrain-render-14` (the ground at Madrakah), `ocean-23` (the shelf sea),
 then `terrain-render-13` if context carries. The first lines (STATE) are always true.
 
+## STATE OF BUILDER 6 (round terrain-sea 6, from 2026-12-15 15:58Z; read first, the first lines are always true)
+
+- NOW (15:58Z): started on bcd720b2's lane (the ocean's last code commit); nothing of mine queued or running; tree clean
+  in my paths. Looked at, before anything else: the game's chase camera in the whole mission (out/screens/mission/17-
+  splashdown-splash-plus-{0.2s,1s,3s,10s}-chase.png, pages of 32e4dea3) - at +0.2 s a flat white disc with a petalled
+  outline round the capsule; at +1 s a flat sheet with a hard lobed outline over the lower half of the frame; at +3 s a
+  pale sheet with dark holes with hard outlines past the frame's edges; at +10 s flat pale patches with hard outlines
+  scattered over the sea to the frame's edges; and the crown spec's scene on bcd720b2 (b5-splash-after5/noon-0.833s,
+  -1.000s.png): five flat white blobs in a ring in front of the capsule and a flat white patch at the hull's foot
+  inside a teal ring. The lead's chain (out/scratch/lead/sea5-owed.sh) is flying r1 at 15:58Z; b1, q1, p1 behind it.
+- THE LEAD's ORDER (15:58Z): (1) the splashdown as the player sees it - find the TERM by switches per term of the
+  foam's coverage on one commit's pages, cure the cause, judge in the game's chase camera at +0.2 / +0.5 / +1 / +3 /
+  +10 s by a low sun and at noon with the far view beside it, one sheet before | after; (2) the terrain's main-thread
+  time in flight (profile first; request terrain-render-16's design if the selection is the cost; line 2 ms p99 at
+  lift-off, pitch programme, lunar lift-off, quiet); (3) read the lead's four owed logs (r1, b1, q1, p1) as they end.
+
 ## STATE OF BUILDER 5 (round terrain-sea 5, from 2026-12-15 11:14Z; read first, the first lines are always true)
 
 - FINAL (context spent): ITEMS 1 AND 2 STAND AT THE COMMIT THAT CARRIES THIS LINE'S WAKE FIX (`git log -1 -- src/render/
