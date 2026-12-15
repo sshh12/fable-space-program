@@ -47,6 +47,30 @@ replica the island at every control tick. Until item 1 is in, (1) alone would mo
 the island still refuses the seat there - so (1) and (2) go together, after contact's item 1. PLACED IN MY LIST after item 3
 (done: seed 1696) and before request -45 (item 4): it is not small and waits on the island's half.
 
+## 2026-12-15, universe F24: WHAT WAS LEFT ON TODAY's HEAD AT THE DIRECTORY's LEVEL, AND THE CURE (commit d793d042)
+FLOWN (out/scratch/universe-directory/f24/p-where.test.ts on 0f7237d8's export, contact's 0b2e11a2 in it: a directory, a SHARED
+host, the review's pair - Ann's ferry on Bob's Atoll core - Ann seated; her undock stamped 24 ticks ahead of her clock; for the
+dock she flies back and hard-docks; Bob's attach at every tick from -20 to +20 of the undock's stamp and of the dock's tick,
+naming the member that held his craft; the one fact checked at every pass end). With 0b2e11a2 the island seats Bob wherever his
+seat names a craft, and Ann's replica was the server's at every compared control tick (0 of 97 differ at every offset of the
+undock: what cost her 428/854 ticks on your harness and rig is gone with the island's refusal). WHAT WAS LEFT WAS THE
+DIRECTORY's, at the offsets where the attach is taken before the directory follows the event and stamped after it (a pass of
+12 ticks: undock +1 to +6, dock +0 to +8; a pass a tick: undock +1, dock +0), each for the rest of the flight:
+- round the undock: the directory put Bob in ANN's ferry (the keeper rule: the island held no seat of his at the undock - his
+  seat waited in its queue) while the island seated him in his station;
+- round a hard dock: his attach to his station alone gave a seat NAMING NO CRAFT; at its stamp the dock had given the station
+  another id, the island refused it ('No vessel') and the directory, following the dock, had him in the assembly - told nothing.
+THE CURE (way (a), THE SEAT FOLLOWS THE CRAFT; d793d042): (1) a seat in a vessel of ONE craft names that craft
+(`sessions.seatCraftOf`; the seat input then carries `craftId` where it carried none - no layout moved: the field is the input's
+since d944acd5); (2) the craft a seat names is kept with the pilot's record and an undock puts a pilot the island holds no seat
+of yet in the piece that holds it (`PilotRec.seatCraft`, `lineage.undock`). At every offset of both sweeps both now seat Bob in
+one vessel. CASE tests/universe/where-is-bob.test.ts. NOT BUILT, reached by no offset of either sweep after the cure: way (b) - a
+seat the island refuses at its stamp undone by the directory and told a second time (left for a seat naming no craft - a vessel
+of several craft of his alone absorbed into another's assembly in the gap - and a craft destroyed in the gap).
+FOR THE CLIENT (builder 19): your seatSweep.test.ts (harness and rig, each stream) on d793d042 or later should find Bob seated
+where the island seats him at every offset, and no offset 'refused'; `OPEN_REFUSED_SEAT_ANN_MOST` then holds nothing - yours to
+restate when you fly it.
+
 ## Requested change
 ONE ANSWER: when the island refuses a `seat` input (it has a receipt: `accepted: false`, 'No vessel'), the directory does not keep
 the pilot seated - either (a) THE SEAT FOLLOWS THE CRAFT: the island (contact-docking-22) seats the account in the member that holds
