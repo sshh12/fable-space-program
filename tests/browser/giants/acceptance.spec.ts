@@ -26,8 +26,9 @@ import type { GiantView } from '../../../labs/giants/main';
 import * as M from './acceptance/measure';
 import { PIA02873_EQUATOR, PIA04866_BELT_ZONE_OKLAB, PIA04866_MERIDIAN, SALO_FRENCH_2010 } from './acceptance/references';
 
-const TAG = process.env['R4_TAG'] ?? 'run';
-const DIR = path.resolve('out/screens/planet-render/r4', TAG);
+// (Round 5: the runs under out/screens/planet-render/r5/<R_TAG>/; R_ROUND=r4 with R4_TAG reaches round 4's.)
+const TAG = process.env['R_TAG'] ?? process.env['R4_TAG'] ?? 'run';
+const DIR = path.resolve('out/screens/planet-render', process.env['R_ROUND'] ?? 'r5', TAG);
 const MEASURES = path.join(DIR, 'measures.json');
 
 function record(key: string, value: unknown): void {
@@ -440,6 +441,222 @@ test('R2 jupiter: the detail is strongest where the planet shears (the 23.7 N je
   const calm = await at('equator', 0);
   record('R2-jupiter-shear', { jet, calm, ratio: jet.fineContrast / Math.max(calm.fineContrast, 1e-6) });
   expect.soft(jet.fineContrast / Math.max(calm.fineContrast, 1e-6), `fine contrast at the jet's flank over the zone's middle (${jet.fineContrast.toFixed(2)} / ${calm.fineContrast.toFixed(2)} %)`).toBeGreaterThanOrEqual(1.5);
+  await expectNoErrors(page, pageLog);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// RULING B (request planet-render-3): THE DISC's EXPOSURE IS CHOSEN FROM A SHEET. Jupiter's disc at phase 0 and 60,
+// Saturn with its rings at phase 30 (2017-05-01, the rings open), each at the meter's own settled EV and at one third,
+// two thirds and one stop less light (the renderer's exposure override); under each picture the EV and the
+// PRE-EXPOSED values (the HDR target before the display curve: luminance x exposure) of the brightest zone and of the
+// lit limb at mu 0.4. Nothing of the giants changes for it. And THE LIMB IN LIGHT (the line that replaces PIA02873's):
+// the disc's profile at mu 0.8 / 0.6 / 0.4 at phase 0 within 10 % of Minnaert's law with a k between 0.95 and 1.05.
+// ---------------------------------------------------------------------------------------------------------------
+interface PreExposedRow {
+  rgb: [number, number, number];
+  /** The largest channel (the display curve's knee, 0.7, is on the largest channel) and the luminance (Rec. 709). */
+  max: number;
+  y: number;
+  n: number;
+}
+interface PreExposed {
+  ev100: number;
+  exposure: number;
+  /** The central meridian's brightest row (|x| < 0.25 of the disc's half-width, rows in the given window of its half-height). */
+  zone: PreExposedRow & { rowOverRy: number };
+  /** The disc's middle five rows, deck pixels with mu (to the eye) in 0.375-0.425: each side, and the lit one (larger mu0). */
+  limb: { left: PreExposedRow & { mu0: number }; right: PreExposedRow & { mu0: number }; lit: 'left' | 'right' };
+  /** The disc's profile in light: mean I/F (pi L / E) per channel of every deck pixel in mu bins, with the bins' mean mu and mu0. */
+  profile: { from: number; to: number; mu: number; mu0: number; iF: [number, number, number]; n: number }[];
+}
+
+function preExposed(page: Page, zoneRows: [number, number]): Promise<PreExposed> {
+  return page.evaluate(async (win) => {
+    type V = { x: number; y: number; z: number };
+    type Q = V & { w: number };
+    const rot = (q: Q, v: V): V => {
+      const t = { x: 2 * (q.y * v.z - q.z * v.y), y: 2 * (q.z * v.x - q.x * v.z), z: 2 * (q.x * v.y - q.y * v.x) };
+      return { x: v.x + q.w * t.x + (q.y * t.z - q.z * t.y), y: v.y + q.w * t.y + (q.z * t.x - q.x * t.z), z: v.z + q.w * t.z + (q.x * t.y - q.y * t.x) };
+    };
+    const dot = (a: V, b: V): number => a.x * b.x + a.y * b.y + a.z * b.z;
+    const lab = window.__giants!;
+    const app = lab.app;
+    const f = app.renderer.frameContext!;
+    const [w, h] = f.renderSize;
+    const ex = app.renderer.exposureInfo();
+    const def = app.defs.bodies[lab.bodyId]!;
+    const A = def.shape?.equatorialRadius ?? def.radius;
+    const C = def.shape?.polarRadius ?? def.radius;
+    const R = def.radius;
+    const pose = f.bodyPose(lab.bodyId);
+    const sun = app.snapshot().bodies.find((x) => x.id === lab.bodyId)!.sunDir;
+    const axis = rot(pose.qFixedToRoot, { x: 0, y: 0, z: 1 });
+    const toS = (v: V): V => {
+      const al = dot(v, axis);
+      const p = { x: v.x - axis.x * al, y: v.y - axis.y * al, z: v.z - axis.z * al };
+      return { x: (p.x * R) / A + (axis.x * al * R) / C, y: (p.y * R) / A + (axis.y * al * R) / C, z: (p.z * R) / A + (axis.z * al * R) / C };
+    };
+    const cq = (app.camera.spec as { qViewToRoot: Q }).qViewToRoot;
+    const right = rot(cq, { x: 1, y: 0, z: 0 });
+    const up = rot(cq, { x: 0, y: 1, z: 0 });
+    const fwd = rot(cq, { x: 0, y: 0, z: -1 });
+    const tanY = Math.tan(f.camera.fovY / 2);
+    const tanX = (tanY * w) / h;
+    const cRel = pose.centerRelCam;
+    const oS = toS({ x: -cRel.x, y: -cRel.y, z: -cRel.z });
+    const oo = dot(oS, oS) - R * R;
+    const geo = (x: number, y: number): { mu: number; mu0: number } | null => {
+      const nx = ((x + 0.5) / w) * 2 - 1;
+      const ny = 1 - ((y + 0.5) / h) * 2;
+      const d0 = { x: fwd.x + right.x * nx * tanX + up.x * ny * tanY, y: fwd.y + right.y * nx * tanX + up.y * ny * tanY, z: fwd.z + right.z * nx * tanX + up.z * ny * tanY };
+      const dn = Math.hypot(d0.x, d0.y, d0.z);
+      const d = { x: d0.x / dn, y: d0.y / dn, z: d0.z / dn };
+      const dS = toS(d);
+      const a = dot(dS, dS);
+      const b = dot(oS, dS);
+      const disc = b * b - a * oo;
+      if (disc <= 0) return null;
+      const t = (-b - Math.sqrt(disc)) / a;
+      if (t <= 0) return null;
+      const q = { x: d.x * t - cRel.x, y: d.y * t - cRel.y, z: d.z * t - cRel.z };
+      const al = dot(q, axis);
+      const nr = { x: (q.x - axis.x * al) / (A * A) + (axis.x * al) / (C * C), y: (q.y - axis.y * al) / (A * A) + (axis.y * al) / (C * C), z: (q.z - axis.z * al) / (A * A) + (axis.z * al) / (C * C) };
+      const nn = Math.hypot(nr.x, nr.y, nr.z);
+      const n = { x: nr.x / nn, y: nr.y / nn, z: nr.z / nn };
+      return { mu: -dot(n, d), mu0: dot(n, sun) };
+    };
+    const pts = lab.outline(256);
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const rx = (Math.max(...xs) - Math.min(...xs)) / 2;
+    const ry = (Math.max(...ys) - Math.min(...ys)) / 2;
+    const px = await app.renderer.readHdrPixels('hdr', { x: 0, y: 0, width: w, height: h });
+    const at = (x: number, y: number): [number, number, number] => {
+      const o = (y * w + x) * 4;
+      return [px.data[o]!, px.data[o + 1]!, px.data[o + 2]!];
+    };
+    const row = (s: number[], n: number): { rgb: [number, number, number]; max: number; y: number; n: number } => {
+      const rgb: [number, number, number] = [s[0]! / Math.max(n, 1), s[1]! / Math.max(n, 1), s[2]! / Math.max(n, 1)];
+      return { rgb, max: Math.max(...rgb), y: 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2], n };
+    };
+    // The brightest zone: the central meridian's rows.
+    let zone = { ...row([0, 0, 0], 0), rowOverRy: 0 };
+    for (let y = Math.max(0, Math.round(cy + win[0] * ry)); y <= Math.min(h - 1, Math.round(cy + win[1] * ry)); y++) {
+      const s = [0, 0, 0];
+      let n = 0;
+      for (let x = Math.max(0, Math.round(cx - 0.25 * rx)); x <= Math.min(w - 1, Math.round(cx + 0.25 * rx)); x++) {
+        if (!geo(x, y)) continue;
+        const v = at(x, y);
+        for (let c = 0; c < 3; c++) s[c]! += v[c]!;
+        n++;
+      }
+      const r = row(s, n);
+      if (n > 0 && r.y > zone.y) zone = { ...r, rowOverRy: (y + 0.5 - cy) / ry };
+    }
+    // The limb at mu 0.4 on the disc's middle rows, each side.
+    const side = (sign: number): { rgb: [number, number, number]; max: number; y: number; n: number; mu0: number } => {
+      const s = [0, 0, 0];
+      let n = 0;
+      let m0 = 0;
+      for (let y = Math.round(cy) - 2; y <= Math.round(cy) + 2; y++) {
+        for (let x = Math.round(cx); x >= 0 && x < w && Math.abs(x - cx) <= rx + 2; x += sign) {
+          const g = geo(x, y);
+          if (!g || g.mu < 0.375 || g.mu > 0.425) continue;
+          const v = at(x, y);
+          for (let c = 0; c < 3; c++) s[c]! += v[c]!;
+          m0 += g.mu0;
+          n++;
+        }
+      }
+      return { ...row(s, n), mu0: m0 / Math.max(n, 1) };
+    };
+    const left = side(-1);
+    const right2 = side(1);
+    // The profile in light over the whole disc.
+    const e = f.sun.color.map((c: number) => c * f.sun.illuminance);
+    const bins = [[0.97, 1.0], [0.78, 0.82], [0.58, 0.62], [0.38, 0.42]].map(([from, to]) => ({ from: from!, to: to!, s: [0, 0, 0], mu: 0, mu0: 0, n: 0 }));
+    const x0 = Math.max(0, Math.floor(cx - rx) - 1);
+    const x1 = Math.min(w - 1, Math.ceil(cx + rx) + 1);
+    const y0 = Math.max(0, Math.floor(cy - ry) - 1);
+    const y1 = Math.min(h - 1, Math.ceil(cy + ry) + 1);
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const g = geo(x, y);
+        if (!g) continue;
+        const bin = bins.find((b) => g.mu >= b.from && g.mu <= b.to);
+        if (!bin) continue;
+        const v = at(x, y);
+        for (let c = 0; c < 3; c++) bin.s[c]! += (Math.PI * v[c]!) / ex.exposure / e[c]!;
+        bin.mu += g.mu;
+        bin.mu0 += g.mu0;
+        bin.n++;
+      }
+    }
+    return {
+      ev100: ex.ev100,
+      exposure: ex.exposure,
+      zone,
+      limb: { left, right: right2, lit: left.mu0 >= right2.mu0 ? 'left' : 'right' },
+      profile: bins.map((b) => ({ from: b.from, to: b.to, mu: b.mu / Math.max(b.n, 1), mu0: b.mu0 / Math.max(b.n, 1), iF: [b.s[0]! / Math.max(b.n, 1), b.s[1]! / Math.max(b.n, 1), b.s[2]! / Math.max(b.n, 1)] as [number, number, number], n: b.n })),
+    };
+  }, zoneRows);
+}
+
+/** Minnaert at phase 0 (mu0 = mu): I/F(mu) / I/F(centre) = (mu / mu_c)^(2k - 1). The k in [kLo, kHi] that keeps the three bins nearest, and how near. */
+function minnaertFit(profile: PreExposed['profile'], c: number, kLo = 0.95, kHi = 1.05): { kPerBin: number[]; k: number; worst: number; ratios: number[] } {
+  const centre = profile[0]!;
+  const pts = profile.slice(1);
+  const ratios = pts.map((p) => p.iF[c]! / centre.iF[c]!);
+  const law = (k: number, p: (typeof pts)[number]): number => ((p.mu * p.mu0) / (centre.mu * centre.mu0)) ** k * (centre.mu / p.mu);
+  const kPerBin = pts.map((p, i) => (Math.log(ratios[i]!) + Math.log(p.mu / centre.mu)) / Math.log((p.mu * p.mu0) / (centre.mu * centre.mu0)));
+  let best = { k: kLo, worst: Infinity };
+  for (let k = kLo; k <= kHi + 1e-9; k += 0.001) {
+    const worst = Math.max(...pts.map((p, i) => Math.abs(ratios[i]! / law(k, p) - 1)));
+    if (worst < best.worst) best = { k, worst };
+  }
+  return { kPerBin, k: best.k, worst: best.worst, ratios };
+}
+
+test('B jupiter and saturn: the disc\'s exposure from a sheet - the settled EV and a third, two thirds and one stop less light; the limb in light', async ({ page, pageLog }) => {
+  test.setTimeout(900_000);
+  const rows: [string, string, string, GiantView, [number, number]][] = [
+    ['jupiter-p0', 'jupiter', '', { radii: 20, phaseDeg: 0, fovDeg: 7 }, [-0.6, 0.6]],
+    ['jupiter-p60', 'jupiter', '', { radii: 20, phaseDeg: 60, fovDeg: 7 }, [-0.6, 0.6]],
+    // (The northern rows: neither the rings in front of the globe nor their shadow cross them in 2017.)
+    ['saturn-p30', 'saturn', '&ut=546868800', { radii: 20, phaseDeg: 30, fovDeg: 9 }, [-0.9, -0.05]],
+  ];
+  const out: Record<string, unknown> = {};
+  for (const [name, giant, extra, view, win] of rows) {
+    await open(page, giant, `&stars=0${extra}`);
+    await page.evaluate((v) => window.__giants!.view(v), view);
+    const settled = await settle(page);
+    const cols: (PreExposed & { stops: number; file: string })[] = [];
+    for (const [k, stops] of [0, 1 / 3, 2 / 3, 1].entries()) {
+      if (stops > 0) {
+        await page.evaluate((ev) => window.__giants!.app.renderer.setExposureOverride(ev), settled.ev100 + stops);
+        await page.evaluate(() => window.__test!.waitFrames(24));
+        await page.waitForFunction(() => window.__test!.isIdle(), undefined, { timeout: 180_000 });
+        await page.evaluate(() => window.__test!.waitFrames(4));
+      }
+      const file = `B-${name}-${k}`;
+      await save(page, file);
+      cols.push({ stops, file, ...(await preExposed(page, win)) });
+    }
+    await page.evaluate(() => window.__giants!.app.renderer.setExposureOverride(null));
+    const entry: Record<string, unknown> = { settled, cols };
+    if (giant === 'saturn') entry['sunElevationDeg'] = await sunElevation(page);
+    if (name === 'jupiter-p0') {
+      const fit = [0, 1, 2].map((c) => minnaertFit(cols[0]!.profile, c));
+      entry['minnaert'] = fit;
+      for (let c = 0; c < 3; c++) {
+        expect.soft(fit[c]!.worst, `the limb in light, ${'RGB'[c]}: mu 0.8 / 0.6 / 0.4 against Minnaert with k ${fit[c]!.k.toFixed(3)} in 0.95-1.05 (the bins' own k ${fit[c]!.kPerBin.map((v) => v.toFixed(3)).join(' / ')})`).toBeLessThanOrEqual(0.1);
+      }
+    }
+    out[name] = entry;
+  }
+  record('B-exposure', out);
   await expectNoErrors(page, pageLog);
 });
 
