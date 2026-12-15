@@ -6,16 +6,18 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 
 ## STATE OF BUILDER 5 (round terrain-sea 5, from 2026-12-15 11:14Z; read first, the first lines are always true)
 
-- NOW (12:18Z): commits 40a0d6a6 (measures, no picture changes), 80d8a2bd (item 1's first cure), 775f4d58 (item 2's
-  cure + item 1's second form). QUEUED, one after the other, class gpu-shared: d3 = `bash out/scratch/second-site/b5/
-  d1.sh 775f4d58 after2` (the splash, sunset / noon / lab; logs/b5-d3-splash-after2.log; pictures out/screens/second-
-  site/b5-splash-after2/; sheets `python -I out/scratch/second-site/b5/sheets.py splash out/screens/second-site/b5-
-  splash-before out/screens/second-site/b5-splash-after2 out/screens/second-site/b5-splash`), then f2 = `bash out/
-  scratch/second-site/b5/f2.sh 775f4d58` (the foam group, the Ka Lae and Madrakah 10 s sequences, the wall mask;
-  logs/b5-f2-foam-after.log; out/screens/second-site/b5-foam-775f4d58/; sheets by the lead's command with before =
-  out/screens/second-site/b4-foam-5964fe17, and `sheets.py wall` for the mask). NEXT: request terrain-render-17's job r1
-  (`bash out/scratch/second-site/b5/r1.sh <HEAD>`, gpu-shared; spec tests/browser/terrain/idle.diag.spec.ts, not yet
-  committed), then item 3's q1 (gpu-quiet). RULE SLIP: at 11:35Z I ran the ocean unit tests (class cpu, 4 s) while my
+- NOW (12:47Z): commits 40a0d6a6 (measures), 80d8a2bd (item 1, first form), 775f4d58 (item 2's cure + item 1's second
+  form), 85184745 (item 1's third form + the wash as fresh foam). Flown: d1 (before), d2 (first form), d3 (second form),
+  w1 (the mask before), f2 (775f4d58: foam group + mask after - its before would be on other pages, hence f3). QUEUED,
+  one after the other, class gpu-shared: d4 = `bash out/scratch/second-site/b5/d1.sh 85184745 after3` (the splash;
+  pictures out/screens/second-site/b5-splash-after3/; sheets `python -I out/scratch/second-site/b5/sheets.py splash
+  out/screens/second-site/b5-splash-before out/screens/second-site/b5-splash-after3 out/screens/second-site/b5-splash`),
+  then f3 after and f3 before = `bash out/scratch/second-site/b5/f3.sh 85184745 after|before` (item 2's pair on ONE set
+  of pages: 85184745 | 85184745 with src/render/ocean as in 5964fe17; out/screens/second-site/b5-foam-<pages sha8>/;
+  sheets by the lead's command, and `sheets.py wall` for the masks). NEXT: request terrain-render-17's r1 (`bash out/
+  scratch/second-site/b5/r1.sh <HEAD>`, gpu-shared), then item 3's q1 (`bash out/scratch/second-site/b5/q1.sh <HEAD>`,
+  gpu-quiet), then B20's b1 (`bash out/scratch/second-site/b5/b1.sh`, gpu-shared; variant pages 4afbef28 / 90f6df07
+  ready: the terrain caster's depthBiasSlopeScale 6 / 16, was 1.5). RULE SLIP: at 11:35Z I ran the ocean unit tests (class cpu, 4 s) while my
   gpu-shared job d1 was queued - two heavy commands of one agent at once.
 - ITEM 1 (a) NAMED - job b5-d1 (gpu-shared, pages of 40a0d6a6 = the ocean as builder 4 left it + measures; 3 of 3
   passed, 6.4 min; logs/b5-d1-splash-before.log; pictures out/screens/second-site/b5-splash-before/): THE TWO SCENES
