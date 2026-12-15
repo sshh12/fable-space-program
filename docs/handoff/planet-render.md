@@ -49,6 +49,28 @@
   3's pages; not my change - the pages' others), the unlit face 0.64 / 0.05 NOT MET, the light 0.16 / 0.23 per halving
   NOT MET; F5 inside the shadow EV -3.96 / -4.67 / -5.39 NOT MET with the hint told (11.1 / 11.8 / 5.7 cd/m^2 on 2.8 /
   3.1 / 4.9 % of the frame: request core-21), along the A ring 8.64 MET.
+- **THE LEAD's WORD (13:3xZ) AND WHERE IT STANDS (13:38Z):** (1) the scaly texture: the octaves fade from eight pixels to
+  four (in the tree; its sheet waits for the run on its commit). (2) THE LIMB, MEASURED on run r2-a's pages (the R1 case,
+  equatorProfile, the same measure as on PIA02873): 0.845 / 0.619 / 0.443 at mu 0.8 / 0.6 / 0.4 against PIA02873's 0.719 /
+  0.483 / 0.317 - 1.18 / 1.28 / 1.40 of it: NOT MET (round 3: 0.831 / 0.614 / 0.413). WHICH IT IS: the disc in LIGHT is
+  already a little darker to its limb than Lambert's (p over the centre 0.448 / 0.713 = 0.63 in green, Lambert 0.667;
+  Ge et al. 2019's Minnaert k 0.97-0.999, as review 1 read it, is Lambert's law); the picture's limb stands over mu because
+  the display's shoulder compresses the near-white centre more than the limb (the core's curve). PIA02873's profile is a
+  Minnaert k of about 1.2 (centre over p 1.7): with the table's centre that gives p(550) 0.41 (24 % short of 0.538), and
+  with p held the centre would be 0.91, over what the 0.97 ceiling carries through the shell - so THE TABLE's CENTRE IS
+  NOT WHAT IS WRONG: PIA02873 is Cassini's map projected on a globe, its limb the projection's print. A darker shell
+  (absorbing haze) darkens the centre as much as it darkens the limb in light, and the deck under the ceiling cannot make
+  the centre back: I have not changed the shell. The grey-blue at the pole is the slant path's Rayleigh blue over the map's
+  pale high latitudes (the no-cyan bound is the disc centre's shell model). The lead's choice: the line held against a
+  true photograph's profile in light (not a map on a globe), or the display's shoulder (the core's). (3) THE RELIEF, its
+  part (i) BUILT IN THE TREE behind its switch (data `detail.relief`, Jupiter and Saturn 0.04, the ice giants 0.01; lab
+  `relief=0`): the same octaves carry a height relief x A x scale x psi; its slope tilts the G-buffer's normal (the core's
+  lighting shades it: strong at a low sun, nothing at the subsolar point); the twin and a unit test; no extra fetch. Part
+  (ii) (the colour along the map's own local axis from two of its mips) NOT BEGUN - my context will not carry it. The
+  spec's F1 cases now hold the lead's lines (7,150 / 3,000 / 1,000 / 300 km: >= 3 % with the sun 30 deg up, phase 60 at
+  the nadir; >= 1.5 % overhead; Saturn >= 1.2 % at 30 deg). The cost job (gpu-quiet, on ed9de20c's pages: before the
+  fade's change and the relief) is waiting for the quiet slot; the page check, the commit and the run of (1) and (3)
+  follow it.
 - **THE ROUND's MAIN MISS, ITS CAUSE (for the lead): CLOSE TO THE DECK THE WEATHER HAS NOTHING TO STIR.** The ruling's
   law (a pixel shows the map's colour at a displaced place; zones' middles calm) holds, and within it a map resolved to
   144 km holds almost no colour difference within the few hundred km a frame from 3,000 km or less shows: the fine
