@@ -8,6 +8,18 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ### STATE OF BUILDER 8 (the lead's list of 2026-12-15: the camera's and the HUD's faults of mission-pictures review 1; this round builder 8 also holds the package flight-ui - src/camera, src/ui, src/input, labs/flight-ui, tests/*/flight-ui - by the lead's leave, for the items of that list)
 
+- 2026-12-15 18:12Z, BUILDER 8: TWO FAULTS OF MINE FOUND BY THE BROWSER AND CURED (NOT YET RE-FLOWN, EXPORT CHECK
+  PENDING: the GPU chain holds the gate for me). (1) B18's HOLD DID NOT ACT IN THE ENTRY ARM: at peak heating the
+  panel showed the sim's raw "Entry point 12.16 Mm" - the rule asked for no thrust, and the RCS holding the lift
+  vector is thrust in the read-out (RCS lit in every entry picture); the unit case had thrust 0. Cured (39db30c9: no
+  thrust condition; the case carries the RCS's thrust). (2) THE DESCENT ARM (qa-powered-descent with the test pilot,
+  class gpu-shared, PAGES OF 871d25b0; sheet out/screens/app-integration-1/b8-sheet/b8-before-after-descent-01.png,
+  looked at): the engine's dust and the ground under the lander are now in frame at 10 m and at contact (before:
+  under the navball), but the lander stood small - the rig 89 / 56 / 40 m off at 30 m / 10 m / contact - because
+  the ground term took the lowest of ALL points, the plume's ends included, as the craft's foot, so it framed a
+  "ground" a plume's length under the real one. Cured (592c892c: the box's lowest point; the framed flame stops at
+  the ground under the craft). To fly again: the entry arm, the splash arm (qa-drogues) and the descent arm.
+
 - 2026-12-15 17:57Z, BUILDER 8: THE ENTRY ARM FLOWN (tests/browser/app/chaseLaw.spec.ts, qa-entry-day with the test
   pilot, class gpu-shared, PAGES OF 2e0ecfc5; log out/scratch/app-integration-1/logs/b8-g2-law-entry-28d63941.log;
   pictures out/screens/app-integration-1/b8-law/after-entry-*.png): six stops pictured at the default framing, then
