@@ -52,6 +52,26 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   1.5 m of the rock while the water stands high, lace in stretches along the face; and the 100 m outlines: the bores
   only where the bed rises along the swell (a closed contour of the depth is no longer a closed line) and the running
   edge white only while the water advances.
+- ITEM 1 THIRD FORM 85184745 - job b5-d4 (gpu-shared, 3 of 3; logs/b5-d4-splash-after3.log). SHEETS FOR THE LEAD:
+  out/screens/second-site/b5-splash/splash-{sunset,noon}-before-after.png (+0.2/+0.5/+0.8/+1/+3/+6 s, before = 40a0d6a6 |
+  after = 85184745) and strip-{sunset,noon}-before-after.png (the first second in twelfths). LOOKED AT: no white dome -
+  the capsule is seen at every moment, a ring of water (dark, with the sun's highlights) rises round it from +0.35 s;
+  no flat sheet; at +3 s a pale aerated patch with white lace about the hull, at +6 s a faint lace and pale water.
+  FAULTS LEFT: at +0.8 / +1 s white blobs with hard edges in front of the ring (the rim's lace); the patch is about
+  1.5 to 2 hull diameters across at +3 s - smaller than "some hull diameters"; at sunset it reads mostly as pale water.
+  THE WHITE-CARD MEASURE (layer = the foam's own radiance / the card, max over the impact's foam pixels; the rebound's
+  pixels' median against the card and the open sea's mean): sunset 0.65 / 0.66 / 0.64 / 0.66 / 0.72 / 0.71, noon 0.84 /
+  0.84 / 0.85 / 0.85 / 0.85 / 0.85 at +0.2 / +0.5 / +0.8 / +1 / +3 / +6 s; the ring's pixels' median 0.04 to 0.05 of the
+  card at +0.5 / +0.8 s (the open sea 0.01 at sunset, 0.05 at noon: water, not white; before the dome's 0.08 to 0.11).
+  The lab's splash.spec line (foam in front of the float at +1 s over 0.3) not flown this round: the impact is judged on
+  the integrated splash.
+- ITEM 2 ON ONE SET OF PAGES - jobs b5-f3 after | before (gpu-shared, pages of 85184745 | 85184745 with src/render/ocean
+  as in 5964fe17 = 7e1ea17e; logs/b5-f3-foam-{after,before}.log). SHEETS (the lead's command): out/screens/second-site/
+  b5-foam/{kalae,madrakah}-{noon,lowsea,lowland}.png; the masks before | after: out/screens/second-site/b5-wall-before-
+  same-pages/ and b5-wall-85184745/wall-{noon,lowsea}.png. LOOKED AT (Madrakah noon): from 100 m a white broken line
+  along the cliff's foot where there was none; from 600 m a thin broken line, faint; from 2 km a few specks - STILL TOO
+  FAINT FROM FAR; the contour lines at 100 m fewer, not gone (some bore fronts remain in the shallows). The wash made
+  stronger in the next commit (white at every wave, the surge lifting it; the far band's thick mean doubled).
 - ITEM 3, READ IN GIT BEFORE ANY JOB: THE 0.715 WAS NOT 254be65b's OCEAN. Builder 2's g3 (logs/b2-g3-flight-oceanperf.log,
   line 253: water pass p50 0.715 ms, class gpu, the full budget spec) ran on pages of 31a3927b (12-08 04:35), whose
   src/render/ocean is OLDER than 254be65b: between them builder 2's 907af177 (near-shore foam, first form) and 07c7074e
