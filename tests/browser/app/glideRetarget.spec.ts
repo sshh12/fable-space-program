@@ -3,11 +3,13 @@
  * by builder 7 to every change of the target: the craft on the turntable, the pad, the turntable's pose; the lead's
  * item 2 of 2026-12-08). By keyboard on the game's page, as a player goes:
  *
- *   1. "Choose a craft" once (the first turntable of the page arrives under its cover), back to the hub, and "Choose a
- *      craft" again: the camera GLIDES from the planet to the turntable - and a third of the way the focus moves to the
- *      next craft (another height: another distance), so the glide's target changes under it;
- *   2. "Choose a pad": the camera glides to the pad the screen recommends - and a third of the way the focus moves to
- *      the next pad, so the glide's target changes under it again.
+ *   1. on "Choose a craft", the light and the medium pads' turntables seen once (each arrives under its cover), the
+ *      camera GLIDES from the Kestrel LF to the Pelican (the same medium pad, another height: another distance), and a
+ *      third of the way the focus goes back to the Kestrel LF, so the glide's target changes under it;
+ *   2. the glide to the Pelican again, and a third of the way the focus goes on to the Albatross (heavy: ANOTHER PAD,
+ *      request app-integration-42, never seen on the page): the stage arrives under the cover, the camera's step to the
+ *      other pad taken under the held frame, and the arrival a cross-fade. (On "Choose a pad" the stage is the site:
+ *      the focus moving from pad to pad changes no target, as the first flight of this spec found.)
  *
  * Every frame the camera's eye and its forward direction are taken in the frame of the planet (body-fixed: the planet
  * turns and moves under the root frame). THE BOUND, STATED: no frame's step of the eye is more than JUMP_RATIO times
@@ -24,7 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { assertDiscreteGpu, expect, expectNoErrors, openPage, saveScreenshot, test } from '../harness';
-import { heroSettled, hooks, key, settle } from './menuDriver';
+import { focusCraft, heroSettled, hooks, key, settle } from './menuDriver';
 
 test.setTimeout(12 * 60_000);
 
@@ -41,7 +43,10 @@ interface Sample {
   gliding: boolean;
   subject: string;
   vehicleId: string | null;
+  /** The pad the turntable's craft stands on (else the hero's pad). */
   padId: string | null;
+  /** The turntable's cover held over this frame (menu.ts `cover`): what is seen is the frame it holds, not this one. */
+  covered: boolean;
 }
 
 /** Every frame from now on: the camera's eye and forward direction in the frame of the body nearest to it, and the menu's hero. */
@@ -79,8 +84,8 @@ async function record(page: Page): Promise<void> {
       const rel = { x: cam.positionRoot.x - body.rRoot.x, y: cam.positionRoot.y - body.rRoot.y, z: cam.positionRoot.z - body.rRoot.z };
       const eye = rotInv(body.qFixedToRoot, rel);
       const fwd = rotInv(body.qFixedToRoot, rot(cam.qViewToRoot, { x: 0, y: 0, z: -1 }));
-      const h = window.__menu!.hooks() as { hero: { subject: string; gliding: boolean; vehicleId: string | null; padId: string | null } };
-      out.push({ eye: [eye.x, eye.y, eye.z], fwd: [fwd.x, fwd.y, fwd.z], gliding: h.hero.gliding, subject: h.hero.subject, vehicleId: h.hero.vehicleId, padId: h.hero.padId });
+      const h = window.__menu!.hooks() as { hero: { subject: string; gliding: boolean; vehicleId: string | null; padId: string | null }; display: { padId: string } | null; cover: { phase: string } | null };
+      out.push({ eye: [eye.x, eye.y, eye.z], fwd: [fwd.x, fwd.y, fwd.z], gliding: h.hero.gliding, subject: h.hero.subject, vehicleId: h.hero.vehicleId, padId: h.display?.padId ?? h.hero.padId, covered: h.cover?.phase === 'held' });
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -115,6 +120,8 @@ function judge(samples: Sample[]): { steps: number[]; turns: number[]; jumps: { 
   const jumps: { frame: number; what: string; step: number; before: number; after: number }[] = [];
   const scan = (xs: number[], floor: number, what: string): void => {
     for (let i = 1; i < xs.length - 1; i++) {
+      // (A step into or under the cover is not seen: the frame the cover holds is.)
+      if (samples[i + 1]!.covered || samples[i]!.covered) continue;
       const s = xs[i]!;
       const near = Math.max(xs[i - 1]!, xs[i + 1]!);
       if (s > floor && s > JUMP_RATIO * near) jumps.push({ frame: i + 1, what, step: s, before: xs[i - 1]!, after: xs[i + 1]! });
@@ -129,18 +136,22 @@ test('a menu glide whose target changes on its way (the craft, the pad) flies on
   await openPage(page, '/?mute=1&calibrate=0', { timeoutMs: 300_000 });
   await assertDiscreteGpu(page);
   await key(page, 'Enter', 'hub/play');
-  // The first turntable of the page arrives under its cover (menu.ts `cover`); then it has been seen whole.
+  // The turntables of the light and the medium class are seen whole once (each arrives under its cover, menu.ts
+  // `cover`; a craft stands on a pad of its class, request app-integration-42): the Pathfinder on its light pad, then
+  // the Kestrel LF on its medium pad.
   await key(page, 'Enter', 'deploy/vehicle');
   await heroSettled(page);
-  await key(page, 'Escape', 'hub/play');
+  await focusCraft(page, 'solstice-kestrel');
   await heroSettled(page);
+  const fades0 = ((await page.evaluate(() => (window.__menu!.hooks() as { stageFade?: { fades: number } | null }).stageFade?.fades ?? 0)) as number);
 
-  // 1. "Choose a craft" again: a glide to the turntable; a third of the way, the next craft.
+  // 1. THE CRAFT CHANGES, THE PAD STAYS: to the Pelican (medium: the same pad, another height), and a third of the way
+  //    into that glide back to the Kestrel LF - the glide's target changes under it.
   await record(page);
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
   const craftMid = await intoGlide(page, 30);
   const before = (await hooks(page)) as unknown as { focus: string | null };
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
   await settle(page, 2);
   const after = (await hooks(page)) as unknown as { focus: string | null; hero: { vehicleId: string | null; gliding: boolean } };
   console.log(`glide-retarget: the craft changed ${craftMid ? 'while the glide was under way' : 'AFTER THE GLIDE HAD ENDED'}: ${before.focus} -> ${after.focus} (the hero's craft ${after.hero.vehicleId}, gliding ${after.hero.gliding})`);
@@ -148,18 +159,21 @@ test('a menu glide whose target changes on its way (the craft, the pad) flies on
   await heroSettled(page);
   await saveScreenshot(page, SHOTS, 'glide-retarget-2-craft-arrived');
 
-  // 2. "Choose a pad": a glide to the recommended pad; a third of the way, the next pad.
-  await page.keyboard.press('Enter');
+  // 2. THE CRAFT AND THE PAD CHANGE: to the Pelican again, and a third of the way into that glide down to the Albatross
+  //    (heavy: another pad, never seen on this page) - its stage arrives under the cover, the camera's step to the other
+  //    pad is taken under the held frame and the arrival is a cross-fade.
+  await page.keyboard.press('ArrowDown');
   const padMid = await intoGlide(page, 30);
-  const padBefore = (await hooks(page)) as unknown as { focus: string | null; hero: { padId: string | null } };
+  const padBefore = (await hooks(page)) as unknown as { focus: string | null; display: { padId: string } | null };
   await page.keyboard.press('ArrowDown');
   await settle(page, 2);
-  const padAfter = (await hooks(page)) as unknown as { focus: string | null; state: string; hero: { padId: string | null; gliding: boolean } };
-  console.log(`glide-retarget: on ${padAfter.state} the pad changed ${padMid ? 'while the glide was under way' : 'AFTER THE GLIDE HAD ENDED'}: ${padBefore.hero.padId} -> ${padAfter.hero.padId} (focus ${padBefore.focus} -> ${padAfter.focus}, gliding ${padAfter.hero.gliding})`);
+  const padAfter = (await hooks(page)) as unknown as { focus: string | null; display: { padId: string } | null; cover: { phase: string } | null };
+  console.log(`glide-retarget: the craft and its pad changed ${padMid ? 'while the glide was under way' : 'AFTER THE GLIDE HAD ENDED'}: ${padBefore.focus} on ${padBefore.display?.padId} -> ${padAfter.focus} on ${padAfter.display?.padId} (cover ${padAfter.cover?.phase ?? 'none'})`);
   await saveScreenshot(page, SHOTS, 'glide-retarget-3-pad-changed-mid-glide');
   await heroSettled(page);
   await saveScreenshot(page, SHOTS, 'glide-retarget-4-pad-arrived');
   const samples = await stop(page);
+  const fades = ((await page.evaluate(() => (window.__menu!.hooks() as { stageFade?: { fades: number } | null }).stageFade?.fades ?? 0)) as number) - fades0;
 
   const j = judge(samples);
   const changes = samples.flatMap((s, i) => (i > 0 && (s.vehicleId !== samples[i - 1]!.vehicleId || s.padId !== samples[i - 1]!.padId || s.subject !== samples[i - 1]!.subject) ? [i] : []));
@@ -172,9 +186,14 @@ test('a menu glide whose target changes on its way (the craft, the pad) flies on
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, 'glide-retarget.json'), JSON.stringify({ when: new Date().toISOString(), bound: { ratio: JUMP_RATIO, floorM: JUMP_FLOOR_M, floorRad: JUMP_FLOOR_RAD }, craftMid, padMid, changes, jumps: j.jumps, samples }, null, 1));
 
+  const covered = samples.filter((s) => s.covered).length;
+  console.log(`glide-retarget: frames under the cover ${covered}; the stage's fades meanwhile ${fades}`);
   expect(craftMid, 'the craft was changed while the glide to the turntable was under way').toBe(true);
-  expect(padMid, 'the pad was changed while the glide to the pad was under way').toBe(true);
-  expect(changes.length, 'the hero changed in the recording (the craft, the pad)').toBeGreaterThanOrEqual(3);
-  expect(j.jumps, 'no frame-to-frame jump of the camera over the stated bound').toEqual([]);
+  expect(padMid, 'the craft and its pad were changed while the glide was under way').toBe(true);
+  expect(changes.length, 'the hero changed in the recording (the craft, the pad)').toBeGreaterThanOrEqual(4);
+  expect(padAfter.display?.padId, 'the other class stands on another pad').not.toBe(padBefore.display?.padId);
+  expect(covered, 'the stage at the pad never seen arrived under the cover').toBeGreaterThan(0);
+  expect(fades, 'and its arrival was a cross-fade').toBeGreaterThan(0);
+  expect(j.jumps, 'no frame-to-frame jump of the camera over the stated bound in any frame that is seen').toEqual([]);
   await expectNoErrors(page);
 });
