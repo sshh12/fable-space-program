@@ -6,6 +6,17 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 21 (2026-12-15): THE THREE REDS, FINDING 2 RED-THEN-GREEN ON A COMMIT, F9, EVERY LINE AGAIN, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 15:16Z ITEM 3 ON c0ff4a8c's EXPORT, THE FIRST LINES, old | new: THE TICK-BY-TICK SET (`b20/proof.sh c0ff4a8c ticks`; `b17/ticks-
+  {stated,compact}-c0ff4a8c.jsonl`; old = builder 18's 9979c243, the old comparison - acf72049's was never flown): STATED 0 of
+  419,991 | 0 OF 662,209 settled ticks compared, COMPACT the same, EVERY ONE OF THE 18 FLIGHTS 0 (ascent 33,774-33,803 a flight,
+  entry 33,653-65,438, touchdown 15,810-30,185) - every unexplained tick builder 20 listed on acf72049 (ascent `i2@112588899112`,
+  entry `i5@112670428568`, touchdown `i5@112624119000`: F8's kind) READS 0. THE WIRE's SUITES (tests/unit/net, src/core/contracts,
+  boundaries; `b21/logs/wire-c0ff4a8c.log`): 23 files, 291 passed, 4 RED, none in the package's paths - wreckStream x3 (its link
+  case, known; and the two server-persistence builder 20 named not its own, "THE CAUSE: IT IS ONE FLIGHT UNDER BOTH SENDERS" and
+  "A WRECK THAT COMES TO REST, ON THE LOAN ALONE") and protocol11's "THE RULES' NEW FIELDS travel" (the work bound's weights
+  [8.977, 1.836, 0, 18.372, 0, 3.968] where the test holds [4.6, 1.8, 0, 19.3, 0, 0]: the universe's F24 f82c6ce7, the lead's
+  decision); held against aac7ecd0 (the parent of my first code commit) after the lines. RUNNING: `b19/lines.sh c0ff4a8c flights
+  rig rigdock landings`.
 - 14:42Z ITEM 1 DONE ON c0ff4a8c's EXPORT (`b20/proof.sh c0ff4a8c unit rig`, logs `b20/logs/{unit,rig}-*-c0ff4a8c.log`; the cpu line
   stood 11 minutes behind other lanes' jobs, said): THE UNIT SUITE 48 FILES, 405 PASSED, 2 SKIPPED, 0 RED, EACH STREAM; THE RIG
   (docking, seatSweep, relaunch, commandAddress) 4 FILES, 15 PASSED, 2 SKIPPED, EACH STREAM. FINDING 2, BY MEMBER AT EVERY SETTLED
