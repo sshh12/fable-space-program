@@ -24,7 +24,7 @@ import { planCollision, type CollisionPlan } from '../contact/damage';
 import { BLOW_LEVER, makePairPass, motionBound, type PairPass } from '../contact/pass';
 import { contactTuning, debrisOutcomeTolerance, type ContactTuning, type DebrisOutcomeTolerance } from '../contact/tuning';
 import { destroyParts, EXPLOSION_ENERGY_PER_KG, EXPLOSION_MAX_DELTA_V, loseCrewToBlow, presentedArea } from '../dynamics/failure';
-import { substepForces, substepIntegrate, type StepOptions, type SubstepRun } from '../dynamics/integrator';
+import { SLEEP_SPEED, substepForces, substepIntegrate, type StepOptions, type SubstepRun } from '../dynamics/integrator';
 import { eventPartId, findPartByKey, findPartOfLineage, partKeyOf } from '../vessel/ids';
 import { vesselLeaves } from '../vessel/leaves';
 import { computeMassProps } from '../vessel/massProps';
@@ -2688,6 +2688,8 @@ export class IslandImpl implements Island {
       }
     }
     if (pairs.length === 0) return null;
+    // A CONTACT WAKES A SLEEPER, BEFORE THE PAIR IS SOLVED (`wakeByContact`; request contact-docking-23 B).
+    if (this.hook === this.pass) for (const [a, b] of pairs) this.wakeByContact(a, b);
     // A NASCENT PAIR IN WHICH NOTHING CLOSES IS STILL LOOKED AT IN EVERY SUB-STEP WHEN ONE OF THE TWO TAKES A BLOW ON THE
     // SUB-STEPPED PATH FROM ANOTHER VESSEL: what the blow does to the piece inside the tick is seen in the sub-step it
     // happens in, and the piece is held at the depth, not found beyond it at the next tick. A BLOW is a pair whose
@@ -2751,6 +2753,43 @@ export class IslandImpl implements Island {
     }
     groups.pairs = pairs;
     return groups;
+  }
+
+  /**
+   * A CONTACT WAKES A SLEEPER (request contact-docking-23 B, the lead's rule; until it nothing in the island woke a held craft
+   * by a contact, and a held craft took nothing from one - a second lander coming down on a sleeping lander's legs broke
+   * ITSELF while the sleeper stayed whole and asleep, a craft hitting scenery). A member ASLEEP (`hold` 'asleep') in the
+   * contact regime with an AWAKE one (`hold` null) WAKES AT THIS TICK, BEFORE THE PAIR IS SOLVED - so both take the response
+   * and the crash law judges both by the whole speed each meets - when the contact WOULD ACT ON IT ABOVE THE REST RULE's OWN
+   * THRESHOLD: the speed the contact can give the sleeper, (1 + the rules' restitution) times the fastest closing of the two
+   * within the tick (`PairPass.closing`: of every pair of their pieces that can touch in the tick, its two points along its
+   * own normal) times the awake member's share of the two masses, above `SLEEP_SPEED` (the ground speed the rest rule lets a
+   * craft at rest have). WHAT RESTS ON A SLEEPER below it (a settled piece, a neighbour leaning on it, one drifting into it
+   * slowly, a light piece against a heavy craft) does not wake it; a pair the pass takes by its pieces (a nascent pair) or
+   * in soft capture is not looked at; a member held otherwise (in its clamps) is not woken. A threshold the server decides (a
+   * predicting island solves no contact): the wake is told AT ITS TICK, as the sleep is (`toldAtTick`: the member whole at
+   * the step's end), and the step that follows the decision integrates it with the pair.
+   */
+  private wakeByContact(a: Rec, b: Rec): void {
+    const asleepA = a.vessel.hold === 'asleep';
+    if (asleepA === (b.vessel.hold === 'asleep')) return;
+    const sleeper = asleepA ? a : b;
+    const other = asleepA ? b : a;
+    if (other.vessel.hold !== null) return;
+    const ms = sleeper.vessel.mp.mass;
+    const mo = other.vessel.mp.mass;
+    if (!(ms > 0) || !(mo > 0)) return;
+    const closing = this.pass.closing(a, b);
+    if (!((1 + this.deps.rules.contact.restitution) * closing * (mo / (ms + mo)) > SLEEP_SPEED)) return;
+    const v = sleeper.vessel;
+    v.hold = null;
+    v.anchor = null;
+    v.restTimer = 0;
+    if (this.recordOps && this.mode === 'authoritative') {
+      const had = this.outcomes.get(sleeper);
+      this.outcomes.set(sleeper, had ? OUTCOME_ORDER.filter((o) => had.includes(o) || o === 'awake') : ['awake']);
+      this.toldAtTick.add(sleeper);
+    }
   }
 
   /**

@@ -20,8 +20,10 @@
  *    is the server's island TO THE BYTE AT EVERY TICK.
  *  - A CRAFT AT REST ON ITS PAD BEFORE A LAUNCH: held by its clamps for ten seconds, then the throttle and the stage command.
  *  - A LANDER ASLEEP WHEN A SECOND CRAFT TOUCHES DOWN BESIDE IT: 12 m off (the second does not touch it), and 5 m off (the
- *    second's legs rest against the first's: the island follows it through that contact, and puts it to sleep there). Nothing
- *    in the island wakes a held craft by a contact: the first stays asleep, on both sides, and the second sleeps in turn.
+ *    second's legs rest against the first's: the island follows it through that contact, and puts it to sleep there). At 12 m
+ *    the first stays asleep, on both sides, and the second sleeps in turn. At 5 m the second's legs strike the first's as it
+ *    lands, and A CONTACT WAKES A SLEEPER (request contact-docking-23 B; builder 25 found the first slept on, nothing in the
+ *    island woke a held craft by a contact): woken at that tick and told so, it sleeps again, then the second.
  * RED BEFORE (src/sim as 857877c1's): the relaunch and the landers by the rest count from the touchdown, and the sleep told at
  * the control tick after it.
  */
@@ -210,9 +212,11 @@ describe('a lander asleep when a second craft touches down beside it', () => {
         if (k === 6 * TPS) give({ kind: 'add', vessel: encodeVessel(lander('second', 23.47 + dLon, 2, island.tick), { defsHash: hashLibrary(s.defs) }), bornTick: island.tick, admittedFromHead: null }, 'host');
       });
       holds(r);
-      // Both asleep in the end; the first never woke (no contact wakes a held craft), and was asleep when the second came.
-      expect(r.sleeps.map((x) => x.split('@')[0])).toEqual(['first', 'second']);
-      expect(r.wakes).toEqual([]);
+      // Both asleep in the end, the first asleep when the second came. 12 m off nothing touches it. 5 m off the second's legs
+      // strike the first's as it lands: A CONTACT WAKES A SLEEPER (request contact-docking-23 B; until then it slept on through
+      // it) - the first woken at that tick, told by `awake` of it (`holds`), and asleep again before the second.
+      expect(r.sleeps.map((x) => x.split('@')[0])).toEqual(apart === 12 ? ['first', 'second'] : ['first', 'first', 'second']);
+      expect(r.wakes.map((x) => x.split('@')[0])).toEqual(apart === 12 ? [] : ['first']);
       expect(Number(r.sleeps[0]!.split('@')[1])).toBeLessThan(tick0 + 6 * TPS);
       // At 5 m the island followed the second through its contact with the first, and put it to sleep there.
       if (apart === 5) expect(r.followed).toBeGreaterThan(0);

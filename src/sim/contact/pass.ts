@@ -42,7 +42,7 @@ import { mat3 } from '@/core/math/mat';
 import type { SubstepRun } from '../dynamics/integrator';
 import type { Vessel } from '../vessel/types';
 import { advance, newImpact, newMotion, relPoseAt, type Motion } from './advance';
-import { collidersOf, newPairHit, newRelPose, relPoseOf, walkPairs, type ColliderSet, type PairHit } from '../vessel/collide/colliders';
+import { collidersOf, newPairHit, newRelPose, relPoseOf, walkPairs, type ColliderSet, type PairHit, type RelPose } from '../vessel/collide/colliders';
 import { contactTuning } from './tuning';
 
 /** One impact of a tick between two parts. */
@@ -156,6 +156,16 @@ export interface PairPass {
    * or by `nascent` (a pair the island puts on the sub-stepped path because one of the two is on it already).
    */
   regime(a: PassMember, b: PassMember, tick: number, nascent?: number): 'free' | 'contact';
+  /**
+   * THE FASTEST SPEED AT WHICH THE TWO CAN CLOSE WITHIN A TICK, AS THEY STAND, m/s (positive: closing; -Infinity when no pair
+   * of their pieces can touch within the tick): of every pair of their pieces within a tick's reach of each other, the speed at
+   * which its two points close along its own normal, the fastest of those that close enough to touch in the tick (each
+   * vessel's centre of mass on a straight line, its body rate constant, as `regime`'s advance assumes). Not the pair `regime`
+   * advances to (the first within reach, which need not be the one struck). What the island's rule that A CONTACT WAKES A
+   * SLEEPER (request contact-docking-23 B) reads before the pair is solved; a read of the two states (its distance queries are
+   * pair work like every other).
+   */
+  closing(a: PassMember, b: PassMember): number;
   /** The pair is nascent in this tick, with its depth (see `regime`): told before the tick's sub-steps for a pair `regime` was not asked about, or answered 'free' for. */
   nascent(a: string, b: string, tick: number, depth: number): void;
   solve(a: PassMember, b: PassMember, runA: SubstepRun | null, runB: SubstepRun | null, tick: number, subStep: number): void;
@@ -427,6 +437,63 @@ function motionOfVessel(v: Vessel, ox: number, oy: number, oz: number, out: Moti
   out.wx = v.w.x;
   out.wy = v.w.y;
   out.wz = v.w.z;
+}
+
+/**
+ * THE FASTEST CLOSING OF THE PAIR WITHIN THE TICK, m/s (`PairPass.closing`): of every pair of their pieces that stands within
+ * a tick's reach at the tick's start (`walkPairs` within the speculative margin and what the two can close in a tick), the
+ * fastest speed at which its two points close along its own normal - among those that close fast enough to touch within the
+ * tick. (Not the pair `advance` stops at: that is the first pair within reach, which may be two legs side by side while
+ * another pair of the two is struck - found by B's probe, hand-off 31.) -Infinity when none can touch.
+ */
+function fastestClosing(A: ColliderSet, B: ColliderSet, a: Motion, b: Motion, pose: RelPose, att: Float64Array, margin: number): number {
+  relPoseAt(a, b, 0, pose, att);
+  const ux = b.vx - a.vx;
+  const uy = b.vy - a.vy;
+  const uz = b.vz - a.vz;
+  const wa = Math.sqrt(a.wx * a.wx + a.wy * a.wy + a.wz * a.wz);
+  const wb = Math.sqrt(b.wx * b.wx + b.wy * b.wy + b.wz * b.wz);
+  const reach = (Math.sqrt(ux * ux + uy * uy + uz * uz) + wa * (A.radius + Math.hypot(a.cx, a.cy, a.cz)) + wb * (B.radius + Math.hypot(b.cx, b.cy, b.cz))) * TICK;
+  const limit = margin + reach;
+  let best = -Infinity;
+  walkPairs(A, B, pose, limit, (h) => {
+    const c = closingAt(a, b, h, pose, att);
+    if (c > best && h.dist - margin <= Math.max(0, c) * TICK) best = c;
+    return limit;
+  });
+  return best;
+}
+
+/**
+ * The speed at which the two points of a pair of pieces close along its normal (positive: closing), m/s. The points and the
+ * normal are in A's VES (the normal from A toward B), `pose` holds B's VES and origin in A's, `att` A's VES in the frame's axes;
+ * each body's velocity is its reference point's (its centre of mass, frame axes) and its rate is in its own VES (`Motion`).
+ */
+function closingAt(a: Motion, b: Motion, h: PairHit, pose: RelPose, att: Float64Array): number {
+  const R = pose.R;
+  const t = pose;
+  // A's lever arm and B's, in A's VES: from each body's reference point to its point of the pair.
+  const rax = h.ax - a.cx;
+  const ray = h.ay - a.cy;
+  const raz = h.az - a.cz;
+  const rbx = h.bx - (R[0]! * b.cx + R[1]! * b.cy + R[2]! * b.cz + t.tx);
+  const rby = h.by - (R[3]! * b.cx + R[4]! * b.cy + R[5]! * b.cz + t.ty);
+  const rbz = h.bz - (R[6]! * b.cx + R[7]! * b.cy + R[8]! * b.cz + t.tz);
+  // B's rate in A's VES.
+  const wbx = R[0]! * b.wx + R[1]! * b.wy + R[2]! * b.wz;
+  const wby = R[3]! * b.wx + R[4]! * b.wy + R[5]! * b.wz;
+  const wbz = R[6]! * b.wx + R[7]! * b.wy + R[8]! * b.wz;
+  // The two points' velocities from their turns, A's VES; the difference (B's less A's) in the frame's axes, with the bodies'.
+  const ux = wby * rbz - wbz * rby - (a.wy * raz - a.wz * ray);
+  const uy = wbz * rbx - wbx * rbz - (a.wz * rax - a.wx * raz);
+  const uz = wbx * rby - wby * rbx - (a.wx * ray - a.wy * rax);
+  const vx = b.vx - a.vx + att[0]! * ux + att[1]! * uy + att[2]! * uz;
+  const vy = b.vy - a.vy + att[3]! * ux + att[4]! * uy + att[5]! * uz;
+  const vz = b.vz - a.vz + att[6]! * ux + att[7]! * uy + att[8]! * uz;
+  const nx = att[0]! * h.nx + att[1]! * h.ny + att[2]! * h.nz;
+  const ny = att[3]! * h.nx + att[4]! * h.ny + att[5]! * h.nz;
+  const nz = att[6]! * h.nx + att[7]! * h.ny + att[8]! * h.nz;
+  return -(vx * nx + vy * ny + vz * nz);
 }
 
 function motionOfBody(b: Body, ox: number, oy: number, oz: number, out: Motion): void {
@@ -1180,5 +1247,16 @@ export function makePairPass(rules: UniverseRules): PairPass {
     nascents.clear();
   };
 
-  return { regime, nascent, solve, take, soft, softClamped, solved, forget, counters };
+  const closingPose = newRelPose();
+  const closingAtt = new Float64Array(9);
+  const closing = (a: PassMember, b: PassMember): number => {
+    const va = a.vessel;
+    const vb = b.vessel;
+    if (va.parts.length === 0 || vb.parts.length === 0) return -Infinity;
+    motionOfVessel(va, 0, 0, 0, motionA);
+    motionOfVessel(vb, vb.r.x - va.r.x, vb.r.y - va.r.y, vb.r.z - va.r.z, motionB);
+    return fastestClosing(collidersOf(va), collidersOf(vb), motionA, motionB, closingPose, closingAtt, SPECULATIVE_MARGIN);
+  };
+
+  return { regime, closing, nascent, solve, take, soft, softClamped, solved, forget, counters };
 }
