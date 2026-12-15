@@ -54,3 +54,21 @@ atmosphere feature's march multiplies its sun term by it (planet-render, once th
 `sunVisibilityAt` takes it too (the exposure prior, the probe). What must NOT change: a frame without a ringed
 body computes exactly what it computes today (the loop finds no `reserved1.w`); the image gate's 33 checkpoints
 to the bit.
+
+## 2026-12-15, core (round picture-stability 6, item 2): the second half - WAITING FOR ONE CONTRACT KEY (lead-28)
+
+What the second half needs is a resource every pass can bind, and the core binds frame resources for a pass only
+through `createSceneBindings`, whose slots are `SharedResourceKey`s of the render contract (src/core/contracts/render.ts,
+the lead's). There is no key for the ring table, so I asked the lead for one: docs/requests/lead-28.md
+(`'rings.opticalDepth'`, additive). Nothing of the second half is built yet; it does not compile without the key, and
+I do not leave the tree uncompilable. THE DESIGN, as lead-28 states it, and what you do once it lands:
+- the core publishes the lighting's existing table under `'rings.opticalDepth'` every frame (the same texture and
+  upload: from `RingRenderDef.opticalDepth`, not from a feature - you publish nothing);
+- a scene binding set `'rings'` (`var ringDepthTex: texture_2d_array<f32>;`) and a chunk `'rings'` holding
+  `ringSunTransmittance(posRelCam: vec3f, sunDir: vec3f) -> f32` - the lighting's function as it is today (the deferred
+  lighting will include the chunk in place of its own copy: no pixel moves);
+- WHAT YOU SEND OR READ: in a pass of yours (the atmosphere's march over the deck is the atmosphere feature's; your
+  ring or deck shaders, if forward-lit), add `'rings'` to the sets you give `createSceneBindings` and
+  `#include "rings"` in the module, then multiply your sun term by `ringSunTransmittance(pos, frame.sunDir.xyz)`
+  where you multiply by `sunVisibility`. The CPU twin stays `sunVisibilityAt` (frame/math.ts), which already takes it.
+I will write the resolution here the day the key is in.
