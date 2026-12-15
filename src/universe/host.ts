@@ -3236,6 +3236,9 @@ export class UniverseHost {
     if (this.queuedInputs.size > 0) this.appliedQueued(h);
     // (Under the canonical cut: the landing the rule gives an advance that begins here, `implied` below.)
     const cut = h.island.canonicalCut && !ruleOff('journal.implied') ? h.island.nextCutTick() : null;
+    // (Who is in the Armed tier AS THE ADVANCE BEGINS: `implied` below. Reading the members brings an Armed one to this tick,
+    // which is a function of the tick alone - as every read of it, and the checkpoint's, does.)
+    const armedBefore = cut !== null && !ruleOff('journal.armedBefore') && h.island.members.some((m) => m.mode === 'armed');
     const report = h.island.advanceTo(landing);
     if (report.held) {
       // Not made (the ground of the island's body is not in): nothing is journaled as an advance.
@@ -3250,7 +3253,14 @@ export class UniverseHost {
     // STATE, and a replay lands there by the same rule (`fillByRule`). Not with an Armed member (its tier's look-ahead
     // runs as far as the advance was ASKED, which the rule does not give). Such a landing makes no batch of its own
     // either (`after`): it is no decision; what it reports goes with the next batch that is made.
-    const implied = cut !== null && h.island.tick > from && (h.island.tick < landing || h.island.tick === cut) && !h.island.members.some((m) => m.mode === 'armed');
+    // AN ARMED MEMBER AT THE ADVANCE's START COUNTS, NOT ONLY ONE AFTER IT (universe F27; the restore lane's seeds 547 and 977 on
+    // 58e5730c): a member armed at `from` that is no longer armed at the landing (beside a copy admitted, refused and removed at
+    // every look) bounded the advance there, short of the cut - the landing was judged implied and not written. A replay
+    // brought to it by the rule (`fillByRule`) asks the island for exactly that tick, short of the cut, and an authoritative
+    // island does not land there: it stood and was STEPPED tick by tick where the island that wrote the
+    // journal had made one rails advance - its velocity one ulp apart, the island's hash another, every batch after it. Switch
+    // `journal.armedBefore`.
+    const implied = cut !== null && h.island.tick > from && (h.island.tick < landing || h.island.tick === cut) && !armedBefore && !h.island.members.some((m) => m.mode === 'armed');
     // THE CALL IS JOURNALED AS IT WAS MADE: the tick it was asked to reach and the tick it landed on, ALSO WHEN
     // THE ISLAND DID NOT MOVE. A rails advance is no read: it applies the inputs that are due, takes the margins
     // when a member is inside one, and runs the Armed tier's schedule ahead as far as it was asked to; an island

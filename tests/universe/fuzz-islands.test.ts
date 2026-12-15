@@ -58,7 +58,8 @@ import { messagesOver, type PortKind } from './portRig';
 
 // `FUZZ_RULE_OFF=<switch>` runs this lane with that ONE rule switched off, as the first lane's (./fuzz.test.ts):
 // the lane must go red on the invariant that states the rule (review 1, finding 20 (a)).
-if (process.env.FUZZ_RULE_OFF) switchRulesOff([process.env.FUZZ_RULE_OFF as RuleSwitch]);
+// (F26: or several, comma-separated - a trace of which rules a seed's path goes through.)
+if (process.env.FUZZ_RULE_OFF) switchRulesOff(process.env.FUZZ_RULE_OFF.split(',') as RuleSwitch[]);
 const SEQUENCES = Number(process.env.FUZZ_ISLAND_SEQUENCES ?? 24);
 const FROM = Number(process.env.FUZZ_ISLAND_FROM ?? 1);
 const OPS = 40;
@@ -991,6 +992,22 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
       }
     }
     expect(failed).toEqual([]);
+  }, 600_000);
+
+  // SEEDS 547 AND 977 ON HOSTS OF A SHARED UNIVERSE (the restore lane on 58e5730c, F26's commit: 547 killed before every 10th
+  // operation differed at operation 10, a mirror row of s2 one ulp apart in a velocity; 977, every 8th, at operation 16, island
+  // i5's checkpoint). TRACED BY F27 with every call each run made of each island and its hash after it: 977 differs with F26's
+  // rule `hold.aboard` alone on (the reservation of a ship whose pilot holds aboard is refused) - the island beside her admits a
+  // copy of her ship, is refused, removes it and admits it again at each look. A checkpoint written right after such an add
+  // (tick ..976 in 977, ..160 in 547) decodes to the island that wrote it, hash for hash; the island that never stopped then
+  // made ONE rails advance to ..980 (asked ..996, the cut ..984: a member Armed as it began bounded it there - shown by this
+  // cure, which counts it), which the host judged implied by the rule because no member was armed AFTER it, and did not write.
+  // The replay, brought to the next row's ..980 by the rule, asks the island for exactly ..980, short of the cut: an
+  // authoritative island does not land there - it stood, and was stepped four ticks, one by one. An Armed member at the
+  // advance's start now makes the landing a row (host.rails).
+  rule('journal.armedBefore', 'seeds 547 and 977 on hosts of a shared universe go on as the ones that never stopped: a rails landing that an Armed member bounded is written, and the replay lands there by the same advance', async () => {
+    expect((await restoreLane(547, true)).difference).toBe('');
+    expect((await restoreLane(977, true)).difference).toBe('');
   }, 600_000);
 
   // SEED 345 (found by the gate of 1,000 sequences at builder F1b's stop: operation 38, `jumpClock`: "island i18
