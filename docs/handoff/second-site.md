@@ -6,6 +6,21 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 
 ## STATE OF BUILDER 3 (read first; the first lines are always true)
 
+- FINAL (2026-12-14, after the spend-limit cut of 12-08 21:52Z; context spent): TREE CLEAN in my paths, nothing
+  half-made; last code commit 1fc8be02 = `ocean: (second-site 3) THE ENCLOSURE PROBE TAKEN OUT`.
+  THE FOAM SHEETS FOR THE LEAD (before = 254be65b's ocean | after = the round's; same cameras, same pages otherwise):
+  `out/screens/second-site/b3-foam/{kalae,madrakah}-{noon,lowsea,lowland}.png` (after = pages of 01cb1046, which still
+  held the enclosure probe and NOT yet the impact cure's successor commits - the surf shading is otherwise final), the
+  10 s sequence `out/screens/second-site/b3-foam/kalae-sequence-01cb1046.png` (+ `-crop-`). The splashdown's foam is
+  cured in 19c98964 (crown: REQUEST vfx-14) but ITS PICTURES WERE NOT TAKEN (splash.spec fixed in cd77405f, never
+  flown). LEFT FOR THE NEXT BUILDER, IN ORDER: (1) the ocean's ceiling - the round's foam cost the splashdown's near
+  pass ~0.25 ms p50 (j7: 0.761 before / 1.016 after, one job); the probe's removal is NOT MEASURED (j8 ran the wrong
+  spec: `-g "GPU budget"` matched the integration budget; run `ocean.perf.spec.ts` with `-g "ocean GPU budget"` on the
+  pair `swap:<HEAD>:254be65b:src/render/ocean,<HEAD>` through at.mjs, class gpu); (2) the image gate, compare only (j9
+  failed at its start at the cut: queue it again); (3) `out/scratch/second-site/b3/j6.sh <HEAD>` (the splash pair, B20's
+  casting / contact-shadow captures, the exact spec and pops); (4) item 3's flight pair (FLIGHT_PHASES names: read
+  flight.perf.spec.ts). Items 2 (named: the camera inside the rock), 5 (the residue is the first builder's) done.
+
 - BUILDER 3 (2026-12-08, from the lead's brief after builder 2's FINAL): items 1 (ocean-24, foam that is foam), 2 (the
   cliff at Madrakah from 100 m), 3 (terrain-render-13, prepare under 2.5 ms p99), 4 (terrain-render-12 B20), 5 (the
   residue pair), then the image gate (compare only). Section "Builder 3" below.
