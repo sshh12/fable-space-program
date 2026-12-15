@@ -50,10 +50,14 @@ describe('threshold outcomes and pose corrections as operations', () => {
         if (k === first || k === second) for (const i of [server, replica]) i.applyInput({ ...input(i.tick, { kind: 'command', vesselId: 'alpha', command: { kind: 'stage' } }), seq: k });
         const fromServer = stepBoth(server, replica, pending).server;
         // The bound of the journal: outcome operations only with the step that ends a control tick, one per member (the
-        // outcomes of the steps since the last are folded into it), each for a member that is there, by its id.
+        // outcomes of the steps since the last are folded into it), each for a member that is there, by its id - BUT FOR A
+        // THRESHOLD TOLD AT ITS TICK (request contact-docking-23 C; the sleep and the wake since contact-docking-21): the
+        // member whose step decided a canopy failed, a crew lost, a splashdown, a sleep or a wake is written at the end of
+        // that step, whatever its tick (this scene's canopies, flown outside their envelope), with every kind it had since.
         const written = fromServer.ops.filter((o) => o.body.op === 'outcome');
         if (written.length > 0) {
-          expect(server.tick % 4, `seed ${seed}, tick +${k}`).toBe(0);
+          const atItsTick = written.every((o) => o.body.op === 'outcome' && o.body.outcomes.some((x) => x === 'chuteFailed' || x === 'crewLost' || x === 'splashed' || x === 'asleep' || x === 'awake'));
+          if (!atItsTick) expect(server.tick % 4, `seed ${seed}, tick +${k}`).toBe(0);
           const ids = written.map((o) => o.vesselId);
           expect(new Set(ids).size).toBe(ids.length);
           for (const o of written) {
