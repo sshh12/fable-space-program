@@ -8,6 +8,14 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-15 11:08Z, builder 26, RUNNING (section 31; context: about 740k tokens used): **heldSteps COMMITTED AND PROVEN:
+  fb907dd0** (`Island.counters.heldSteps`; golden flight 38 of 39, :526 the tile line; gate 2,711 passed, 2 red - follow-out by
+  C's law, request universe-directory-53, and wreckStream's known case; input-route green on it: request -52's case restated).
+  ITEM B BUILT IN THE TREE, NOT COMMITTED: the measure redone (`PairPass.closing`: the fastest closing of any pair of pieces that
+  can touch within the tick), `wakeByContact` in `pairGroups`; its case contactWakes.test.ts 3 of 3 on the tree; restTold's 5 m
+  restated (the second's legs strike the first's: woken, told, asleep again). RUNNING: THE GOLDEN FLIGHT WITH B LAID OVER
+  fb907dd0's EXPORT (`b26/overlay.mjs`, `b26/mission-fb907dd0+B.log`) - the lead's condition before B is committed.
+
 - 2026-12-15 10:12Z, builder 26, RUNNING (section 31; context: about 690k tokens used): **heldSteps COMMITTED: fb907dd0
   (`Island.counters.heldSteps`, one per held member per island step - asleep or in its clamps; not state; 31.3).** Its golden
   flight and gate RUNNING next. ITEM C (06b35ea5) PROVEN: golden flight 38 of 39 (:526 the tile line); its gate 2,697 passed, 4
@@ -5328,4 +5336,8 @@ THE CASE: tests/unit/docking/heldSteps.test.ts (3; pairWork.test.ts's form): a c
 steps a second and no free or sub-stepped one, its replica the same, an island decoded at a tick begins at nought and counts on
 what the live one counts, the bytes alike; a lander asleep beside an awake one (12 m off, coming down) - over a second the
 sleeper's 120 in `heldSteps`, the other's 120 in the free and sub-stepped counts, the replica the same; a craft coasting on rails
-counts none.
+counts none. (A new count: on its parent the case has no counter to read - no red before is claimed for it.)
+COMMITTED: fb907dd0. PROVEN ON ITS EXPORT: THE GOLDEN FLIGHT 38 of 39, :524 and :525 green, :526 the tile line
+(`b26/mission-fb907dd0.log`). THE GATE (`b26/gate-fb907dd0.log`): 2,711 passed, 2 red - follow-out.test.ts:150 (C's, request
+universe-directory-53) and wreckStream's known link case; input-route.test.ts is GREEN on this export (restated by the universe:
+request -52's case), and the transport proxy and headSnapshot passed.
