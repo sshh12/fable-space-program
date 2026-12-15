@@ -253,12 +253,18 @@ export interface ReplicaStats {
   answerWaits: number;
   /**
    * A COMMAND OF THE PILOT's OWN THE SERVER SAID IT NEVER APPLIED (its second answer, not ok: `NetSession.commandResult`) WHICH
-   * THIS REPLICA's ISLAND APPLIED (ruling 3(c) of request netcode-client-17: the island addresses an input by her seat on the
-   * server's island and here alike - request contact-docking-23 - so the two can no longer differ by the gap of a craft's id,
-   * and such a difference is a fault): counted with the newest words (at most `REFUSALS_KEPT`) and the island ASKED FOR, never
-   * followed silently (`ownAnswerDiffers`).
+   * THIS REPLICA's ISLAND APPLIED AT THE SETTLED STAMP (ruling 3(c) of request netcode-client-17: the island addresses an input by
+   * her seat on the server's island and here alike - request contact-docking-23 - so the two can no longer differ by the gap of a
+   * craft's id, and such a difference is a fault): counted with the newest words (at most `REFUSALS_KEPT`) and the island ASKED
+   * FOR, never followed silently (`judgeDropped`).
    */
   ownDiffers: { count: number; words: string[] };
+  /**
+   * THE SERVER's SECOND WORD ON AN OWN COMMAND, by what became of it (`DroppedJudged`): `marked` words held for judgment, `out`
+   * taken out at the settled stamp (this island did not apply it either), `left` taken out because the island's stream ended for
+   * her before the stamp, `gone` let go unjudged (an island sent again; the ring's span); those judged to differ are `ownDiffers`.
+   */
+  ownDropped: { marked: number; out: number; left: number; gone: number };
 }
 
 /**
@@ -322,6 +328,23 @@ interface OwnEntry {
   inQueue: number | null;
   /** What the command changed when it was given (a stage's index, the legs' or the lights' state): applied at once it is applied only to a vessel that has not got it. */
   guard: { kind: 'stage'; nextStage: number } | { kind: 'legs'; deployed: boolean | null } | { kind: 'lights'; on: boolean } | null;
+  /** THE SERVER's SECOND WORD: its island never applied it (`ownDropped`; the reason it gave), to be judged at the settled stamp (`judgeDropped`). Null: no such word, or judged. */
+  dropped: { reason: string | null } | null;
+}
+
+/**
+ * WHAT BECAME OF AN OWN COMMAND THE SERVER SAID IT NEVER APPLIED (`PredictingReplica.ownDropped`), judged at its settled stamp
+ * (`judgeDropped`) and handed to the caller (`takeDropped`): `out` - this replica's island did not apply it there either, and it is
+ * taken out (a replay without it); `left` - the stream of the island ended for her before the stamp (her craft left the island for
+ * the directory's rails, or the island ended her craft), the server's word is the only one, and it is taken out; `differs` - this
+ * replica's island applied it at the settled stamp: counted, the island asked for (`ReplicaStats.ownDiffers`), kept where the
+ * island put it; `gone` - let go unjudged (an island sent again holds the server's word on it; or the ring's span passed).
+ * `executed`: this replica's island had applied it when it was taken out (what was shown is taken back).
+ */
+export interface DroppedJudged {
+  id: string;
+  end: 'out' | 'left' | 'differs' | 'gone';
+  executed: boolean;
 }
 
 /** The first tick whose state holds an own input in the island's queue: the tick it was given at, or the one the run gave it the queue ahead at (`queueAhead`). */
@@ -607,7 +630,9 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0, landings: { rails: 0, offCut: 0, left: 0, replays: 0, ringRails: 0, guarded: 0 } }, ticksHeld: 0, inputs: { heard: 0, applied: 0, refused: 0, queued: 0, placedBack: 0, placedShort: 0, refusals: [] }, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, rateWords: { told: 0, agreed: 0, unmatched: 0, contradicted: 0, above: 0, restated: 0 }, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0, ownDiffers: { count: 0, words: [] } };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0, landings: { rails: 0, offCut: 0, left: 0, replays: 0, ringRails: 0, guarded: 0 } }, ticksHeld: 0, inputs: { heard: 0, applied: 0, refused: 0, queued: 0, placedBack: 0, placedShort: 0, refusals: [] }, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, rateWords: { told: 0, agreed: 0, unmatched: 0, contradicted: 0, above: 0, restated: 0 }, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0, ownDiffers: { count: 0, words: [] }, ownDropped: { marked: 0, out: 0, left: 0, gone: 0 } };
+  /** What became of the server's second words on own commands since the last `takeDropped`. */
+  private droppedJudged: DroppedJudged[] = [];
   /** The island's input counters of the island objects the replica let go (`islandInputs`). */
   private readonly inputsRetired: IslandInputCounts = { rebound: 0, refusedAtStamp: 0 };
 
@@ -1309,6 +1334,8 @@ export class PredictingReplica {
     // Own inputs: what the server answered before this island was sent is in it (applied, or in its queue). The
     // rest it had not seen: an input stamped after the island's tick is queued again from here, an older one will
     // be applied late (here, until the server says where).
+    // (A command the server said it never applied, not judged yet, is in neither: the island sent is the server's word on it.)
+    this.letGoMarked(this.own.filter((e) => e.confirmed));
     this.own = this.own.filter((e) => !e.confirmed);
     for (const e of this.own) {
       // (Nothing of this replica is older than the island it was sent: an answer to one of these marks no tick before it.)
@@ -1719,7 +1746,7 @@ export class PredictingReplica {
   ownInput(id: string, input: OwnInput, ahead = 1): number | null {
     const island = this.island;
     if (!island) return null;
-    const entry: OwnEntry = { id, stamp: island.tick + Math.max(1, ahead), queuedAt: island.tick, late: null, pending: false, answered: null, input, confirmed: false, order: ++this.order, ok: null, guard: this.guardOf(input), inQueue: null };
+    const entry: OwnEntry = { id, stamp: island.tick + Math.max(1, ahead), queuedAt: island.tick, late: null, pending: false, answered: null, input, confirmed: false, order: ++this.order, ok: null, guard: this.guardOf(input), inQueue: null, dropped: null };
     this.own.push(entry);
     this.queueOwn(entry);
     return entry.stamp;
@@ -1730,7 +1757,7 @@ export class PredictingReplica {
     const island = this.island;
     if (!island) return null;
     const stamp = island.tick + Math.max(1, ahead);
-    this.own.push({ id, stamp, queuedAt: island.tick, late: null, pending: true, answered: null, input, confirmed: false, order: ++this.order, ok: null, guard: null, inQueue: null });
+    this.own.push({ id, stamp, queuedAt: island.tick, late: null, pending: true, answered: null, input, confirmed: false, order: ++this.order, ok: null, guard: null, inQueue: null, dropped: null });
     return stamp;
   }
 
@@ -1878,23 +1905,98 @@ export class PredictingReplica {
   }
 
   /**
-   * THE SERVER SAYS ITS ISLAND NEVER APPLIED THE OWN COMMAND `id` (its second answer, not ok - `reason`), AND THIS REPLICA's ISLAND
-   * DID (ruling 3(c) of request netcode-client-17: the server's answer against the replica's own outcome, where the answer allows
-   * it - the one answer that says "not applied" after an "applied"). Both islands address the command by her seat (request
-   * contact-docking-23), so they cannot differ by the gap of a craft's id: one of the two is wrong, and the replica cannot tell
-   * which. Counted (`ReplicaStats.ownDiffers`), the island ASKED FOR (`needsResync`: the server's island is the truth), and the
-   * command kept where the island put it until the island comes. True: so; false: the replica's island did not apply it either
-   * (the two agree - the caller takes it out, `refuse`).
+   * THE SERVER SAYS ITS ISLAND NEVER APPLIED THE OWN COMMAND `id` (its second answer, not ok - `reason`): ruling 3(c) of request
+   * netcode-client-17, the server's answer against the replica's own outcome where the answer allows it (the one answer that says
+   * "not applied" after an "applied"). Both islands address the command by her seat (request contact-docking-23), so they cannot
+   * differ by the gap of a craft's id.
+   *
+   * THE WORD IS JUDGED AT THE SETTLED STAMP, NOT WHEN IT ARRIVES (builder 21; builder 20's fca6bf4b judged it at once and broke
+   * three cases): the word comes as soon as the server's island lets the command go - its craft leaves the island - and the
+   * replica has not yet heard what made it so; its own outcome of the stamp is then a guess. So the entry is MARKED here and
+   * judged by `judgeDropped` once its stamp is settled. Not applied here (pending: shown only where the server says): taken out at
+   * once. False: the replica holds no such command (nothing to judge; an island sent since holds the server's word) or took it
+   * out at once; true: marked.
    */
-  ownAnswerDiffers(id: string, reason: string | null): boolean {
+  ownDropped(id: string, reason: string | null): boolean {
     const e = this.own.find((x) => x.id === id);
-    if (!e || e.pending || e.ok === null) return false;
-    const words = `own ${e.input.kind === 'command' ? e.input.command.kind : e.input.kind} stamped ${e.stamp}${e.late !== null ? ` (applied at once at ${e.late})` : ''}: the server says "${reason ?? 'not applied'}", this replica's island applied it`;
-    this.stats.ownDiffers.count++;
-    if (this.stats.ownDiffers.words.length >= REFUSALS_KEPT) this.stats.ownDiffers.words.shift();
-    this.stats.ownDiffers.words.push(words);
-    this.needsResync ??= `an own command differs: ${words}`;
+    if (!e) return false;
+    if (e.pending) {
+      this.own = this.own.filter((x) => x !== e);
+      return false;
+    }
+    e.dropped = { reason };
+    this.stats.ownDropped.marked++;
     return true;
+  }
+
+  /** What became of the marked commands since the last call (`DroppedJudged`), in the order they were judged. */
+  takeDropped(): DroppedJudged[] {
+    if (this.droppedJudged.length === 0) return [];
+    const out = this.droppedJudged;
+    this.droppedJudged = [];
+    return out;
+  }
+
+  /**
+   * THE MARKED COMMANDS AT THEIR SETTLED STAMP (`ownDropped`), looked at after every `advance`. A stamp `at` (the tick the command
+   * is applied at here: its stamp, or where it was applied at once) IS SETTLED when no replay is pending and EITHER the stream has
+   * come to it - a frame of the server of `at` or a later one heard, and the replica there (every operation of the ticks up to it
+   * applied: this island's own outcome of the command is the one the server's word is held against) - OR THE ISLAND's STREAM ENDED
+   * FOR HER BEFORE IT (`streamEndedBy`): no frame of it will ever come, and the server's word is the only one there is.
+   * - THE STREAM ENDED (her craft went to the directory's rails above the physics warp - the cruise of request
+   *   universe-directory-17 item 1 - or the island ended her craft): taken out, the server's word followed (`left`).
+   * - NOT APPLIED HERE either (refused at the stamp, or never executed): the two agree; taken out (`out`).
+   * - APPLIED HERE: the two islands differ - one of them is wrong and the replica cannot tell which. Counted
+   *   (`ReplicaStats.ownDiffers`), the island ASKED FOR (`needsResync`: the server's island is the truth), and the command kept
+   *   where the island put it until the island comes (`differs`).
+   * One judgment that takes a command out marks a replay: the next is judged after it (its outcome may be another without it).
+   */
+  private judgeDropped(): void {
+    const island = this.island;
+    if (!island) return;
+    for (const e of [...this.own]) {
+      if (this.dirty !== Infinity) return;
+      if (e.dropped === null) continue;
+      const at = e.late ?? e.stamp;
+      const ended = this.streamEndedBy(at);
+      if (!ended && !(this.heard >= at && island.tick >= at)) continue;
+      const executed = e.ok === true;
+      if (ended || !executed) {
+        this.own = this.own.filter((x) => x !== e);
+        this.mark(heldFrom(e), 'refused');
+        if (ended) this.stats.ownDropped.left++;
+        else this.stats.ownDropped.out++;
+        this.droppedJudged.push({ id: e.id, end: ended ? 'left' : 'out', executed });
+        continue;
+      }
+      const words = `own ${e.input.kind === 'command' ? e.input.command.kind : e.input.kind} stamped ${e.stamp}${e.late !== null ? ` (applied at once at ${e.late})` : ''}: the server says "${e.dropped.reason ?? 'not applied'}", this replica's island applied it (settled: frames heard to ${this.heard})`;
+      e.dropped = null;
+      this.stats.ownDiffers.count++;
+      if (this.stats.ownDiffers.words.length >= REFUSALS_KEPT) this.stats.ownDiffers.words.shift();
+      this.stats.ownDiffers.words.push(words);
+      this.needsResync ??= `an own command differs: ${words}`;
+      this.droppedJudged.push({ id: e.id, end: 'differs', executed });
+    }
+  }
+
+  /**
+   * THE STREAM OF THE ISLAND HELD ENDED FOR HER AT OR BEFORE `tick` (`judgeDropped`): the clock's word puts the island above the
+   * physics warp there - her craft is no island's from that tick (ARCHITECTURE 6.1: above the physics warp an attended vessel is
+   * held by the directory; the wire has no "island left", and nothing of the island comes after it) - or the stream ended with
+   * her craft (`streamEnds`: what the replica holds is all there will be).
+   */
+  private streamEndedBy(tick: number): boolean {
+    if (this.closedThrough === Infinity) return true;
+    return this.rateAt(tick) > this.deps.rules.time.physicsWarpMax;
+  }
+
+  /** Marked commands let go unjudged (`gone`): told to the caller like the judged ones. */
+  private letGoMarked(gone: readonly OwnEntry[]): void {
+    for (const e of gone) {
+      if (e.dropped === null) continue;
+      this.stats.ownDropped.gone++;
+      this.droppedJudged.push({ id: e.id, end: 'gone', executed: e.ok === true });
+    }
   }
 
   /**
@@ -2048,6 +2150,8 @@ export class PredictingReplica {
     }
     if (this.island!.tick < goal) this.run(goal, true);
     this.frontier = Math.max(this.frontier, this.island!.tick);
+    // (The server's word on an own command, at its settled stamp: a command taken out is replayed without at the next advance.)
+    this.judgeDropped();
     this.trim();
     return correction;
   }
@@ -2496,7 +2600,11 @@ export class PredictingReplica {
     for (const t of this.samples.keys()) if (t < horizon) this.samples.delete(t);
     // (An input the server never answers, dropped by a rate limit or with a session that ended, steers nothing after the gateway's buffer span.)
     const forgotten = horizon - Math.ceil((WIRE_CONSTANTS.inputBufferMs * TICKS_PER_SECOND) / 1000);
-    if (this.own.length > 0) this.own = this.own.filter((e) => (e.late ?? e.stamp) >= (e.confirmed ? horizon : forgotten));
+    if (this.own.length > 0) {
+      const kept = (e: OwnEntry): boolean => (e.late ?? e.stamp) >= (e.confirmed ? horizon : forgotten);
+      this.letGoMarked(this.own.filter((e) => !kept(e)));
+      this.own = this.own.filter(kept);
+    }
     // (The last control state of a vessel that is no member any more is let go: it was kept until the next island was
     // sent, for every vessel id a frame ever named. A replay that brings the vessel back logs its state again, which
     // changes nothing: a control state is a state, not an increment.)

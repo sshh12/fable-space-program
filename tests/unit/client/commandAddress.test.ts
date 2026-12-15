@@ -53,20 +53,26 @@ const SCALE = ON_RIG ? 5 : 1;
 const DOCK: KindCounts = { queued: 3000 * SCALE, atOperation: 120 * SCALE, atEnter: 0, inContact: 450 * SCALE, afterMerge: 0, outcomeReplaced: 400 * SCALE, outcomeDue: 0 };
 const UNDOCK: KindCounts = { queued: 500 * SCALE, atOperation: 20 * SCALE, atEnter: 0, inContact: 0, afterMerge: 0, outcomeReplaced: 0, outcomeDue: 0 };
 /**
- * OPEN FINDINGS, NAMED AND HELD AT THEIR MEASURE (builder 20; NOT explained here - the hand-off's STATE has them with their first
- * ticks): the dock flights - F2 (a member followed through a contact beyond the island's velocity tolerance, `OPEN_DOCK`) and, ON
- * THE COMPACT STREAM, F9: Bob's own `rcs(false)` stamped the tick after the hard dock (..905177) is refused by HIS replica while
- * it does not yet hold the merge ('No command authority', his station alone) and is not applied again once it does - the
- * server's island and Ann's replica apply it to the assembly - so his replica's assembly fires its RCS from `i2@112588905180`
- * and its propellant and pose (then Ann's ferry's) are not the server's to the flight's end: 580 settled ticks (every 3 and 7),
- * of which 6 and 14 name a switch. Her undock: none (F7, the stamp tick of her own undock, is gone with F8's cure).
- * THE SERVER's WORD (request universe-directory-54): her command stamped just after her undock (every 5: fineControl stamped
- * ..898760) is told DROPPED by the universe's host ('The craft left its island before the command was applied') while the
- * server's island applies it to her ferry by her seat; her replica applied it too, so the session counts it and asks for the
- * island (ruling 3(c)): `ownInputs.differs` and one resync, at most one a flight.
+ * OPEN FINDINGS, NAMED AND HELD AT THEIR MEASURE (NOT explained here - the hand-off's STATE has them with their first ticks): the
+ * dock flights - F2 (a member followed through a contact beyond the island's velocity tolerance, `OPEN_DOCK`).
+ * F9, CURED (builder 21): on the compact stream Bob's own `rcs(false)` stamped the tick after the hard dock (..905177) was refused
+ * by HIS replica while it did not yet hold the merge ('No command authority', his station alone) and never applied again once it
+ * did - his replica's assembly fired its RCS from `i2@112588905180`, 580 settled ticks not the server's (every 3 and 7), 6 and 14
+ * naming a switch (builder 20's fca6bf4b; this case's red before). THE CAUSE: the host's false 'dropped' of that command (it was
+ * taken naming his station, whose id the dock retired: request universe-directory-54) arrived BEFORE his replica held the merge,
+ * and ruling 3(c) as fca6bf4b built it judged the word at once - his replica's island had not applied it, so the session TOOK IT
+ * OUT of the replica, and the replay the merge brought had nothing to re-apply. (On the stated stream the merge's outcome states
+ * the assembly whole and hid it.) THE CURE: the word is judged at the settled stamp (`PredictingReplica.ownDropped`): the replay
+ * that brings the merge applies it to the assembly, as the server's island did, and the false word is then counted as a
+ * difference (below).
+ * THE SERVER's WORD (request universe-directory-54): a command taken naming an id the dock or her undock retires (every 5 of her
+ * undock: fineControl stamped ..898760; every 3 and 7 of the dock: Bob's rcs stamped ..905177) is told DROPPED by the universe's
+ * host ('The craft left its island before the command was applied') while the server's island applies it by her seat; her
+ * replica applied it too at the settled stamp, so the session counts it and asks for the island (ruling 3(c)):
+ * `ownInputs.differs` and one resync, at most one a flight.
  */
-const OPEN_DOCK_HERE: OpenFinding = COMPACT && !ON_RIG ? { most: 600, finding: 'F2 and F9 on the harness, compact (builder 20)' } : OPEN_DOCK;
-const SWITCH_TICKS_OPEN = COMPACT ? 20 : 0;
+const OPEN_DOCK_HERE: OpenFinding = OPEN_DOCK;
+const SWITCH_TICKS_OPEN = 0;
 const DROPPED_OPEN = 1;
 
 let defs: DefLibrary;

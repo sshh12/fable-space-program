@@ -130,7 +130,7 @@ export interface NetStats {
   inputsLost: number;
   /** Lever samples the server said it dropped (`inputDropped`, protocol 7: taken out of the replica at once and stated again). */
   inputsDropped: number;
-  /** Commands of the seat the server answered "applied" and then answered once more, not ok (never applied: the craft left its island before the stamp); taken out of the replica where its island did not apply them either. */
+  /** Commands of the seat the server answered "applied" and then answered once more, not ok (never applied: the craft left its island before the stamp); judged at the settled stamp (`PredictingReplica.ownDropped`): taken out of the replica where its island did not apply them either or where the island's stream ended for her before it, counted in `ownInputs.differs` where it did. */
   commandsDropped: number;
   /**
    * RULING 3(c) OF REQUEST netcode-client-17 - WHAT HER REPLICA's ISLAND DID WITH THE INPUTS (`PredictingReplica.islandInputs`, the
@@ -473,6 +473,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
    * as built; request server-persistence-5 B). The later answer is the truth.
    */
   private readonly commandAnswered = new Map<number, SentCommand>();
+  /** Commands the server answered once more, not ok, that the replica judges at their settled stamp (`PredictingReplica.ownDropped`), by own id: what the session counts of each when it is judged (`judged`). */
+  private readonly droppedMarked = new Map<string, { kind: string; structural: boolean; shown: boolean; reason: string | null }>();
   /** The command whose send is in progress (an answer inside the send is its own). */
   private sending: SentCommand | null = null;
   /** The settings on their way, by their wire form: the command, its stamp, and whether the server has answered it. */
@@ -722,6 +724,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.inputOwn.clear();
     this.commandOwn.clear();
     this.commandAnswered.clear();
+    this.droppedMarked.clear();
     this.settings.clear();
     this.predicted.clear();
     this.told.clear();
@@ -1625,6 +1628,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private took(c: Correction | null): void {
     // (A restore makes a new island of new vessel objects, whether or not what was drawn moved.)
     this.syncRoster();
+    this.judged();
     if (!c) return;
     const now = this.scheduler.now();
     const own = this.activeId !== null ? c.offsets.get(this.activeId) : undefined;
@@ -1660,6 +1664,21 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     }
     this.plan.patchesDirty = true;
     this.touch();
+  }
+
+  /**
+   * WHAT BECAME OF THE COMMANDS THE SERVER SAID IT NEVER APPLIED (`commandResult`'s second answer; `PredictingReplica.ownDropped`),
+   * as the replica judged them at their settled stamp: a structural command that was shown, applied by her replica's island and
+   * taken out is a reversal (shown and it did not happen), counted as one; one that differs is the replica's own count and ask.
+   */
+  private judged(): void {
+    for (const j of this.replica.takeDropped()) {
+      const d = this.droppedMarked.get(j.id);
+      this.droppedMarked.delete(j.id);
+      if (!d || (j.end !== 'out' && j.end !== 'left') || !j.executed || !d.structural || !d.shown) continue;
+      this.reversals++;
+      if (this.reversalKeys.length < 64) this.reversalKeys.push(`command ${d.kind}: ${d.reason ?? 'dropped'}`);
+    }
   }
 
   private applyOffsets(s: SimSnapshot): void {
@@ -2444,14 +2463,15 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       if (ok) return;
       this.commandsDropped++;
       if (again.setting !== null && this.settings.get(again.setting)?.cmdId === cmdId) this.settings.delete(again.setting);
-      // RULING 3(c): THE SERVER's WORD AGAINST THE REPLICA's OWN OUTCOME. Where her replica's island APPLIED the command the server
-      // says it never applied, the two islands - which address it by her seat alike since request contact-docking-23 - differ: the
-      // replica counts it and asks for the island (`ownAnswerDiffers`; asked at the next `advance`), and takes nothing out on a
-      // word it cannot check.
-      const differs = again.own !== null && this.replica.ownAnswerDiffers(again.own, reason);
-      if (!differs && again.own !== null && this.replica.refuse(again.own) && again.structural && again.shown) {
-        this.reversals++;
-        if (this.reversalKeys.length < 64) this.reversalKeys.push(`command ${again.kind}: ${reason ?? 'dropped'}`);
+      // RULING 3(c): THE SERVER's WORD AGAINST THE REPLICA's OWN OUTCOME, JUDGED AT THE SETTLED STAMP (`PredictingReplica.ownDropped`:
+      // the word comes before the replica has heard what made the server's island let the command go). Taken out where her
+      // replica's island did not apply it either, or where the island's stream ended for her before the stamp (the craft went to
+      // the directory's rails: the word is the only one); where her replica's island APPLIED it, the two islands - which address it
+      // by her seat alike since request contact-docking-23 - differ: counted and the island asked for. What became of it is told
+      // after the advance that judged it (`judged`): a structural command that was shown and is taken out is a reversal.
+      if (again.own !== null && this.replica.ownDropped(again.own, reason)) {
+        this.droppedMarked.set(again.own, { kind: again.kind, structural: again.structural, shown: again.shown, reason });
+        if (this.droppedMarked.size > ANSWERED_KEPT) this.droppedMarked.delete(this.droppedMarked.keys().next().value as string);
       }
       if (this.replica.island) {
         this.view.push({ type: 'commandResult', ut: utOfTick(this.replica.tick), vesselId: this.activeId ?? '', cmdId, ok: false, appliedTick: this.replica.tick, ...(reason !== null ? { reason } : {}) });
