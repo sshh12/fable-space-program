@@ -3,6 +3,17 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
+## BUILDER 20 (2026-12-15): THE PACKAGE's LINES UNDER THE COMPARISON's LAW ON A COMMIT, FINDING 2 ON THE ISLAND's COMMIT, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
+
+STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 11:36Z AT THE START: HEAD 0ed711e8 (builder 19's last; its last code commit acf72049, which also holds contact's eea6fa04, a
+  contact wakes a sleeper); `git status --short` of src/client, labs/net, tests/net/client, tests/unit/client, this file, src/net,
+  src/core/contracts: EMPTY. Gate: cpu[2] held by the reviewer's stuck probe (pid 54768, not mine), cpu[0] (contact's golden
+  flight on eea6fa04) and cpu[1] by others. Runners and logs: `out/scratch/netcode-client/b20/` (builder 19's `lines.sh` writes
+  into `b19/logs/<step>-acf72049.log`). ITEM 1 QUEUED: `bash out/scratch/netcode-client/b19/lines.sh acf72049 unit rigdock
+  flights rev landings rig` (16 gated jobs one after the other; summary `b20/lines-acf72049.out`); then the tick-by-tick set. The
+  old figures are builder 18's on 9979c243 (`b17/*-b18-9979c243.log`) and builder 19's on 529bd4a1. Meanwhile: reading for item 2.
+
 ## BUILDER 19 (2026-12-15): THE COMPARISON's LAW (ruling 4, request netcode-client-16), WHAT THE ISLAND NOW TELLS, FINDING 2 ON THE ISLAND's COMMIT - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
