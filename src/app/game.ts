@@ -1260,7 +1260,11 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     const menuCamera = menu ? menu.frame(shown, realDt, frameMs) : null;
     if (menuCamera) {
       // The menu's camera (the planet from its orbit, a turntable, a site, a pad, the transit): the same outputs the view manager builds.
-      view = { camera: menuCamera, target: menuCamera, observers: buildLodObservers(defs, shown, menuCamera, terrain), listener: buildAudioListener(defs, shown, menuCamera) };
+      const observers = buildLodObservers(defs, shown, menuCamera, terrain);
+      // (From the title's key on, the turntable's ground asked ahead where the terrain keeps an observer's tiles: menu.ts `groundAhead`.)
+      const ahead = bootTimeline.play !== null ? menu!.groundAhead() : null;
+      if (ahead) observers.push({ positionRoot: ahead, radiusBias: 0 });
+      view = { camera: menuCamera, target: menuCamera, observers, listener: buildAudioListener(defs, shown, menuCamera) };
     } else {
       view = views.update(snapshot, mapper.map(f, realDt, { pointerConsumed: map.consumed, ...(map.focus ? { focus: map.focus } : {}) }), realDt, f.pressed);
       if (hand) view = handedOver(view, realDt);

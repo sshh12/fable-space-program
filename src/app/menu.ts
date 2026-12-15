@@ -78,6 +78,8 @@ const EXPLODE_S = 0.8;
 export const MENU_FOV_Y = 55 * DEG;
 /** Seconds a glide between two screens' heroes takes, and the rise back from a flight. */
 const GLIDE_S = 1.8;
+/** Height over the turntable's pad of the terrain's observer asked ahead (`groundAhead`), m: about the turntable camera's. */
+const GROUND_AHEAD_M = 30;
 /** The hold of the transit and the briefing's view of the pad: this high, this far out (below a fair-weather cloud base, the pad in view). */
 const HOLD_ALTITUDE = 600;
 const HOLD_RADIUS = 1900;
@@ -253,6 +255,14 @@ export interface MenuHost {
   openingChoice(): { vehicleId: string; site: string; pad: string } | null;
   /** The pad of the home site the turntable's craft stands on now (the first free one); null when every pad is taken. */
   turntablePad(): { site: string; pad: string } | null;
+  /**
+   * THE GROUND OF THE TURNTABLE ASKED AHEAD (builder 7, item 1): while the turntable's pad has not been seen whole on
+   * this page and no cover stands over it, a point a little above that pad (ROOT frame, the last frame's) for the
+   * terrain's LOD observers - so that its tiles deepen while the camera is elsewhere, as far as the terrain's selection
+   * keeps an observer's tiles (those within its ring, above the camera's horizon: request terrain-render-16); null
+   * otherwise.
+   */
+  groundAhead(): Vec3 | null;
   /** One frame while the menu or the transit has the view: the camera to render with; null in flight. */
   frame(snapshot: SimSnapshot, realDt: number, frameMs: number): CameraState | null;
   /**
@@ -1170,6 +1180,15 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     turntablePad() {
       const pad = displayPad();
       return pad !== null ? { site: site.id, pad } : null;
+    },
+    groundAhead() {
+      const pad = display?.padId ?? displayPad();
+      if (pad === null || !snap || !owns || transit || cover?.phase === 'held' || stageSeen.has(`pad:${pad}`) || !padStatesElevation(site, pad)) return null;
+      const body = snap.bodies.find((b) => b.id === site.bodyId);
+      if (!body) return null;
+      const f = padFrame(site, pad);
+      // (About where the turntable's camera stands over the pad: GROUND_AHEAD_M up.)
+      return fixedToRoot(body, v3.add(f.position, v3.scale(f.u, GROUND_AHEAD_M)));
     },
     rehearsalLaunch() {
       const id = Object.keys(defs.scenarios)
