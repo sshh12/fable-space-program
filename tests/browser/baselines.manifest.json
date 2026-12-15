@@ -1394,7 +1394,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "reentry-peak-heating.png",
-   "sha256": "d9e6ca1d4406a4d0822fc0c3a2e3340347330c9afc0fab5a92e1f2ee5af2593e",
+   "sha256": "f1beb5e706cb76bac670127e83be8921889c601b9b2bc15de7e047b587f85eec",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1407,8 +1407,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-15T14:30:29.511Z",
-    "commit": "354ae770",
+    "at": "2026-12-15T16:06:14.928Z",
+    "commit": "b3df5e47",
     "chrome": "158.0.8127.108",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1440,11 +1440,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-15: THE DISPLAY CURVE's FINAL FORM, 10b (core 354ae770; chosen by the lead from six-up sheets of looks 3 | 4 | 10a-10d, out/screens/picture-stability-7: the brightest channel's shoulder from a knee at 0.7, saturation given up along OKLab's hue by 6 / 25 / 55 / 85 / 100 % at 1 / 2 / 4 / 8 / 16 x white, the hue kept by 0.6 - orange canopies where look 4 made them salmon; the sunset clouds flatter than look 3's, accepted). Taken in with it, each looked at or accepted by the lead today: the cabin's exposure (rule 9, 1dbd9e34: sweep-cockpit-leo), the open sea's whitecaps (f5baee34), the splashdown's water without its dome (85184745), the coast's wash (775f4d58: a few hundred pixels along the surf line), the pad cloud's march (vfx a793cf81: the ascents' plume). The sea's views are recorded once more when the splashdown's last blobs and Madrakah's cliff foot are accepted.",
+    "note": "lead, 2026-12-15: THE ENTRY's SHEATH WITHOUT ITS DARK MOTTLE (effects 0421518e, request vfx-16: an emitter has no dark parts - brighter streaks on a glow where the layer's noise went down to 0.15 of its glow; the sheath now tells the meter its region, so the exposure of this view moves a little: 38,725 pixels up to 47 levels on the lead's compare, reference | actual looked at by the lead, out/screens/vfx/r2-gate/sheet-reentry-peak-heating-ref-actual.png). Pages of b3df5e47, which hold the display curve's final form (354ae770).",
     "leadInDifferingPixels": [
-     62,
-     5,
-     62
+     26,
+     18,
+     39
     ]
    },
    "exact": true
