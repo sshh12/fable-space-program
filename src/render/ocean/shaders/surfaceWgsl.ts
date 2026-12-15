@@ -1284,26 +1284,32 @@ struct FsOut {
     let rb = oceanReboundShape(t);
     let ringX = (rr - rb.y * im.x) / (OCEAN_REBOUND_WIDTH * im.x);
     let ring = (rb.x / OCEAN_REBOUND_HEIGHT) * exp(-ringX * ringX);
-    // (Its thick white a narrow line on the crest; the lace it throws lies OUTSIDE the ring, with holes, never on its
-    // body: first flown, rim and lace one band, a flat white ring with a hard edge at +0.8 s - job b5-d2; the lace a band
-    // about the crest, a white collar over the ring's water at +0.83 s - job b5-d3.)
+    // (Its thick white a narrow line on the crest, never on its body: first flown, rim and lace one band, a flat white
+    // ring with a hard edge at +0.8 s - job b5-d2.) THE RIM's FOAM IS ITS LINE ALONE (round terrain-sea 6): the lace it
+    // threw, a band of 0.45 coverage outside the crest from 0.55 to 2 s, was through the foam lace only the lace's largest
+    // rafts - five isolated, fully covered white blobs with hard outlines in front of the ring at +0.83 / +1 s, the term
+    // named by its switch (job b6-t3: impactRimLace alone drew them and nothing else; off, they were gone). What the rim
+    // throws outwards is the crown's spray (the effects') and the patch's own outer lace.
     let rimOn = smoothstep(0.55, 0.75, t);
     let rim = select(1.0, 0.0, (prof & 131072u) != 0u) * rimOn * (1.0 - smoothstep(1.0, 1.4, t)) * exp(-sq((ringX - 0.6) / 0.3));
-    let rimLace = select(1.0, 0.0, (prof & 262144u) != 0u) * rimOn * (1.0 - smoothstep(1.2, 2.0, t)) * exp(-sq((ringX - 1.2) / 0.6)) * (1.0 - 0.85 * ring);
-    // The churn at the hull's foot: from its side to a third of R out, in the first seconds.
+    // The churn at the hull's foot in the first seconds: THICK WHITE ONLY AGAINST THE HULL (to 0.15 R from its side), and
+    // its foam thinning outwards through the lace to nothing at 1.9 R (round terrain-sea 6: thick and at 0.85 out to
+    // 1.1-1.45 R it was a flat white ring with a hard outer edge at the hull's foot - job b6-t3, impactFoot alone).
     let rh = rr / im.x;
-    let foot = select(1.0, 0.0, (prof & 524288u) != 0u) * smoothstep(0.85, 1.0, rh) * (1.0 - smoothstep(1.1, 1.45, rh)) * (1.0 - smoothstep(1.2, 2.5, t));
-    // (The rim and the lace it throws are a FILM of bubbles, their white at most 0.4 of thick: drawn thick, they were
-    // white blobs with hard edges and dark holes in front of the ring at +0.8 and +1 s - job b5-d4, the lead's verdict.)
-    let band = im.y * max(foot, 0.4 * rim) * detail;
+    let footOn = select(1.0, 0.0, (prof & 524288u) != 0u) * smoothstep(0.85, 1.0, rh) * (1.0 - smoothstep(1.2, 2.5, t));
+    let footCore = footOn * (1.0 - smoothstep(1.0, 1.15, rh));
+    let footLace = footOn * (1.0 - smoothstep(1.0, 1.9, rh));
+    // (The rim is a FILM of bubbles, its white at most 0.4 of thick: drawn thick, rim and lace were white blobs with
+    // hard edges and dark holes in front of the ring at +0.8 and +1 s - job b5-d4, the lead's verdict.)
+    let band = im.y * max(footCore, 0.4 * rim) * detail;
     let laid = select(1.0, 0.0, (prof & 65536u) != 0u) * smoothstep(OCEAN_IMPACT_LAID.x, OCEAN_IMPACT_LAID.y, t) * exp(-max(t - OCEAN_IMPACT_LAID.y, 0.0) / OCEAN_IMPACT_THIN_S) * (1.0 - smoothstep(0.75 * life, life, t));
     // (The patch mostly a film of bubbles over the aerated water, its thick white the lace's cores at about half their
     // opacity: at +1 s an opaque white with holes of dark water in it - job b5-d3; its holes open outwards, where its
     // density falls, and show the aerated water's pale green.)
-    let dens = max(max(OCEAN_IMPACT_CORE * im.y * laid * (1.0 - smoothstep(0.3, 1.0, d)) * (1.0 - 0.85 * ring), 0.85 * im.y * foot), 0.45 * im.y * rimLace) * detail;
+    let dens = max(OCEAN_IMPACT_CORE * im.y * laid * (1.0 - smoothstep(0.3, 1.0, d)) * (1.0 - 0.85 * ring), 0.75 * im.y * footLace) * detail;
     breaker = max(breaker, band);
     density = 1.0 - (1.0 - density) * (1.0 - dens);
-    splashOld = max(splashOld, dens * (1.0 - band) * max(max(OCEAN_IMPACT_FILMY, smoothstep(0.0, 0.25, rimLace + rim)), max(smoothstep(0.5, 0.9, d), smoothstep(2.5, 7.0, t))));
+    splashOld = max(splashOld, dens * (1.0 - band) * max(max(OCEAN_IMPACT_FILMY, smoothstep(0.0, 0.25, rim)), max(smoothstep(0.5, 0.9, d), smoothstep(2.5, 7.0, t))));
     impactFoam = max(impactFoam, dens);
     aerated = max(aerated, select(1.0, 0.0, (prof & 2097152u) != 0u) * im.y * smoothstep(0.1, 0.6, t) * (1.0 - smoothstep(0.35, 1.0, d)) * exp(-max(t - 1.0, 0.0) / 5.0) * (1.0 - 0.85 * ring) * detail);
   }
@@ -1312,6 +1318,8 @@ struct FsOut {
   // that takes no more light than falls on it.)
   let filmy = saturate((splashOld + OCEAN_SURF_FILMY * (max(surfFoam - washFoam, 0.0) + wcFilm)) / max(density, 1e-4));
   let surfShare = saturate((surfFoam + impactFoam) / max(density, 1e-4));
+  // (And how far it is an impact's: its film thins to nothing at the lace's edge, below.)
+  let impactShare = saturate(impactFoam / max(density, 1e-4));
   // The lap at a hull: where the water lies thin over something that floats in it (the eye ray meets the hull
   // within decimetres of the surface), the water works against it and froths: a ragged white ring at the waterline.
   if (objectPix && detail > 0.0 && foamOn && (prof & 1048576u) == 0u) {
@@ -1356,7 +1364,16 @@ struct FsOut {
     // the law of round terrain-sea 4, no white thing on the water is a flat area with a hard outline.)
     let inLace = smoothstep(0.0, 0.15, laceT - (1.0 - density));
     thick = max(saturate(1.6 * max(breaker, surfBreaker)) * inLace, saturate((laceT - (1.0 - density)) / 0.3) * (1.0 - 0.85 * filmy));
-    foamOpaque = cover * mix(0.32 * (0.75 + 0.5 * (laceFine - 0.5)) / 0.75 * (1.0 - 0.45 * filmy), 1.0, thick);
+    // AN IMPACT's FILM THINS TO NOTHING AT ITS EDGE (round terrain-sea 6): the film's opacity stood at its full value
+    // from the lace's contour in, so as the patch aged and its coverage fell, what was left were the lace's largest
+    // rafts as islands of flat pale film with crisp outlines (the game's chase camera at +10 s, 8 m from the hull: job
+    // b6-t3, impactPatch alone). Now it rises over the first 0.12 of T past the threshold (a few decimetres of the
+    // lace): every island's edge is a fade, as a film of bubbles thins at its rim. (The surf's and the whitecaps' lace
+    // as before: judged and accepted.)
+    // (Where the footprint holds a spread of T wider than the fade, the covered fraction above already averages the
+    // edges: no fade of its own there.)
+    let filmEdge = mix(1.0, smoothstep(0.0, 0.12, laceT - (1.0 - density)), impactShare * (1.0 - smoothstep(0.06, 0.2, laceHalf)));
+    foamOpaque = cover * mix(0.32 * (0.75 + 0.5 * (laceFine - 0.5)) / 0.75 * (1.0 - 0.45 * filmy) * filmEdge, 1.0, thick);
     foamShade = 0.9 + 0.2 * (laceFine - 0.5);
     // (A foam 3 cm thick where T is 0.3 above the threshold; the solid core is flatter, bubbles only.)
     foamSlope = (transpose(lr) * gT) * (g3 * 0.1 * mix(1.0, 0.4, thick));
@@ -1542,17 +1559,28 @@ ${
     let L = frame.lights[i];
     var toL = L.posRange.xyz - posRel;
     if (L.endKind.w > 0.5) {
+      // THE LIGHT's IMAGE IN THE WATER (request ocean-26: the flame's light glittered in the sea at night, 95 % of the
+      // night lift-off's blinks): the point of a capsule light that the mirror ray passes nearest, not the point
+      // nearest the water - a flame's image is where its reflection is, along the whole flame.
       let ab = L.endKind.xyz - L.posRange.xyz;
-      let t = saturate(dot(posRel - L.posRange.xyz, ab) / max(dot(ab, ab), 1e-6));
-      toL = L.posRange.xyz + ab * t - posRel;
+      let a0 = L.posRange.xyz - posRel;
+      let r = reflect(-s.v, s.n);
+      let rab = dot(r, ab);
+      let t = saturate((dot(r, a0) * rab - dot(a0, ab)) / max(dot(ab, ab) - rab * rab, 1e-6));
+      toL = a0 + ab * t;
     }
     let d2 = dot(toL, toL);
     let range2 = L.posRange.w * L.posRange.w;
     if (d2 < range2) {
       let window = sq(saturate(1.0 - sq(d2 / range2)));
+      // The source's own size widens the mirror's lobe, as the sun's disc does (0.6 times its angular radius): a light
+      // metres wide some hundreds of metres away is a disc several times the sun's, mirrored by many facets at once (a
+      // sheen with its glints in it), not a point that one facet in thousands mirrors for one frame (request ocean-26).
+      s.lightAlpha = 0.6 * min(L.intensity.a * inverseSqrt(max(d2, 1e-8)), 0.5);
       lit += brdfWaterDirect(s, toL * inverseSqrt(max(d2, 1e-8))) * L.intensity.rgb * (window / max(d2, 1e-4));
     }
   }
+  s.lightAlpha = 0.0;
   lit += s.albedo * frame.sunIlluminance.rgb * (frame.misc.x / PI);
   let cov = waterFoamCoverage(s);
   // Aerated water after an impact: the bubbles under the surface send OCEAN_AERATED_SHARE of the light that enters back

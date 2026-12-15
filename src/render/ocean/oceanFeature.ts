@@ -77,14 +77,14 @@ export const OCEAN_PROFILE_SKIP = {
   // of the coverage off, and on alone, on one commit's pages - never by reading frames). Each leaves out what that term
   // adds to the foam's density, its thick white and its film: the whitecaps of the foam map with the statistical
   // coverage beyond them; the surf (and the wash against rock); the wake texture (the ring a hull churns); an impact's
-  // patch, the rebound's rim (its thick line), the lace the rim throws, the churn at the hull's foot; the lap at a hull;
-  // and the aerated water under an impact (not coverage: the pale water the foam's holes show).
+  // patch, the rebound's rim (its line), the churn at the hull's foot; the lap at a hull; and the aerated water under an
+  // impact (not coverage: the pale water the foam's holes show). (262144 was the lace the rim threw - the splash's five
+  // white blobs, job b6-t3 - removed in the same round.)
   whitecaps: 8192,
   surf: 16384,
   wake: 32768,
   impactPatch: 65536,
   impactRim: 131072,
-  impactRimLace: 262144,
   impactFoot: 524288,
   hullLap: 1048576,
   aerated: 2097152,

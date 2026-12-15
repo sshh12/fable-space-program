@@ -13,7 +13,6 @@ export const FOAM_TERM_BITS = {
   wake: 32768,
   impactPatch: 65536,
   impactRim: 131072,
-  impactRimLace: 262144,
   impactFoot: 524288,
   hullLap: 1048576,
   aerated: 2097152,
@@ -24,7 +23,7 @@ export const FOAM_TERM_BITS = {
 export type FoamTerm = keyof typeof FOAM_TERM_BITS;
 
 /** The terms that can draw near an impact on the open sea, and on a coast. */
-export const IMPACT_TERMS: readonly FoamTerm[] = ['whitecaps', 'wake', 'impactPatch', 'impactRim', 'impactRimLace', 'impactFoot', 'hullLap', 'aerated', 'surf'];
+export const IMPACT_TERMS: readonly FoamTerm[] = ['whitecaps', 'wake', 'impactPatch', 'impactRim', 'impactFoot', 'hullLap', 'aerated', 'surf'];
 export const COAST_TERMS: readonly FoamTerm[] = ['whitecaps', 'surf', 'surfWash', 'surfCrest', 'wake', 'hullLap'];
 
 const ALL = Object.values(FOAM_TERM_BITS).reduce((a, b) => a | b, 0);
