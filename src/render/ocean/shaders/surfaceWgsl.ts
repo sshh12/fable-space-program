@@ -1309,7 +1309,10 @@ struct FsOut {
     let dens = max(OCEAN_IMPACT_CORE * im.y * laid * (1.0 - smoothstep(0.3, 1.0, d)) * (1.0 - 0.85 * ring), 0.75 * im.y * footLace) * detail;
     breaker = max(breaker, band);
     density = 1.0 - (1.0 - density) * (1.0 - dens);
-    splashOld = max(splashOld, dens * (1.0 - band) * max(max(OCEAN_IMPACT_FILMY, smoothstep(0.0, 0.25, rim)), max(smoothstep(0.5, 0.9, d), smoothstep(2.5, 7.0, t))));
+    // (Its thick white only in a core at the hull: a film of bubbles wholly from 0.45 of its reach - about the hull's side
+    // in the first seconds - where it was from 0.9 (round terrain-sea 6: at +1 and +3 s the patch round the hull was a
+    // broad white area with teal holes and a lobed edge, job b6-d1's after; the narrow white is the foot's and the rim's.)
+    splashOld = max(splashOld, dens * (1.0 - band) * max(max(OCEAN_IMPACT_FILMY, smoothstep(0.0, 0.25, rim)), max(smoothstep(0.15, 0.45, d), smoothstep(2.5, 7.0, t))));
     impactFoam = max(impactFoam, dens);
     aerated = max(aerated, select(1.0, 0.0, (prof & 2097152u) != 0u) * im.y * smoothstep(0.1, 0.6, t) * (1.0 - smoothstep(0.35, 1.0, d)) * exp(-max(t - 1.0, 0.0) / 5.0) * (1.0 - 0.85 * ring) * detail);
   }
