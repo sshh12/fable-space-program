@@ -14,7 +14,12 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   REFERENCES ALONG THE SURF since builder 5's last two commits (4a744df7, bcd720b2) and are not re-recorded until the
   pool behind Ka Lae's shore rocks (a flat white patch with a hard outline, foam-kalae-noon-coast-100m.png lower right)
   is cured: those three reading different is the sea's, known - do not hunt it.
-- NOW (17:36Z): THE SPLASH's CURE AND ocean-26's COMMITTED, 2279b738 (the rim's lace removed, the foot's churn thick
+- NOW (18:43Z): QUEUED since 18:05Z, job b6-f1 (gpu-quiet, waiting for a quiet machine; logs/b6-f1-profile.log):
+  `bash out/scratch/second-site/b6/f1.sh 2279b738 "home pad"` - item 2's profile. WRITTEN, NOT COMMITTED: the patch's
+  film share full from 0.45 of its reach (surfaceWgsl.ts, one smoothstep's constants) - after f1: its page check
+  (`HARNESS_SERVE=worktree SPLASHDOWN=check ... splashdown.spec.ts`), its commit, `bash out/scratch/second-site/b6/d.sh
+  <it> sunset,noon,chase-low`. Sheet so far: out/screens/ocean/splashdown/b6-sheets/splash-before-after-2279b738.png.
+- AT 17:36Z: THE SPLASH's CURE AND ocean-26's COMMITTED, 2279b738 (the rim's lace removed, the foot's churn thick
   only against the hull, an impact's film fading at the lace's edge; local lights with their size and their image along
   the capsule); job b6-c3 (page on the tree): no error; ocean unit 187 of 187 with boundaries on 2279b738's export.
   QUEUED: job b6-d1 (gpu-shared, 17:36Z; logs/b6-d1-after.log): `bash out/scratch/second-site/b6/d.sh 2279b738 sunset,
