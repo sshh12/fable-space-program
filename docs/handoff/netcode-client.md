@@ -3,6 +3,16 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
+## BUILDER 19 (2026-12-15): THE COMPARISON's LAW (ruling 4, request netcode-client-16), WHAT THE ISLAND NOW TELLS, FINDING 2 ON THE ISLAND's COMMIT - RUNNING STATE, read this first; it overrides every section below where they differ
+
+STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 08:41Z AT THE START: HEAD 4c5a4cfa (builder 18's last 19a47aa9); `git status --short` of src/client, labs/net,
+  tests/net/client, tests/unit/client, this file, src/net, src/core/contracts: EMPTY. Gate: cpu[2] held by the reviewer's
+  stuck probe (pid 54768, not mine), cpu[0] and cpu[1] by others. Runners and logs: `out/scratch/netcode-client/b19/`
+  (builder 18's runners write into b18/logs/). ITEM 0 QUEUED: `bash out/scratch/netcode-client/b18/chain1.sh 7cb88992
+  proof` (out: `b18/chain-proof-7cb88992.out`; logs `b18/logs/{unit,rig-cases}-*-7cb88992.log`). Meanwhile: reading the
+  harness's comparison (tests/net/client/harness/world.ts `Bot.compare`) for ruling 4.
+
 ## BUILDER 18 (2026-12-15): REVIEW 2 BY THE LEAD's RULINGS (request netcode-client-17) - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u`):
