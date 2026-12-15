@@ -37,6 +37,15 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   0.5 ms had passed (a dense chunk overshot by milliseconds: about 2 ms a frame on average on this page); since it the
   walk of a chunk's candidates stops at the frame's 0.5 ms deadline, so the same work takes four times the frames. IN MY
   PATHS: the cure is mine (after item 1; it shares its bound with item 2's line).
+- THE LEAD's b1 (B20's pair, request terrain-render-12; ended by 16:10Z, exit 0, 3 of 3 passed; logs/lead5-b1-b20.log;
+  builder 5's question: is B20's speckle - dark speckled blotches with dithered edges in the lee of the ridges on
+  lunar-orbit-low-sun, gone with the terrain's casting off - the caster's bias?): NO. Looked at (crops of the three pages
+  side by side, out/scratch/second-site/b6/b1-b20-crops.png, x 900-1280 y 420-680): the terrain caster's
+  depthBiasSlopeScale 1.5 (bdcd28b4) two speckled groups behind the ridge; 6 (4afbef28) the same, a little smaller; 16
+  (90f6df07) one group, smaller, the second a faint stipple - the bias shrinks them and never removes them, and with the
+  casting off there is nothing in either page. Not the bias's acne: the speckle travels with the ridge's shadow itself.
+  NEXT PAIR (not flown): the same view with the core's shadow filter's switches (CoreRenderer.setShadowDebug 1 = no
+  per-pixel turn of the kernel, 2 = no dithered cross-fade between cascades) - the receiver's lookup, the core's.
 - THE LEAD's ORDER (15:58Z): (1) the splashdown as the player sees it - find the TERM by switches per term of the
   foam's coverage on one commit's pages, cure the cause, judge in the game's chase camera at +0.2 / +0.5 / +1 / +3 /
   +10 s by a low sun and at noon with the far view beside it, one sheet before | after; (2) the terrain's main-thread
