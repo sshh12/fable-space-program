@@ -1392,7 +1392,61 @@ is untouched):
    the exposure follows as before. What it slows is a brighter subject coming into the frame under the
    same light: a camera move, a canopy, a splash, cloud tops. A converged state is unchanged. Interior
    views keep the old law.
-6. The scale ends at EV100 18 (16.5 with look 1).
+6. *The sun behind the limb's air does not light the frame* (round picture-stability 1, request `core-12`, B08;
+   `MeterInput.sunDirectShare`, `SKY_SUN_FULL`, `SKY_SUN_NONE`). The rules under the sun (the cap over sunny 16, the
+   bound from below, the incident-light bound) held from the solar disc's visible share alone. Above every atmosphere,
+   at an orbital sunrise, the disc crosses the geometric limb while the limb's air still takes its light: the
+   illuminance after the air is nothing or a few thousandths of the sun's, and the rules bound the exposure at sunny
+   16 of that light - the target fell to `EV_MIN` for the three seconds of the crossing and the frame went white (EV
+   5.2 to -2.3 from 400 km, then back to 6 in one step). Above the air the rules now hold by the share of the star's
+   light that arrives (the visible share x the transmittance along the disc's centre ray), with the weights the sky's
+   rule has for the same light inside an atmosphere: none under half a per cent (`SKY_SUN_FULL` = 0.005), whole from
+   five (`SKY_SUN_NONE` = 0.05). Through the crossing the frame is metered as without a sun, and the rules come in as
+   the light clears the air. With the air out of the way (the sun high over the limb, the Moon, a far camera) the
+   share is the visible share and nothing changes; inside an atmosphere the sky's weight lets the rules go
+   (`twilightSkyWeight`).
+7. *A large emitter is never exposed more openly than its own light allows* (round picture-stability 1, request
+   `core-12`, B09; `METER2_EMITTER_OWN_STOPS`, `METER2_EMITTER_OWN_FULL`, `drawnEmitter`, `EMITTER_AIM_*`). Whatever
+   else the frame holds (a sun just over the limb and the bounds under it, a dark hull, the night), the target is at
+   least the emitter's own exposure - the one that puts its luminance at the highlight cap (`HIGHLIGHT_CAP` x
+   mid-grey), as the prior's emitter term does - less `METER2_EMITTER_OWN_STOPS` = 1 stop, by the share of the frame
+   it covers: none under `METER2_EMITTER_SCENE_FROM` = 10 % (where rule 4 begins to call it the scene: a daylight
+   flame of a few per cent of the frame still clips, requests `vfx-4`, `vfx-8`), whole from `METER2_EMITTER_OWN_FULL`
+   = 15 %. Before it the trailer's sunrise entry fell about seven stops while the sheath covered a tenth of the frame,
+   and the sheath was a white fireball from 16 to 120 m. It is a floor: it only stops down, and the top of the scale
+   holds. THE SHARE AND THE LUMINANCE ARE THOSE OF WHAT IS DRAWN (round picture-stability 3, the lead's word): where
+   an emitter tells its region (`EmissiveHint.region`), the meter measures the region's sampled pixels that the
+   transparent pass made `DRAWN_GAIN` (1.25) times as bright and more (`MeterInput.histogramDrawn`); the emitter's
+   level is their luminance-weighted mean, its share the part of them within `DRAWN_RANGE_STOPS` = 4 stops of it, and
+   where that share is more than the hint's coverage, this rule and rule 4 take the drawn share and level. BY NIGHT
+   THE RULE AIMS (round picture-stability 4, item 3; in the game since round 5, the stage `meterEmitterAim`,
+   `MeterInput.emitterAim`): as far as the rules under the sun do not hold, the target is aimed so that the 98th
+   percentile of the drawn emitter (`EMITTER_AIM_PERCENTILE`) stands at `EMITTER_AIM_PRE_EXPOSED` = 4 pre-exposed
+   (246 of 255 on look 4's shoulder), by a weight in the logarithm of the drawn share from 0.05 to 1 % of the frame
+   (`EMITTER_AIM_SHARE_FROM`, `_FULL`); by day the scene's exposure stands. Only an emitter that tells its region has
+   a drawn histogram: today the entry's sheath (vfx/plasma.ts); a plume tells none.
+8. *The shares that switched are weights* (round picture-stability 2, lead decision of 2026-12-08, B07; corrected in
+   round 3; `shareWeight`, `histogramWeightOf`, `MeterInput.sunLitFraction`). Two parts of the meter switched at a
+   share of the frame; both now weigh by it in the logarithm of the share, so that lit ground however little pulls
+   the exposure in proportion and no phase of the jitter flips a rule from one frame to the next. (a) "Something lit
+   is in view" (`LIT_PRESENT` = 0.02 %), once a switch between the dark floor and sunny 16 for the prior and on or off
+   for the rules under the sun, is a weight over the decade under it. (b) The histogram against the prior for a lit
+   area BRIGHTER than the prior asks for: once nothing under 0.5 % (`LIT_PRIOR_ONLY`), then linear to
+   `LIT_FULL_BRIGHT` = 2 %; now, FOR SUNLIT GROUND, from `LIT_FROM` (0.05 %) to 2 % in the logarithm of the share,
+   where the sun does not light the scene (by the weight of the rules under the sun). The share is the SUNLIT SURFACE
+   as the lighting says it (`sunLitFraction`: each metered geometry pixel by the share of its light the sun's beam
+   gives it, after the air, the eclipse, the cloud, the cascades and the contact shadow; counted by the histogram
+   pass). Emitters and what they light (city lights, lamps, a plume and the ground it lights, a sheath) keep the
+   linear ramp from 0.5 % and their own rules (the prior's emitter term, rules 3, 4, 7): with the lit share whatever
+   lit it, the night side's city lights (0.82 % of the frame) had taken `leo-night` from EV -5.06 to 0.75. The log
+   weight is on the bright side only: a lit area dimmer than the prior keeps its linear ramp (request `vfx-3`: a dim
+   sparse area is shown dark, never washed). (c) The meter's sun is the picture's disc share where the disc is in the
+   frame (`meterSunVisibility`, exposureMeter.ts `discVisibility`, summed over the jitter's cycle `DISC_CYCLE` = 8),
+   the spheres' exact share where no point of it is: the two lunar sunrises of the measure (the terrain over the
+   sphere, f-sunrise-moon; under it, f-sunrise-moon-low) follow the picture, with no near-black frame and no white
+   one. Not changed, each already a smooth weight or not a share of lit ground: the ramp of a dim lit area, the
+   evidence of sunlit surfaces (`SUNLIT_EVIDENCE_*`), the emitter's share in the prior (`EMISSIVE_FULL`), rules 1 to 4
+   and 7, the cabin's rules and the lit range.
 9. *The cabin's brightest tenth is held at or under 0.6 pre-exposed* (lead decision of 2026-12-15, round
    picture-stability 5, on round 4's proposal; `INTERIOR_TENTH_*`, `histogramQuantile`, `cabinTenthLift`; INTERIOR
    views, of every look: the one rule of this list for the cabin). The cabin is keyed by the log-mean of the geometry
@@ -1411,8 +1465,14 @@ is untouched):
    4.39 (its tenth 0.835 -> 0.6), `sweep-app-cockpit` (tenth 0.18) and `lunar-surface-cockpit` (0.11) unchanged. A
    `MeterInput` states it (`cabinTenth`): one without the member is the meter without the rule; the renderer asks for
    it by its stage `meterCabinTenth` (on; `__core.setStages({ meterCabinTenth: false })` on a page with `coredebug=1`
-   for the A/B). Unit tests `tests/unit/render-core/exposureCabinTenth.test.ts`. (Rules 7 and 8 and the code's own
-   rule 6 are said in the text of `post/exposure.ts`; this list was not brought up to them.)
+   for the A/B). Unit tests `tests/unit/render-core/exposureCabinTenth.test.ts`.
+
+*The top of the scale* (not a numbered rule; `METER2_EV_MAX`, `EV_MAX`): EV100 21 with look 2's meter (every look but
+1; round picture-stability 2, lead decision of 2026-12-08), 16.5 with look 1. It is what the brightest emitter of the
+game needs with a stop of margin: the entry's sheath at its stated flux asks for 19.96 at 16 m (19.63 at the lunar
+return's peak); until then the top was 18 and the night entry's sheath sat there, a white ball at 16 m. Nothing by day
+reaches it. The list's rules 1 to 9 are said in full in the text of `post/exposure.ts` (rule 5 at
+`adaptEv100StoppingDownSlowly`, rule 9 at `INTERIOR_TENTH_*`); round picture-stability 6 brought this list up to them.
 
 Measured (the A/B of 2026-11-17 for the two looks and of 2026-12-01 for the sky rule within its bounds,
 `tests/browser/integration/curve-ab.spec.ts`; sheets under `out/screens/core-support/curve-ab/`, the sky
