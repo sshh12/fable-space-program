@@ -2,18 +2,30 @@
 
 ## ROUND 5 STATE (2026-12-15; the lead's rulings for round 5, docs/requests/planet-render-3.md)
 
-- **NOW (always true; 14:58Z): JOB "before" WAITS FOR THE GPU** (gpu-shared, behind the lead's recording
-  lead-record-10b-3; queued 14:42Z): ruling B's sheet again (the brightest zone read on the meridian under the Sun,
-  0e874cfd/21ab7304) and ruling A's disc case on round 4's code, the pages HEAD's at its start; log
-  out/scratch/planet-render/r5/before.log, out/screens/planet-render/r5/before/. Command:
-  `R_TAG=before node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/giants/acceptance.spec.ts --project=functional -g "B jupiter and saturn|A jupiter: a belt"`.
-  THE CODE OF A, C AND D IS WRITTEN AND NOT COMMITTED (it must not be in that job's snapshot; src/render/giants
-  weather.ts, shaders.ts, feature.ts, detail.ts, photometry.ts, mapWorker.ts, mapStats.ts; the four render/*.deck.json;
-  the loader's largestKm line and the contract's doc lines of `detail` under lead-27's leave; the unit tests): the
-  giants', the bodies' and the definitions' unit suites 256 of 256 on the tree. NEXT: when "before" has printed its
-  header, one page on the tree (`HARNESS_SERVE=worktree`, the shader's compile) then the commit, then the after-run on
-  its commit (A's disc at 20 / 8 / 4 radii, F1 Jupiter's near views with the sun 30 deg up and overhead, R2's own
-  colour, the approach), then the sheets. Last code commit of the giants: ef0c5437 (round 4's).
+- **NOW (always true; 15:05Z): JOB wt-1 WAITS FOR THE GPU** (gpu-shared, both slots held by others): the page check
+  on the working tree (`HARNESS_SERVE=worktree`: the shader's compile, and pictures for my eyes only - nothing of it is
+  reported) with A's disc case and Jupiter's near views; log out/scratch/planet-render/r5/wt-1.log. THE CODE OF A, C AND
+  D IS WRITTEN AND NOT COMMITTED (src/render/giants weather.ts, shaders.ts, feature.ts, detail.ts, photometry.ts,
+  mapWorker.ts, mapStats.ts; the four render/*.deck.json; the loader's largestKm line and the contract's doc lines of
+  `detail` under lead-27's leave; the unit tests): the giants', bodies' and definitions' unit suites 256 of 256 on the
+  tree. NEXT: wt-1 compiles and looks right -> the code commit -> the after-run on it:
+  `R_TAG=after node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/giants/acceptance.spec.ts --project=functional -g "A jupiter: a belt|F1 jupiter|R2 jupiter|F7 neptune"`
+  -> the sheets (`python -I out/scratch/planet-render/r5/sheets.py a after before`, `... near after
+  C:/dev/fable-space-game/out/screens/planet-render/r4/r2-b`) -> the unit suites and the golden flight on the commit's
+  export (class cpu; the loader changed) -> the cost (gpu-quiet). Last code commit of the giants: ef0c5437 (round 4's).
+- **"before" FLOWN** (pages of 32e4dea3 = round 4's giants; out/screens/planet-render/r5/before/, log before.log): B's
+  sheet re-read - out/screens/planet-render/r5/before/sheet-B-exposure.png is THE SHEET FOR THE LEAD (figures below,
+  Jupiter phase 60's zone now on the sub-solar meridian: 0.751 / 0.593 / 0.473 / 0.374); A's disc case on round 4's code:
+  RED at 20 radii - the edge at row 236 deviates 3.41 px from its parallel against the map's own 1.70 (+1 allowed); the
+  other eleven edges at 20 / 8 / 4 radii within (3.26 / 3.25 / 3.44 at 20 radii against 2.73 / 2.49 / 2.99; 3.8-4.0 at 8
+  and 4 radii against 3.3-4.0); the picture's edge rows less the map's, column by column: RMS 3.7 to 4.4 px at 20 radii,
+  5.2 to 6.0 at 8 and 4 (the weather's own share). The measure's floor is 3 to 4 px (the map's own edges, found
+  column by column within +-6 px).
+- **core-21 and core-19 (the core's round 8):** core-21 is built (3728e918, rule 10 by the sun at the surface): "the
+  giants send nothing new" - nothing of mine to do. core-19's shellScatter is built on both sides by the core and NOT
+  YET COMMITTED (its precheck waits for the GPU: c2c30a3f, 30b5c94d): my ring shader's side waits for its commit.
+- **RULE SLIP:** the unit suites (14 files) run directly several times this round instead of through the gate as class
+  cpu (seconds each); from 15:05Z single files only while a job of mine is queued, the suites through the gate.
 - **ITEM 1, RULING B's SHEET - FLOWN** (run b-sheet: pages of b60bd85c = round 4's giants; gpu-shared, waited 5 min;
   pictures out/screens/planet-render/r5/b-sheet/B-*.png; the sheet is made from the re-run "before"). Pre-exposed values
   (the HDR target before the display curve, largest channel; the knee is 0.7), at the meter's settled EV and a third,
@@ -41,6 +53,38 @@
   (r4/r2-b/sheets/sbs-jupiter-disc.png: the scalloped belt edges pole to pole; sbs-jupiter-low-sun30.png: fluid at
   7,150 and 3,000 km, polygons with straight sides at 1,000 km, stripes with stair steps at 300 km;
   r4/r2-a/sheets/sbs-jupiter-close.png: pastel, calm at 7,150 km), STATUS lines 1-14.
+
+### Round 5 as built (what a maintainer must know)
+
+- **Ruling A, the weather begins where the map ends** (src/render/giants/weather.ts, shaders.ts `deckWeather`,
+  `deckTable`, `deckPotential`, `deckVortices`; data `detail` of render/<id>.deck.json). The coarsest octave's wavelength
+  is at most four of the map's texels (the displacement's power peaks at WEATHER_WAVELENGTH_CELLS = 1.6 cells; the feature
+  refuses a `largestKm` over it, naming the file): Jupiter 274 km, Saturn 231, Uranus 391, Neptune 379. THE DISPLACEMENT
+  NEVER FOLDS: `share` 0.015 keeps every octave's gradient (largest singular value, metres per metre) at 0.32 or under on
+  all four giants' tables (the unit case holds 0.5). The strength A = calm + (1 - calm) sqrt(shear / max) from the wind
+  table smoothed over 1 degree (`windShear`: on a grid ten times finer than the tables' 0.25-degree rows, each row the
+  least shear within half a row, so a jet's row holds its nil); the cells' aspect S = 1 + |du/dy| x turnoverHours (the
+  stretched latitude G of detail.ts `stretchTable` takes it); the potential's factor A / S. The tables are Catmull-Rom
+  (C1: a linear table's slope steps at every row and tore the displacement by a few hundred metres along each parallel)
+  and are read once a pixel at its own latitude. THE FETCH IS SMOOTH (ruling C): the potential's lattice fraction is
+  warped by the quintic before the filtered fetch. THE MAP's LOOKUP IS MOVED BY THE COARSEST OCTAVE ALONE (read where
+  nothing carried it: it never folds); every octave is read where WEATHER_STIR (30) times the coarser octaves'
+  displacement carried the point, so THE RELIEF - its slope and its colour's height - is folded into filaments and
+  eddies while no point of the map trades places (carried once, the same octaves are plain noise:
+  out/scratch/planet-render/r5/probe-relief.ts). The named vortices turn their interior by turns x (each phase's shift
+  over the period): an angle that returns; the seeded vortices are gone from the data (the code still reads `bands`).
+- **Ruling C, the map never magnified into stripes** (shaders.ts `deckMap`): where a texel of the map's resolved level
+  covers more than four pixels, a cubic B-spline over that level's texels (four bilinear taps a phase), wholly from eight.
+- **Ruling D, the relief's colour** (photometry.ts `axisBlocks`, `addToBlock`, `axisOfBlocks`; the worker sums the
+  albedo it writes into 512-wide blocks; feature.ts uploads the axis, rgba16float, in bands of 32 rows; binding 5): the
+  map's local light-dark axis Cov(albedo, L) / sigma_L over 3 x 3 blocks; the albedo moves along it by relief x
+  RELIEF_COLOUR (5) x the sum of the octaves' psi x A, clamped to one axis either way. The height costs no fetch (the
+  octaves' own psi); the axis is one fetch a pixel.
+- **Run and verify (round 5):** `npx vitest run tests/unit/giants src/core/defs tests/unit/bodies`; the acceptance spec
+  `R_TAG=<name> node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/giants/acceptance.spec.ts --project=functional [-g <case>]`
+  (out/screens/planet-render/r5/<name>/; R_ROUND=r4 with R4_TAG reaches round 4's); the sheets `python -I
+  out/scratch/planet-render/r5/sheets.py b|a|near ...`; the cost `node tools/dev/heavy.mjs --class=gpu-quiet -- npx
+  playwright test tests/browser/giants/detail.perf.spec.ts --project=perf` (out/screens/planet-render/r5/perf-weather.json).
 
 ## ROUND 4 STATE (2026-12-15; the lead's rulings for round 4, docs/requests/planet-render-2.md)
 
