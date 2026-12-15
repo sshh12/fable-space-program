@@ -20,6 +20,33 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F25 (2026-12-15): THE WORK BOUND's FLOWN LINES (lead-26, the lead's first answer 5: (a), (b), (c)), REVIEW 4's N2 (THE FOLLOW-BACK IN A WRECK AFTER A HOST DIES BETWEEN BATCHES), REQUEST -54, REQUEST -51 WAY (b). A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 14:46Z, ITEM 1 FLOWN AND ITS CURE BUILT IN THE TREE (NOT COMMITTED; with item 3's and item 2's code, one code
+  commit after N2's trace and kill case).** ON f82c6ce7's EXPORT, passes of a control tick (the shard's: it sleeps to the next
+  control-tick boundary), f25/p-ordinary.f82-pass4.out.txt - AT 833: the one collision, the dockings of 1 to 4, the bump, the
+  lander, the pad behind in 0; THE SEVEN COLLISIONS behind in 1 pass (2 ticks short, told), THE FIFTEEN in 17 (16 falls, 2 ticks
+  short at most, 36 ticks behind the live clock at the end, told); (b) THE WRECK OF TENS behind in 6 of 450 passes, each 1 or 2
+  ticks short for ONE pass, its pilot TOLD (16 ticks behind the live clock at the end). AT 208: the dockings, lander, pad 0; the
+  one collision 50 passes, the bump 182, the seven 352, the fifteen 352, the wreck 267. (In passes of 100 ms, the review's
+  p-host cadence, f25/p-ordinary.f82-pass12.out.txt: 7 collisions 0 at 833, 15 collisions 14, the wreck 1.) THE NOTICE HAD NO
+  THRESHOLD: the first pass an island ends short of its due tick puts it behind (U18) and tells its pilots. WHY (f25/p-bucket.
+  test.ts, each step's units and the bucket per pass; f25/bucket-sim.mjs replays the costs under other rules): the island
+  stepped only while its bucket covered its LAST step's cost - after one dear step (the wreck: 1,258 units after steps of 430)
+  it stood with work in hand, a tick or two short; the seven collisions: one weld burst of 2,579 units in a pass of 3,332.
+  THE CURE (src/universe/host.ts `run`, two switches): THE BUCKET LENDS ONE STEP (`host.work.lend`: it steps while the bucket
+  holds anything; the law stays - any window of passes within its allowances and one step); ONE PASS SHORT FOR ITS BUCKET IS
+  LATE, NOT BEHIND (`host.work.late`: on its clock, nobody told, the next pass brings it to its due tick; short two passes in a
+  row, behind and told as before; `late` written with the bucket in `hosted/<island>`). ON THE TREE (f25/p-ordinary.
+  wt-lendlate.out.txt, the case tests/universe/ordinary-contact.test.ts): AT 833 every ordinary scene 0 BUT THE FIFTEEN
+  COLLISIONS (behind in 7 of 360 passes, 2 ticks short at most, 24 ticks behind the live clock at the end, told once: for a
+  second its steps cost some 1,000 units each, over a tick's 833 - by the rules' cost it cannot hold real time); THE WRECK OF
+  TENS short in 0 of 450 passes, never behind, never told. AT 208: dockings, lander, pad 0; NAMED for the lead - the one
+  collision behind 17 of 900 (2 ticks, 38 lost), the bump 52 of 360 (3 ticks, 192), the seven 101 (6, 850), the fifteen 118
+  (8, 1,096). (c) THE NUMBER in step-cost: 9 craft 344 units a step = 344 us on the development core (4.1 % of a tick), 861 us on
+  the reference class (10.3 %); 10 craft 1,093 = 1.09 ms (13.1 %), 2.73 ms (32.8 %, over the quarter of 2,083 us). ALSO IN THE
+  TREE: item 3 (-54: `dropQueued` keeps an input whose pilot holds a seat in the island, switch `ack.seatAddress`, case
+  tests/universe/seat-address.test.ts green and twin red on the tree) and item 2's law (`UniverseHost.flyTo`, switch
+  `hostGone.flyTo`; host-gone.test.ts's 'KILLED INSIDE A BATCH' restated to it, 57/57 on the tree). RUNNING: N2's trace -
+  f25/q-kill.test.ts (review 4's q-host, KILL without the flush, the first wrong row's story) on f82c6ce7's export.**
 - **2026-12-15 14:16Z, BEGUN (HEAD 2f43d1ff; src/universe, tests/universe and my documents clean against HEAD; no commit in
   src/universe, src/sim, src/core or tests since f82c6ce7, so its export is the code of today's HEAD for my lines). F24's
   last code commit f82c6ce7 is proven (D4, F24's STATE below). THE LEAD's LIST, IN ORDER: (1) lead-26 5(a), (b), (c), then the
