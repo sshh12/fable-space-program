@@ -1,7 +1,7 @@
 # server-persistence: hand-off (RUNNING STATE; builder 22 of several; a successor continues from the list below, then section 6)
 
 **STATE OF BUILDER 22 (2026-12-15 from 17:15Z machine time; builder 21's lines below stand where these do not say otherwise).
-THE NEWEST LINE, 20:12Z: THE KILL SUITE ON 46aac77a, SEEDS 0-19: 13 OF 20 - EVERY RESERVATION POINT (1, 4, 7, 10, 13, 16, 19)
+THE NEWEST LINE, 20:09Z (first written "20:12Z", ahead of the clock: a slip): THE KILL SUITE ON 46aac77a, SEEDS 0-19: 13 OF 20 - EVERY RESERVATION POINT (1, 4, 7, 10, 13, 16, 19)
 "booked in the store and the resumed session's seat is none" (the resent spawn answered "A launch request of this session is
 already waiting"); the ascents and claims all held (loss max 175 ms). MY TEST's CHECK, NOT THE PRODUCT (read): the kill lands
 0-500 ms after the spawn, inside the booking's warm-up (some 0.8-1.2 s), so most reservation points are now BOOKED; the restored
