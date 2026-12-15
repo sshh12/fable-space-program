@@ -22,12 +22,20 @@ reflection at the cabin's exposure.
 ## Evidence
 
 - The mission's three cockpit pictures (pages of 32e4dea3) against their chase views: 06 orbit EV 6.1 | 15.1.
-  What the panes show there, layer by layer, is in the cockpit's hand-off ROUND STATE (out/screens/cockpit/windows/
-  sheet-layers.png, tests/browser/cockpit/windows.spec.ts): the outside alone, the glass's reflection alone, the
-  glass's film alone, the outside at the chase view's exposure.
+  What the panes show there, layer by layer (tests/browser/cockpit/windows.spec.ts, run A on the pages of c040b72d;
+  out/screens/cockpit/windows/runA-c1/sheet-layers.png; median luma of 255 at the panes' centres): in the parking
+  orbit (the real simulation at qa-leo) the forward panes look into BLACK SPACE (the outside alone: 0 / 0) and their
+  milky grey (127 / 146) is the panes' own light drawn at the CABIN's EV 5.41 - the dust film the sun lights (90 /
+  105 alone) and the reflection of the sunlit cabin (19 / 19) - where the chase view of the moment is at EV 15.14.
+  With the Earth in the windows (FakeSim lowOrbit rolled 180) the world is there, under `interiorFarGain` (0.0040):
+  198 / 158 against the chase view's exposure's 90 / 66. At the lunar side window the far gain (0.34) leaves the
+  ground at 229 against 123 at the chase view's EV 13.04.
 - The stand-in of this request's behaviour, built in the cockpit (`setCabinExposure`, `setWindowsShut`; the frame
   pinned with `setExposureOverride` at the chase view's EV100, the cabin's EV100 metered with the windows shut):
-  out/screens/cockpit/windows/sheet-two-exposures.png, chase | before | after at five moments.
+  out/screens/cockpit/windows/runA-c1/sheet-two-exposures.png (chase | before | after): the orbit's panes 127 / 146
+  -> 34 / 34, the Earth in the windows 179 / 141 -> 92 / 75 (the chase view's 90 / 66 under the glass), the cabin
+  at EV 3.11 where the one exposure keyed it to 4.66 for the window. The cabin's EV with its windows shut is what
+  the interior rules give the cabin alone: the evCabin of this request.
 
 ## Requested change
 
