@@ -2,7 +2,12 @@
 
 ## ROUND 5 (builder of round 5, 2026-12-15; the lead's list: the cabin by day, the aim by night on, the readback's cadence, the sunset splashdown)
 
-STATE (the newest line is the truth): step 1 (06:50Z) - ITEM 1 COMMITTED (1dbd9e34: the meter's rule 9, the cabin's
+STATE (the newest line is the truth): step 2 (06:47Z) - THE UNIT SUITE ON 9947b3c1's EXPORT: 30 FILES, 311 OF 311
+(log out/scratch/picture-stability-5/logs/unit-9947b3c1.log; class cpu). The base: e19f04d5's export 29 files, 306 of
+306 (unit-e19f04d5.log) - the 399 of round 4's last count was before e19f04d5 took looks 5 and 6 out with their tests;
+mine add exposureCabinTenth.test.ts (5). j1 QUEUED (gpu, 06:47Z; log out/scratch/picture-stability-5/logs/j1-cabin.log).
+A SLIP: step 1's time was written as 06:50Z without asking the clock; the commit was at 06:36Z.
+Step 1 (06:36Z) - ITEM 1 COMMITTED (1dbd9e34: the meter's rule 9, the cabin's
 brightest tenth at or under 0.6 pre-exposed, stage meterCabinTenth ON; RENDER_API 13.1 rule 9 by the lead's leave) and
 ITEM 2 COMMITTED (9947b3c1: the stage meterEmitterAim ON). Replays (out/scratch/picture-stability-5/cabinTenth.ts,
 checkpointsReplay.ts, on round 3's 33 recorded checkpoint inputs): rule 9 moves sweep-cockpit-leo EV 3.92 -> 4.39 (its
