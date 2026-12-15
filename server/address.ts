@@ -53,8 +53,17 @@ function bytesOf(address: string): Uint8Array | null {
 
 const isMapped = (b: Uint8Array): boolean => b.subarray(0, 10).every((x) => x === 0) && b[10] === 0xff && b[11] === 0xff;
 
+/**
+ * THE PLATFORM's EDGE IS THE ONLY PEER (`TRUSTED_PROXIES=edge`; review 2's finding 3): on a hosting where nothing but the
+ * platform's own edge can open a socket to the process (the runbook's: Railway's edge in front of every service, no port of
+ * the process on any other network), every peer is that edge, and the hop it appends to `X-Forwarded-For` is the client.
+ * The block of every address.
+ */
+export const EDGE_ONLY = 'edge';
+
 /** The setting's text as blocks. An entry that is no address or block is an error of the configuration: it is refused by name, never passed over. */
 export function trustedProxiesOf(text: string | undefined): TrustedProxy[] {
+  if ((text ?? '').trim() === EDGE_ONLY) return [{ bytes: new Uint8Array(16), bits: 0, text: EDGE_ONLY }];
   const out: TrustedProxy[] = [];
   for (const entry of (text ?? '').split(',').map((s) => s.trim()).filter((s) => s !== '')) {
     const slash = entry.indexOf('/');
@@ -97,4 +106,25 @@ export function clientAddress(peer: string | undefined, forwarded: string | stri
   const said = (Array.isArray(forwarded) ? forwarded[forwarded.length - 1] ?? '' : forwarded).split(',').map((s) => s.trim()).filter((s) => s !== '');
   const named = said[said.length - 1];
   return named !== undefined && bytesOf(named) !== null ? addressKey(named) : addressKey(own);
+}
+
+/**
+ * THE ONE DERIVATION OF A CLIENT's ADDRESS FROM A REQUEST (review 2's findings 3 and 13: the game role read `X-Real-IP`
+ * from a named proxy, the shell's roles the FIRST `X-Forwarded-For` entry from anyone): the socket's peer, unless the peer
+ * is a trusted proxy - then THE LAST HOP OF `X-Forwarded-For`, the one that proxy appended itself (a client's own entries
+ * stand before it and are never read).
+ */
+export function requestAddress(req: { socket: { remoteAddress?: string | undefined }; headers: Record<string, string | string[] | undefined> }, trusted: readonly TrustedProxy[]): string {
+  return clientAddress(req.socket.remoteAddress, req.headers['x-forwarded-for'], trusted);
+}
+
+/**
+ * THE SETTING A PRODUCTION PROCESS REFUSES TO START WITHOUT (review 2's finding 3, the lead's decision of 2026-12-15): with no
+ * trusted proxy every per-address limit counts the platform's edge - the sixth account of the hour and the seventeenth socket
+ * in a handshake refused for EVERYONE. `named`: the environment's own name (`ENVIRONMENT`, else `RAILWAY_ENVIRONMENT_NAME`).
+ */
+export function trustedProxiesFor(text: string | undefined, named: string): TrustedProxy[] {
+  const env = named.trim().toLowerCase();
+  if ((env === 'production' || env === 'prod') && (text ?? '').trim() === '') throw new Error(`TRUSTED_PROXIES is needed in an environment that names itself "${env}": without it every per-address limit counts the platform's edge, and one client's requests spend everybody's. Set the proxies' addresses or blocks, or "${EDGE_ONLY}" where the platform's edge is the only peer (the runbook's hosting)`);
+  return trustedProxiesOf(text);
 }

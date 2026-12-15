@@ -161,11 +161,15 @@ function provisionServices() {
     MIRROR_MODE: 'slices',
     // The one source of truth of the slice size: the pack list states it and slice URLs carry it (/p/<hash>/<S>/<n>).
     MIRROR_SLICE_BYTES: String(256 * 1024),
+    // THE PLATFORM's EDGE IS THE ONLY PEER of either service (review 2's finding 3): the per-address limits count the hop the
+    // edge appends to X-Forwarded-For (server/address.ts `requestAddress`); a production process refuses to start without it.
+    TRUSTED_PROXIES: 'edge',
     ...bucketVars('PACKS', packs),
   });
   setVars(shellId, {
     ROLES: 'shell',
     PORT: '8080',
+    TRUSTED_PROXIES: 'edge',
     ENDPOINT_GATE: `https://${gameDomain}`,
     ENDPOINT_API: `https://${gameDomain}`,
     ENDPOINT_PUB: `https://${gameDomain}`,

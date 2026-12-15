@@ -4,7 +4,7 @@
  * guess refuses to start.
  */
 import { DEFAULT_CHECKPOINT_CADENCE, type CheckpointCadence } from '@/core/contracts/universe';
-import { trustedProxiesOf, type TrustedProxy } from './address';
+import { trustedProxiesFor, type TrustedProxy } from './address';
 
 export type Env = Record<string, string | undefined>;
 
@@ -246,7 +246,7 @@ export function settingsFromEnv(env: Env): ServerSettings {
     recoverPerAddressHour: numberOf(env, 'RECOVER_PER_ADDRESS_HOUR', 10),
     slowHashesAtOnce: numberOf(env, 'SLOW_HASHES_AT_ONCE', 2),
     slowHashesWaiting: numberOf(env, 'SLOW_HASHES_WAITING', 8),
-    trustedProxies: trustedProxiesOf(env.TRUSTED_PROXIES),
+    trustedProxies: trustedProxiesFor(env.TRUSTED_PROXIES, env.ENVIRONMENT ?? env.RAILWAY_ENVIRONMENT_NAME ?? ''),
     renameDays: numberOf(env, 'RENAME_DAYS', 30),
     admissionCap: admissionCapOf(env),
     admissionQueue: { retryMs: numberOf(env, 'ADMISSION_RETRY_MS', 5000), fallbackPlaceS: numberOf(env, 'ADMISSION_PLACE_S', 300), maxWaiting: numberOf(env, 'ADMISSION_QUEUE_MAX', 500) },

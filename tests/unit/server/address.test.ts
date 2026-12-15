@@ -5,8 +5,33 @@
  * forty-eight slow hashes asked at once run two at a time, eight wait, and the rest are refused.
  */
 import { describe, expect, it } from 'vitest';
-import { addressKey, clientAddress, trustedProxiesOf } from '../../../server/address';
+import { addressKey, clientAddress, requestAddress, trustedProxiesFor, trustedProxiesOf } from '../../../server/address';
+import { settingsFromEnv } from '../../../server/config';
 import { SlowHashes } from '../../../server/gate/identity';
+
+describe('six players behind one edge (review 2 of this package, finding 3)', () => {
+  it('A PRODUCTION PROCESS REFUSES TO START WITHOUT `TRUSTED_PROXIES`; `edge` makes every peer the edge: SIX PLAYERS BEHIND ONE EDGE ADDRESS ARE SIX ADDRESSES, each the hop the edge appended - a client\'s own `X-Forwarded-For` entries are never read; ONE DERIVATION for the game role and the shell\'s', () => {
+    const base = { DATABASE_URL: 'postgres://x', LOBBY_EPOCH_TICK: '112588900000' };
+    expect(() => settingsFromEnv({ ...base, ENVIRONMENT: 'production' })).toThrow(/TRUSTED_PROXIES is needed in an environment that names itself "production"/);
+    expect(() => settingsFromEnv({ ...base, RAILWAY_ENVIRONMENT_NAME: 'production' })).toThrow(/TRUSTED_PROXIES is needed/);
+    expect(settingsFromEnv({ ...base, ENVIRONMENT: 'production', TRUSTED_PROXIES: 'edge' }).trustedProxies).toHaveLength(1);
+    // (Outside production the default stays none: the socket's own peer.)
+    expect(trustedProxiesFor(undefined, 'staging')).toEqual([]);
+    const EDGE = '100.64.0.3';
+    const req = (xff: string | undefined) => ({ socket: { remoteAddress: EDGE }, headers: xff === undefined ? {} : { 'x-forwarded-for': xff } });
+    const edge = trustedProxiesOf('edge');
+    const players = Array.from({ length: 6 }, (_, k) => requestAddress(req(`203.0.113.${10 + k}`), edge));
+    expect(players).toEqual(['203.0.113.10', '203.0.113.11', '203.0.113.12', '203.0.113.13', '203.0.113.14', '203.0.113.15']);
+    // A client that writes its own header: the edge appends what it saw, and only that is read.
+    expect(requestAddress(req('1.2.3.4, 203.0.113.99'), edge)).toBe('203.0.113.99');
+    // No header (the edge's own probe): the peer.
+    expect(requestAddress(req(undefined), edge)).toBe(EDGE);
+    // WITHOUT THE SETTING (the default outside production): all six are the edge - every per-address limit binds the world.
+    expect(new Set(Array.from({ length: 6 }, (_, k) => requestAddress(req(`203.0.113.${10 + k}`), [])))).toEqual(new Set([EDGE]));
+    // `edge` is the whole setting or nothing: in a list it is no address.
+    expect(() => trustedProxiesOf('10.0.0.1, edge')).toThrow(/"edge" is not an address or a CIDR block/);
+  });
+});
 
 describe('the address a limit is counted on', () => {
   it('BY DEFAULT NO HEADER IS BELIEVED: twelve requests of one socket with twelve headers are one address', () => {

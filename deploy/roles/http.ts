@@ -1,5 +1,6 @@
 /** HTTP helpers shared by the static roles. */
 import type http from 'node:http';
+import { requestAddress, trustedProxiesOf, type TrustedProxy } from '../../server/address';
 
 /** Cross-origin isolation of the page (SharedArrayBuffer, precise timers): every response of `shell` carries them. */
 export const ISOLATION: Record<string, string> = {
@@ -29,18 +30,17 @@ export function splitUrl(req: http.IncomingMessage): { path: string; query: stri
 }
 
 /**
- * The client's address as the origin sees it: the first X-Forwarded-For entry (Railway's edge and CDN set
- * it), else X-Real-IP, else the socket's peer. Whether the CDN passes it is measured (platform-delivery D5);
- * the daily budgets do not depend on it.
+ * The client's address: THE ONE DERIVATION THE GAME ROLE USES TOO (server/address.ts `requestAddress`; review 2's findings 3
+ * and 13 - this file believed the FIRST `X-Forwarded-For` entry from anyone, a client's own text): the socket's peer, and
+ * the last hop of `X-Forwarded-For` only from a proxy `TRUSTED_PROXIES` names (`edge` where the platform's edge is the only
+ * peer, the runbook's hosting). The setting is read once from the process's environment and refused there by name when it is
+ * no address list (server/address.ts `trustedProxiesOf`).
  */
 export function clientAddress(req: http.IncomingMessage): string {
-  const xff = req.headers['x-forwarded-for'];
-  const first = (Array.isArray(xff) ? xff[0] : xff)?.split(',')[0]?.trim();
-  if (first) return first;
-  const real = req.headers['x-real-ip'];
-  if (typeof real === 'string' && real) return real;
-  return req.socket.remoteAddress ?? 'unknown';
+  trusted ??= trustedProxiesOf(process.env['TRUSTED_PROXIES']);
+  return requestAddress(req, trusted);
 }
+let trusted: TrustedProxy[] | null = null;
 
 /** Headers that can carry a client address, as received (for the measurement of what the CDN passes). */
 export function addressHeaders(req: http.IncomingMessage): Record<string, string | string[] | undefined> {

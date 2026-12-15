@@ -30,7 +30,7 @@ import { WebSocketServer } from 'ws';
 import { DEFAULT_UNIVERSE_RULES, type StatusDocument, type UniverseRules } from '@/core/contracts/net';
 import type { StoredUniverse } from '@/core/contracts/universe';
 import { encodeDocument, WS_SERVER_OPTIONS } from '@/net';
-import { clientAddress } from '../address';
+import { requestAddress } from '../address';
 import { Api } from '../api/api';
 import { PlanThread } from '../api/planThread';
 import { settingsFromEnv, type Env } from '../config';
@@ -100,9 +100,10 @@ const gameRole = {
   kind: 'service' as const,
   async start(ctx: RoleContextLike): Promise<RoleHandleLike> {
     const settings = settingsFromEnv(ctx.env);
-    // THE ADDRESS EVERY LIMIT IS COUNTED ON (server/address.ts; review 1, finding 4): the socket's peer, and the
-    // forwarding header only when that peer is a proxy this deployment trusts (`TRUSTED_PROXIES`; default none).
-    const addressOf = (req: http.IncomingMessage): string => clientAddress(req.socket.remoteAddress, req.headers['x-real-ip'], settings.trustedProxies);
+    // THE ADDRESS EVERY LIMIT IS COUNTED ON (server/address.ts `requestAddress`, the one derivation; review 1's finding 4,
+    // review 2's 3 and 13): the socket's peer, and the last hop of `X-Forwarded-For` only when that peer is a proxy this
+    // deployment trusts (`TRUSTED_PROXIES`: none by default, needed in production, `edge` where the platform's edge is the only peer).
+    const addressOf = (req: http.IncomingMessage): string => requestAddress(req, settings.trustedProxies);
     const instance = randomBytes(4).toString('hex');
     const log = ctx.log;
     const startedAt = Date.now();
