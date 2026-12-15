@@ -8,6 +8,15 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-15 09:10Z, builder 26, RUNNING (section 31; context: about 300k tokens used): **ITEM 1 COMMITTED: 0b2e11a2 - A PILOT's
+  INPUT IS ADDRESSED TO HER SEAT (`addressOf`), `Island.queued()`, `counters.inputs` (rebound, refusedAtStamp); NO BYTE MOVED.** Its
+  case tests/unit/docking/inputAddress.test.ts 14 of 14 on the tree; three tests restated by the law (islandBytes, ownCraft,
+  pilotStays: a seated pilot's lever or command naming another member is hers). NOT YET PROVEN: RUNNING the red before on
+  2803e142's export (src/sim as 7a2cd117's; `b26/inputAddress-before-2803e142.log`, a copy of the case that reads the class's queue
+  where the parent has no `queued()`); then the golden flight on 0b2e11a2's export:
+  `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs --commit=0b2e11a2 -- npm run -s test:mission`; then the gate.
+  The client's section in request -23 waits for the proofs.
+
 - 2026-12-15 08:45Z, builder 26, RUNNING (section 31; context: about 150k tokens used): **BEGUN: REQUEST contact-docking-23 - ITEM 1
   FIRST (a pilot's input addressed to her seat), then C, then B. NO CONTRADICTION OF THE DESIGN BY THE CODE FOUND (31.0).** A
   LocalSession's pilot ('local') HAS A SEAT in the island whenever she has a craft (the directory's `takeSeat` gives the `seat`
