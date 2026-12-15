@@ -285,8 +285,9 @@ test('F1 jupiter: a pass at 1,000 km over ten seconds at x1 - no pop, no boil, t
 /** The deck's largest albedo as the feature states it (its fit's brightest texel, every channel): the ceiling's line. */
 async function deckCeiling(page: Page): Promise<{ maxAlbedo: number | null; status: unknown }> {
   return page.evaluate(() => {
-    const st = window.__giants!.giants.status().find((g) => g.bodyId === window.__giants!.bodyId);
-    const n = (st?.normalisation ?? null) as { maxAlbedo?: number } | null;
+    // (Round 4's status says `unprint`; round 3's pages said `normalisation`.)
+    const st = window.__giants!.giants.status().find((g) => g.bodyId === window.__giants!.bodyId) as unknown as { unprint?: { maxAlbedo?: number }; normalisation?: { maxAlbedo?: number } } | undefined;
+    const n = st?.unprint ?? st?.normalisation ?? null;
     return { maxAlbedo: n && typeof n.maxAlbedo === 'number' ? n.maxAlbedo : null, status: n };
   });
 }

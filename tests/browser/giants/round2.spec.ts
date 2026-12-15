@@ -53,7 +53,7 @@ for (const giant of ['jupiter', 'saturn', 'uranus', 'neptune']) {
     expect(st.state).toBe('ready');
     expect(disc.pixels).toBeGreaterThan(100_000);
     // The deck's albedo never passes its ceiling.
-    expect(st.normalisation!.maxAlbedo).toBeLessThanOrEqual(st.normalisation!.ceiling);
+    expect(st.unprint!.maxAlbedo).toBeLessThanOrEqual(st.unprint!.ceiling);
     await expectNoErrors(page, pageLog);
   });
 }

@@ -4,8 +4,8 @@
  * DECK (drawGBuffer): the body's ellipsoid, ray-traced per pixel inside a quad that covers its bounding sphere: the
  * view ray is taken into the body's sphere space (ellipsoid -> sphere of radius R), met with the sphere by the
  * cancellation-free formula from the camera's float64 altitude, and brought back. Writes the G-buffer like any
- * surface: albedo = the cloud-top map (two phases of the zonal flow, flow.ts) times the body's factor k
- * (photometry.ts), the ellipsoid's normal, MATERIAL_TERRAIN (rough, no metal), exact depth and velocity. The
+ * surface: albedo = the deck's albedo map (the cloud-top map un-printed at load, photometry.ts; two phases of the zonal
+ * flow, flow.ts), the ellipsoid's normal, MATERIAL_TERRAIN (rough, no metal), exact depth and velocity. The
  * frame's one lighting lights it; nothing here shades.
  *
  * RINGS (drawTransparent): an annulus in the body's equatorial plane. Each element is a classical many-particle
@@ -21,8 +21,8 @@ import { FLOW_LAT_ROWS, FLOW_LAT_STEP_DEG } from './flow';
 export const RATE_VEC4S = Math.ceil(FLOW_LAT_ROWS / 4);
 
 /** Floats of the deck uniform block, and where its tables begin. */
-export const DECK_UNIFORM_FLOATS = 4 * (17 + 2 * RATE_VEC4S);
-export const DECK_RATES_AT = 68;
+export const DECK_UNIFORM_FLOATS = 4 * (16 + 2 * RATE_VEC4S);
+export const DECK_RATES_AT = 64;
 export const DECK_STRETCH_AT = DECK_RATES_AT + 4 * RATE_VEC4S;
 
 const DECK_STRUCT = /* wgsl */ `
@@ -34,13 +34,12 @@ struct DeckU {
   quad: vec4f,     // xyz = unit direction to the body's centre (ROOT axes), w = tan of the bounding cone's half angle (0 = the whole frame)
   quadU: vec4f,    // xyz = unit axis across the cone
   quadV: vec4f,    // xyz = the second axis across the cone
-  mean: vec4f,     // rgb = the map's disc-mean linear colour (drawn while the map is being uploaded)
+  mean: vec4f,     // rgb = the deck's disc-mean albedo (drawn while the map is being uploaded)
   dm0: vec4f,      // motion of a body-fixed point since the previous frame: prev = p + dM p + t (previous-eye-relative)
   dm1: vec4f,
   dm2: vec4f,
   t: vec4f,
-  factor: vec4f,   // rgb = what the map is multiplied by: the load normalisation's k x the colour balance (photometry.ts)
-  ceil: vec4f,     // x = the albedo's knee, y = its ceiling (photometry.ts softCeiling)
+  ceil: vec4f,     // x = the albedo's ceiling (photometry.ts: the map is the deck's albedo, un-printed under it at load)
   detail: vec4f,   // the detail (detail.ts): x = the map's lowest mip level (its resolved scale), y = the first octave's scale (m), z = amplitude per unit of the contrast map, w = the map's warp (share of an octave's scale)
   detail2: vec4f,  // xyz = the body's offset in the noise (cells), w = 1: the detail drawn (0: the map alone, an A/B switch)
   tint: vec4f,     // rgb = the detail's exponent per channel: the map's own darkest over brightest zonal row, ln(ratio_c) / ln(ratio_Y) (detail.ts detailTint)
@@ -168,16 +167,6 @@ fn deckDetail(lon: f32, lat: f32, footprint: f32, amp: f32) -> vec3f {
   return vec3f(d, warp);
 }
 
-/// The deck's albedo ceiling (photometry.ts ceilingOf): the texel compressed by its brightest channel, so that its
-/// hue is kept; as scaled below the knee, above it compressed towards the ceiling, which it never passes.
-fn deckSoftCeiling(x: vec3f) -> vec3f {
-  let knee = deck.ceil.x;
-  let room = deck.ceil.y - knee;
-  let m = max(x.r, max(x.g, x.b));
-  if (m <= knee) { return x; }
-  return x * ((knee + room * (1.0 - exp(-(m - knee) / room))) / m);
-}
-
 @fragment fn fs(in: VOut) -> Out {
   let bi = u32(deck.info.x);
   let b = frame.bodies[bi];
@@ -233,13 +222,10 @@ fn deckSoftCeiling(x: vec3f) -> vec3f {
     }
     let c0 = textureSampleLevel(cloudMap, mapSampler, vec2f((lon0 + w0.x) / TWO_PI + 0.5, v - w0.y / PI), lod).rgb;
     let c1 = textureSampleLevel(cloudMap, mapSampler, vec2f((lon1 + w1.x) / TWO_PI + 0.5, v - w1.y / PI), lod).rgb;
-    // The detail modulates the deck's albedo after its ceiling (a modulation squeezed by the ceiling's shoulder would
-    // vanish in the bright zones), within the G-buffer's 1.
-    // The detail darkens and brightens each channel as the map's own belts and zones differ (its tint): darker
-    // detail is the colour of the belts, brighter that of the zones.
-    albedo = min(deckSoftCeiling(mix(c1, c0, deck.flow.y) * deck.factor.rgb) * exp(deck.tint.rgb * detail), vec3f(1.0));
-  } else {
-    albedo = deckSoftCeiling(albedo * deck.factor.rgb);
+    // The map is the deck's albedo (un-printed at load, photometry.ts). The detail darkens and brightens each channel as
+    // the deck's own belts and zones differ (its tint): darker detail is the colour of the belts, brighter that of the
+    // zones; never over the albedo's ceiling.
+    albedo = min(mix(c1, c0, deck.flow.y) * exp(deck.tint.rgb * detail), vec3f(deck.ceil.x));
   }
 
   let prev = p + vec3f(dot(deck.dm0.xyz, p), dot(deck.dm1.xyz, p), dot(deck.dm2.xyz, p)) + deck.t.xyz;

@@ -1,7 +1,7 @@
 /**
- * planet-render round 3, item 1: THE FRAME'S COST OF THE DECK'S DETAIL, as one before | after pair in ONE job of class
- * gpu-quiet (the lead's request planet-render-1: the frame's p99 with Jupiter's deck filling it was 8.97 ms at round 2's
- * end; not over 9.3 ms after). The same scene, settings and ballast as giants.perf.spec.ts (2560 x 1440, quality 1,
+ * planet-render rounds 3 and 4: THE FRAME'S COST OF THE DECK'S DETAIL (round 4: its weather), as before | after pairs in
+ * ONE job of class gpu-quiet (the lead's request planet-render-1: the frame's p99 with Jupiter's deck filling it was
+ * 8.97 ms at round 2's end; not over 9.3 ms after; request planet-render-2: the giants' pass at most 0.45 ms p99). The same scene, settings and ballast as giants.perf.spec.ts (2560 x 1440, quality 1,
  * attribution mode, a ballast at about 7 ms; Jupiter's deck from 1,000 km at phase 30, fov 60; and the limb from
  * 3,000 km), the deck without its detail (`detail=0`, round 2's deck) and with it, in the order off, on, off, on: each
  * arm a fresh page, five windows of 160 frames, the median of the windows' p50 / p99.
@@ -87,8 +87,13 @@ test('the frame with Jupiter\'s deck filling it, the deck without and with its d
       await expectNoErrors(page, pageLog);
     }
   });
-  fs.mkdirSync(path.resolve('out/screens/planet-render/r3'), { recursive: true });
-  fs.writeFileSync(path.resolve('out/screens/planet-render/r3/perf-detail.json'), JSON.stringify(rows, null, 1));
-  // The lead's line: the frame's p99 with the deck filling it (and its detail) not over 9.3 ms.
-  for (const r of rows.filter((x) => x['arm'] === 'on' && String(x['scene']).includes('fills'))) expect.soft(r['frameP99'] as number, 'frame p99 with the deck and its detail filling the frame (ms)').toBeLessThanOrEqual(9.3);
+  fs.mkdirSync(path.resolve('out/screens/planet-render/r4'), { recursive: true });
+  fs.writeFileSync(path.resolve('out/screens/planet-render/r4/perf-weather.json'), JSON.stringify(rows, null, 1));
+  for (const r of rows.filter((x) => x['arm'] === 'on' && String(x['scene']).includes('fills'))) {
+    // Round 4 (request planet-render-2, ruling 2 point 6): the giants' pass with Jupiter's deck filling a 1440p frame at
+    // most 0.45 ms p99 (round 2: 0.086; round 3: 0.83 to 0.89).
+    expect.soft((r['giants'] as { p99: number }).p99, 'the giants\' passes p99 with the deck and its weather filling the frame (ms)').toBeLessThanOrEqual(0.45);
+    // Round 3's line (request planet-render-1): the frame's p99 not over 9.3 ms.
+    expect.soft(r['frameP99'] as number, 'frame p99 with the deck and its weather filling the frame (ms)').toBeLessThanOrEqual(9.3);
+  }
 });

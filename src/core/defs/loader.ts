@@ -400,7 +400,14 @@ function validateDeckAndRings(b: BodyDef): void {
     if (!finite(deck.flowPeriodHours) || deck.flowPeriodHours <= 0) fail('render.deck.flowPeriodHours must be a positive number');
     const p = deck.photometry;
     if (!p || !Array.isArray(p.discCentreIF) || p.discCentreIF.length !== 3 || !p.discCentreIF.every((v) => finite(v) && v > 0 && v < 1)) fail('render.deck.photometry.discCentreIF must be three I/F values in (0, 1)');
-    if (!finite(p.albedoKnee) || !finite(p.albedoCeiling) || !(p.albedoKnee > 0 && p.albedoKnee < p.albedoCeiling && p.albedoCeiling < 1)) fail('render.deck.photometry needs 0 < albedoKnee < albedoCeiling < 1');
+    if (!finite(p.albedoCeiling) || !(p.albedoCeiling > 0 && p.albedoCeiling < 1)) fail('render.deck.photometry.albedoCeiling must lie in (0, 1)');
+    const un = p.unprint;
+    if (!un || typeof un !== 'object') fail('render.deck.photometry.unprint (the map un-printed: channels, beltZone, zoneRedOverGreen) is required');
+    if (un.channels !== 'rgb' && un.channels !== 'luminance') fail('render.deck.photometry.unprint.channels must be "rgb" or "luminance"');
+    if (un.beltZone !== null && (!Array.isArray(un.beltZone) || un.beltZone.length !== 3 || !un.beltZone.every((v) => finite(v) && v > 0 && v <= 1))) fail('render.deck.photometry.unprint.beltZone must be null or three ratios in (0, 1]');
+    if (un.zoneRedOverGreen !== null && (!finite(un.zoneRedOverGreen) || un.zoneRedOverGreen <= 0)) fail('render.deck.photometry.unprint.zoneRedOverGreen must be null or a positive number');
+    if (un.whiteClouds !== null && (!finite(un.whiteClouds) || un.whiteClouds <= 1)) fail('render.deck.photometry.unprint.whiteClouds must be null or a number over 1');
+    if (!Array.isArray(p.multipleScatteringIF) || p.multipleScatteringIF.length !== 3 || !p.multipleScatteringIF.every((v) => finite(v) && v >= 0 && v < 1)) fail('render.deck.photometry.multipleScatteringIF must be three I/F values in [0, 1)');
     const d = deck.detail;
     if (!d || typeof d !== 'object') fail('render.deck.detail (the deck\'s detail below its map) is required');
     if (!finite(d.resolvedKm) || d.resolvedKm <= 0) fail('render.deck.detail.resolvedKm must be a positive number (km)');

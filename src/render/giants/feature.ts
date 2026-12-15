@@ -24,8 +24,8 @@ import { halfTexels, ringColours, ringMips, ringsHint } from './rings';
 import { boundingRadius, cameraInSphereSpace, spheroidOf, type Spheroid } from './ellipsoid';
 import { flowBounds, flowPhases, FLOW_LAT_ROWS, zonalRates } from './flow';
 import { LOCAL_CONTRAST_SCALE, NOISE_CELLS, NOISE_SIZE, prng, stretchTable } from './detail';
-import { HISTOGRAM_TOP, type ContrastMap, type MapStats, type MapWorkerReply, type MapWorkerRequest } from './mapStats';
-import { CENTRE_BAND_DEG, deckNormalisation, EMPTY_SHELL, shellColumns, type DeckNormalisation } from './photometry';
+import type { ContrastMap, MapStats, MapWorkerReply, MapWorkerRequest } from './mapStats';
+import { centreTerms, EMPTY_SHELL, shellColumns, type Unprint } from './photometry';
 import { DECK_RATES_AT, DECK_STRETCH_AT, DECK_UNIFORM_FLOATS, DECK_WGSL, RING_UNIFORM_FLOATS, RING_WGSL } from './shaders';
 import { FLOW_LAT_STEP_DEG } from './flow';
 
@@ -56,8 +56,8 @@ export interface GiantStatus {
   bodyId: string;
   state: 'loading' | 'uploading' | 'ready' | 'error';
   error: string | null;
-  /** The load normalisation (photometry.ts) and the map's measures it came from. */
-  normalisation: (DeckNormalisation & { discMean: [number, number, number]; areaMean: [number, number, number] }) | null;
+  /** The map un-printed (photometry.ts unprintFit): the transform, what it gives, the deck's mean albedo, the worker's time. */
+  unprint: (Unprint & { discMean: [number, number, number]; areaMean: [number, number, number]; fitMs: number }) | null;
   /** The flow's period (s) and bounds (deg): the largest displacement of a point and shear between latitudes. */
   flow: { periodS: number; maxShiftDeg: number; maxShearDeg: number } | null;
   /** Bytes of the body's textures in video memory (the map with its mips, the ring strip). */
@@ -101,7 +101,6 @@ interface Giant {
   rates: Float64Array | null;
   periodS: number;
   stats: MapStats | null;
-  norm: DeckNormalisation | null;
   map: MapUpload | null;
   ring: { inner: number; outer: number; scale: number; strip: RingStrip; phase: GiantData['rings']; premult: Float32Array } | null;
   /** The map's local contrast (detail.ts), uploaded in bands of rows before the map. */
@@ -169,14 +168,14 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
       waiting.delete(e.data.id);
       done?.(e.data);
     };
-    const request: MapWorkerRequest = { id: nextRequest++, url: '', measure: false, row: false, centreBandDeg: CENTRE_BAND_DEG, meanColor: [1, 1, 1], contrast: null, noiseSeed: null, ...part };
+    const request: MapWorkerRequest = { id: nextRequest++, url: '', unprint: null, row: false, contrast: null, noiseSeed: null, ...part };
     return new Promise((resolve, reject) => {
       waiting.set(request.id, (r) => ('error' in r ? reject(new Error(r.error)) : resolve(r)));
       worker!.postMessage(request);
     });
   };
-  const decode = async (url: string, meanColor: [number, number, number], contrast: MapWorkerRequest['contrast']): Promise<{ bitmap: ImageBitmap; stats: MapStats | null; contrast: ContrastMap | null }> => {
-    const r = await ask({ url, measure: true, meanColor, contrast });
+  const decode = async (url: string, unprint: MapWorkerRequest['unprint'], contrast: MapWorkerRequest['contrast']): Promise<{ bitmap: ImageBitmap; stats: MapStats | null; contrast: ContrastMap | null }> => {
+    const r = await ask({ url, unprint, contrast });
     if (!('bitmap' in r)) throw new Error(`${url}: the map worker answered without an image`);
     return { bitmap: r.bitmap, stats: r.stats, contrast: r.contrast };
   };
@@ -290,7 +289,10 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
       ringStrip = { desc: mapOf(await fetchJson(ringFile), ringFile, data.rings.map, 'radial'), file: ringFile };
     }
     const texelKm = (2 * Math.PI * g.spheroid.a) / 1000 / map.width;
-    const decoded = await decode(`${mapsUrl}/render/${map.path}`, def.render.meanColor, { texelKm, resolvedKm: data.deck.detail.resolvedKm });
+    // The map un-printed in the worker (photometry.ts): the deck's albedo is what comes back.
+    const atm = def.render.atmosphere;
+    const terms = centreTerms(atm ? shellColumns(atm) : EMPTY_SHELL);
+    const decoded = await decode(`${mapsUrl}/render/${map.path}`, { spec: data.deck.photometry, terms }, { texelKm, resolvedKm: data.deck.detail.resolvedKm });
     if (decoded.bitmap.width !== map.width || decoded.bitmap.height !== map.height) {
       throw new Error(`${map.path} is ${decoded.bitmap.width} x ${decoded.bitmap.height}, its descriptor says ${map.width} x ${map.height}`);
     }
@@ -301,8 +303,6 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     g.stretch = stretchTable(g.rates!, FLOW_LAT_STEP_DEG);
     const rnd = prng(data.deck.detail.seed + 1);
     g.noiseOffset = [rnd() * NOISE_CELLS, rnd() * NOISE_CELLS, rnd() * NOISE_CELLS];
-    const atm = def.render.atmosphere;
-    g.norm = deckNormalisation(data.deck.photometry, { top: HISTOGRAM_TOP, balance: stats.balance, centreArea: stats.centreArea, centreSums: stats.centreSums, wholeArea: stats.wholeArea }, atm ? shellColumns(atm) : EMPTY_SHELL);
     g.map = makeUpload(`${id}.map.${g.id}`, decoded.bitmap, true);
     if (ringStrip && data.rings) {
       const geometry = ringOf(def, ringStrip.desc, ringStrip.file);
@@ -336,7 +336,6 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
       rates: null,
       periodS: 0,
       stats: null,
-      norm: null,
       map: null,
       ring: null,
       contrast: null,
@@ -381,18 +380,16 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     const cam = cameraInSphereSpace(pose, s);
     const flow = flowPhases(frame.snapshot.ut, g.periodS);
     const d = g.deckData;
-    const k = g.norm!.rgbFactor;
     d.set([index, g.map!.width, 0, mapWhole ? 1 : 0], 0);
-    d.set([k[0], k[1], k[2], 0], 48);
-    d.set([g.norm!.knee, g.norm!.ceiling, 0, 0], 52);
+    d.set([g.stats!.fit.ceiling, 0, 0, 0], 48);
     // The detail (detail.ts): the map's lowest mip level (its resolved scale over its texel), the first octave's scale
     // (twice the resolved one, m), the amplitude per unit of the contrast map, the map's warp; the body's offset.
     const det = g.data!.deck.detail;
     const texel = (2 * Math.PI * s.a) / g.map!.width;
-    d.set(deckDetail ? [Math.max(0, Math.log2((det.resolvedKm * 1000) / texel)), 2 * det.resolvedKm * 1000, det.gain * LOCAL_CONTRAST_SCALE, det.warp] : [0, 1, 0, 0], 56);
-    d.set([g.noiseOffset[0], g.noiseOffset[1], g.noiseOffset[2], deckDetail ? 1 : 0], 60);
+    d.set(deckDetail ? [Math.max(0, Math.log2((det.resolvedKm * 1000) / texel)), 2 * det.resolvedKm * 1000, det.gain * LOCAL_CONTRAST_SCALE, det.warp] : [0, 1, 0, 0], 52);
+    d.set([g.noiseOffset[0], g.noiseOffset[1], g.noiseOffset[2], deckDetail ? 1 : 0], 56);
     const tint = g.stats!.tint;
-    d.set([tint[0], tint[1], tint[2], 0], 64);
+    d.set([tint[0], tint[1], tint[2], 0], 60);
     d.set([s.R / s.a, s.R / s.c, s.R, s.a], 4);
     d.set([cam.up.x, cam.up.y, cam.up.z, cam.distance], 8);
     d.set([cam.altitude, flow.weight[0], flow.shift[0], flow.shift[1]], 12);
@@ -635,7 +632,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
           bodyId: g.id,
           state: g.state,
           error: g.error,
-          normalisation: g.norm && g.stats ? { ...g.norm, discMean: g.stats.discMean, areaMean: g.stats.areaMean } : null,
+          unprint: g.stats ? { ...g.stats.fit, discMean: g.stats.discMean, areaMean: g.stats.areaMean, fitMs: g.stats.fitMs } : null,
           flow: bounds ? { periodS: g.periodS, maxShiftDeg: (bounds.maxShiftRad * 180) / Math.PI, maxShearDeg: (bounds.maxShearRad * 180) / Math.PI } : null,
           vramBytes: mapBytes + (g.contrast ? g.contrast.map.data.byteLength : 0) + (g.ring ? g.ring.strip.levels.reduce((a, l) => a + l.byteLength, 0) : 0),
           uploadedBytes: g.uploaded,

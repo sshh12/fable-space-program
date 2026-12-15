@@ -1,16 +1,15 @@
 /**
  * Worker of the giants feature: fetches and decodes a map off the main thread and hands the decoded image back
- * (transferred, not copied). For an equirectangular cloud-top map it also measures what the load normalisation
- * needs (photometry.ts): the mean LINEAR albedo per channel with the full-phase disc weights (cos^3 of the
- * planetocentric latitude), the area mean, the colour balance to the body's meanColor, and the area histograms of a
- * texel's brightest balanced channel over the whole map and over the equatorial band that stands for the disc's
- * centre (with the band's per-channel sums in each bin: the deck's ceiling compresses a texel by its brightest
- * channel, keeping its hue); and for the deck's detail (round 3, detail.ts) the map's local contrast at its source's
- * resolution and the detail's tint from its own belts and zones. Asked for the detail's noise volume, it makes it.
+ * (transferred, not copied). An equirectangular cloud-top map is UN-PRINTED here (round 4, photometry.ts): the map is
+ * measured into row histograms, the transform per channel is fitted to the deck data's light, contrast and ceiling,
+ * and the DECK's ALBEDO is written as the image that is handed back (sRGB-encoded, as the map was: the texture decodes
+ * it); with it the deck's mean albedo, the fit, and for the deck's detail (round 3, detail.ts) the deck's local
+ * contrast at the source's resolution and the detail's tint from its own belts and zones. Asked for the detail's noise
+ * volume, it makes it.
  */
 import { detailTint, localContrast, noiseVolume } from './detail';
-import { HISTOGRAM_BINS, HISTOGRAM_TOP, type ContrastMap, type MapWorkerReply, type MapWorkerRequest } from './mapStats';
-import { colourBalance, LUMA, type Rgb } from './photometry';
+import type { ContrastMap, MapWorkerReply, MapWorkerRequest } from './mapStats';
+import { LUMA, unprintFit, type MapHistograms, type Rgb } from './photometry';
 
 const scope = self as unknown as { onmessage: ((e: MessageEvent<MapWorkerRequest>) => void) | null; postMessage(m: MapWorkerReply, transfer?: Transferable[]): void };
 
@@ -19,9 +18,19 @@ for (let i = 0; i < 256; i++) {
   const c = i / 255;
   LINEAR[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
+/** Linear (0..1, ENCODE_STEPS steps) to 8-bit sRGB. */
+const ENCODE_STEPS = 8192;
+const ENCODE = new Uint8Array(ENCODE_STEPS + 1);
+for (let i = 0; i <= ENCODE_STEPS; i++) {
+  const v = i / ENCODE_STEPS;
+  ENCODE[i] = Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
+}
+const encode = (v: number): number => ENCODE[Math.round(Math.min(Math.max(v, 0), 1) * ENCODE_STEPS)]!;
+/** Bins of a map's luminance for a 'luminance' fit. */
+const LUMA_BINS = 1024;
 
 scope.onmessage = (e) => {
-  const { id, url, measure, row, centreBandDeg, meanColor, contrast: contrastOf, noiseSeed } = e.data;
+  const { id, url, unprint, row, contrast: contrastOf, noiseSeed } = e.data;
   void (async (): Promise<void> => {
     try {
       if (noiseSeed !== null) {
@@ -45,98 +54,138 @@ scope.onmessage = (e) => {
         scope.postMessage({ id, row: texels, width }, [texels.buffer]);
         return;
       }
-      if (!measure) {
+      if (!unprint) {
         scope.postMessage({ id, bitmap, stats: null, contrast: null }, [bitmap]);
         return;
       }
+      const t0 = performance.now();
       const w = bitmap.width;
       const h = bitmap.height;
       const canvas = new OffscreenCanvas(w, h);
       const g = canvas.getContext('2d', { willReadFrequently: true });
       if (!g) throw new Error(`${url}: no 2D context in the worker`);
       g.drawImage(bitmap, 0, 0);
-      const px = g.getImageData(0, 0, w, h).data;
+      bitmap.close();
+      const image = g.getImageData(0, 0, w, h);
+      const px = image.data;
       const latOf = (j: number): number => (0.5 - (j + 0.5) / h) * Math.PI;
-      // Pass 1: the means.
+      // The histograms of the fit: latitude bands of whole rows (at most 1024 bands), per source channel.
+      const lumOnly = unprint.spec.unprint.channels === 'luminance';
+      const sources = lumOnly ? 1 : 3;
+      const bins = lumOnly ? LUMA_BINS : 256;
+      const rowsPerBand = Math.max(1, Math.floor(h / 1024));
+      if (h % rowsPerBand !== 0) throw new Error(`${url}: ${h} rows do not split into bands of ${rowsPerBand}`);
+      const bands = h / rowsPerBand;
+      const values = new Float64Array(sources * bins);
+      for (let s = 0; s < sources; s++) for (let b = 0; b < bins; b++) values[s * bins + b] = lumOnly ? (b + 0.5) / bins : LINEAR[b]!;
+      const counts = new Float64Array(bands * sources * bins);
+      const lumBin = new Uint16Array(lumOnly ? w * h : 0);
+      // The map's luminance per texel and its mean per row (the white clouds stand over their latitude's mean).
+      const srcLum = new Float32Array(w * h);
+      const rowLum = new Float64Array(h);
+      for (let y = 0; y < h; y++) {
+        const band = Math.floor(y / rowsPerBand);
+        for (let x = 0; x < w; x++) {
+          const o = (y * w + x) * 4;
+          const l = LUMA[0] * LINEAR[px[o]!]! + LUMA[1] * LINEAR[px[o + 1]!]! + LUMA[2] * LINEAR[px[o + 2]!]!;
+          srcLum[y * w + x] = l;
+          rowLum[y]! += l / w;
+          if (lumOnly) {
+            const b = Math.min(bins - 1, Math.floor(l * bins));
+            lumBin[y * w + x] = b;
+            counts[band * bins + b]! += 1;
+          } else {
+            for (let c = 0; c < 3; c++) counts[(band * 3 + c) * bins + px[o + c]!]! += 1;
+          }
+        }
+      }
+      const clouds = unprint.spec.unprint.whiteClouds;
+      const latRad = Float64Array.from({ length: bands }, (_, j) => (0.5 - (j + 0.5) / bands) * Math.PI);
+      const hist: MapHistograms = { sources, bins, values, bands, latRad, counts, perBand: w * rowsPerBand };
+      const fit = unprintFit(unprint.spec, hist, unprint.terms);
+      // The deck's albedo per source value and channel (k s^gamma), then every texel, a texel over the ceiling scaled
+      // down by its brightest channel.
+      const lut = [0, 1, 2].map((c) => Float64Array.from({ length: bins }, (_, b) => fit.k[c]! * Math.pow(Math.max(values[(lumOnly ? 0 : c) * bins + b]!, 1e-6), fit.gamma[c]!)));
       const disc = [0, 0, 0];
       const area = [0, 0, 0];
       const rows = new Float64Array(h * 3);
+      const luma = new Float32Array(w * h);
       let wDisc = 0;
       let wArea = 0;
-      for (let j = 0; j < h; j++) {
-        const ca = Math.cos(latOf(j));
+      for (let y = 0; y < h; y++) {
+        const ca = Math.cos(latOf(y));
         const c3 = ca * ca * ca;
-        const r0 = j * w * 4;
-        for (let i = 0; i < w; i++) {
-          const o = r0 + i * 4;
-          for (let c = 0; c < 3; c++) {
-            const v = LINEAR[px[o + c]!]!;
-            disc[c]! += v * c3;
-            area[c]! += v * ca;
-            rows[j * 3 + c]! += v / w;
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x;
+          const o = i * 4;
+          let r: number;
+          let gg: number;
+          let b: number;
+          if (lumOnly) {
+            const q = lumBin[i]!;
+            r = lut[0]![q]!;
+            gg = lut[1]![q]!;
+            b = lut[2]![q]!;
+          } else {
+            r = lut[0]![px[o]!]!;
+            gg = lut[1]![px[o + 1]!]!;
+            b = lut[2]![px[o + 2]!]!;
           }
+          let m = Math.max(r, gg, b);
+          if (clouds !== null) {
+            // A white cloud: its channels drawn to its brightest as its luminance stands over its latitude's mean.
+            const e = Math.min(Math.max((srcLum[i]! / Math.max(rowLum[y]!, 1e-6) - 1) / (clouds - 1), 0), 1);
+            const s = e * e * (3 - 2 * e);
+            r += (m - r) * s;
+            gg += (m - gg) * s;
+            b += (m - b) * s;
+            m = Math.max(r, gg, b);
+          }
+          if (m > fit.ceiling) {
+            const f = fit.ceiling / m;
+            r *= f;
+            gg *= f;
+            b *= f;
+          }
+          px[o] = encode(r);
+          px[o + 1] = encode(gg);
+          px[o + 2] = encode(b);
+          px[o + 3] = 255;
+          // (The statistics of the albedo as written: what the texture holds.)
+          const lr = LINEAR[px[o]!]!;
+          const lg = LINEAR[px[o + 1]!]!;
+          const lb = LINEAR[px[o + 2]!]!;
+          disc[0]! += lr * c3;
+          disc[1]! += lg * c3;
+          disc[2]! += lb * c3;
+          area[0]! += lr * ca;
+          area[1]! += lg * ca;
+          area[2]! += lb * ca;
+          rows[y * 3]! += lr / w;
+          rows[y * 3 + 1]! += lg / w;
+          rows[y * 3 + 2]! += lb / w;
+          luma[i] = LUMA[0] * lr + LUMA[1] * lg + LUMA[2] * lb;
         }
         wDisc += c3 * w;
         wArea += ca * w;
       }
-      const discMean: Rgb = [disc[0]! / wDisc, disc[1]! / wDisc, disc[2]! / wDisc];
-      const balance = colourBalance(discMean, meanColor);
-      // Pass 2: the histograms of the brightest balanced channel.
-      const bandRad = (centreBandDeg * Math.PI) / 180;
-      const centreArea = new Float64Array(HISTOGRAM_BINS);
-      const centreSums = [new Float64Array(HISTOGRAM_BINS), new Float64Array(HISTOGRAM_BINS), new Float64Array(HISTOGRAM_BINS)];
-      const wholeArea = new Float64Array(HISTOGRAM_BINS);
-      let wCentre = 0;
-      for (let j = 0; j < h; j++) {
-        const lat = latOf(j);
-        const ca = Math.cos(lat);
-        const inBand = Math.abs(lat) <= bandRad;
-        const r0 = j * w * 4;
-        for (let i = 0; i < w; i++) {
-          const o = r0 + i * 4;
-          const r = LINEAR[px[o]!]! * balance[0];
-          const gg = LINEAR[px[o + 1]!]! * balance[1];
-          const b = LINEAR[px[o + 2]!]! * balance[2];
-          const bin = Math.min(HISTOGRAM_BINS - 1, Math.floor((Math.max(r, gg, b) / HISTOGRAM_TOP) * HISTOGRAM_BINS));
-          wholeArea[bin]! += ca;
-          if (inBand) {
-            centreArea[bin]! += ca;
-            centreSums[0]![bin]! += r * ca;
-            centreSums[1]![bin]! += gg * ca;
-            centreSums[2]![bin]! += b * ca;
-          }
-        }
-        if (inBand) wCentre += ca * w;
-      }
-      if (!(wCentre > 0)) throw new Error(`${url}: no row of the map lies within ${centreBandDeg} deg of the equator`);
-      const share = (a: Float64Array, wt: number): number[] => Array.from(a, (v) => v / wt);
-      // The map's local contrast at its source's resolution: what the deck's detail is made from (detail.ts).
+      // The deck's local contrast at its source's resolution: what the deck's detail is made from (detail.ts).
       let contrast: ContrastMap | null = null;
       if (contrastOf) {
-        const luma = new Float32Array(w * h);
-        for (let i = 0; i < luma.length; i++) luma[i] = LUMA[0] * LINEAR[px[i * 4]!]! + LUMA[1] * LINEAR[px[i * 4 + 1]!]! + LUMA[2] * LINEAR[px[i * 4 + 2]!]!;
         const c = localContrast(luma, w, h, contrastOf.texelKm, contrastOf.resolvedKm);
         contrast = { data: new Uint8Array(c.data), width: c.width, height: c.height };
       }
-      scope.postMessage(
-        {
-          id,
-          contrast,
-          bitmap,
-          stats: {
-            width: w,
-            height: h,
-            discMean,
-            areaMean: [area[0]! / wArea, area[1]! / wArea, area[2]! / wArea],
-            balance,
-            tint: detailTint(rows, h, balance),
-            centreArea: share(centreArea, wCentre),
-            centreSums: [share(centreSums[0]!, wCentre), share(centreSums[1]!, wCentre), share(centreSums[2]!, wCentre)],
-            wholeArea: share(wholeArea, wArea),
-          },
-        },
-        contrast ? [bitmap, contrast.data.buffer] : [bitmap],
-      );
+      const deck = await createImageBitmap(image, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      const stats = {
+        width: w,
+        height: h,
+        fit,
+        discMean: [disc[0]! / wDisc, disc[1]! / wDisc, disc[2]! / wDisc] as Rgb,
+        areaMean: [area[0]! / wArea, area[1]! / wArea, area[2]! / wArea] as Rgb,
+        tint: detailTint(rows, h, [1, 1, 1]),
+        fitMs: performance.now() - t0,
+      };
+      scope.postMessage({ id, contrast, bitmap: deck, stats }, contrast ? [deck, contrast.data.buffer] : [deck]);
     } catch (err) {
       scope.postMessage({ id, error: err instanceof Error ? err.message : String(err) });
     }

@@ -340,7 +340,7 @@ async function boot(): Promise<void> {
       const st = giants.status().find((s) => s.bodyId === bodyId);
       info.textContent =
         `giants lab   ${bodyId}   EV100 ${e.ev100.toFixed(2)}   gpu ${p.gpu.p50.toFixed(2)} ms\n` +
-        `deck: ${st ? `${st.state}${st.error ? ` (${st.error})` : ''}, k ${st.normalisation?.factor.toFixed(3) ?? '-'}${st.normalisation?.short ? ' (short of the target)' : ''}` : 'not a frame body'}`;
+        `deck: ${st ? `${st.state}${st.error ? ` (${st.error})` : ''}, gamma ${st.unprint?.gamma.map((v) => v.toFixed(2)).join(' / ') ?? '-'}${st.unprint?.short.some((s) => s) ? ' (the light short under the ceiling)' : ''}` : 'not a frame body'}`;
     }, 250);
   }
   await app.testApi.api.waitFrames(3);

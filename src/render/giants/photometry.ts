@@ -1,52 +1,52 @@
 /**
- * The deck's brightness (planet-render round 2, the lead's decision D1, which replaces round 1's P3): THE RULE,
- * applied once a body at load as one factor k on its cloud-top map (the deck shader multiplies the map by it):
+ * The deck's albedo (planet-render round 4; the lead's request planet-render-2, ruling 1, which replaces round 2's knee):
+ * THE MAP IS A PRINT AND IS UN-PRINTED, NOT SQUEEZED. A cloud-top map is a mosaic stretched for the eye; the deck's
+ * albedo is made from it at load by ONE TRANSFORM PER CHANNEL,
  *
- *   The map is first BALANCED to the body's colour (`colourBalance`: one luminance-neutral factor per channel that
- *   gives its full-phase disc mean the chromaticity of `render.meanColor`, the colour the far image and the
- *   planetshine use). Then k is the factor that makes the planet's I/F AT THE DISC'S CENTRE AT FULL PHASE (the deck
- *   seen through its shell, mu = mu0 = 1) the body's PUBLISHED disc-centre I/F (the deck data's table in the
- *   renderer's three bands), in luminance:
+ *   albedo_c = k_c x s_c ^ gamma_c          s_c = the map's linear value in channel c ('rgb': the map's channels are
+ *                                            a print of the planet's colours) or its luminance in every channel
+ *                                            ('luminance': a false-colour composite, whose colour is not the light's)
  *
- *     I/F_c = <soft(k b_c x)>_centre x down_c x up_c + S_c                Y = (0.2126, 0.7152, 0.0722)
+ * fitted to three things at once:
+ *   - THE LIGHT: the planet's I/F at the disc's centre at full phase - the deck seen through its shell, plane-parallel at
+ *     mu = mu0 = 1 (`centreTerms`), its albedo the mean over the equatorial band |planetocentric latitude| <=
+ *     CENTRE_BAND_DEG (the disc's centre seen from the equatorial plane, averaged over the rotation) - is the deck
+ *     data's published `discCentreIF`: in each band, or, where the data name the zones' hue (`zoneRedOverGreen`: the
+ *     brightest row's I/F red over green, through the shell), in luminance and in blue over green, the red then set by
+ *     the zones' hue. The shell's light in the model is its single scattering plus what the renderer is measured to
+ *     draw beyond it (`multipleScatteringIF`, the picture's centre less the model's);
+ *   - THE CONTRAST: on the zonal means within 0.6 of the radius of the disc's centre (UNPRINT_SCAN_DEG), smoothed over
+ *     UNPRINT_SMOOTH_RAD of latitude (review 1's central-meridian scan, as the acceptance spec takes it on the picture),
+ *     the darkest row over the brightest (by luminance, seen through the shell) is the data's `beltZone` in each channel
+ *     (the true-colour photograph's, measured the same way) - or, where the ceiling does not let it come so far, the
+ *     aim FLATTENED TOGETHER, ln ratio_c = beta ln beltZone_c with one beta for the three channels, the largest the
+ *     ceiling allows (`contrastShare`: the order of the planet's contrast and the belts' hue against the zones' kept);
+ *     no `beltZone`: the map's own (gamma 1), unless the ceiling flattens a channel;
+ *   - THE CEILING: the deck's albedo is under `albedoCeiling` (< 1: the deck returns no more light than falls on it).
+ *     The fit holds the area-weighted UNPRINT_TOP_QUANTILE of each channel at the ceiling; the texels above it (the
+ *     map's single specks, UNPRINT_TOP_QUANTILE of the area at most) are scaled down by their brightest channel to the
+ *     ceiling (their hue kept), and the fit says how many (`clippedShare`).
+ * The worker measures the map into row histograms (`MapHistograms`), the fit runs on them, and the worker writes the
+ * deck's albedo as the texture the shader reads (mapWorker.ts): the shader multiplies nothing.
  *
- *   <.>_centre  the mean over the map's equatorial band (|planetocentric latitude| <= CENTRE_BAND_DEG, all
- *               longitudes, area weights): the disc's centre seen from the equatorial plane, averaged over the
- *               rotation;
- *   soft        the deck's ALBEDO CEILING (`softCeiling`, applied to a texel by its brightest channel, `ceilingOf`, so
- *               that its hue is kept): the map as scaled below the knee, above it compressed towards the ceiling,
- *               which no texel passes (a soft compression of the map's top, not a clip);
- *   down, up    the shell's transmission at normal incidence (plane-parallel, single scattering): the direct beam
- *               exp(-tau) and the share of the scattered light that goes on in the same direction (half of the
- *               Rayleigh's, the Henyey-Greenstein forward hemisphere of the Mie's);
- *   S           the shell's single-scattering I/F at mu = mu0 = 1 (its phase function at 180 degrees).
- *
- * THE DECK'S ALBEDO IS PHYSICAL: nothing pushes it towards 1. The geometric albedo that results is not forced; it is
- * measured on the picture (tests/browser/giants) and stated. What the rule leaves out, measured instead: the
- * multiple scattering in the shell and between shell and deck, the sphericity of the shell, and that the renderer's
- * view path carries the deck's light by the direct beam and the march's multiple scattering (its ground albedo), not
- * by the single-scattered forward share that `up` counts.
- * Pure float64, unit-tested.
+ * What the model of the light leaves out, measured instead on the picture (tests/browser/giants): the multiple
+ * scattering in the shell and between shell and deck, the sphericity of the shell, and that the renderer's view path
+ * carries the deck's light by the direct beam and the march's multiple scattering, not by the single-scattered
+ * forward share that `up` counts. Pure float64, unit-tested.
  */
-import type { AtmosphereRenderDef } from '@/core/contracts/defs';
+import type { AtmosphereRenderDef, DeckRenderDef } from '@/core/contracts/defs';
 
 export const LUMA: readonly [number, number, number] = [0.2126, 0.7152, 0.0722];
 /** Half width (deg of planetocentric latitude) of the equatorial band that stands for the disc's centre. */
 export const CENTRE_BAND_DEG = 15;
-/** Where the target is out of reach: the share of the disc's centre (area) kept below the ceiling's knee. */
-export const SHORT_UNCOMPRESSED_SHARE = 0.2;
+/** The latitudes the belt-to-zone ratio is taken over: within 0.6 of the radius of the disc's centre (deg). */
+export const UNPRINT_SCAN_DEG = (Math.asin(0.6) * 180) / Math.PI;
+/** The zonal rows' running mean for the belt-to-zone ratio: 2 % of the radius (rad of latitude), review 1's. */
+export const UNPRINT_SMOOTH_RAD = 0.02;
+/** The quantile of each channel (by area) that the fit holds at the ceiling; above it texels are scaled to it. */
+export const UNPRINT_TOP_QUANTILE = 0.9999;
 
 export type Rgb = [number, number, number];
-
-/** The deck data's photometry (render/<id>.deck.json `photometry`). */
-export interface DeckPhotometry {
-  /** Published I/F at the disc's centre at full phase in the renderer's bands (650, 550, 444 nm). */
-  discCentreIF: Rgb;
-  /** Below the knee the deck's albedo is the scaled map; above, compressed towards the ceiling. */
-  albedoKnee: number;
-  /** The deck's albedo never passes this (well under 1). */
-  albedoCeiling: number;
-}
 
 export interface ShellColumns {
   /** Vertical optical depth of the Rayleigh scatterers per channel. */
@@ -136,150 +136,340 @@ export function centreTerms(cols: ShellColumns): CentreTerms {
   return { down, up: [...down] as Rgb, shell };
 }
 
-/** The deck's albedo ceiling: x below the knee, above it knee + (ceiling - knee)(1 - exp(-(x - knee) / (ceiling - knee))). */
-export function softCeiling(x: number, knee: number, ceiling: number): number {
-  if (x <= knee) return x;
-  const room = ceiling - knee;
-  return knee + room * (1 - Math.exp(-(x - knee) / room));
+/** What the fit is given of the deck data (DeckRenderDef.photometry). */
+export type UnprintSpec = DeckRenderDef['photometry'];
+
+/**
+ * A map measured for the fit (mapWorker.ts): `sources` channels (3: the map's red, green and blue; 1: its luminance),
+ * each value quantised into `bins` bins whose linear values are `values` (`sources` x `bins`); `bands` latitude bands of
+ * equal height from the north pole, each with its texel count per source and bin (`counts`, band-major:
+ * counts[(band x sources + source) x bins + bin]) and its planetocentric latitude at its middle (`latRad`); every band
+ * holds the same number of texels (`perBand`).
+ */
+export interface MapHistograms {
+  sources: 1 | 3;
+  bins: number;
+  values: Float64Array;
+  bands: number;
+  latRad: Float64Array;
+  counts: Float64Array;
+  perBand: number;
 }
 
-export interface DeckNormalisation {
-  /** The factor applied to the map after the colour balance. */
-  factor: number;
-  /** The published disc-centre I/F the rule aimed at (per band) and the rule's model of it with `factor` (per band). */
+export interface Unprint {
+  /** The transform: albedo_c = k_c s_c ^ gamma_c. */
+  gamma: Rgb;
+  k: Rgb;
+  /** The data's targets and the model's disc-centre I/F with the transform (per band). */
   targetIF: Rgb;
   modelIF: Rgb;
-  /**
-   * True when no factor reaches the target's luminance under the ceiling: the factor is then the one that keeps a
-   * fifth of the disc's centre below the knee (SHORT_UNCOMPRESSED_SHARE), and the model's I/F says how far short.
-   */
-  short: boolean;
-  /** The deck's mean albedo over the disc's centre (the equatorial band) after the ceiling, per channel. */
+  /** The darkest over the brightest zonal row as the scan takes them (through the shell): the map as it is, the deck, and the data's aim. */
+  mapRatio: Rgb;
+  deckRatio: Rgb;
+  beltZone: Rgb | null;
+  /** True per channel where the ceiling held the contrast short of the aim. */
+  ceilingBound: [boolean, boolean, boolean];
+  /** With an aim: beta, the share of the aim's contrast (in its logarithm, the same for the three channels) that the ceiling allows; 1 = the aim. */
+  contrastShare: number;
+  /** True per channel where even a flat deck could not carry the light under the ceiling: the light is short there (modelIF says by how much). */
+  short: [boolean, boolean, boolean];
+  /** The deck's albedo of the brightest (zone) and the darkest (belt) row of the scan, and their latitudes (deg). */
+  zone: Rgb;
+  belt: Rgb;
+  zoneLatDeg: number;
+  beltLatDeg: number;
+  /** The deck's mean albedo over the disc's centre. */
   centreAlbedo: Rgb;
-  /** The area share of the map whose brightest channel is above the knee (compressed) and the largest albedo of any texel. */
-  compressedShare: number;
+  /** The deck's largest albedo of any texel (every channel; under the ceiling) and the area share scaled down to it. */
   maxAlbedo: number;
-  /** Share of the centre's luminance at full phase that the shell's single scattering gives (model). */
-  shellShare: number;
-  /** The colour balance (luminance 1): per channel, what turns the map's disc-mean chromaticity into the body's `render.meanColor`. */
-  balance: Rgb;
-  /** What the deck multiplies the map by, per channel: factor x balance (before the ceiling, which the shader applies). */
-  rgbFactor: Rgb;
-  knee: number;
+  clippedShare: number;
   ceiling: number;
 }
 
-const luma = (c: Rgb): number => LUMA[0] * c[0] + LUMA[1] * c[1] + LUMA[2] * c[2];
+const luma = (c: readonly number[]): number => LUMA[0] * c[0]! + LUMA[1] * c[1]! + LUMA[2] * c[2]!;
 
 /**
- * The colour balance of a map: per channel (meanColor_c / Y(meanColor)) / (discMean_c / Y(discMean)), luminance-neutral
- * on the disc mean. The deck at full phase then has the chromaticity of `render.meanColor` (the far image's, the
- * planetshine's), the shell aside.
+ * THE FIT (see the file's header). `spec` the deck data's photometry, `hist` the map's histograms, `terms` the shell at
+ * the disc's centre (`centreTerms`).
  */
-export function colourBalance(discMean: Rgb, meanColor: Rgb): Rgb {
-  const ld = luma(discMean);
-  const lm = luma(meanColor);
-  return [0, 1, 2].map((c) => (meanColor[c]! / lm) / (discMean[c]! / ld)) as Rgb;
-}
-
-/**
- * A balanced map by the brightest channel of its texels (mapWorker.ts): bin i holds the texels whose brightest
- * balanced channel m lies in [i, i + 1) x top / bins. Over the disc's centre (the equatorial band) the area share
- * per bin and per channel the area-weighted sum of the balanced value; over the whole map the area share per bin.
- */
-export interface BrightestHistograms {
-  top: number;
-  balance: Rgb;
-  centreArea: ArrayLike<number>;
-  centreSums: readonly [ArrayLike<number>, ArrayLike<number>, ArrayLike<number>];
-  wholeArea: ArrayLike<number>;
-}
-
-/**
- * The deck's albedo of a texel x (the balanced map times k, per channel): compressed by its brightest channel, so
- * that its hue is kept (a pale colour does not turn white): x soft(max x) / max x. The deck shader's twin.
- */
-export function ceilingOf(x: Rgb, knee: number, ceiling: number): Rgb {
-  const m = Math.max(x[0], x[1], x[2]);
-  if (m <= knee) return [...x] as Rgb;
-  const s = softCeiling(m, knee, ceiling) / m;
-  return [x[0] * s, x[1] * s, x[2] * s];
-}
-
-/**
- * THE RULE (see the file's header). `maps` = the map balanced to `render.meanColor` (its balance) by the brightest
- * channel of its texels, over the disc's centre and over the whole map (for the share the ceiling compresses and the
- * largest albedo).
- */
-export function deckNormalisation(photometry: DeckPhotometry, maps: BrightestHistograms, cols: ShellColumns): DeckNormalisation {
-  const { discCentreIF: target, albedoKnee: knee, albedoCeiling: ceiling } = photometry;
-  if (!(ceiling > knee && knee > 0 && ceiling < 1)) throw new Error(`deck photometry: the albedo needs 0 < knee < ceiling < 1 (knee ${knee}, ceiling ${ceiling})`);
-  const terms = centreTerms(cols);
-  const balance = maps.balance;
-  const bins = maps.centreArea.length;
-  const mOf = (i: number): number => ((i + 0.5) / bins) * maps.top;
-  let centreWeight = 0;
-  for (let i = 0; i < bins; i++) centreWeight += maps.centreArea[i]!;
-  const model = (k: number): { albedo: Rgb; iF: Rgb } => {
-    const sum = [0, 0, 0];
-    for (let i = 0; i < bins; i++) {
-      if (!(maps.centreArea[i]! > 0)) continue;
-      const km = k * mOf(i);
-      // Each texel of the bin is k x (its balanced value), times soft(k m) / (k m) where compressed.
-      const s = km > knee ? softCeiling(km, knee, ceiling) / km : 1;
-      for (let c = 0; c < 3; c++) sum[c]! += maps.centreSums[c]![i]! * k * s;
+export function unprintFit(spec: UnprintSpec, hist: MapHistograms, terms: CentreTerms): Unprint {
+  const { discCentreIF: target, albedoCeiling: ceiling } = spec;
+  const { beltZone, zoneRedOverGreen, channels } = spec.unprint;
+  if (!(ceiling > 0 && ceiling < 1)) throw new Error(`deck photometry: the albedo's ceiling must lie in (0, 1), not ${ceiling}`);
+  if ((channels === 'rgb') !== (hist.sources === 3)) throw new Error(`deck photometry: the fit for '${channels}' needs ${channels === 'rgb' ? 3 : 1} source channels, the map's histograms have ${hist.sources}`);
+  const { bins, bands, values, counts, latRad, perBand } = hist;
+  const src = (c: number): number => (hist.sources === 3 ? c : 0);
+  const T: Rgb = [0, 1, 2].map((c) => terms.down[c]! * terms.up[c]!) as Rgb;
+  // The shell's light: its single scattering (the model) and what the renderer draws beyond it, measured (the data's
+  // multipleScatteringIF: the picture's disc-centre I/F less the model's).
+  const S: Rgb = [0, 1, 2].map((c) => terms.shell[c]! + spec.multipleScatteringIF[c]!) as Rgb;
+  // Weights: the centre's bands (area) and the whole map's (for the quantile).
+  const centre = CENTRE_BAND_DEG * (Math.PI / 180);
+  const scan = UNPRINT_SCAN_DEG * (Math.PI / 180);
+  const bandRad = Math.PI / bands;
+  const half = Math.max(0, Math.round(UNPRINT_SMOOTH_RAD / 2 / bandRad));
+  let centreW = 0;
+  for (let j = 0; j < bands; j++) if (Math.abs(latRad[j]!) <= centre) centreW += Math.cos(latRad[j]!);
+  // Each source channel's area-weighted quantile (the fit's top) and the whole map's histogram by area.
+  const topOf = (s: number): number => {
+    const w = new Float64Array(bins);
+    let total = 0;
+    for (let j = 0; j < bands; j++) {
+      const a = Math.cos(latRad[j]!);
+      const o = (j * hist.sources + s) * bins;
+      for (let b = 0; b < bins; b++) {
+        w[b]! += counts[o + b]! * a;
+        total += counts[o + b]! * a;
+      }
     }
-    const albedo = sum.map((v) => v / Math.max(centreWeight, 1e-12)) as Rgb;
-    return { albedo, iF: [0, 1, 2].map((c) => albedo[c]! * terms.down[c]! * terms.up[c]! + terms.shell[c]!) as Rgb };
+    let acc = 0;
+    for (let b = 0; b < bins; b++) {
+      acc += w[b]!;
+      if (acc >= UNPRINT_TOP_QUANTILE * total) return values[s * bins + b]!;
+    }
+    return values[s * bins + bins - 1]!;
   };
-  const goal = luma(target);
-  const kMax = 1e3;
-  const short = luma(model(kMax).iF) < goal;
-  // A target the deck cannot reach under its ceiling: the factor at which a fifth of the disc's centre (by area)
-  // still lies below the knee - the map's contrast is not given away for the last per cent of a target it misses.
-  let below = 0;
-  let q20 = maps.top;
-  for (let i = 0; i < bins; i++) {
-    below += maps.centreArea[i]! / Math.max(centreWeight, 1e-12);
-    if (below >= SHORT_UNCOMPRESSED_SHARE) {
-      q20 = mOf(i);
-      break;
+  const top = [0, 1, 2].map((c) => topOf(src(c)));
+  // Only the scanned bands (with the smoothing's margin) take part in the fit; the centre's lie inside them.
+  const used: number[] = [];
+  for (let j = 0; j < bands; j++) if (Math.abs(latRad[j]!) <= scan + (half + 1) * bandRad) used.push(j);
+  // A channel's band means of s^gamma over the used bands, and its mean over the disc's centre.
+  const channelRows = (c: number, g: number): { rows: Float64Array; centreMean: number } => {
+    const s = src(c);
+    const rows = new Float64Array(bands);
+    let cm = 0;
+    for (const j of used) {
+      const o = (j * hist.sources + s) * bins;
+      let sum = 0;
+      for (let b = 0; b < bins; b++) {
+        const n = counts[o + b]!;
+        if (n > 0) sum += n * Math.pow(Math.max(values[s * bins + b]!, 1e-6), g);
+      }
+      rows[j] = sum / perBand;
+      if (Math.abs(latRad[j]!) <= centre) cm += rows[j]! * Math.cos(latRad[j]!);
     }
-  }
-  let factor = knee / Math.max(q20, 1e-6);
-  if (!short) {
+    return { rows, centreMean: cm / centreW };
+  };
+  const state = (g: Rgb): { rows: Float64Array[]; centreMean: Rgb } => {
+    const ch = [0, 1, 2].map((c) => channelRows(c, g[c]!));
+    return { rows: ch.map((x) => x.rows), centreMean: ch.map((x) => x.centreMean) as Rgb };
+  };
+  // The scan's brightest and darkest smoothed rows by the luminance seen through the shell.
+  const extremes = (rows: Float64Array[], k: Rgb): { hi: Rgb; lo: Rgb; hiLat: number; loLat: number } => {
+    let hi: Rgb = [0, 0, 0];
+    let lo: Rgb = [0, 0, 0];
+    let hiL = -Infinity;
+    let loL = Infinity;
+    let hiLat = 0;
+    let loLat = 0;
+    for (const j of used) {
+      if (Math.abs(latRad[j]!) > scan) continue;
+      const v: Rgb = [0, 0, 0];
+      let n = 0;
+      for (let q = Math.max(0, j - half); q <= Math.min(bands - 1, j + half); q++) {
+        for (let c = 0; c < 3; c++) v[c]! += rows[c]![q]!;
+        n++;
+      }
+      for (let c = 0; c < 3; c++) v[c] = (v[c]! / n) * k[c]!;
+      const l = luma(v.map((x, c) => x * T[c]! + S[c]!));
+      if (l > hiL) {
+        hiL = l;
+        hi = v;
+        hiLat = latRad[j]!;
+      }
+      if (l < loL) {
+        loL = l;
+        lo = v;
+        loLat = latRad[j]!;
+      }
+    }
+    return { hi, lo, hiLat, loLat };
+  };
+  // k for a state: per band from the table, or (the zones' hue named) the centre's luminance and blue over green from
+  // the table and the red from the zones' red over green; a SHORT channel's k holds its top at the ceiling.
+  const short: [boolean, boolean, boolean] = [false, false, false];
+  const kOf = (st: { rows: Float64Array[]; centreMean: Rgb }, g?: Rgb): Rgb => {
+    const k = [0, 1, 2].map((c) => Math.max(target[c]! - S[c]!, 1e-4) / (T[c]! * st.centreMean[c]!)) as Rgb;
+    const clamp = (): Rgb => {
+      if (g) for (let c = 0; c < 3; c++) if (short[c]) k[c] = Math.min(k[c]!, ceiling / Math.pow(top[c]!, g[c]!));
+      return k;
+    };
+    if (zoneRedOverGreen === null) return clamp();
+    const goal = luma(target);
+    for (let it = 0; it < 12; it++) {
+      // The zone's I/F (through the shell) red over green as named.
+      const x = extremes(st.rows, k);
+      const rawR = x.hi[0] / k[0];
+      const rawG = x.hi[1] / k[1];
+      k[0] = Math.max(zoneRedOverGreen * (k[1] * rawG * T[1] + S[1]) - S[0], 1e-6) / (rawR * T[0]);
+      const iF = [0, 1, 2].map((c) => k[c]! * st.centreMean[c]! * T[c]! + S[c]!);
+      // Blue over green at the centre as the table's.
+      k[2] *= ((target[2] / target[1]) * iF[1]! - S[2]) / Math.max(iF[2]! - S[2], 1e-9);
+      const iF2 = [0, 1, 2].map((c) => k[c]! * st.centreMean[c]! * T[c]! + S[c]!);
+      const f = (goal - luma(S)) / Math.max(luma(iF2) - luma(S), 1e-9);
+      for (let c = 0; c < 3; c++) k[c]! *= f;
+    }
+    return clamp();
+  };
+  const ratioOf = (x: { hi: Rgb; lo: Rgb }): Rgb => [0, 1, 2].map((c) => (x.lo[c]! * T[c]! + S[c]!) / (x.hi[c]! * T[c]! + S[c]!)) as Rgb;
+  // The map as it is.
+  const own = state([1, 1, 1]);
+  const mapRatio = ratioOf(extremes(own.rows, kOf(own)));
+  // The fit: per channel the gamma that gives the aim, else the steepest under the ceiling; the channels are coupled
+  // through k (the zones' hue, the luminance), so the pass is repeated until it settles.
+  const gamma: Rgb = [1, 1, 1];
+  const bound: [boolean, boolean, boolean] = [false, false, false];
+  const cur = state(gamma);
+  let contrastShare = 1;
+  if (beltZone) {
+    // THE AIM, FLATTENED TOGETHER: the ratios ln rho_c = beta ln aim_c, one beta for the three channels (the order of
+    // the planet's contrast, red flattest, and the belts' hue against the zones' kept), the largest beta in (0, 1] whose
+    // transform keeps every channel's top under the ceiling.
+    const gammaFor = (c: number, ratio: number): number => {
+      let a = 0.02;
+      let b = 6;
+      for (let i = 0; i < 22; i++) {
+        const mid = 0.5 * (a + b);
+        const one = channelRows(c, mid);
+        const rows = cur.rows.map((r, j) => (j === c ? one.rows : r));
+        const centreMean = cur.centreMean.map((v, j) => (j === c ? one.centreMean : v)) as Rgb;
+        if (ratioOf(extremes(rows, kOf({ rows, centreMean })))[c]! > ratio) a = mid;
+        else b = mid;
+      }
+      return 0.5 * (a + b);
+    };
+    const tryBeta = (beta: number): boolean => {
+      for (let pass = 0; pass < 2; pass++) {
+        for (let c = 0; c < 3; c++) {
+          const g = gammaFor(c, Math.pow(beltZone[c]!, beta));
+          gamma[c] = g;
+          const one = channelRows(c, g);
+          cur.rows[c] = one.rows;
+          cur.centreMean[c] = one.centreMean;
+        }
+      }
+      const k = kOf(cur);
+      return [0, 1, 2].every((c) => k[c]! * Math.pow(top[c]!, gamma[c]!) <= ceiling);
+    };
     let lo = 0;
-    let hi = kMax;
-    for (let i = 0; i < 80; i++) {
-      const mid = 0.5 * (lo + hi);
-      if (luma(model(mid).iF) < goal) lo = mid;
-      else hi = mid;
+    let hi = 1;
+    if (tryBeta(1)) lo = 1;
+    else {
+      for (let i = 0; i < 12; i++) {
+        const mid = 0.5 * (lo + hi);
+        if (tryBeta(mid)) lo = mid;
+        else hi = mid;
+      }
+      // (Not even a flat deck: the channels over the ceiling are short, their light what the ceiling lets through.)
+      if (!tryBeta(lo)) {
+        const k = kOf(cur);
+        for (let c = 0; c < 3; c++) short[c] = k[c]! * Math.pow(top[c]!, gamma[c]!) > ceiling;
+      }
+      bound.fill(true);
     }
-    factor = 0.5 * (lo + hi);
+    contrastShare = lo;
   }
-  const m = model(factor);
-  // The area the ceiling compresses (brightest channel over the knee) and the largest albedo of any texel.
-  let compressed = 0;
+  for (let pass = 0; pass < (beltZone ? 0 : 4); pass++) {
+    for (let c = 0; c < 3; c++) {
+      const at = (g: number): { ratio: number; over: boolean } => {
+        const one = channelRows(c, g);
+        const rows = cur.rows.map((r, i) => (i === c ? one.rows : r));
+        const centreMean = cur.centreMean.map((v, i) => (i === c ? one.centreMean : v)) as Rgb;
+        const k = kOf({ rows, centreMean });
+        return { ratio: ratioOf(extremes(rows, k))[c]!, over: k[c]! * Math.pow(top[c]!, g) > ceiling };
+      };
+      // The steepest gamma under the ceiling (the top's albedo grows with gamma). A channel whose light even a nearly
+      // flat deck cannot carry under the ceiling is SHORT: it keeps the aim's contrast (or the map's) and its light
+      // is what the ceiling lets through (kOf below scales it down; the fit says by how much).
+      let lo = 0.02;
+      let hi = 6;
+      short[c] = at(lo).over;
+      for (let i = 0; i < 22 && !short[c]; i++) {
+        const mid = 0.5 * (lo + hi);
+        if (at(mid).over) hi = mid;
+        else lo = mid;
+      }
+      const gMax = lo;
+      let g = 1;
+      if (beltZone) {
+        // The gamma of the aim (the ratio falls as gamma grows).
+        let a = 0.02;
+        let b = 6;
+        for (let i = 0; i < 22; i++) {
+          const mid = 0.5 * (a + b);
+          if (at(mid).ratio > beltZone[c]!) a = mid;
+          else b = mid;
+        }
+        g = 0.5 * (a + b);
+      }
+      bound[c] = !short[c] && g > gMax;
+      gamma[c] = short[c] ? g : Math.min(g, gMax);
+      const one = channelRows(c, gamma[c]!);
+      cur.rows[c] = one.rows;
+      cur.centreMean[c] = one.centreMean;
+    }
+  }
+  const st = cur;
+  const k = kOf(st, gamma);
+  const x = extremes(st.rows, k);
+  // The texels over the ceiling: the area above each channel's top (they are scaled down by their brightest channel).
+  let clipped = 0;
+  let total = 0;
+  for (let j = 0; j < bands; j++) {
+    const a = Math.cos(latRad[j]!);
+    for (let s = 0; s < hist.sources; s++) {
+      const o = (j * hist.sources + s) * bins;
+      for (let b = 0; b < bins; b++) {
+        const n = counts[o + b]! * a;
+        if (s === 0) total += n;
+        const v = values[s * bins + b]!;
+        const over = hist.sources === 3 ? k[s]! * Math.pow(v, gamma[s]!) > ceiling : [0, 1, 2].some((c) => k[c]! * Math.pow(v, gamma[c]!) > ceiling);
+        if (over) clipped += n;
+      }
+    }
+  }
   let maxAlbedo = 0;
-  for (let i = maps.wholeArea.length - 1; i >= 0; i--) {
-    const x = ((i + 1) / maps.wholeArea.length) * maps.top * factor;
-    if (maps.wholeArea[i]! > 0) maxAlbedo = Math.max(maxAlbedo, softCeiling(x, knee, ceiling));
-    if (x <= knee) break;
-    compressed += maps.wholeArea[i]!;
+  for (let c = 0; c < 3; c++) {
+    const s = src(c);
+    for (let b = bins - 1; b >= 0; b--) {
+      let any = false;
+      for (let j = 0; j < bands && !any; j++) any = counts[(j * hist.sources + s) * bins + b]! > 0;
+      if (any) {
+        maxAlbedo = Math.max(maxAlbedo, Math.min(ceiling, k[c]! * Math.pow(values[s * bins + b]!, gamma[c]!)));
+        break;
+      }
+    }
   }
-  const lumShell = luma(terms.shell);
   return {
-    factor,
+    gamma,
+    k,
     targetIF: [...target] as Rgb,
-    modelIF: m.iF,
+    modelIF: [0, 1, 2].map((c) => k[c]! * st.centreMean[c]! * T[c]! + S[c]!) as Rgb,
+    mapRatio,
+    deckRatio: ratioOf(x),
+    beltZone: beltZone ? ([...beltZone] as Rgb) : null,
+    ceilingBound: bound,
+    contrastShare,
     short,
-    centreAlbedo: m.albedo,
-    compressedShare: Math.min(compressed, 1),
+    zone: x.hi,
+    belt: x.lo,
+    zoneLatDeg: (x.hiLat * 180) / Math.PI,
+    beltLatDeg: (x.loLat * 180) / Math.PI,
+    centreAlbedo: [0, 1, 2].map((c) => k[c]! * st.centreMean[c]!) as Rgb,
     maxAlbedo,
-    shellShare: lumShell / Math.max(luma(m.iF), 1e-9),
-    balance,
-    rgbFactor: balance.map((b) => b * factor) as Rgb,
-    knee,
+    clippedShare: total > 0 ? clipped / total : 0,
     ceiling,
   };
+}
+
+/**
+ * The deck's albedo of one texel by the fit: the source values `s` (rgb: the texel's three linear channels; luminance:
+ * its luminance thrice), each channel k s^gamma, a texel over the ceiling scaled down by its brightest channel.
+ */
+export function unprintTexel(fit: Pick<Unprint, 'gamma' | 'k' | 'ceiling'>, s: readonly [number, number, number]): Rgb {
+  const a = [0, 1, 2].map((c) => fit.k[c]! * Math.pow(Math.max(s[c]!, 0), fit.gamma[c]!)) as Rgb;
+  const m = Math.max(a[0], a[1], a[2]);
+  if (m <= fit.ceiling) return a;
+  const f = fit.ceiling / m;
+  return [a[0] * f, a[1] * f, a[2] * f];
 }

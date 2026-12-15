@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { AtmosphereRenderDef } from '@/core/contracts/defs';
 import type { BodyPose } from '@/core/contracts/render';
 import { quat, v3 } from '@/core/math';
-import { ceilingOf, centreTerms, colourBalance, deckNormalisation, flowPhases, hgForwardShare, limbOutline, planetographicDeg, shellColumns, softCeiling, tentColumn, toSphereSpace, windAt, zonalRates } from '@/render/giants';
+import { centreTerms, flowPhases, hgForwardShare, limbOutline, planetographicDeg, shellColumns, tentColumn, toSphereSpace, unprintFit, unprintTexel, windAt, zonalRates, type MapHistograms } from '@/render/giants';
 
 const shell = (rayleigh: [number, number, number], H: number, absorb: [number, number, number] = [0, 0, 0], halfWidth = 1): AtmosphereRenderDef => ({
   topAltitude: 11 * H,
@@ -53,58 +53,103 @@ describe('the flow of a deck', () => {
   });
 });
 
-describe('the load normalisation (decision D1 of round 2: the published disc-centre I/F, a physical albedo)', () => {
+describe('the map un-printed (round 4, ruling 1 of request planet-render-2: one transform per channel under the ceiling)', () => {
   type Rgb = [number, number, number];
-  /** A map of one balanced colour x everywhere (the worker's histograms by the brightest channel, over 0..2). */
-  const uniform = (x: Rgb, balance: Rgb = [1, 1, 1]) => {
-    const bins = 2048;
-    const area = new Array<number>(bins).fill(0);
-    const bin = Math.min(bins - 1, Math.floor((Math.max(...x) / 2) * bins));
-    area[bin] = 1;
-    const sums = [0, 1, 2].map((c) => area.map((a) => a * x[c]!)) as [number[], number[], number[]];
-    return { top: 2, balance, centreArea: area, centreSums: sums, wholeArea: area };
-  };
-  const grey = (v: number) => uniform([v, v, v]);
-  const photometry = (target: Rgb, knee = 0.6, ceiling = 0.9) => ({ discCentreIF: target, albedoKnee: knee, albedoCeiling: ceiling });
-
-  it('without a shell the deck at the disc centre IS the target (a Lambert deck at mu = mu0 = 1), below the knee untouched', () => {
-    const none = shellColumns(shell([0, 0, 0], 27000));
-    const t = centreTerms(none);
-    for (let c = 0; c < 3; c++) {
-      expect(t.down[c]).toBeCloseTo(1, 12);
-      expect(t.shell[c]).toBe(0);
+  const LIN = Float64Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
+  /** 8-bit sRGB of a linear value. */
+  const to8 = (v: number): number => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
+  /**
+   * The worker's histograms of a map whose 180 bands of 1 degree hold, each, `texels(latDeg)` (linear colours, every
+   * band the same count): rgb (8-bit bins) or luminance (1024 bins).
+   */
+  const histOf = (texels: (latDeg: number) => Rgb[], lum = false): MapHistograms => {
+    const bands = 180;
+    const sources = lum ? 1 : 3;
+    const bins = lum ? 1024 : 256;
+    const values = new Float64Array(sources * bins);
+    for (let s = 0; s < sources; s++) for (let b = 0; b < bins; b++) values[s * bins + b] = lum ? (b + 0.5) / bins : LIN[b]!;
+    const counts = new Float64Array(bands * sources * bins);
+    const latRad = new Float64Array(bands);
+    let perBand = 0;
+    for (let j = 0; j < bands; j++) {
+      const latDeg = 89.5 - j;
+      latRad[j] = (latDeg * Math.PI) / 180;
+      const list = texels(latDeg);
+      perBand = list.length;
+      for (const t of list) {
+        if (lum) counts[j * bins + Math.min(bins - 1, Math.floor((0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2]) * bins))]! += 1;
+        else for (let c = 0; c < 3; c++) counts[(j * 3 + c) * bins + to8(t[c]!)]! += 1;
+      }
     }
-    const n = deckNormalisation(photometry([0.5, 0.5, 0.5]), grey(0.25), none);
-    expect(n.short).toBe(false);
-    expect(n.factor).toBeCloseTo(2, 6);
-    n.modelIF.forEach((v) => expect(v).toBeCloseTo(0.5, 6));
-    expect(n.compressedShare).toBe(0);
+    return { sources, bins, values, bands, latRad, counts, perBand };
+  };
+  const none = centreTerms(shellColumns(shell([0, 0, 0], 27000)));
+  const spec = (target: Rgb, beltZone: Rgb | null, zoneRedOverGreen: number | null = null, ceiling = 0.97, channels: 'rgb' | 'luminance' = 'rgb', multipleScatteringIF: Rgb = [0, 0, 0]) => ({ discCentreIF: target, albedoCeiling: ceiling, multipleScatteringIF, unprint: { channels, beltZone, zoneRedOverGreen, whiteClouds: null } });
+  /** Belts (darker, redder) at 5 to 15 degrees either side of the equator, zones elsewhere. */
+  const banded = (lat: number): Rgb[] => (Math.abs(lat) > 5 && Math.abs(lat) < 15 ? [[0.3, 0.2, 0.12]] : [[0.5, 0.5, 0.45]]);
+  const luma = (c: readonly number[]): number => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+
+  it('without a shell the deck at the disc centre IS the target (a Lambert deck at mu = mu0 = 1); the map\'s own contrast kept without an aim', () => {
+    for (let c = 0; c < 3; c++) {
+      expect(none.down[c]).toBeCloseTo(1, 12);
+      expect(none.shell[c]).toBe(0);
+    }
+    const f = unprintFit(spec([0.5, 0.45, 0.4], null), histOf(banded), none);
+    f.modelIF.forEach((v, c) => expect(v).toBeCloseTo([0.5, 0.45, 0.4][c]!, 3));
+    expect(f.gamma).toEqual([1, 1, 1]);
+    f.deckRatio.forEach((r, c) => expect(r).toBeCloseTo(f.mapRatio[c]!, 9));
+    expect(f.short).toEqual([false, false, false]);
+    expect(f.maxAlbedo).toBeLessThanOrEqual(0.97);
   });
 
-  it('the colour balance gives the deck the chromaticity of render.meanColor; the target is met in luminance', () => {
-    const m: Rgb = [0.24, 0.45, 0.57];
-    const map: Rgb = [0.21, 0.4, 0.44];
-    const balance = colourBalance(map, m);
-    const lm = 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2];
-    balance.forEach((b, c) => expect((b * map[c]!) / (0.2126 * map[0] + 0.7152 * map[1] + 0.0722 * map[2])).toBeCloseTo(m[c]! / lm, 9));
-    const none = shellColumns(shell([0, 0, 0], 27000));
-    const n = deckNormalisation(photometry([0.23, 0.5, 0.6]), uniform([0, 1, 2].map((c) => map[c]! * balance[c]!) as Rgb, balance), none);
-    const ly = 0.2126 * n.modelIF[0] + 0.7152 * n.modelIF[1] + 0.0722 * n.modelIF[2];
-    expect(ly).toBeCloseTo(0.2126 * 0.23 + 0.7152 * 0.5 + 0.0722 * 0.6, 6);
-    // (Below the knee: the model's colour is the balanced map's, meanColor's.)
-    n.modelIF.forEach((c, i) => expect(c / ly).toBeCloseTo(m[i]! / lm, 6));
+  it('the contrast aimed at is met per channel where the ceiling allows, the light kept', () => {
+    const f = unprintFit(spec([0.4, 0.38, 0.3], [0.8, 0.7, 0.6]), histOf(banded), none);
+    // (The map's own: 0.6 / 0.4 / 0.27 by its 8-bit values.)
+    f.deckRatio.forEach((r, c) => expect(r).toBeCloseTo([0.8, 0.7, 0.6][c]!, 2));
+    f.modelIF.forEach((v, c) => expect(v).toBeCloseTo([0.4, 0.38, 0.3][c]!, 3));
+    expect(f.ceilingBound).toEqual([false, false, false]);
   });
 
-  it('the ceiling compresses a texel by its brightest channel: its hue is kept', () => {
-    const x: Rgb = [0.5, 1.0, 1.1];
-    const y = ceilingOf(x, 0.6, 0.9);
-    expect(Math.max(...y)).toBeLessThan(0.9);
-    expect(y[0] / y[2]).toBeCloseTo(x[0] / x[2], 12);
-    expect(y[1] / y[2]).toBeCloseTo(x[1] / x[2], 12);
-    expect(ceilingOf([0.3, 0.5, 0.55], 0.6, 0.9)).toEqual([0.3, 0.5, 0.55]);
+  it('the ceiling holds the contrast short of the aim: the steepest the ceiling allows, no texel over it, the light kept', () => {
+    const f = unprintFit(spec([0.75, 0.75, 0.7], [0.3, 0.3, 0.3], null, 0.9), histOf(banded), none);
+    expect(f.ceilingBound).toEqual([true, true, true]);
+    f.deckRatio.forEach((r) => expect(r).toBeGreaterThan(0.3));
+    f.modelIF.forEach((v, c) => expect(v).toBeCloseTo([0.75, 0.75, 0.7][c]!, 3));
+    expect(f.maxAlbedo).toBeLessThanOrEqual(0.9);
+    // (The zones are the brightest texels here: at the ceiling within the bisection's step.)
+    expect(f.zone[1]).toBeGreaterThan(0.89);
   });
 
-  it('a shell darkens the deck it covers and adds its backscatter; the factor makes up the difference', () => {
+  it('the zones\' hue: the brightest row\'s red over green as named, the centre\'s luminance and blue over green the table\'s', () => {
+    const target: Rgb = [0.4, 0.42, 0.35];
+    const f = unprintFit(spec(target, [0.8, 0.7, 0.6], 1.03), histOf(banded), none);
+    expect(f.zone[0] / f.zone[1]).toBeCloseTo(1.03, 3);
+    expect(luma(f.modelIF)).toBeCloseTo(luma(target), 4);
+    expect(f.modelIF[2] / f.modelIF[1]).toBeCloseTo(target[2] / target[1], 4);
+  });
+
+  it('a light no deck carries under the ceiling is said short, and the ceiling holds', () => {
+    const f = unprintFit(spec([0.99, 0.99, 0.99], null, null, 0.9), histOf(banded), none);
+    expect(f.short).toEqual([true, true, true]);
+    expect(f.maxAlbedo).toBeLessThanOrEqual(0.9 + 1e-9);
+    f.modelIF.forEach((v) => expect(v).toBeLessThan(0.9));
+  });
+
+  it('a false-colour map: only its luminance is the light - one hue wherever the transform\'s powers are equal; a texel over the ceiling keeps its hue', () => {
+    // A stain: redder texels in a band that a luminance fit must not show redder.
+    const stained = (lat: number): Rgb[] => (Math.abs(lat - 30) < 3 ? [[0.6, 0.3, 0.3]] : [[0.3, 0.45, 0.5]]);
+    const f = unprintFit(spec([0.35, 0.6, 0.75], null, null, 0.97, 'luminance'), histOf(stained, true), none);
+    expect(f.gamma).toEqual([1, 1, 1]);
+    const a = unprintTexel(f, [0.4, 0.4, 0.4]);
+    const b = unprintTexel(f, [0.2, 0.2, 0.2]);
+    expect(a[0] / a[1]).toBeCloseTo(b[0] / b[1], 9);
+    const hot = unprintTexel({ gamma: [1, 1, 1], k: [3, 2, 1], ceiling: 0.9 }, [0.5, 0.5, 0.5]);
+    expect(Math.max(...hot)).toBeCloseTo(0.9, 12);
+    expect(hot[1] / hot[0]).toBeCloseTo(2 / 3, 12);
+    expect(() => unprintFit(spec([0.35, 0.6, 0.75], null, null, 0.97, 'rgb'), histOf(stained, true), none)).toThrow(/source channels/);
+  });
+
+  it('a shell darkens the deck it covers and adds its backscatter', () => {
     const cols = shellColumns(shell([2.0e-6, 4.0e-6, 9.7e-6], 27000));
     expect(cols.scattering[2]).toBeCloseTo(9.7e-6 * 27000, 9);
     expect(cols.backscatterPerSr[0]).toBeCloseTo(1.5 / (4 * Math.PI), 6);
@@ -115,32 +160,16 @@ describe('the load normalisation (decision D1 of round 2: the published disc-cen
       expect(t.down[c]).toBeCloseTo(Math.exp(-tau) + 0.5 * (1 - Math.exp(-tau)), 12);
       expect(t.shell[c]).toBeGreaterThan(0);
     }
-    const n = deckNormalisation(photometry([0.5, 0.5, 0.5]), grey(0.3), cols);
-    expect(n.factor).toBeGreaterThan(0.5 / 0.3);
-    expect(n.shellShare).toBeGreaterThan(0);
+    const f = unprintFit(spec([0.5, 0.5, 0.5], null), histOf(banded), t);
+    f.modelIF.forEach((v) => expect(v).toBeCloseTo(0.5, 3));
+    f.centreAlbedo.forEach((v, c) => expect(v * t.down[c]! * t.up[c]! + t.shell[c]!).toBeCloseTo(0.5, 3));
+    // What the renderer draws beyond the model's single scattering (measured) is the shell's too: the deck is darker by it.
+    const extra: Rgb = [0.02, 0.05, 0.1];
+    const g = unprintFit(spec([0.5, 0.5, 0.5], null, null, 0.97, 'rgb', extra), histOf(banded), t);
+    g.modelIF.forEach((v) => expect(v).toBeCloseTo(0.5, 3));
+    g.centreAlbedo.forEach((v, c) => expect(v * t.down[c]! * t.up[c]! + t.shell[c]! + extra[c]!).toBeCloseTo(0.5, 3));
     expect(hgForwardShare(0)).toBeCloseTo(0.5, 9);
     expect(hgForwardShare(0.7)).toBeGreaterThan(0.85);
-  });
-
-  it('the ceiling: no albedo passes it, the top is compressed softly (continuous, slope 1 at the knee), and a target over it is said', () => {
-    expect(softCeiling(0.5, 0.6, 0.9)).toBe(0.5);
-    expect(softCeiling(0.6 + 1e-6, 0.6, 0.9)).toBeCloseTo(0.6 + 1e-6, 9);
-    expect(softCeiling(1.5, 0.6, 0.9)).toBeLessThan(0.9);
-    expect(softCeiling(1e6, 0.6, 0.9)).toBeLessThanOrEqual(0.9);
-    expect(softCeiling(0.8, 0.6, 0.9)).toBeLessThan(0.8);
-    const none = shellColumns(shell([0, 0, 0], 1000));
-    // A target the deck reaches only over its knee: met, with the map's top compressed.
-    const reach = deckNormalisation(photometry([0.7, 0.7, 0.7]), grey(0.4), none);
-    expect(reach.short).toBe(false);
-    reach.modelIF.forEach((v) => expect(v).toBeCloseTo(0.7, 6));
-    expect(reach.compressedShare).toBeGreaterThan(0);
-    expect(reach.maxAlbedo).toBeLessThan(0.9);
-    // A target over the ceiling: the rule says it cannot, the albedo stays under the ceiling.
-    const over = deckNormalisation(photometry([0.95, 0.95, 0.95]), grey(0.4), none);
-    expect(over.short).toBe(true);
-    // (The model takes a bin's texels at the bin's centre: within the bin's width of the ceiling.)
-    over.centreAlbedo.forEach((v) => expect(v).toBeLessThanOrEqual(0.9 + 1e-3));
-    expect(() => deckNormalisation(photometry([0.5, 0.5, 0.5], 0.9, 1.0), grey(0.4), none)).toThrow(/ceiling/);
   });
 
   it('the absorbing layer: the column of the tent above the deck', () => {

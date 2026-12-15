@@ -258,13 +258,28 @@ export interface DeckRenderDef {
   zonalWind: { latitude: 'planetographic' | 'planetocentric'; latitudeDeg: number[]; eastwardMps: number[] };
   /** Period of the deck's two-phase flow, hours of universe time. */
   flowPeriodHours: number;
-  /** The deck's brightness rule (planet-render round 2, decision D1). */
+  /**
+   * The deck's albedo (planet-render round 2, decision D1; round 4, the lead's request planet-render-2 ruling 1, which
+   * replaced the knee): the cloud-top map UN-PRINTED by one transform per channel, albedo_c = k_c s_c ^ gamma_c, fitted
+   * at load to the light, the contrast and the ceiling (src/render/giants/photometry.ts). Looks only.
+   */
   photometry: {
-    /** Published I/F at the disc's centre at zero phase, 650 / 550 / 444 nm. */
+    /** Published I/F at the disc's centre at zero phase, 650 / 550 / 444 nm: the light the fit keeps. */
     discCentreIF: Vec3Tuple;
-    /** The deck's albedo: the scaled map below the knee, compressed softly above it, never past the ceiling (< 1). */
-    albedoKnee: number;
+    /** Dimensionless, in (0, 1): no texel of the deck's albedo passes it. */
     albedoCeiling: number;
+    /** I/F per band, each in [0, 1): the shell's light at the disc's centre that the renderer draws beyond the fit's single-scattering model, measured on a picture (the data file says which). */
+    multipleScatteringIF: Vec3Tuple;
+    unprint: {
+      /** What of the map is the planet's light: its three channels ('rgb', a print of its colours) or its luminance alone ('luminance', a false-colour composite). */
+      channels: 'rgb' | 'luminance';
+      /** The contrast aimed at, per channel in (0, 1]: the true-colour photograph's darkest over brightest zonal row (the data file cites it); null: the map's own. */
+      beltZone: Vec3Tuple | null;
+      /** The zones' hue: the brightest row's I/F (through the shell) red over green, > 0; null: the centre's colour is the table's in every band. */
+      zoneRedOverGreen: number | null;
+      /** A texel whose luminance stands this far over its latitude's mean (> 1) is a white cloud (its channels drawn to its brightest from 1 up to this); null: none. */
+      whiteClouds: number | null;
+    };
   };
   /**
    * The deck's detail below its map (planet-render round 3, item 1; request lead-27, granted 2026-12-15;
