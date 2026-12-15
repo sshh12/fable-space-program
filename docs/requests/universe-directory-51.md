@@ -91,6 +91,17 @@ built): the host tells the directory when its island refuses a `seat` input at i
 `InputCounters.refusedAtStamp`; a receipt naming the input would be the island's to give), and the directory undoes the seat
 and says it (`seatResult` not ok, a second time). Next after the round's proofs.
 
+## 2026-12-15, universe F26 (request -55, F4): PATH 2 FLOWN AND CURED; PATH 1 NOT
+PATH 2 was flown by review 3 (its probe B2: Bob attaches between two passes, his seat queued in the island naming his station;
+Ann's 2x forks the pair to another island by value before the pass; the island the pair entered seated Bob in ANN's ferry and took
+his `armPort` on her port). A case of the suite since 58e5730c, tests/universe/review3-seat.test.ts "WHERE IS BOB", red on
+2c2cef30 ("passes at which the island and the directory gave two answers: expected [ ...(2) ]"), green on the cure, twin
+`seat.queuedTravels` red: a seat the directory gave that the island holds in its queue travels with the vessel (`host.seatsOf`
+carries it, in the craft the directory chose, `PilotRec.seatCraft`), and a seat the directory gives while the vessel is between
+islands names its craft. One answer at every pass after the move; his armPort on Ann's ferry is refused ("Not a port of your
+craft"). PATH 1 (her own assembly, a seat that names no craft, its id retired by a dock with another assembly as base in the gap)
+NOT FLOWN, NOT BUILT: it needs way (b) (the host's word of a seat refused at its stamp, the directory's undo). Still open.
+
 ## Requested change
 ONE ANSWER: when the island refuses a `seat` input (it has a receipt: `accepted: false`, 'No vessel'), the directory does not keep
 the pilot seated - either (a) THE SEAT FOLLOWS THE CRAFT: the island (contact-docking-22) seats the account in the member that holds
