@@ -1,7 +1,18 @@
 # server-persistence: hand-off (RUNNING STATE; builder 21 of several; a successor continues from the list below, then section 6)
 
 **STATE OF BUILDER 21 (2026-12-15 from 15:25Z machine time; builder 20's lines below stand where these do not say
-otherwise). THE NEWEST LINE, 16:48Z: REVIEW 2's A TO D COMMITTED, each proven BEFORE its commit on b15's overlay of 85d5611b
+otherwise). THE NEWEST LINE, 16:53Z, AT MY STOP: THE MACHINE's DISK IS FULL (C: 739 MB free of 1.9 TB): the kill suite on
+HEAD (A-D) did NOT run - every range ended in seconds, at-head's export refused ("tar: No space left on device"; a config read
+as an empty package.json): A TO D HAVE NO KILL SUITE; f9cb3138's is 40 of 40 (0-39). Nothing of mine runs. POINT 4 FLOWN on
+3f2d6b4e (request -25's dated section): the records' line MET on both streams at the pile and the dock; the lander within a
+metre while handed (MET); the oldest position drawn on the compact stream NOT MET at the pile (1,125 ms) nor for Bob at the dock
+(475 ms) - a finding with its figures. ITEM 2 IN THE WORKING TREE, NOT PROVEN, NOT COMMITTED: core.ts and directory.ts hold
+builder 20's hunks again (booked pads, `warmPadGround`, `bookedDisc`, `warmsPads: true`) with the 17 server cases restated and
+the hostile sweep reading a booked launch's seat in the frames; the whole as out/scratch/server-persistence/b21/item2-wip2.diff.
+THE NEXT JOB, once the disk has room: `bash out/scratch/server-persistence/b21/chain4.sh i2a` (item 2's unit suite on the
+overlay), its commit if green, then `for r in 0-20 20-40 40-60; do bash out/scratch/server-persistence/b21/runs.sh K3
+kill-range-$r; done` and `bash out/scratch/server-persistence/b21/runs.sh K3 five` (a launch from pads after it).
+THE 16:48Z LINE: REVIEW 2's A TO D COMMITTED, each proven BEFORE its commit on b15's overlay of 85d5611b
 holding the four commits' files (b21/ad-ad3.log: boundaries + tests/unit/server + tests/unit/net 396 passed, 3 red -
 wreckStream's three, unmoved -, 3 skipped of 402; typecheck of server, src/net, deploy and the suites 0): A 6c5962ef (finding 1:
 `refusalOf` / `own`; THE HOSTILE SWEEP on the product's isolate - 2,913 messages of 35 forms, 2,310 refused by the codec, 603
