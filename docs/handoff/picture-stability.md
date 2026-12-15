@@ -2,11 +2,46 @@
 
 ## ROUND 7 (builder of round 7, 2026-12-15; the lead's list: item 1 the curve's family 10a-10d for the lead's eyes, item 2 requests core-18 then core-19, item 3 the meter's rule for an emitter that lights the scene)
 
-STATE (the newest line is the truth): step 0 (12:16Z) - read the rules, round 6 whole, round 4's item 1, RENDER_API 13,
-STATUS 1-16. NOTHING OF MINE IS QUEUED OR UNCOMMITTED. NEXT: item 1's family as looks 10-13 (`corelook=10a|10b|10c|10d`
-with `coredebug=1`; `__core.setLook(10|11|12|13)`), its CPU twin and unit test, then one job (gpu) for the sheets.
+STATE (the newest line is the truth): step 1 (12:44Z) - ITEM 1's FAMILY AND ITEM 3's RULE 11 COMMITTED (01538cd6); j1
+(class gpu, item 1's sheets) QUEUED at 12:43Z: out/scratch/picture-stability-7/j1-family.sh (log logs/j1-family.log).
+NEXT IN THE LINE (one heavy command at a time): render-core's unit suite on 01538cd6's export (cpu), then the count of
+the 33 checkpoints per member (gpu-shared), then item 3's before | after (gpu). Building item 2 (core-18) meanwhile.
+- ITEM 1 BUILT (01538cd6): looks 10-13 = the members 10a-10d (`corelook=10a..10d&coredebug=1`, `__core.setLook(10..13)`),
+  tonemap.ts `SaturationFamily`, `FAMILY_10A..D`; one parametrised form - under the knee look 3 to the bit; the knee's
+  colour, all three channels by one factor, its brightest display channel on a shoulder from its value and slope at the
+  knee (C1 for every colour: the slope a central difference of look 3 there) toward 1; the colour moved toward the
+  achromatic axis along constant OKLab hue, its saturation (OKLab C/L) the knee's x (1 - w), w the member's schedule by
+  the stops over the knee; the hue turned 1 - hueKeep toward the per-channel shoulder's (look 8's p). EVERY POINT OF THE
+  LEAD'S SCHEDULES IS MET: a monotone cubic through them (Fritsch-Carlson slopes, 0 at the knee and at the last point; C1
+  at every knot) - 10a .06/.25/.55/.85/1 at 1/2/4/8/16 x; 10c .04/.22/.60/1 at 1/2/4/8 x. 10c's "shorter shoulder" is
+  MINE TO HAVE CHOSEN: power 1 (a grey at 1/2/4/8/16 x 241.5/251.0/253.3/254.2/254.6 - within a level of 255 from 8 x;
+  9.5 levels in the stop just over white, look 4 8.9; the white card at 0.93 shows 238.9, look 4 230.9, look 3 240.9: the
+  card stands where it stands, 0.93 pre-exposed, the meter untouched). The table:
+  out/screens/picture-stability-7/ramps/family-table.txt. THE LAWS ON THE TWIN (unit tonemapFamily.test.ts, 9 of 9):
+  monotone along every ray (luminance and OKLab L never fall; with hueKeep 0.6 within 2.4e-5, 0.006 of a level); hue drift
+  from the knee 0.000 deg with hueKeep 1 (bound 1 deg); saturation never rising with brightness, every member; with
+  hueKeep 1 exactly the knee's x (1 - w) (no gamut fit acts). C1 AT THE KNEE, WHAT HOLDS AND WHAT CANNOT: every grey; the
+  brightest display channel of every colour; over the knee the luminance is the knee colour scaled - so a colour AgX
+  shows scaled at the knee (10a/b: every inset channel on look 2's line) keeps its luminance's slope through the knee
+  (the sunset cloud, a sky blue, the plasma's pink and violet within 1 %). NOT C1 IN LUMINANCE where look 3 itself gives
+  up saturation just under the knee and the schedule's w starts with no slope (the lead's "0 at the knee"): a colour at
+  the gamut's edge (red, blue, the canopy's orange: their brightest display channel already 255) stalls over the knee -
+  its luminance's slope 0.14 -> ~0 (the canopy's orange 36 -> 2 luma levels a stop) until w grows; and under 10c/10d,
+  whose knee 0.8 stands on look 2's own shoulder (from 0.758), every colour whose channels straddle 0.758 steps by 0.81 to
+  0.87 (a sky blue, the cloud, near-greys) and the plume's oranges stall as red does (their red already 255 at 0.8).
+- ITEM 3 BUILT (01538cd6): THE METER'S RULE 11, numbered and written (RENDER_API 13.1 rule 11; exposure.ts
+  `EMITTER_LIGHTS_STOPS` 2, `emitterLightsWeight`, `withEmitterLights`): an emitter that SAYS it lights the scene
+  (`EmissiveHint.lights`, CoreApi.addEmissiveHint's fifth argument), no sun lighting the view (the sun at the camera and
+  the sunlit share of the frame) and not the scene (rule 4 on its coverage) is metered two stops dimmer; a told region's
+  aim by night two stops higher. By day the weight is 0 exactly; the sheath says nothing and keeps round 5's aim (17.424);
+  the night chase's flame hint covers 28 % of the frame - the scene - and is not dimmed (14.994 unchanged); from the
+  ground at 2.8 km, the flame told, 15.406 -> 13.648 (1.76 stops: the steam's own hint is not the flame's). No feature
+  says it yet: REQUEST vfx-17 WRITTEN (docs/requests/vfx-17.md: the plume's flame `lights: true` and its region, about
+  ten lines in vfx/feature.ts). Unit exposureEmitterLights.test.ts 7 of 7 (round 6's recorded inputs, every recorded input
+  of the earlier rounds to the bit without a told hint, every day input to the bit with one).
 FOUND: docs/requests/core-20.md (vfx round 2, untracked, against tests/browser/render-core/blinkMeter.ts: the blink
 meter's `period`) - not on the lead's list; after items 1-3 if time allows.
+Step 0 (12:16Z) - read the rules, round 6 whole, round 4's item 1, RENDER_API 13, STATUS 1-16.
 
 ## ROUND 6 (builder of round 6, 2026-12-15; the lead's list: the curve's second form for the lead's eyes, the giants' requests core-17, -15, -19, -18, a sheet of the night launch at three exposures, RENDER_API 13's list of the meter's rules)
 
