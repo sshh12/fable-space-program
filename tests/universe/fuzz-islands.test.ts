@@ -574,6 +574,12 @@ function invariants(m: Model): void {
         // STAY TOGETHER (two bounding spheres overlap for many seconds before two hulls touch, and while two craft
         // lie alongside: before builder F5 the pair was passed over at the first look only and held to a U5 pair
         // at the second; seed 931, a capsule that drifted back onto a parked ferry after a burn).
+        // A VESSEL BORN INSIDE THE ISLAND (a division of a member: a stage, an undock, a joint a collision broke) is in
+        // contact with what it was born of, and with what broke it off, from its first tick: they came together by the
+        // island's own motion - no materialisation, no U5 pair - and are held as such for as long as they stay together
+        // (F23, seed 1696: the ascent stage of s5, its joint broken by s7 at 7.3 m/s, born 2.8 m from s5 - "handed over from
+        // the directory" is how `lineage.bornInIsland` enters a birth - was held to a U5 pair at its first look).
+        if (!m.overlaps.has(key) && !m.apart.has(key) && m.rg.born.some((x) => x.islandId === rec.id && (x.vesselId === a.id || x.vesselId === b.id))) m.met.add(key);
         if ((m.apart.has(key) && !m.overlaps.has(key)) || m.met.has(key)) {
           m.met.add(key);
           continue;
@@ -673,6 +679,20 @@ async function sequence(seed: number, rg: HostRig, shared: Pick<Model, 'denials'
         const effects = drain();
         for (const e of effects) appendFileSync(file, `    effect ${text(e).slice(0, 400)}\n`);
         return effects;
+      };
+      // (F23: and every island's events and every birth the host is told of - a vessel born of a division enters its
+      // island "handed over from the directory", `lineage.bornInIsland`, and only these say it was born.)
+      const told = rg.host.listener;
+      rg.host.listener = {
+        ...told,
+        events: (source, events) => {
+          for (const ev of events) appendFileSync(file, `    event ${source.islandId}@${source.tick} ${text(ev).slice(0, 300)}\n`);
+          told.events?.(source, events);
+        },
+        born: (islandId, vesselId, fromVesselId) => {
+          appendFileSync(file, `    born ${vesselId} of ${fromVesselId} in ${islandId}\n`);
+          told.born?.(islandId, vesselId, fromVesselId);
+        },
       };
     }
     if (!trace) return;

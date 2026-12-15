@@ -48,6 +48,8 @@ export interface HostRig extends Rig {
   fates: HostFate[];
   seen: Effect[];
   acks: { accountId: string; islandId: string; seq: number; stampTick: number; appliedTick: number }[];
+  /** The vessels born inside an island (a division of a member: a stage, an undock, a break), as the host told them, in order. */
+  born: { islandId: string; vesselId: string; fromVesselId: string }[];
   /** A real vessel of `owner` on the low orbit, `offset` metres from its reference point with `dv` added, entered as a passive row. */
   ship(id: string, owner: string | null, offset?: Vec3, dv?: Vec3, stagesFired?: number): { rec: VesselRec; vessel: Vessel };
   /**
@@ -123,6 +125,7 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, ask
       gone: (fate) => void out.fates.push(fate),
       effect: (e) => void out.seen.push(e),
       inputApplied: (accountId, islandId, seq, stampTick, appliedTick) => void out.acks.push({ accountId, islandId, seq, stampTick, appliedTick }),
+      born: (islandId, vesselId, fromVesselId) => void out.born.push({ islandId, vesselId, fromVesselId }),
     };
   };
   const out: HostRig = {
@@ -134,6 +137,7 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, ask
     fates: [],
     seen: [],
     acks: [],
+    born: [],
     ship(id, owner, offset = v3.zero(), dv = v3.zero(), stagesFired = CAPSULE) {
       const vessel = orbiter(base.defs, id, stagesFired, base.mu, leo, offset, dv);
       for (const c of vessel.crafts) c.ownerId = owner;
