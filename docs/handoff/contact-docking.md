@@ -8,6 +8,12 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-15 09:52Z, builder 26, RUNNING (section 31; context: about 650k tokens used): **ITEM C COMMITTED: 06b35ea5 (31.2) - the
+  family told at its tick.** Red before on 0b2e11a2's export (5 of 5, each kind 2 or 3 ticks late); the golden flight on 06b35ea5's
+  export 38 of 39 (:524, :525 green; :526 the tile line). RUNNING: the gate on 06b35ea5's export (`b26/gate-06b35ea5.log`). Item 1
+  (0b2e11a2) proven, with tests/universe input-route.test.ts red by the law (request universe-directory-52). `heldSteps` BUILT IN
+  THE TREE (src/sim/island, tests/unit/docking/heldSteps.test.ts 3 of 3): its commit after C's gate. Then B.
+
 - 2026-12-15 09:44Z, builder 26, RUNNING (section 31; context: about 620k tokens used): **ITEM 1 COMMITTED AND PROVEN: 0b2e11a2 -
   THE CLIENT FLIES ITS TWO-PILOT LINES ON 0b2e11a2 (its section in request -23).** Golden flight on its export 38 of 39 (596,915
   steps, d534fd6218d2189d; :526 the tile line). THE GATE 2,692 passed, 4 red: the known three and ONE OF tests/universe BY THE
@@ -5269,7 +5275,7 @@ seat (accepted). NOT MINE TO RESTATE (the universe's path): REQUEST universe-dir
 NOT hold on 0b2e11a2 until that case is restated. (net/protocol11 and client/pending, red on builder 25's commits, are green here:
 restated by their owners.)
 
-### 31.2 Item C: THE FAMILY TOLD AT ITS TICK (built on item 1; its commit follows item 1's proofs)
+### 31.2 Item C: THE FAMILY TOLD AT ITS TICK (06b35ea5)
 
 | what | where |
 |---|---|
@@ -5287,3 +5293,7 @@ g dose (the capsule set down from 3 m, the dose put 0.01 over its limit by value
 dose's threshold that does not destroy the part, `b26/familyProbe.txt` - decided at the first step, ..974). RED ON ITEM 1's CODE
 (the tree before C): all five, each kind told 2 or 3 ticks late (..580, ..028 and ..172, ..000, ..992, ..976) and the replica's
 island not the server's between. GREEN WITH C; restTold, followedEnds, restOutcomes, stateOutcome, lostWord green on the tree.
+RED BEFORE ON 0b2e11a2's EXPORT (`b26/familyTold-before-0b2e11a2.log`: the case from the tree, the export's sources): 5 of 5, as
+above (splashed ..578 told ..580; the canopy ..025/..028 and ..169/..172; the legs ..997/..000 and ..991/..992; the crew
+..974/..976). PROVEN ON 06b35ea5's EXPORT: THE GOLDEN FLIGHT 38 of 39, :524 and :525 green, :526 the tile line
+(`b26/mission-06b35ea5.log`).
