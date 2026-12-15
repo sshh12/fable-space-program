@@ -2,7 +2,23 @@
 
 ## ROUND 6 (builder of round 6, 2026-12-15; the lead's list: the curve's second form for the lead's eyes, the giants' requests core-17, -15, -19, -18, a sheet of the night launch at three exposures, RENDER_API 13's list of the meter's rules)
 
-STATE (the newest line is the truth): step 1 (09:51Z) - ITEM 1 BUILT AS LOOK 7 (ec482f84), NOT FLOWN YET; look 4 stays
+STATE (the newest line is the truth): step 2 (09:59Z) - j1 (item 1's scenes, class gpu) WAITING IN THE GATE'S LINE
+since 09:47Z (the GPU slot shows free; a ticket ahead of it holds the line - not relaunched). FOR THE LEAD'S DECISION:
+(1) PROPOSAL, A RULE OF THE METER (request core-17): a told sunlit surface (`addLitHint`) brings the incident-light bound
+of the sun that lights it, the unoccluded sun, whatever the camera's own light - from inside Saturn's shadow the rings
+alone then stand at sunny 16 of Saturn's sun + 0.1 (EV 8.63) as they do with the camera in the sun, instead of their
+mean's EV 9.54 (built without it: the rules under the sun hold by the light at the camera). (2) REQUEST lead-28: one
+additive contract key, 'rings.opticalDepth', for core-15's second half (the design is in it; nothing of it built: it
+does not compile without the key). ITEM 2 SO FAR: core-17 BUILT (52debe0a: CoreApi.addLitHint, MeterInput.lit,
+withLitHints; RENDER_API 13 "Sunlit transparents"; unit exposureLitHint.test.ts 4/4; the request's section aeeaa36f);
+core-15 waits for lead-28 (c965c2e0); core-19 and core-18 DESIGNED, NOT BUILT (b978c366: their sections). ITEM 4 DONE
+(c3f3338b: RENDER_API 13.1 rules 6, 7, 8 restated, the scale's top at 21 unnumbered). ITEM 3's SCENE WRITTEN
+(4dbeff66: c6-night-stops), to fly after item 1's jobs. A SLIP: at 09:5xZ a `sed` meant to show renderer.ts's import
+line rewrote it (adding `type LitHint`, the edit I then meant to make with the Edit tool): a committed file edited by
+sed, against the lead's rule; the content is what was intended (in 52debe0a). THE UNIT SUITE ON ec482f84's EXPORT was
+queued at 09:47Z and withdrawn by me while it waited (every cpu slot held) so that j1 could take its place in the GPU
+line first; it runs after j1, on the export of the then HEAD (which holds ec482f84 and 52debe0a).
+Step 1 (09:51Z) - ITEM 1 BUILT AS LOOK 7 (ec482f84), NOT FLOWN YET; look 4 stays
 the game's. FOR THE LEAD'S EYES (filled as they are flown; nothing below is a picture yet):
 - the hue and saturation table: out/screens/picture-stability-6/ramps/hue-table.txt (looks 3 | 4 | 7, 14 colours at
   m = 0.5, 0.8, 1, 2, 4, 8, 16; sRGB, OKLab hue, saturation C/L) - MADE (CPU twin of ec482f84); the splashdown's colours
