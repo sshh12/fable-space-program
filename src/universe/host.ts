@@ -4572,7 +4572,10 @@ export class UniverseHost {
         // `host.work.refill`.
         if (now > w.at || ruleOff('host.work.refill')) {
           const given = workPerTick * Math.max(0, now - w.at);
-          w.bucket = Math.min(w.bucket + given, Math.max(given, w.step));
+          // (Kept up to the pass's allowance: an island whose bucket LENDS its step, below, takes a step dearer than a pass
+          // whenever its bucket holds anything and pays it from the refills after - the law is then exactly a window's
+          // allowances and one step. Up to that step's cost while it waited to cover it, as before the loan.)
+          w.bucket = Math.min(w.bucket + given, ruleOff('host.work.lend') ? Math.max(given, w.step) : given);
           w.at = now;
         }
       }

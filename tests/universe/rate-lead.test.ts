@@ -174,7 +174,9 @@ describe('the rate change\'s lead on a shared universe (request universe-directo
     await s.pass();
     expect(s.rates.filter((r) => r.tick === p.tick).map((r) => r.rate), 'the change\'s input carried, queued').toEqual([4]);
     // HER ISLAND FALLS BEHIND BEFORE THE CHANGE (passes that give it 8 units a tick: her ferry's step weighs more than that at
-    // 2x): U18 plans her clock at once at the pace her island holds (behind.ts, `lead` false).
+    // 2x): U18 plans her clock at once at the pace her island holds (behind.ts, `lead` false). (Two such passes: one pass short
+    // for its bucket is LATE, not behind, since F25 - `UniverseHost.run`; the second short pass puts it behind.)
+    await s.pass(8);
     await s.pass(8);
     const c = clockOf(rg);
     expect(c.behind, 'her clock is behind').toBe(true);
