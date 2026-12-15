@@ -6,6 +6,14 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 21 (2026-12-15): THE THREE REDS, FINDING 2 RED-THEN-GREEN ON A COMMIT, F9, EVERY LINE AGAIN, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 15:31Z FOR THE BISECT OF tests/unit/net/wreckStream.test.ts's TWO NEW REDS (the lead's word; the server's builder 21): I DO NOT
+  KNOW THE CAUSE, BUT BOTH ASSERTIONS READ MY HARNESS's COMPARISON - `comparisons(f, ...).different` is `bot.hashes.different`
+  (wreckStream.test.ts:693 "expected 555 to be 0", :805 "expected 1756 to be 0"), and BUILDER 19's 529bd4a1 (RULING 4, THE
+  COMPARISON's LAW: every settled tick compared, the `queued` ones included, a kind explains a NAMED difference, `resting` gone)
+  CHANGED WHAT THAT COUNT COUNTS. Two commits of this package lie between fa570d9e (green) and 5836f1e9 (red): 529bd4a1 - THE
+  FIRST SUSPECT (the flight need not have moved: the count did) - and fca6bf4b (the replica: `queueAhead`, the at-once skip gone).
+  Fly the file on 529bd4a1 and on its parent first. If it is 529bd4a1, what the law names in the wreck (by `byWhat`) is a finding
+  of the law like F2, and the case's bound is the wire's owner's to restate with it - tell me the first tick and what differs.
 - 15:16Z ITEM 3 ON c0ff4a8c's EXPORT, THE FIRST LINES, old | new: THE TICK-BY-TICK SET (`b20/proof.sh c0ff4a8c ticks`; `b17/ticks-
   {stated,compact}-c0ff4a8c.jsonl`; old = builder 18's 9979c243, the old comparison - acf72049's was never flown): STATED 0 of
   419,991 | 0 OF 662,209 settled ticks compared, COMPACT the same, EVERY ONE OF THE 18 FLIGHTS 0 (ascent 33,774-33,803 a flight,
