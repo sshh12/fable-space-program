@@ -20,6 +20,26 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F22 (2026-12-15): PROTOCOL 11's UNIVERSE HALF (REQUEST -49: C THE BOUND IN COST, A `ahead`, B THE RATE CHANGE's LEAD), SEED 1696, REQUEST -45. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **COMMITS SO FAR: C = b0f14cee (the bound in cost, `islandWorkPerTick` 833), A = 1c3705fe (`ahead` owned, its case). B is
+  in the working tree, not committed (with the lead's two contract lines of 2026-12-15 - `time.rateChangeLead` 0.25 -> 0.4 s
+  with its reason, `UNIVERSE_RULE_TIMERS['time.rateChangeLead']` 'upTime' - TAKEN INTO B's COMMIT, not one of their own).
+  C's PROOFS RUNNING (f22/chainC.sh b0f14cee 74ccbd6b, one job at a time): the golden flight, the definitions' hash before |
+  after, tests/universe at-head, the review's p-host before | after, the server's stepBound and net.test.ts, the island
+  gate with shared hosts 1-1,000. A's golden flight: after C's chain.**
+- C's FINDINGS (step-cost.test.ts on the overlay, f22/c2-stepcost.report): ordinary contact by the rules' weights - the
+  dearest step of a collision of two ferries and its wreck 64.8 units (12.9 times within 833), docking 1/2/3/4 ferries
+  43.2/62.5/81.8/101.1 (8.2 times at four), a bump 43.2, a lander to rest 6.4; A WRECK OF TENS (contact-docking's
+  `wreckOfTens`) 277.6 - NEVER BEHIND, BUT 3.0 TIMES, NOT THE FIVE OF -44 ITEM 2 (request lead-26, the lead's decision).
+  THE NUMBER by the rules in force (the pile's own term 0): the review's lattice of 80 craft 796 units a step, holds; 90
+  craft 919, falls behind (10: 93, 30: 286, 50: 480, 70: 726, 100: 1,042) - by cost the reference class holds some 7: they
+  agree only once `workPerPairPass` (on `pieceMeasures`) is stated (lead-26). The review's p-host collision on a shared
+  host, by the case: behind in 0 of 300 passes; with a pair sub-step weighed 1,000 units, 271 (twin `host.work.cost`: 0).
+  RED FROM C UNTIL THEIR OWNERS' LINES: src/core/contracts/net.test.ts:68 (69; lead-26) and tests/unit/server/
+  stepBound.test.ts's lines of the old unit (server-persistence-24); with B also net.test.ts:73 (lead-26) and
+  tests/unit/net/protocol11.test.ts:158 (rateChangeLead 0.25; netcode-client-18).
+- A SLIP (said, not hidden): writing my request to the client I took the number 17, which the lead's request of the same
+  morning already held (committed, 35a95e64): the Write tool overwrote it in the working tree. Restored at once from HEAD
+  (`git restore --source=HEAD` of that one file; nothing of it was staged or committed), my request is netcode-client-18.
 - AT THE START (2026-12-15 05:56Z, HEAD 05906362): src/universe, tests/universe and src/core/contracts clean against HEAD;
   protocol 11's two lines in src/universe (messages.ts `ahead`, clock.ts `pending: null`) are committed in 9979c243 (the
   client's builder 17). Scratch: out/scratch/universe-directory/f22/ (gate.mjs copied from f21/). THE LEAD's LIST, IN ORDER:

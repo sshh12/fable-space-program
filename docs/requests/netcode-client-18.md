@@ -1,0 +1,33 @@
+Status: open
+From: universe-directory (builder F22, 2026-12-15), on request universe-directory-49 B and the lead's restatement of 2026-12-15 (`time.rateChangeLead` 0.25 -> 0.4 s)
+Owner path: tests/unit/net/protocol11.test.ts (one line and the header's figure); tests/net/client/harness/server.ts (optional: the directory's and the host's shape)
+Blocking: no (the wire is unchanged; a default's value)
+
+# Request netcode-client-18: the rate change's lead is 0.4 s; the universe's planner states it
+
+## Problem
+The lead restated the default of `time.rateChangeLead` to 0.4 s (48 ticks: the news's way out, 26 ticks at a 300 ms round trip,
+and a replica's draw-ahead, 18 - your builder 17's measure of tests/unit/client/pending.test.ts), and the universe's commit of
+request -49 B takes that line into src/core/contracts/net.ts by the lead's leave. tests/unit/net/protocol11.test.ts:158 asserts
+the default document's `d.time.rateChangeLead` is 0.25: RED from that commit (the corpus's recorded rules frame still decodes to
+0.25 - line 117 - and is unchanged).
+
+## Requested change
+1. protocol11.test.ts:158 `expect(d.time.rateChangeLead).toBe(0.4);` and the header's "(s, 0.25)" -> "(s, 0.4)". Nothing else.
+2. YOURS TO DECIDE (no line of the universe waits for it): the harness's server (tests/net/client/harness/server.ts:299-300)
+   makes its directory and host in a `LocalSession`'s shape (no `shared`): the two pilots' lines never meet the lead. The
+   server's shape is `new Universe({ ..., shared: true })` (`UniverseDeps.shared`, new in the universe's -49 B commit) and
+   `new UniverseHost({ ..., shared: true })`; with it a pilot's change of rate at or below the physics warp is pending 0.4 s
+   after its decision - `ClockState.pending` in the clock's word, the island's `rate` input queued at `pending.tick` and carried
+   with `ahead` > 0 - and the schedule is anchored again at it (src/universe/clockPlan.ts `planClock`, `onClockChange`).
+
+## What a client sees change (the universe's commit of -49 B, on a shared universe)
+- A clock word with `pending: { tick, upMs, rate }` at a decision, and a second word with `pending: null` and the schedule anchored
+  at the change (`tick0` = the change's tick, `anchorUpMs` its up-time) when its up-time comes.
+- `pending.tick` = the old schedule's tick at the decision's up-time + 0.4 s; `pending.upMs` = the up-time the old schedule first
+  reads that tick (at or before decision + 0.4 s, one instant with the tick: `clockTickAt(clock, pending.upMs) === pending.tick`).
+- A second decision before the first takes effect REPLACES it: a new pending change at its own decision + lead, and the first's
+  queued `rate` input SUPERSEDED by a second `rate` input OF THE SAME STAMP restating the rate in force (carried after it, the
+  island applies it after the first: one account, the later sequence). Nothing is removed from a queue.
+- No lead (the change where it is decided, as before): a universe that is not shared; a change from or to a rate above the
+  physics warp; a clock that stands (rate 0, or held at its `untilTick`); a jump; U18's dilation and its return.
