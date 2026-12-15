@@ -257,7 +257,7 @@ interface FlightUiLabApi {
   /** A HUD notification, as a refusal or a milestone gives one. */
   notify(message: string, tone?: 'caution' | 'info'): void;
   /** Where the HUD's warm-up stands (`HudImpl.warm`). */
-  hudWarm(): { state: string; roots: number; shownAt: number | null; removedAt: number | null; outside: number };
+  hudWarm(): { state: string; roots: number; shownAt: number | null; removedAt: number | null; outside: number; outsideWhat: readonly string[] };
   /** The HUD's free area of the picture (`HudImpl.freeArea`; what the chase rig fits its subject in). */
   freeArea(): { width: number; height: number; x0: number; y0: number; x1: number; y1: number } | null;
   /** Frames presented since boot. */

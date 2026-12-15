@@ -183,7 +183,7 @@ export interface HudImpl extends Hud {
   /** Current notifications (oldest first). */
   notifications(): string[];
   /** The later looks rastered ahead at `mount` (request flight-ui-12): where that stands, for a test hook. */
-  readonly warm: Readonly<WarmState & { outside: number }>;
+  readonly warm: Readonly<WarmState & { outside: number; outsideWhat: readonly string[] }>;
   /**
    * THE FREE AREA OF THE PICTURE (flight-view round 2; what the chase camera fits its subject in): the rectangle the
    * HUD leaves free - below its top plates (the altimeter plate, the top-right pills), above its bottom housing (the
@@ -1535,21 +1535,27 @@ export function createHud(opts: HudOptions): HudImpl {
       for (const c of copies) for (const e of Array.from(c.querySelectorAll<HTMLElement>(WARM_TOUCHED))) e.style.color = n % 2 === 1 ? 'rgb(250, 250, 250)' : 'rgb(240, 240, 240)';
     };
     endWarm = showWarmRoots(container, copies, warm, touch);
-    // What of a copy lies outside its frame, or outside the stage stack's clip, is not rastered: counted for the
-    // test hook (`warm.outside`; hudWarm.spec holds it at 0). One layout of the copies, at the mount.
+    // A box of a copy with no part inside its frame, or inside the stage stack's clip, is not rastered at all: counted
+    // and named for the test hook (`warm.outside`, `warm.outsideWhat`; hudWarm.spec holds it at 0). One layout of
+    // the copies, at the mount.
     warmOutside = 0;
-    for (const c of copies) {
+    warmOutsideWhat = [];
+    copies.forEach((c, i) => {
       const F = c.getBoundingClientRect();
       const clip = c.querySelector('.stages')?.getBoundingClientRect() ?? null;
       for (const e of Array.from(c.querySelectorAll(WARM_TOUCHED))) {
         const r = e.getBoundingClientRect();
         if (!(r.width > 0 && r.height > 0)) continue;
-        const inside = (b: DOMRect): boolean => r.left >= b.left - 0.5 && r.top >= b.top - 0.5 && r.right <= b.right + 0.5 && r.bottom <= b.bottom + 0.5;
-        if (!inside(F) || (clip && e.closest('.stages') && !inside(clip))) warmOutside++;
+        const meets = (b: DOMRect): boolean => r.right > b.left + 0.5 && r.left < b.right - 0.5 && r.bottom > b.top + 0.5 && r.top < b.bottom - 0.5;
+        if (!meets(F) || (clip && e.closest('.stages') && !meets(clip))) {
+          warmOutside++;
+          if (warmOutsideWhat.length < 8) warmOutsideWhat.push(`copy ${i} (${WARM_VARIANTS[i]!.kind} ${WARM_VARIANTS[i]!.cls.join(' ')}): .${Array.from(e.classList).join('.')} at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)} in ${Math.round(F.width)}x${Math.round(F.height)}`);
+        }
       }
-    }
+    });
   };
   let warmOutside = 0;
+  let warmOutsideWhat: string[] = [];
 
   // ------------------------------------------------------------------------- the free area of the picture
   // (`HudImpl.freeArea`.) The boxes that bound it are sized by the window alone (every size derives from --u), so it
@@ -1588,7 +1594,7 @@ export function createHud(opts: HudOptions): HudImpl {
   const hud: HudImpl = {
     root,
     get warm() {
-      return { ...warm, outside: warmOutside };
+      return { ...warm, outside: warmOutside, outsideWhat: warmOutsideWhat.slice() };
     },
     freeArea,
     get visible() {

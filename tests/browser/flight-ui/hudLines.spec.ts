@@ -104,6 +104,10 @@ test('item 1: the free area the HUD states, at 1280 x 720, 2560 x 1440 and a UI 
       });
       const key = `${w}x${h}@${scale}`;
       out[key] = m.a;
+      // (Item 3's warm copies at this size: what of them has no part in their frame.)
+      await page.waitForFunction(() => window.__flightUi!.hudWarm().state === 'done', undefined, { timeout: 60_000 });
+      const warm = await page.evaluate(() => window.__flightUi!.hudWarm());
+      console.log(`[hud-lines] warm copies at ${key}: ${warm.outside} box(es) with no part in the frame${warm.outsideWhat.length ? `: ${warm.outsideWhat.join(' | ')}` : ''}`);
       await saveScreenshot(page, SHOTS, `free-area-${w}x${h}-scale${scale}`);
       expect(m.a, key).not.toBeNull();
       const a = m.a!;

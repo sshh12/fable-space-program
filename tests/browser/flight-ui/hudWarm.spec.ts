@@ -49,7 +49,7 @@ const HALF_FRAME_MS = 8.3;
 
 interface Arm {
   warm: boolean;
-  hook: { state: string; roots: number; shownAt: number | null; removedAt: number | null; outside: number };
+  hook: { state: string; roots: number; shownAt: number | null; removedAt: number | null; outside: number; outsideWhat: readonly string[] };
   before: Compile[];
   after: Compile[];
   rasterWaitsAfter: number[];
@@ -147,7 +147,7 @@ test("the HUD's later looks are rastered at its mount: no raster flush waits lon
   fs.writeFileSync(path.join(OUT, `hud-warm-arms-${test.info().repeatEachIndex}.json`), JSON.stringify({ off, on }, null, 2));
   expect(on.hook.state, 'the warm-up ran').toBe('done');
   expect(on.hook.roots).toBeGreaterThan(0);
-  expect(on.hook.outside, "boxes of the warm copies outside their frame (not rastered)").toBe(0);
+  expect(on.hook.outside, `boxes of the warm copies with no part in their frame (not rastered): ${on.hook.outsideWhat.join(' | ')}`).toBe(0);
   expect(off.hook.state).toBe('off');
   expect(on.rasterWaitsAfter[0] ?? 0, `the longest raster flush after the mark, with the warm-up (compiles after it: ${on.after.map((c) => `${c.atMs} ms ${c.ms} ms ${c.label}`).join(' | ')})`).toBeLessThanOrEqual(HALF_FRAME_MS);
 });
