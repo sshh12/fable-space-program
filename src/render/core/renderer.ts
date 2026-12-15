@@ -150,6 +150,19 @@ function shadowsWithSwitches(wgsl: string, reportError: (m: string) => void): st
 }
 
 /**
+ * The measurement stage `meterLightsAssumed` (round picture-stability 7, item 3): the frame's hints with the brightest
+ * exterior one taken for an emitter that lights the scene (rule 11, `EmissiveHint.lights`) - on the night lift-off's pages
+ * the plume's flame, as request vfx-17 asks the effects to say; the steam's glow, what the flame lights, is not.
+ */
+function assumeLights(hints: readonly EmissiveHint[]): EmissiveHint[] {
+  let top = -1;
+  hints.forEach((h, i) => {
+    if (!h.inside && (top < 0 || h.luminance > hints[top]!.luminance)) top = i;
+  });
+  return hints.map((h, i) => (i === top ? { ...h, lights: true } : h));
+}
+
+/**
  * The standard BRDF without its specular terms (the sun's and the lights' lobe and the probe's reflection), for the
  * picture-stability experiments (which stage makes a single-frame glint). Only a page that asks for it
  * (`coredebug=1&corespec=0`) compiles this text.
@@ -212,6 +225,16 @@ export interface CoreStages {
    * INTERIOR_TENTH_*). On in the game; off for the A/B on one page (the cabin metered as before the rule).
    */
   meterCabinTenth: boolean;
+  /**
+   * Rule 11: an emitter that lights the scene (EmissiveHint.lights) may clip by two stops by night (round picture-stability
+   * 7; post/exposure.ts EMITTER_LIGHTS_STOPS). On in the game; off for the A/B on one page (the meter as before the rule).
+   */
+  meterEmitterLights: boolean;
+  /**
+   * For measurement pages only (round picture-stability 7, item 3's before | after): every exterior emitter hint is taken
+   * for one that lights the scene, as the effects will say of the plume once request vfx-17 is built. Off in the game.
+   */
+  meterLightsAssumed: boolean;
 }
 
 export interface HdrPixels {
@@ -529,9 +552,13 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   const contactShader: ContactShader = opts.contactShader ?? (contactAsked === 'first' ? 'first' : 'near');
   const lookAsked = pageQuery.get('corelook') ?? VITE_ENV?.VITE_CORE_LOOK;
   // (Look 3, the game's until round picture-stability 4, only on a page with the measurement handle: the BEFORE of a pair;
-  // look 7, the shoulder's second form of round picture-stability 6, likewise: for the lead's eyes.)
+  // look 7, the shoulder's second form of round picture-stability 6, likewise: for the lead's eyes; and the members 10a to
+  // 10d of round 7's family, `corelook=10a` to `10d` or 10 to 13.)
   const measuring = pageQuery.get('coredebug') === '1';
-  const look: Look = opts.look ?? (lookAsked === '1' ? 1 : lookAsked === '2' ? 2 : measuring && lookAsked === '3' ? 3 : measuring && lookAsked === '7' ? 7 : measuring && lookAsked === '8' ? 8 : measuring && lookAsked === '9' ? 9 : DEFAULT_LOOK);
+  const familyAsked = ({ '10a': 10, '10': 10, '10b': 11, '11': 11, '10c': 12, '12': 12, '10d': 13, '13': 13 } as const)[lookAsked ?? ''];
+  const look: Look =
+    opts.look ??
+    (lookAsked === '1' ? 1 : lookAsked === '2' ? 2 : measuring && lookAsked === '3' ? 3 : measuring && lookAsked === '7' ? 7 : measuring && lookAsked === '8' ? 8 : measuring && lookAsked === '9' ? 9 : measuring && familyAsked !== undefined ? familyAsked : DEFAULT_LOOK);
   // The meter's incident-light bound, on by default (post/exposure.ts, INCIDENT_BOUND_DEFAULT): never darker than the
   // incident-light exposure. `coreincident=0` / VITE_CORE_INCIDENT=0 turn it off.
   let incidentBound = incidentBoundAsked(opts.incidentBound, pageQuery.get('coreincident') ?? VITE_ENV?.VITE_CORE_INCIDENT);
@@ -688,8 +715,11 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     setCloudShadowParams(p) {
       cloudShadow = { ...cloudShadow, ...p };
     },
-    addEmissiveHint(luminance, coverage, inside = false, region) {
-      if (Number.isFinite(luminance) && Number.isFinite(coverage) && luminance > 0 && coverage > 0) emissiveHints.push({ luminance, coverage, ...(inside ? { inside } : {}), ...(region && !inside ? { region } : {}) });
+    addEmissiveHint(luminance, coverage, inside = false, region, lights = false) {
+      if (Number.isFinite(luminance) && Number.isFinite(coverage) && luminance > 0 && coverage > 0) {
+        // (Rule 11: an exterior hint may say that its emitter lights the scene.)
+        emissiveHints.push({ luminance, coverage, ...(inside ? { inside } : {}), ...(region && !inside ? { region } : {}), ...(lights && !inside ? { lights: true } : {}) });
+      }
     },
     addLitHint(luminance, coverage) {
       if (Number.isFinite(luminance) && Number.isFinite(coverage) && luminance > 0 && coverage > 0) litHints.push({ luminance, coverage });
@@ -899,7 +929,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   let disposed = false;
   let historyReset = true;
   // Stages a measurement page has switched off (CoreDebugHandle.setStages); all on in the game.
-  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true, bloomClip: true, meterSunFromPicture: true, meterDisc: true, meterHistogram: true, meterDrawn: true, meterReadback: true, meterEmitterAim: true, meterCabinTenth: true };
+  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true, bloomClip: true, meterSunFromPicture: true, meterDisc: true, meterHistogram: true, meterDrawn: true, meterReadback: true, meterEmitterAim: true, meterCabinTenth: true, meterEmitterLights: true, meterLightsAssumed: false };
   let jitterEnabled = true;
   /** The gain on what an interior view shows beyond its cabin (1 = none), following its target as the exposure does. */
   let farGain = 1;
@@ -1175,6 +1205,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       ...(stages.meterEmitterAim ? { emitterAim: true } : {}),
       // (Rule 9, the cabin's brightest tenth: round picture-stability 5.)
       ...(stages.meterCabinTenth ? { cabinTenth: true } : {}),
+      // (Rule 11, an emitter that lights the scene may clip by two stops by night: round picture-stability 7.)
+      ...(stages.meterEmitterLights ? { emitterLights: true } : {}),
       ...(sunInFrame !== undefined ? { sunInFrame } : {}),
       ...(sunElevationSin !== undefined ? { sunElevationSin } : {}),
       // Where the direct sun is nearly gone the sky is what lights the frame (request atmosphere-clouds-11).
@@ -1183,8 +1215,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       kind: camera.kind,
       exposureCompensation: camera.exposureCompensation,
       minEv100: camera.minEv100,
-      // What the features reported in the previous frame's prepare (this frame's hooks have not run yet).
-      emissive: emissiveHints,
+      // What the features reported in the previous frame's prepare (this frame's hooks have not run yet). (The measurement
+      // stage `meterLightsAssumed`, round picture-stability 7: the brightest exterior hint is taken for one that lights
+      // the scene - the plume's flame on the night lift-off's pages, as request vfx-17 asks the effects to say.)
+      emissive: stages.meterLightsAssumed ? assumeLights(emissiveHints) : emissiveHints,
       ...(litHints.length > 0 ? { lit: litHints } : {}),
     }, Math.min(realDt, 0.1));
     emissiveHints = [];
@@ -1875,6 +1909,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
         if (s.meterDrawn !== undefined) stages.meterDrawn = s.meterDrawn;
         if (s.meterEmitterAim !== undefined) stages.meterEmitterAim = s.meterEmitterAim;
         if (s.meterCabinTenth !== undefined) stages.meterCabinTenth = s.meterCabinTenth;
+        if (s.meterEmitterLights !== undefined) stages.meterEmitterLights = s.meterEmitterLights;
+        if (s.meterLightsAssumed !== undefined) stages.meterLightsAssumed = s.meterLightsAssumed;
         if (s.meterReadback !== undefined) {
           stages.meterReadback = s.meterReadback;
           meter.setReadback({ on: s.meterReadback });

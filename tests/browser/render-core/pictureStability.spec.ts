@@ -802,8 +802,8 @@ test('f-sunrise-moon: an orbital sunrise over the Moon, from before the limb to 
 // (An entry `<look>+aim` captures that look with rule 7's aim by night on - item 3, the core's stage meterEmitterAim; an
 // entry without it, with the aim off. Round 5: the aim is on in the game, so `4+aim` is the game's and `4` the A/B's arm.)
 // (Round 6: looks 7, 8 and 9 - the shoulder's second form, the per-channel shoulder with the hue put back at hueKeep 1
-// and 0.5 - on the measurement handle.)
-const PAIR_LOOKS = (process.env['CURVE_LOOKS'] ?? '3,4').split(',').map((s) => s.trim()).filter((s) => /^[1-46-9](\+aim)?$/.test(s));
+// and 0.5 - on the measurement handle. Round 7: looks 10 to 13, the family's members 10a to 10d.)
+const PAIR_LOOKS = (process.env['CURVE_LOOKS'] ?? '3,4').split(',').map((s) => s.trim()).filter((s) => /^([1-46-9]|1[0-3])(\+aim)?$/.test(s));
 async function setLook(page: Page, look: number): Promise<void> {
   await page.evaluate((l) => (globalThis as unknown as { __core: { setLook(l: number): void } }).__core.setLook(l), look);
 }
@@ -817,7 +817,7 @@ async function lookPairs(page: Page, tag: string): Promise<void> {
   // (The simulation stands still through all the looks: the same frame of the flight for each.)
   await page.evaluate(() => window.__test!.setPaused(true));
   for (const entry of PAIR_LOOKS) {
-    const look = Number(entry[0]);
+    const look = Number(entry.split('+')[0]);
     const aim = entry.endsWith('+aim');
     await setLook(page, look);
     await page.evaluate((v) => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages({ meterEmitterAim: v }), aim);
@@ -862,7 +862,10 @@ test('c4-entry: the night entry (qa-entry) and the sunlit one (qa-entry-day) at 
   // (STABILITY_ENTRY_DISTS, round 6: the chase distances to hold, e.g. "16"; default each flight's own.)
   const only = (process.env['STABILITY_ENTRY_DISTS'] ?? '').split(',').map(Number).filter((d) => d > 0);
   const pick = (ds: readonly number[]): readonly number[] => (only.length > 0 ? ds.filter((d) => only.includes(d)) : ds);
-  for (const [scenario, tag, dists] of [['qa-entry', 'c4-entry-night', pick([16, 60])], ['qa-entry-day', 'c4-entry-day', pick([16, 60, 120])]] as const) {
+  // (STABILITY_ENTRY_KINDS, round 7: "day" or "night" for that entry alone; default both.)
+  const kinds = (process.env['STABILITY_ENTRY_KINDS'] ?? 'night,day').split(',').map((s) => s.trim());
+  const entries = ([['qa-entry', 'c4-entry-night', pick([16, 60])], ['qa-entry-day', 'c4-entry-day', pick([16, 60, 120])]] as const).filter(([, tag]) => kinds.some((k) => tag.endsWith(`-${k}`)));
+  for (const [scenario, tag, dists] of entries) {
     await openPage(page, url(`scenario=${scenario}&pilot=1&view=chase&chasemax=3000`), { timeoutMs: 300_000 });
     await assertDiscreteGpu(page);
     await revealed(page);
@@ -889,6 +892,11 @@ test('c4-plume: the lift-off by day (lunar-direct, 5 s after the clamps) and by 
   await page.waitForFunction(() => (window as unknown as { __app: AppHooks }).__app.pictureStop() !== null, undefined, { timeout: 4 * 60_000, polling: 500 });
   await frames(page, 30);
   await lookPairs(page, 'c4-plume-day-chase');
+  // (STABILITY_PLUME_DAY_CHASE_ONLY=1, round 7: the day chase pair alone.)
+  if (process.env['STABILITY_PLUME_DAY_CHASE_ONLY'] === '1') {
+    await expectNoErrors(page, pageLog);
+    return;
+  }
   await page.evaluate((pad) => window.__test!.setCinema!({ anchor: { bodyId: 'earth', latDeg: pad.latDeg + 0.018, lonDeg: pad.lonDeg + 0.019, height: 20 }, fov: 16 }), PAD);
   await frames(page, 60);
   await lookPairs(page, 'c4-plume-day-ground');

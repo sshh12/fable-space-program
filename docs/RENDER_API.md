@@ -1507,13 +1507,36 @@ is untouched):
    the camera in the sun. Not at twilight where the sky counts, not where one emitter fills the frame (rule 4), never in
    a cabin; it only ever brightens; without a told surface nothing changes (every recorded input to the bit).
    `ExposureInfo.incident` / `incidentEv` include it. Unit tests `tests/unit/render-core/exposureLitHint.test.ts`.
+11. *An emitter that lights a scene may clip by two stops* (lead decision of 2026-12-15 on round picture-stability 6's sheet
+   of the night lift-off, j3-night/sheet-night-stops.png; round picture-stability 7, item 3; `EMITTER_LIGHTS_STOPS`,
+   `emitterLightsWeight`, `withEmitterLights`; `EmissiveHint.lights`, `MeterInput.emitterLights`). From the ground at
+   2.8 km the night lift-off as metered was a spark in black; two stops more open the stack, the towers and the steam read
+   in the flame's light and the steam keeps its billows (at four the steam's core is gone). So: where an emitter SAYS IT
+   LIGHTS THE SCENE (`coreOf(ctx).addEmissiveHint(luminance, coverage, false, region, true)`: its feature puts its light
+   on what stands about it - a plume's flame on the steam, the stack, the ground), NO SUN LIGHTS THE VIEW (1 - the sun's
+   weight at the camera, `SUNLIT_VISIBILITY_MIN` to `_FULL`, times 1 - the evidence of sunlit surfaces in the frame,
+   `SUNLIT_EVIDENCE_FROM` to `_FULL` of the lighting's `sunLitFraction`: a sunlit body or hull in view is a lit thing it
+   does not light) and IT IS NOT THE SCENE (1 - rule 4's weight on its own coverage, 10 to 20 % of the frame), its hint
+   is metered as if 2^(2 x the weight) times dimmer - in the histogram, the prior's emitter term and rule 3 alike - so
+   where the hint holds the frame's exposure it holds it two stops more openly and the flame goes to white through the
+   shoulder; where it does not hold it, the frame is metered by what it lights as before. Where such an emitter tells
+   its region, rule 7's aim by night aims its hottest part the same two stops higher (16 pre-exposed at full weight).
+   NOT: by day (the weight is 0 exactly: no day scene moves, every recorded day input to the bit); an emitter that does
+   not say it - the entry's sheath, the subject, which lights nothing, keeps round 5's aim (17.42 at 16 m); an emitter
+   that fills the frame (the night chase's flame, whose hint covers 28 % of the frame, is the scene: rule 4); an interior
+   view (its hints are the panes'). On round 6's recorded input of the night lift-off from the ground at 2.8 km, the
+   flame told: EV 15.41 -> 13.65. The renderer asks for the rule by its stage `meterEmitterLights` (on in the game); a
+   measurement page may take the frame's brightest exterior hint for one that lights (`meterLightsAssumed`, off). Today
+   no feature says it (request vfx-17 asks the plume's flame to): until then the rule moves nothing. Unit tests
+   `tests/unit/render-core/exposureEmitterLights.test.ts`.
 
 *The top of the scale* (not a numbered rule; `METER2_EV_MAX`, `EV_MAX`): EV100 21 with look 2's meter (every look but
 1; round picture-stability 2, lead decision of 2026-12-08), 16.5 with look 1. It is what the brightest emitter of the
 game needs with a stop of margin: the entry's sheath at its stated flux asks for 19.96 at 16 m (19.63 at the lunar
 return's peak); until then the top was 18 and the night entry's sheath sat there, a white ball at 16 m. Nothing by day
-reaches it. The list's rules 1 to 9 are said in full in the text of `post/exposure.ts` (rule 5 at
-`adaptEv100StoppingDownSlowly`, rule 9 at `INTERIOR_TENTH_*`); round picture-stability 6 brought this list up to them.
+reaches it. The list's rules 1 to 11 are said in full in the text of `post/exposure.ts` (rule 5 at
+`adaptEv100StoppingDownSlowly`, rule 9 at `INTERIOR_TENTH_*`, rule 11 at `EMITTER_LIGHTS_STOPS`); round picture-stability 6
+brought this list up to them.
 
 Measured (the A/B of 2026-11-17 for the two looks and of 2026-12-01 for the sky rule within its bounds,
 `tests/browser/integration/curve-ab.spec.ts`; sheets under `out/screens/core-support/curve-ab/`, the sky

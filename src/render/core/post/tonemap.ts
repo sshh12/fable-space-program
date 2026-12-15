@@ -49,9 +49,11 @@ const luma = (c: Rgb): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
  * exposure.ts; 3 = look 2 at and under sunlit white and a long shoulder above it (LONG_SHOULDER); 4 = look 3 under
  * a knee at 0.7 pre-exposed and above it the hue-true shoulder (HUE_SHOULDER; round picture-stability 4, item 1); 7 = the
  * shoulder's second form (SECOND_FORM; round picture-stability 6, item 1: on a measurement page only, for the lead's
- * eyes). (5 and 6 were round 4's rejected candidates and are not reused.)
+ * eyes); 8 and 9 = the per-channel shoulder with the hue put back (HUE_KEEP; round 6, likewise); 10 to 13 = the members
+ * 10a to 10d of round picture-stability 7's family (SaturationFamily: the brightest channel's shoulder and a schedule by
+ * which saturation is given up; likewise). (5 and 6 were round 4's rejected candidates and are not reused.)
  */
-export type Look = 1 | 2 | 3 | 4 | 7 | 8 | 9;
+export type Look = 1 | 2 | 3 | 4 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
 /** The look of the hue-true shoulder (HUE_SHOULDER). */
 export type HueShoulderLook = 4;
 export const isHueShoulderLook = (look: Look): look is HueShoulderLook => look === 4;
@@ -61,6 +63,11 @@ export const isSecondFormLook = (look: Look): look is SecondFormLook => look ===
 /** The looks of the per-channel shoulder with the hue put back (HUE_KEEP; 9 is 8 at hueKeep 0.5, the sheets' variant). */
 export type HueKeepLook = 8 | 9;
 export const isHueKeepLook = (look: Look): look is HueKeepLook => look === 8 || look === 9;
+/** The looks of round picture-stability 7's family (SaturationFamily): 10 is the member '10a', 11 '10b', 12 '10c', 13 '10d'. */
+export type FamilyLook = 10 | 11 | 12 | 13;
+export const isFamilyLook = (look: Look): look is FamilyLook => look === 10 || look === 11 || look === 12 || look === 13;
+/** The members' names as the lead gave them, by look. */
+export const FAMILY_NAMES: Readonly<Record<FamilyLook, string>> = { 10: '10a', 11: '10b', 12: '10c', 13: '10d' };
 /**
  * The game's look: LOOK 4, since the lead's acceptance of 2026-12-15 (round picture-stability 4; the sheets of the 33
  * checkpoints under out/screens/picture-stability-4/curve-sheets/): look 3 to the bit while the brightest inset channel
@@ -287,12 +294,166 @@ export const HUE_KEEP: Readonly<HueKeep> = { knee: 0.7, power: 0.4, hueKeep: 1, 
 export const HUE_KEEP_HALF: Readonly<HueKeep> = { ...HUE_KEEP, hueKeep: 0.5 };
 const hueKeepOf = (look: HueKeepLook): Readonly<HueKeep> => (look === 8 ? HUE_KEEP : HUE_KEEP_HALF);
 
+/**
+ * THE FAMILY OF ROUND picture-stability 7 (the lead's design after looks 4, 7, 8 and 9; looks 10 to 13, the members 10a to
+ * 10d, on a measurement page only). What the four showed together: the brightness is right taken from the BRIGHTEST
+ * CHANNEL's shoulder (looks 4 and 7: no wash, no clip); the hue's path must be the eye's (OKLab: looks 7 and 8); and what was
+ * still unfound is the SCHEDULE by which saturation is given up - slower than look 4's at the start (a pure red gives up 27 %
+ * of its saturation at 1 x sunlit white, 60 % at 2 x, 75 % at 4 x), faster than look 7's (2 % at 1.3 x, 10 % at 2 x: too
+ * little, too late for a colour at the gamut's edge to gain any brightness). One form, the schedule its parameter:
+ *   - AT AND UNDER THE KNEE (no inset channel over `knee`): look 3 to the bit (the same statements of the shader, nothing else).
+ *   - THE BRIGHTNESS: the knee's colour K (the colour scaled until its brightest inset channel stands at the knee, through
+ *     look 3 there; display-linear) scaled, ALL THREE CHANNELS BY ONE FACTOR, so that its brightest display channel follows
+ *     a shoulder from its value at the knee, with its slope there, toward 1 at infinity: 1 - r (1 + (m - knee) slope /
+ *     (power r))^-power, r = 1 - kMax. The slope is look 3's below the knee (a central difference of the knee's colour over
+ *     FAMILY_SLOPE_STEP of the knee): the brightest channel is C1 at the knee for every colour. For a grey this is the
+ *     member's grey, `familyGrey` (10a's and 10b's are look 4's).
+ *   - THE SATURATION: the colour moved toward the achromatic axis ALONG CONSTANT OKLab HUE - its saturation, OKLab chroma over
+ *     lightness (which a scale of all three channels leaves alone), is the knee's times 1 - w, its brightest display channel
+ *     held at the shoulder's value: a colour at the gamut's edge brightens exactly as it gives up saturation. w is the share
+ *     of the knee's saturation given up, a function of the stops the brightest inset channel stands over the knee through
+ *     the member's points (`given`): 0 at the knee with no slope (C1), 1 at the last point and beyond, a monotone cubic
+ *     between (Fritsch-Carlson's slopes, none at either end; `familyKnots`): every point is met.
+ *   - THE HUE: the knee colour's OKLab hue, turned 1 - hueKeep of the way toward the hue the per-channel shoulder gives (each
+ *     inset channel through the member's grey shoulder, then AgX's look and outset: look 8's per-channel result), the
+ *     shorter way round. Where the turned hue leaves the display's gamut at that saturation, saturation alone is taken
+ *     (`fitSteps` halvings; with hueKeep 1 the hue is the knee colour's and the mix stays in the gamut).
+ * The meter's rules do not follow the look; the white card of the incident bound stands where it stands (0.93 pre-exposed).
+ */
+export interface SaturationFamily {
+  /** The knee on the largest inset channel, pre-exposed. */
+  knee: number;
+  /** The shoulder's tail power: 1 - the brightest display channel halves every 1 / power stops far over the knee. */
+  power: number;
+  /**
+   * The saturation given up, the member's points: [m, w], m pre-exposed on the brightest inset channel (times sunlit white),
+   * w the share of the knee colour's saturation given up there; both increasing, every m over the knee, the last w 1.
+   */
+  given: readonly (readonly [number, number])[];
+  /** The share of the knee colour's hue kept (1: wholly; 0: the per-channel shoulder's own hue). */
+  hueKeep: number;
+  /** Halvings of the saturation where a turned hue leaves the gamut. */
+  fitSteps: number;
+}
+/** 10a: look 4's knee and shoulder; 6 % of the saturation given up at 1 x white, 25 % at 2 x, 55 % at 4 x, 85 % at 8 x, all at 16 x. */
+export const FAMILY_10A: Readonly<SaturationFamily> = { knee: 0.7, power: 0.4, given: [[1, 0.06], [2, 0.25], [4, 0.55], [8, 0.85], [16, 1]], hueKeep: 1, fitSteps: 12 };
+/** 10b: 10a with six tenths of the hue kept. */
+export const FAMILY_10B: Readonly<SaturationFamily> = { ...FAMILY_10A, hueKeep: 0.6 };
+/**
+ * 10c: the knee at 0.8 (look 2's own shoulder begins at 0.76: the knee's slope is look 2's there, 0.87 of its line's) and a
+ * shorter shoulder, power 1 (1 - the grey halves every stop far over the knee): the asymptote all but reached at 8 x - a grey
+ * at 1, 2, 4, 8, 16 x at 241.5, 251.0, 253.3, 254.2, 254.6 of 255 (within a level of white from 8 x), 9.5 levels in the stop
+ * just over white (look 4: 232.7, 241.6, 245.7, 248.2, 250.0; 8.9 levels); 4 % given up at 1 x, 22 % at 2 x, 60 % at 4 x, all
+ * at 8 x. (The white card of the incident bound, a grey at 0.93, shows at 238.9: look 4 230.9, look 3 240.9.)
+ */
+export const FAMILY_10C: Readonly<SaturationFamily> = { knee: 0.8, power: 1, given: [[1, 0.04], [2, 0.22], [4, 0.6], [8, 1]], hueKeep: 1, fitSteps: 12 };
+/** 10d: 10c with six tenths of the hue kept. */
+export const FAMILY_10D: Readonly<SaturationFamily> = { ...FAMILY_10C, hueKeep: 0.6 };
+export const familyOf = (look: FamilyLook): Readonly<SaturationFamily> => (look === 10 ? FAMILY_10A : look === 11 ? FAMILY_10B : look === 12 ? FAMILY_10C : FAMILY_10D);
+/** The central difference that gives the knee colour's slope: the colour at the knee times 1 -/+ this. */
+export const FAMILY_SLOPE_STEP = 1 / 128;
+/** The slope of look 2's grey (`cameraGrey`) at `x`: the line's gain, then the shoulder's. */
+const cameraSlope = (x: number): number =>
+  x <= CAMERA_SHOULDER_X ? CAMERA_GAIN : CAMERA_GAIN * (1 - Math.min((x - CAMERA_SHOULDER_X) / (CAMERA_WHITE - CAMERA_SHOULDER_X), 1)) ** (CAMERA_SHOULDER_POWER - 1);
+/** A member's grey (in look 2's grey terms, before AgX's look and outset): look 2 up to the knee, the shoulder over it, C1 at the knee. */
+export const familyGrey = (x: number, s: Readonly<SaturationFamily>): number => {
+  if (x <= s.knee) return cameraGrey(x);
+  const r = 1 - cameraGrey(s.knee);
+  return 1 - r * (1 + ((x - s.knee) * cameraSlope(s.knee)) / (s.power * r)) ** -s.power;
+};
+/** The schedule's knots: u the stops over the knee, w the saturation given up, d the slopes (per stop). */
+export interface FamilyKnots {
+  u: readonly number[];
+  w: readonly number[];
+  d: readonly number[];
+}
+/** The knots of a member's schedule: (0, 0) at the knee, then its points; Fritsch-Carlson's slopes, none at either end. */
+export function familyKnots(s: Readonly<SaturationFamily>): FamilyKnots {
+  const u = [0, ...s.given.map(([m]) => Math.log2(m / s.knee))];
+  const w = [0, ...s.given.map(([, v]) => v)];
+  const h = u.slice(1).map((x, i) => x - u[i]!);
+  const delta = h.map((hk, i) => (w[i + 1]! - w[i]!) / hk);
+  const d = u.map(() => 0);
+  for (let k = 1; k < u.length - 1; k++) {
+    if (!(delta[k - 1]! * delta[k]! > 0)) continue;
+    const w1 = 2 * h[k]! + h[k - 1]!;
+    const w2 = h[k]! + 2 * h[k - 1]!;
+    d[k] = (w1 + w2) / (w1 / delta[k - 1]! + w2 / delta[k]!);
+  }
+  return { u, w, d };
+}
+/** The cubic Hermite between two knots. */
+const hermite = (x: number, u0: number, h: number, w0: number, w1: number, d0: number, d1: number): number => {
+  const t = (x - u0) / h;
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * w0 + (t3 - 2 * t2 + t) * h * d0 + (3 * t2 - 2 * t3) * w1 + (t3 - t2) * h * d1;
+};
+/** The share of the knee colour's saturation a member gives up at `m` pre-exposed on the brightest inset channel. */
+export function familyWeight(m: number, s: Readonly<SaturationFamily>): number {
+  const { u, w, d } = familyKnots(s);
+  const x = Math.log2(m / s.knee);
+  if (!(x > 0)) return 0;
+  for (let k = 0; k < u.length - 1; k++) if (x < u[k + 1]!) return hermite(x, u[k]!, u[k + 1]! - u[k]!, w[k]!, w[k + 1]!, d[k]!, d[k + 1]!);
+  return 1;
+}
+
 /** AgX with the pass's look: pre-exposed scene-linear sRGB -> display-linear sRGB (before the OETF). */
 export function agxDisplayLinear(c: Rgb, look: Look = DEFAULT_LOOK): [number, number, number] {
   if (isHueShoulderLook(look)) return agxHueShoulder(c, HUE_SHOULDER);
   if (isSecondFormLook(look)) return agxSecondForm(c, SECOND_FORM);
   if (isHueKeepLook(look)) return agxHueKeep(c, hueKeepOf(look));
+  if (isFamilyLook(look)) return agxFamily(c, familyOf(look));
   return agxLook(c, look);
+}
+
+/** Round 7's family: look 3 while no inset channel is over the knee; above, the brightest channel's shoulder and the schedule. */
+function agxFamily(c: Rgb, s: Readonly<SaturationFamily>): [number, number, number] {
+  const lin0 = mul(AGX_INSET, [Math.max(c[0], 0), Math.max(c[1], 0), Math.max(c[2], 0)]);
+  const m = Math.max(lin0[0], lin0[1], lin0[2]);
+  if (m <= s.knee) return agxLook(c, 3);
+  // The brightness: the knee's colour, its brightest display channel on a shoulder from its value and slope at the knee.
+  const at = (k: number): [number, number, number] => agxLookAndOutset(lin0.map((x) => channelCurve(x * (k / m), 2)));
+  const top = (v: readonly number[]): number => Math.max(v[0]!, v[1]!, v[2]!);
+  const k = at(s.knee);
+  const kMax = top(k);
+  const slope = Math.max(top(at(s.knee * (1 + FAMILY_SLOPE_STEP))) - top(at(s.knee * (1 - FAMILY_SLOPE_STEP))), 0) / (2 * FAMILY_SLOPE_STEP * s.knee);
+  const r = 1 - kMax;
+  const b = r > 0 ? 1 - r * (1 + ((m - s.knee) * slope) / (s.power * r)) ** -s.power : 1;
+  // The saturation: the knee's times 1 - w.
+  const lk = toOklab(k);
+  const sat = (Math.hypot(lk[1], lk[2]) / Math.max(lk[0], 1e-6)) * (1 - familyWeight(m, s));
+  if (!(sat > 1e-7)) return [b, b, b];
+  // The hue: the knee's, turned 1 - hueKeep of the way toward the per-channel shoulder's.
+  let h = Math.atan2(lk[2], lk[1]);
+  if (s.hueKeep < 1) {
+    const p = agxLookAndOutset(lin0.map((x) => (x <= s.knee ? channelCurve(x, 2) : Math.max(familyGrey(x, s), 0) ** (1 / AGX_GREY_POWER))));
+    const lp = toOklab(p);
+    if (Math.hypot(lp[1], lp[2]) > 1e-6) {
+      let d = Math.atan2(lp[2], lp[1]) - h;
+      if (d > Math.PI) d -= 2 * Math.PI;
+      else if (d < -Math.PI) d += 2 * Math.PI;
+      h += d * (1 - s.hueKeep);
+    }
+  }
+  // The colour of that hue and saturation with its brightest channel at b; saturation alone taken where it leaves the gamut.
+  const shown = (f: number): [number, number, number] => {
+    const o = fromOklab([1, f * sat * Math.cos(h), f * sat * Math.sin(h)]);
+    const t = b / top(o);
+    return [o[0] * t, o[1] * t, o[2] * t];
+  };
+  let o = shown(1);
+  if (outOfGamut(o)) {
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < s.fitSteps; i++) {
+      const mid = 0.5 * (lo + hi);
+      if (outOfGamut(shown(mid))) hi = mid;
+      else lo = mid;
+    }
+    o = shown(lo);
+  }
+  return o.map((x) => Math.min(Math.max(x, 0), 1)) as [number, number, number];
 }
 
 /** Looks 8 and 9: look 3 while no inset channel is over the knee; above, the shoulder on each channel and the hue put back. */
@@ -697,6 +858,84 @@ fn fromOklab(c: vec3f) -> vec3f {
 }
 fn outOfGamut(c: vec3f) -> bool { return max(c.r, max(c.g, c.b)) > ${1 + GAMUT_SLACK} || min(c.r, min(c.g, c.b)) < ${-GAMUT_SLACK}; }
 `;
+  if (isFamilyLook(look)) {
+    // Round 7's family (SaturationFamily): look 3's statements as they are, then, over the member's knee only, the brightest
+    // channel's shoulder and the saturation's schedule along OKLab's hue, display-linear: agx() returns it.
+    const q = familyOf(look);
+    const kn = familyKnots(q);
+    const rg = 1 - cameraGrey(q.knee);
+    const segments = kn.u
+      .slice(0, -1)
+      .map((u0, k) => `  if (u < ${f(kn.u[k + 1]!)}) { return familyHermite(u, ${f(u0)}, ${f(kn.u[k + 1]! - u0)}, ${f(kn.w[k]!)}, ${f(kn.w[k + 1]!)}, ${f(kn.d[k]!)}, ${f(kn.d[k + 1]!)}); }`)
+      .join('\n');
+    const turn =
+      q.hueKeep < 1
+        ? `  // The hue turned ${f(1 - q.hueKeep)} of the way toward the per-channel shoulder's (each inset channel on the member's grey shoulder).
+  let dGrey = vec3f(1.0) - ${f(rg)} * pow(vec3f(1.0) + max(lin - vec3f(${f(q.knee)}), vec3f(0.0)) * ${f(cameraSlope(q.knee) / (q.power * rg))}, vec3f(${f(-q.power)}));
+  let lp = toOklab(agxTail(select(camLook2(lin), pow(max(dGrey, vec3f(0.0)), vec3f(${f(1 / AGX_GREY_POWER)})), lin > vec3f(${f(q.knee)}))));
+  if (length(lp.yz) > 1e-6) {
+    var dh = atan2(lp.z, lp.y) - h;
+    if (dh > 3.141592654) { dh -= 6.283185307; } else if (dh < -3.141592654) { dh += 6.283185307; }
+    h += dh * ${f(1 - q.hueKeep)};
+  }
+`
+        : '';
+    const familyBlock = `  if (camM > ${f(q.knee)}) {
+    // Round 7's family, member ${FAMILY_NAMES[look]} (tonemap.ts, SaturationFamily): the brightest channel's shoulder, the saturation's schedule.
+    return familyForm(lin, camM);
+  }
+`;
+    const familyHelpers = `${oklabHelpers}/// The cubic Hermite between two knots of the saturation's schedule (tonemap.ts, familyWeight).
+fn familyHermite(u: f32, u0: f32, h: f32, w0: f32, w1: f32, d0: f32, d1: f32) -> f32 {
+  let t = (u - u0) / h;
+  let t2 = t * t;
+  let t3 = t2 * t;
+  return (2.0 * t3 - 3.0 * t2 + 1.0) * w0 + (t3 - 2.0 * t2 + t) * h * d0 + (3.0 * t2 - 2.0 * t3) * w1 + (t3 - t2) * h * d1;
+}
+/// The share of the knee colour's saturation given up 'u' stops over the knee (member ${FAMILY_NAMES[look]}): a monotone cubic through its points.
+fn familyWeight(u: f32) -> f32 {
+  if (u <= 0.0) { return 0.0; }
+${segments}
+  return 1.0;
+}
+fn familyTop(c: vec3f) -> f32 { return max(c.r, max(c.g, c.b)); }
+/// Round 7's family over the knee (tonemap.ts, member ${FAMILY_NAMES[look]}), display-linear: 'lin' on the inset primaries, 'm' its largest.
+fn familyForm(lin: vec3f, m: f32) -> vec3f {
+  // The brightness: the knee's colour, all three channels by one factor, its brightest display channel on a shoulder from
+  // its value and its slope at the knee (a central difference of look 3 there) toward 1.
+  let k = agxTail(camLook2(lin * (${f(q.knee)} / m)));
+  let kMax = familyTop(k);
+  let slope = max(familyTop(agxTail(camLook2(lin * (${f(q.knee * (1 + FAMILY_SLOPE_STEP))} / m)))) - familyTop(agxTail(camLook2(lin * (${f(q.knee * (1 - FAMILY_SLOPE_STEP))} / m)))), 0.0) / ${f(2 * FAMILY_SLOPE_STEP * q.knee)};
+  let r = 1.0 - kMax;
+  var b = 1.0;
+  if (r > 0.0) {
+    b = 1.0 - r * pow(1.0 + (m - ${f(q.knee)}) * slope / (${f(q.power)} * r), ${f(-q.power)});
+  }
+  // The saturation (OKLab chroma over lightness): the knee's, less the share the schedule gives up.
+  let lk = toOklab(k);
+  let sat = length(lk.yz) / max(lk.x, 1e-6) * (1.0 - familyWeight(log2(m / ${f(q.knee)})));
+  if (sat <= 1e-7) { return vec3f(b); }
+  var h = atan2(lk.z, lk.y);
+${turn}  // That hue and saturation with the brightest channel at b; saturation alone taken where it leaves the gamut.
+  let ab = sat * vec2f(cos(h), sin(h));
+  let c = fromOklab(vec3f(1.0, ab));
+  var o = c * (b / familyTop(c));
+  if (outOfGamut(o)) {
+    var lo = 0.0;
+    var hi = 1.0;
+    for (var i = 0; i < ${q.fitSteps}; i++) {
+      let mid = 0.5 * (lo + hi);
+      let cm = fromOklab(vec3f(1.0, ab * mid));
+      if (outOfGamut(cm * (b / familyTop(cm)))) { hi = mid; } else { lo = mid; }
+    }
+    let cl = fromOklab(vec3f(1.0, ab * lo));
+    o = cl * (b / familyTop(cl));
+  }
+  return clamp(o, vec3f(0.0), vec3f(1.0));
+}
+`;
+    return text.replace(from, toPer + familyBlock).replace(agxHead, helper + familyHelpers + agxHead);
+  }
   if (look === 8 || look === 9) {
     // Looks 8 and 9 (HUE_KEEP): look 3's statements as they are, then, over the knee only, the per-channel shoulder with the
     // hue put back, display-linear: agx() returns it.

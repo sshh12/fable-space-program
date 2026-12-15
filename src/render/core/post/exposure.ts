@@ -414,6 +414,13 @@ export interface EmissiveHint {
    * exterior hint only): the meter measures what is drawn there (`MeterInput.histogramDrawn`, round picture-stability 3).
    */
   region?: { x0: number; y0: number; x1: number; y1: number };
+  /**
+   * The emitter LIGHTS THE SCENE around it (rule 11, round picture-stability 7: a plume's flame with the local lights it
+   * puts on the steam, the stack and the ground; an exterior hint only): by night, where what it lights is the only lit
+   * thing in view, its hint may hold the exposure only two stops more openly (`EMITTER_LIGHTS_STOPS`). Absent: an emitter
+   * that is the subject and lights nothing (the entry's sheath), metered as before.
+   */
+  lights?: boolean;
 }
 /**
  * A SUNLIT TRANSPARENT (request core-17, round picture-stability 6): a surface the sun lights that is drawn in the
@@ -497,6 +504,45 @@ export const EMITTER_AIM_PERCENTILE = 0.98;
 export const EMITTER_AIM_PRE_EXPOSED = 4;
 export const EMITTER_AIM_SHARE_FROM = 0.0005;
 export const EMITTER_AIM_SHARE_FULL = 0.01;
+
+/**
+ * RULE 11: AN EMITTER THAT LIGHTS A SCENE MAY CLIP BY TWO STOPS (the lead's decision of 2026-12-15 on round picture-stability
+ * 6's sheet of the night lift-off, j3-night/sheet-night-stops.png: from the ground at 2.8 km the frame two stops more open
+ * is the one - the stack, the towers and the steam read in the flame's light and the steam keeps its billows; as metered the
+ * launch is a spark in black, at four stops the steam's core is gone). WHERE IT APPLIES, by a weight that is the product of:
+ *   - the emitter says it lights the scene (`EmissiveHint.lights`: its feature puts its light on what is around it - the
+ *     plume's flame on the steam, the stack, the towers; an exterior hint);
+ *   - no sun lights the view: 1 - the sun's weight at the camera (`SUNLIT_VISIBILITY_MIN` to `_FULL` of its visible
+ *     disc, the same ramp as the rules under the sun) times 1 - the evidence of sunlit surfaces in the frame (the lighting's
+ *     `sunLitFraction` from `SUNLIT_EVIDENCE_FROM` to `_FULL`: a sunlit body or hull in view is a lit thing the emitter
+ *     does not light);
+ *   - the emitter is not the scene: 1 - rule 4's weight on its own coverage (`METER2_EMITTER_SCENE_FROM` to `_FULL`).
+ * WHAT IT DOES: the hint is metered as if it were 2^(`EMITTER_LIGHTS_STOPS` x weight) times dimmer - in the histogram, the
+ * prior's emitter term and rule 3 alike - so where the hint holds the frame's exposure (it stops the camera down from what
+ * the frame asks without it) it holds it two stops more openly, and the flame goes to white through the shoulder; where it
+ * does not hold it, the frame is metered by what it lights as before. Where such an emitter tells its region, rule 7's aim
+ * by night aims its hottest part the same two stops higher (`EMITTER_AIM_PRE_EXPOSED` x 4 at full weight).
+ * WHERE IT DOES NOT APPLY: by day (the sun at the camera: the weight is 0 exactly, nothing moves); an emitter that does
+ * not say it lights the scene - the entry's sheath, the subject, which lights nothing, keeps rule 7's aim of round 5; an
+ * emitter that fills the frame (rule 4); an interior view (its hints are the panes', `inside`). The renderer asks for the
+ * rule by its stage `meterEmitterLights` (`MeterInput.emitterLights`; on in the game).
+ */
+export const EMITTER_LIGHTS_STOPS = 2;
+/** Rule 11's weight for one hint (0..1): it lights the scene, no sun lights the view, it is not the scene. */
+export function emitterLightsWeight(m: Pick<MeterInput, 'sunVisibility' | 'sunLitFraction'>, e: EmissiveHint): number {
+  if (e.lights !== true || e.inside === true || !(e.coverage > 0)) return 0;
+  const sun = smooth(SUNLIT_VISIBILITY_MIN, SUNLIT_VISIBILITY_FULL, m.sunVisibility);
+  const sunlit = smooth(SUNLIT_EVIDENCE_FROM, SUNLIT_EVIDENCE_FULL, m.sunLitFraction ?? 0);
+  return (1 - sun) * (1 - sunlit) * (1 - smooth(METER2_EMITTER_SCENE_FROM, METER2_EMITTER_SCENE_FULL, Math.min(1, e.coverage)));
+}
+/** The meter's input with rule 11 applied to its hints (`emitterLights`); without the rule or a hint that lights, the input. */
+export function withEmitterLights(m: MeterInput): MeterInput {
+  if (m.emitterLights !== true || m.kind === 'interior' || !m.emissive?.some((e) => e.lights === true)) return m;
+  return { ...m, emissive: m.emissive.map((e) => {
+    const w = emitterLightsWeight(m, e);
+    return w > 0 ? { ...e, luminance: e.luminance * 2 ** (-EMITTER_LIGHTS_STOPS * w) } : e;
+  }) };
+}
 /** The `q` quantile (by count) of the drawn emitter's samples within DRAWN_RANGE_STOPS of its level, cd/m^2 (null: nothing drawn). */
 export function drawnPercentile(histogramDrawn: ArrayLike<number> | undefined, sampleCount: number, q: number): number | null {
   const drawn = drawnEmitter(histogramDrawn, sampleCount);
@@ -565,6 +611,12 @@ export interface MeterInput {
    * look 4 with the aim, 2026-12-15).
    */
   emitterAim?: boolean;
+  /**
+   * Rule 11: an emitter that lights the scene (`EmissiveHint.lights`) may clip by two stops by night (EMITTER_LIGHTS_STOPS;
+   * round picture-stability 7). Absent or false: the meter without the rule (every recorded input as it was). The renderer
+   * states it from its stage `meterEmitterLights`, on in the game.
+   */
+  emitterLights?: boolean;
   /**
    * Rule 9: an interior view's brightest tenth held at or under INTERIOR_TENTH_MAX pre-exposed (round picture-stability
    * 5). Absent or false: the cabin's metering without it. The renderer states it from its stage `meterCabinTenth`, on in
@@ -956,8 +1008,9 @@ const smooth = (a: number, b: number, x: number): number => {
  * sun let go, and the two targets are mixed by `twilightSkyWeight`.
  */
 export function meterExposure(input: MeterInput): MeterResult {
-  // (Sunlit transparents are lit geometry to every rule: request core-17. Without them the input is the input.)
-  const m = withLitHints(input);
+  // (Sunlit transparents are lit geometry to every rule: request core-17. Rule 11: an emitter that lights the scene is
+  // metered two stops dimmer by night. Without them the input is the input.)
+  const m = withEmitterLights(withLitHints(input));
   const weight = m.kind === 'interior' ? 0 : twilightSkyWeight(m);
   if (weight <= 0) return meterOnce(m, false);
   const sky = meterOnce(m, true);
@@ -1315,7 +1368,11 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
     if (m.emitterAim === true && night > 0) {
       const drawn = drawnEmitter(m.histogramDrawn, m.sampleCount);
       const hot = drawnPercentile(m.histogramDrawn, m.sampleCount, EMITTER_AIM_PERCENTILE);
-      if (drawn && hot !== null) ev += (Math.log2(hot / (EXPOSURE_K * EMITTER_AIM_PRE_EXPOSED)) - ev) * shareWeight(drawn.share, EMITTER_AIM_SHARE_FROM, EMITTER_AIM_SHARE_FULL) * night;
+      // (Rule 11: the largest told emitter lights the scene - its drawn histogram is its region's - aimed that much higher.)
+      let largestHint: EmissiveHint | null = null;
+      for (const e of m.emissive ?? []) if (!e.inside && e.region && (!largestHint || e.coverage > largestHint.coverage)) largestHint = e;
+      const lightsStops = m.emitterLights === true && largestHint ? EMITTER_LIGHTS_STOPS * emitterLightsWeight(m, largestHint) : 0;
+      if (drawn && hot !== null) ev += (Math.log2(hot / (EXPOSURE_K * EMITTER_AIM_PRE_EXPOSED * 2 ** lightsStops)) - ev) * shareWeight(drawn.share, EMITTER_AIM_SHARE_FROM, EMITTER_AIM_SHARE_FULL) * night;
     }
   }
 

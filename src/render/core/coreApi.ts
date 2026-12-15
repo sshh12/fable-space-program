@@ -82,8 +82,13 @@ export interface CoreApi {
    * its width and height from the top left; its volume's box as projected). The meter then measures what is drawn
    * there (the transparent pass against the histogram pass: exposureMeter.ts DRAWN_GAIN) and METER2 rules 4 and 7
    * take the emitter's share of the frame and its level from what is drawn when that is more than the hint says.
+   * `lights` (rule 11, round picture-stability 7; exterior hints): the emitter LIGHTS THE SCENE around it - your feature
+   * puts its light on what stands about it (a plume's flame on the steam, the stack, the ground). By night, where what it
+   * lights is the only lit thing in view and it is not the scene, its hint may hold the exposure only two stops more
+   * openly: the flame goes to white through the shoulder and what it lights reads. Leave it out for an emitter that is
+   * the subject and lights nothing (an entry's sheath). Rule: docs/RENDER_API.md section 13.1, rule 11.
    */
-  addEmissiveHint(luminance: number, coverage: number, inside?: boolean, region?: { x0: number; y0: number; x1: number; y1: number }): void;
+  addEmissiveHint(luminance: number, coverage: number, inside?: boolean, region?: { x0: number; y0: number; x1: number; y1: number }, lights?: boolean): void;
   /**
    * Tell the meter of a SUNLIT TRANSPARENT in view (request core-17): a surface the sun lights that you draw in the
    * transparent pass (a ring system, a lit veil), which the meter's histogram - taken before that pass - cannot see.

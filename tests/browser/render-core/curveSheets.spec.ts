@@ -22,7 +22,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
-import { assertDiscreteGpu, captureDeterministic, captureReference, expect, openPage, readBaselineManifest, runBaselineSteps, test } from '../harness';
+import { assertDiscreteGpu, captureDeterministic, captureReference, expect, expectNoErrors, openPage, readBaselineManifest, runBaselineSteps, test } from '../harness';
 import { repoRoot } from '../integration/helpers';
 
 const manifest = readBaselineManifest();
@@ -104,11 +104,17 @@ for (const name of names) {
       console.log(`[curve] ${name} look ${look}: against the reference ${s.changed} px changed, by up to ${s.maxLevels} levels, box ${JSON.stringify(s.box)}`);
     }
     await setLook(GAME);
-    // The curve alone: the proposal against the game's look on this load.
-    const own = compare(fs.readFileSync(path.join(OUT, `${name}-look${GAME}.png`)), fs.readFileSync(path.join(OUT, `${name}-look${NEW}.png`)));
-    out[`look${NEW}AgainstLook${GAME}`] = own;
-    console.log(`[curve] ${name} THE CURVE ALONE (look ${NEW} against look ${GAME}, one load): ${own.changed} px changed, by up to ${own.maxLevels} levels, box ${JSON.stringify(own.box)}; under the knee changed ${JSON.stringify(own.underKneeChanged)}; pixels at 217+ under look ${GAME}: ${own.overKnee}`);
+    // The curve alone: the proposal against the game's look on this load (round 7: and each further look of CURVE_ALSO).
+    const proposals = [NEW, ...ALSO.filter((l) => l !== GAME && l !== NEW)];
+    for (const look of proposals) {
+      const own = compare(fs.readFileSync(path.join(OUT, `${name}-look${GAME}.png`)), fs.readFileSync(path.join(OUT, `${name}-look${look}.png`)));
+      out[`look${look}AgainstLook${GAME}`] = own;
+      console.log(`[curve] ${name} THE CURVE ALONE (look ${look} against look ${GAME}, one load): ${own.changed} px changed, by up to ${own.maxLevels} levels, box ${JSON.stringify(own.box)}; under the knee changed ${JSON.stringify(own.underKneeChanged)}; pixels at 217+ under look ${GAME}: ${own.overKnee}`);
+    }
     fs.writeFileSync(path.join(OUT, `${name}.json`), JSON.stringify(out, null, 1));
-    expect(own.underKneeChanged['under215'], `${name}: nothing under the knee moves`).toBe(0);
+    for (const look of proposals) expect((out[`look${look}AgainstLook${GAME}`] as Stats).underKneeChanged['under215'], `${name}: nothing under the knee moves (look ${look})`).toBe(0);
+    // (Round 7: a look's shader that does not compile reports an error on the page - window.__test.errors; the console's
+    // warnings are other lanes' and not asked about here.)
+    await expectNoErrors(page);
   });
 }
