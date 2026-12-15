@@ -25,6 +25,28 @@ path(s)`; on the product's shard rig (+100 ms, Bob behind 50 ms) ANN 854. With t
 states 'refused') the same: the client's case tests/unit/client/seatSweep.test.ts holds Ann's count there at the most measured
 before the cure (`OPEN_REFUSED_SEAT_ANN_MOST`), named as this request's.
 
+## 2026-12-15, universe F23 (by the lead's word of today): WHAT REMAINS THE DIRECTORY's ONCE THE ISLAND SEATS BY CRAFT - NOT BUILT
+Read from the code with the lead's design request contact-docking-23 (item 1: a `seat` with a `craftId` is applied in the
+member that holds that craft at the stamp). THE DIRECTORY's HALF OF "WHERE IS BOB" IS ITS UNDOCK RULE: at an undock the host
+hands the directory each pilot's seat as the island holds it (src/universe/host.ts, the `undocked` handler: `island.seatOf` for
+every pilot the directory has aboard); a pilot whose `seat` input the island has not applied yet (queued to its stamp, or
+refused at it) HAS NO SEAT THERE and is left out, and `lineage.undock` then puts him in the KEEPER piece (the most craft, tie
+the lowest craft id) - Ann's ferry in the review's case - while the island, once it seats by craft, will seat him at the stamp
+in the piece that holds HIS craft (his station). THE ONE FACT, TWO PARTS OF MINE:
+(1) at an undock (and a hard dock: `docked`), a pilot the island holds no seat of yet goes where his `seat` input will put
+    him: the piece that holds the craft that input names (`seatCraftOf` of the row it was given against - the directory's own
+    choice at `takeSeat`, so it must be kept on the pilot's record until the island has applied it: a field of `PilotRec`,
+    written with it), the same rule as the island's at the stamp, so the two agree from the stamp on with no second word;
+(2) a seat the island REFUSES at its stamp (a seat that names no craft whose vessel is gone, or a craft no member holds) is
+    undone by the directory and told (your way (b): `seatResult` not ok, a second time): today the host tells the refusal to
+    the session's listener (`inputApplied`, fate 'refused') and never to the directory, which is the second answer.
+THE CASE (mine, when contact-docking-23 item 1 is in): the review's two-pilot dock on a shared host, Bob's attach at every
+tick offset round Ann's undock AND round a hard dock (one to two frames each side): at every control tick the directory's
+`pilots.get('bob').vesselId` is the member whose seat the island holds for him, or both are none and Bob was told; Ann's
+replica the island at every control tick. Until item 1 is in, (1) alone would move the directory's word to the station while
+the island still refuses the seat there - so (1) and (2) go together, after contact's item 1. PLACED IN MY LIST after item 3
+(done: seed 1696) and before request -45 (item 4): it is not small and waits on the island's half.
+
 ## Requested change
 ONE ANSWER: when the island refuses a `seat` input (it has a receipt: `accepted: false`, 'No vessel'), the directory does not keep
 the pilot seated - either (a) THE SEAT FOLLOWS THE CRAFT: the island (contact-docking-22) seats the account in the member that holds
