@@ -2,6 +2,29 @@
 
 ## ROUND 3 STATE (2026-12-15; read first, the first lines are always true)
 
+- (20:16Z) THE LEAD's CORRECTION (today's flight is out/screens/mission-menu/, pages of 32e4dea3, which hold the effects
+  of round 2 (0421518e) and none of this round's; the effects code it flew is my BEFORE arm's). TODAY's PICTURE OF EACH
+  ITEM, one line each (crops out/screens/vfx/r3/sheets/today-crops.png, today-1.png, today-2.png):
+  ITEM 1 (dust) STANDS: 10-lunar-touchdown-descent-3m-chase, 12 % lever at 3 m, no grain; cured by 8c5bfa98 (judged on
+  the mission's own stops at 30/10/3 m and contact, sheets moon-before-after.png).
+  ITEM 2, first half (white-out inside the trail) NOT IN TODAY's GAME (14-entry-interface-peak-g-chase: dark capsule, soft
+  halo, black sky) - kept only as the law 6068a766 holds by its unit case and the in-wake cameras. ITEM 2, second half
+  (fault 8) STANDS in today's flight: at peak heating (59.8 km, Mach 32, 2.50 MW/m2, night) and peak g the hull is black
+  and the shock layer a soft cream crescent, the wake faint. BUT my night arms of the same effects code on today's pages
+  (qa-entry, 892 kW/m2; sheet today-vs-after-night.png) show the hull lit and the wake a long column in BOTH arms: what
+  differs from the flight is the core (f76e4219's rules 11 (b) and 12, a hull in its own shadow counted in the meter,
+  came after the flight), the entry (a lunar return at 10.1 km/s, not Mach 24) and the chase's place - NOT SEPARATED.
+  My 6068a766 adds the sheath's light on the back shell (gate's reentry-peak-heating, the back shell pink by day) but
+  makes no hard-edged shock layer. The mission's own geometry needs a flight to the entry (some 45 min of game, over
+  the 20-min job) or a lunar-return entry scenario (not mine: request to the scenarios' owner).
+  ITEM 3 (jets, fault 10) STANDS: 07-tli-complete-chase - two white cones with a bright core out of the aft;
+  09-lunar-orbit-chase - white haloed cones at the quads; 13-earth-perigee-targeted-chase - no jet firing in frame.
+  ITEM 4 (the flame at altitude, fault 12) STANDS: 03-stage-sep-1-plus-0.5s (77.6 km) and 04-fairing-jettison-plus-0.5s
+  (96.5 km) - a short pale glow at the nozzle, no widening bell.
+  ITEM 5a (lift-off cloud, fault 16) STANDS IN PART: 01-liftoff-chase - the left bank has lobes and shade, the right bank
+  is an even cream wash. ITEM 5b (splash, fault 4) STANDS: 17-splashdown-splash-plus-0.2s / 1s - the crown is saturated
+  orange, the colour of the risers, where white water in a low sun is the cream of the canopies' white panels.
+  NOW: the cost pair waits in the gpu-quiet line (queued 19:53Z).
 - (19:53Z) THE IMAGE GATE AND THE BLINK METER FLOWN (vfx-r3-j3, class gpu-shared, 19:39-19:49Z after 19 min in the line,
   log out/scratch/vfx/logs/r3-j3.log). THE GATE, compare only, pages of HEAD 225304f0 (which holds 8c5bfa98, 6068a766,
   674db825), references 07127a84 (actuals out/screens/vfx/r3-gate; sheet out/screens/vfx/r3/sheets/gate-moved.png):
