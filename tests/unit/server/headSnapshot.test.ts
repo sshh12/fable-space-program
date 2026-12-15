@@ -8,7 +8,14 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { EXPORT_DIR, removeExport, serve, serveHeader, serveMode, SERVE_SWITCH } from '../../../deploy/local/headSnapshot';
 
-const repo = path.resolve(__dirname, '..', '..', '..');
+/**
+ * THE REPOSITORY, as the launcher is given it: the top of the git work tree this file stands in (deploy/local/launcher.ts
+ * is run from the repository and hands `serve` its root). Not "three directories up": in an export of a commit
+ * (tools/dev/at-head.mjs, git-ignored under out/scratch/at-head/<sha>/tree) those are a plain directory INSIDE the
+ * repository, where git's pathspecs name nothing of the commit ("holds none of deploy, server, ...": the red of every
+ * builder's at-head run until builder 20 - the case's environment, not a fault of `serve`).
+ */
+const repo = path.resolve(execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: __dirname, encoding: 'utf8', windowsHide: true }).trim());
 const name = `unit-${process.pid}`;
 
 afterAll(() => removeExport(repo, name));

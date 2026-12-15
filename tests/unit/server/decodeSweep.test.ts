@@ -176,13 +176,15 @@ describe('the decode sweep at start (ARCHITECTURE 7.2, 15.4)', () => {
    * `codec_version` and `defs_hash` and nothing reads either: the blob's own header states both), and the sweep
    * decides by what decodes. So, OF EACH: THE OLD CHECKPOINT DECODES AND THE LOBBY IS NOT HELD CLOSED FOR ITS
    * VERSION NOR FOR ITS HASH; the island is the one that was written, and from here it hashes as this build's
-   * body of it, WHICH IS NOT THE HASH THE OLD BUILD SAID OF IT: a compare of an island across two builds is made
-   * after decoding, never between the two builds' own words. AND THE LOBBY STAYS CLOSED WITH THE CHECKPOINT NAMED
+   * body of it, WHICH NEED NOT BE THE HASH THE OLD BUILD SAID OF IT: a compare of an island across two builds is made
+   * after decoding, never between the two builds' own words. (The words differ where the label differs - each
+   * member's vessel blob in the body names its library - and where the codec step is about the island; an island
+   * with no seat has version 8's body in version 9: builder 20, at the lead's word.) AND THE LOBBY STAYS CLOSED WITH THE CHECKPOINT NAMED
    * where the blob is of a version this build does not read, or does not decode whole.
    * (The sweep alone, on a store that holds nothing but the checkpoint: the fixture is an island of a scene of
    * its own, and no store exists around it: the hand-off says what a restore through a shard still needs.)
    */
-  it('A ROLLOUT THAT MOVES BOTH THE ISLAND CODEC AND THE DEFINITIONS\' HASH: a checkpoint of every island codec version there is a fixture of (1 to 6), each written under another library hash than the product\'s, is decoded by this build\'s sweep, nothing is refused, and each is the island that was written; a checkpoint of a version this build does not read, or cut short, keeps the lobby closed and is named', async () => {
+  it('A ROLLOUT THAT MOVES BOTH THE ISLAND CODEC AND THE DEFINITIONS\' HASH: a checkpoint of every island codec version there is a fixture of (1 to this build\'s), each written under another library hash than the product\'s, is decoded by this build\'s sweep, nothing is refused, and each is the island that was written - COMPARED AFTER DECODING, never by the two builds\' words (this build\'s word differs from the old where the label of the library differs; a codec step alone need not change an island\'s body); a checkpoint of a version this build does not read, or cut short, keeps the lobby closed and is named', async () => {
     const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'sim-island', 'fixtures');
     const live = await loadLibrary();
     const defs = fixtureLibrary(live);
@@ -220,8 +222,20 @@ describe('the decode sweep at start (ARCHITECTURE 7.2, 15.4)', () => {
       expect([anew[4], anew[5]]).toEqual([ISLAND_CODEC_VERSION, 0]);
       expect(islandHash(bytes)).toBe(oldBodyHash);
       expect(island.hash()).toBe(islandHash(anew));
+      // A COMPARE OF AN ISLAND ACROSS TWO BUILDS IS MADE AFTER DECODING, never between the two builds' own words: what this
+      // build writes of the old island, read again by this build, is the island it read from the old blob - the same
+      // bytes and the same word again - whatever the old build's word was.
+      const again = decodeIsland(deps, anew);
+      expect(again.hash()).toBe(island.hash());
+      expect(Buffer.from(again.encode()).equals(Buffer.from(anew))).toBe(true);
       if (thisBuilds) expect(Buffer.from(anew).equals(Buffer.from(bytes))).toBe(true);
-      else expect(island.hash()).not.toBe(oldBodyHash);
+      // WHY THE TWO WORDS DIFFER, BY ITS CAUSE AND NOT BY THE VERSION's NUMBER: THE LABEL - every member's vessel blob inside
+      // the body names the library it was written under (`encodeVessel`'s `defsHash`), so an island written under another
+      // library is another body, and its word another word. A codec step alone need not change an old island's body: it
+      // changes the bodies of the islands it is about (version 9 drops a seat's tick of an outage, 857877c1 - an island with
+      // no seat has version 8's body to the byte), so no line here says a version's step changed this blob's body.
+      // (Until builder 20 this line read "else the word differs", which held for island-v8 only by its label.)
+      else if (record.defsHash !== hashLibrary(defs) && record.at.members.length > 0) expect(island.hash(), `${name}: written under the library ${record.defsHash}, its members' blobs name it`).not.toBe(oldBodyHash);
       // (And the checkpoint this build writes of it sweeps as every other.)
       expect(decodeSweep(defs, hashLibrary(defs), storeOf(anew), deps, () => 0)).toMatchObject({ ok: true, checkpoints: 1, refusedCount: 0 });
       // A VERSION THIS BUILD DOES NOT READ: the lobby stays closed, the checkpoint named with the codec's sentence.

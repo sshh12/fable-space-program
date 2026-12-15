@@ -7,6 +7,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import { createRequire } from 'node:module';
 import { createConnection, createServer, type Server, type Socket } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -272,7 +273,11 @@ describe('the injector', () => {
     await new Promise<void>((r) => echo.listen(0, '127.0.0.1', r));
     cleanups.push(() => new Promise<void>((r) => echo.close(() => r())));
     const echoPort = (echo.address() as { port: number }).port;
-    const proc: ChildProcess = spawn(process.execPath, [path.join(repo, 'node_modules', 'tsx', 'dist', 'cli.mjs'), path.join(repo, 'tests/unit/net/proxy/latencyProxy.ts'), '--listen', '0', '--target', `127.0.0.1:${echoPort}`, '--profile', 'rtt=300,jitter=10,seed=3', '--precise'], {
+    // (tsx's command line found as Node finds a package, walking up from this file: in the repository it is the
+    // repository's node_modules; in an export of a commit - tools/dev/at-head.mjs, which links no node_modules into
+    // the tree - the one above it. Joined to the tree's root it was not there in an export.)
+    const tsxCli = createRequire(import.meta.url).resolve('tsx/cli');
+    const proc: ChildProcess = spawn(process.execPath, [tsxCli, path.join(repo, 'tests/unit/net/proxy/latencyProxy.ts'), '--listen', '0', '--target', `127.0.0.1:${echoPort}`, '--profile', 'rtt=300,jitter=10,seed=3', '--precise'], {
       cwd: repo,
       stdio: ['pipe', 'pipe', 'inherit'],
     });
