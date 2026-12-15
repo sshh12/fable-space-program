@@ -147,6 +147,34 @@ describe('the part an event names, with two vessels of one vehicle in the snapsh
   });
 });
 
+describe('the ice a stack sheds after its lift-off (B11, vfx round 2 of 2026-12-15)', () => {
+  it('comes from every cryogenic tank on even and on odd frames alike: what is emitted does not depend on the frame\'s parity', () => {
+    const a = stackAt('A', 0);
+    const director = new EffectDirector(defs, data);
+    const frame = (events: SimEvent[], t: number): Map<string, number> => {
+      const s = snapshotOf([a], events);
+      const out = director.update(frameOf(s), domainOf(a.bodyId), [], t, 1 / 60);
+      const byTank = new Map<string, number>();
+      for (const e of out.emitters) if (e.kind === 'ice') byTank.set(`${e.pos.x.toFixed(3)},${e.pos.y.toFixed(3)},${e.pos.z.toFixed(3)}`, e.count);
+      return byTank;
+    };
+    const tanks = frame([{ type: 'clampsReleased', ut: 0, vesselId: 'A' }], 0);
+    expect(tanks.size, 'the lift-off puff names the stack\'s cryogenic tanks').toBeGreaterThan(1);
+    // In the first second the rate gives every tank more than half a flake a frame (260 a second shared by the stack's
+    // tanks, times (1 - 1/9)^2): every tank sheds in every two consecutive frames, and the stack about as much in every
+    // frame. (The old choice - ONE tank a frame, round-robin by the frame counter - shed from a tank one frame in n.)
+    let before = new Map<string, number>();
+    for (let k = 1; k <= 60; k++) {
+      const now = frame([], k / 60);
+      const total = [...now.values()].reduce((s, n) => s + n, 0);
+      expect(total, `frame ${k}: flakes of the whole stack`).toBeGreaterThanOrEqual(2);
+      expect(total, `frame ${k}: flakes of the whole stack`).toBeLessThanOrEqual(6);
+      if (k > 1) for (const tank of tanks.keys()) expect(now.has(tank) || before.has(tank), `frames ${k - 1}-${k}: tank ${tank} sheds`).toBe(true);
+      before = now;
+    }
+  });
+});
+
 describe('the effects of an event, with two vessels of one vehicle in the snapshot', () => {
   const expectAllNear = (xs: number[], x: number): void => {
     expect(xs.length).toBeGreaterThan(0);

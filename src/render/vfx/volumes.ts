@@ -105,32 +105,34 @@ const COMPOSITE_WGSL = /* wgsl */ `
 #include "upsample"
 @group(2) @binding(0) var volumeTex: texture_2d<f32>;
 @group(2) @binding(1) var momentTex: texture_2d<f32>;
-/// The core's depth-aware 4-tap upsample, with every scene depth beyond 'zCap' counted as 'zCap'.
-fn volumeUpsample(uv: vec2f, fullDepth: f32, zCap: f32) -> vec4f {
+/// A scene depth as the upsample counts it: beyond 'zCap' it is 'zCap', by the share 'capped' (0..1).
+fn volumeZ(z: f32, zCap: f32, capped: f32) -> f32 { return mix(z, min(z, zCap), capped); }
+/// The core's depth-aware 4-tap upsample, with every scene depth beyond 'zCap' counted as 'zCap' (by 'capped').
+/// EVERY WEIGHT IS A CONTINUOUS FUNCTION OF THE DEPTHS IT READS (B11, vfx round 2 of 2026-12-15): the full- and the
+/// half-resolution depths are drawn under the frame's jitter, and a tap cut off at a fixed difference (it was
+/// step(diff, 0.25)) or a fall-back to the single nearest tap where no tap passed can flip with the jitter's phase.
+/// (Measured: not what made the night lift-off blink - the arm with this upsample plain bilinear counted as many - but
+/// what is drawn must not hang on such a flip.) The weights fall off as steeply as before.
+fn volumeUpsample(uv: vec2f, fullDepth: f32, zCap: f32, capped: f32) -> vec4f {
   let size = vec2i(textureDimensions(volumeTex));
   let st = uv * vec2f(size) - 0.5;
   let base = floor(st);
   let f = st - base;
-  let zFull = min(viewZFromDepth(fullDepth), zCap);
+  let zFull = volumeZ(viewZFromDepth(fullDepth), zCap, capped);
   var sum = vec4f(0.0);
   var wsum = 0.0;
-  var best = vec4f(0.0);
-  var bestDiff = 3.0e38;
   for (var k = 0; k < 4; k++) {
     let o = vec2i(k & 1, k >> 1);
     let ip = clamp(vec2i(base) + o, vec2i(0), size - 1);
-    let z = min(viewZFromDepth(textureLoad(sceneDepthHalfTex, ip, 0).r), zCap);
+    let z = volumeZ(viewZFromDepth(textureLoad(sceneDepthHalfTex, ip, 0).r), zCap, capped);
     let diff = min(abs(z - zFull) / max(min(z, zFull), 1e-3), 1000.0);
     let bil = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1);
     // (The measure's switch 'updepth', stability.ts: plain bilinear, no depth read.)
-    let w = select((bil + 0.01) / (1.0 + diff * 200.0) * step(diff, 0.25), bil, (u32(vfx.misc.w) & ${STABILITY_SHADER_BITS.updepth}u) != 0u);
-    let v = textureLoad(volumeTex, ip, 0);
-    sum += v * w;
+    let w = select((bil + 0.01) / (1.0 + diff * 200.0), bil, (u32(vfx.misc.w) & ${STABILITY_SHADER_BITS.updepth}u) != 0u);
+    sum += textureLoad(volumeTex, ip, 0) * w;
     wsum += w;
-    if (diff < bestDiff) { bestDiff = diff; best = v; }
   }
-  if (wsum < 1e-4) { return best; }
-  return sum / wsum;
+  return sum / max(wsum, 1e-30);
 }
 @fragment fn fs(in: FullscreenOut) -> @location(0) vec4f {
   let d = textureLoad(sceneDepthTex, vec2i(in.position.xy), 0);
@@ -139,18 +141,19 @@ fn volumeUpsample(uv: vec2f, fullDepth: f32, zCap: f32) -> vec4f {
   // The image knows how far away what it shows is. Surfaces well behind that are all one background to it:
   // the ground next to the horizon (whose depth doubles from one row of pixels to the next) and the sky above
   // it are no edge for a cloud that stands in front of both, and treating them as one would draw the cloud in
-  // rows of half-resolution pixels there.
-  var zCap = 3.0e38;
-  if (m.g > 1e-3) { zCap = 1.5 * exp2(m.r / m.g) / rayLen; }
-  var v = volumeUpsample(in.uv, d, zCap);
+  // rows of half-resolution pixels there. (By a share that grows smoothly with the image's weight: it was on or off
+  // at a weight of 0.001, which the jitter moved across the cloud's rim from frame to frame.)
+  let capped = smoothstep(2e-4, 2e-3, m.g);
+  let zCap = 1.5 * exp2(m.r / max(m.g, 1e-6)) / rayLen;
+  var v = volumeUpsample(in.uv, d, zCap, capped);
   // Along the edge of a hull the half-resolution depth is the hull's in one pixel and the background's in the
   // next: a volume that lies BEHIND the hull would be drawn over its edge (scallops at a separation, steps
   // beside a thruster): what lies behind this pixel's own surface is not drawn on it.
   if (d > 0.0) {
-    if (m.g > 1e-3) {
+    if (m.g > 1e-6) {
       let surface = viewZFromDepth(d) * rayLen;
       // (Only what is clearly behind: a volume that hugs the ground is as far away as the ground is.)
-      v *= 1.0 - smoothstep(1.1, 1.35, exp2(m.r / m.g) / surface);
+      v *= 1.0 - capped * smoothstep(1.1, 1.35, exp2(m.r / m.g) / surface);
     }
     // The eye in a cabin (vfx.misc.z > 0: an interior view; round picture-stability 4, item 2): every volume is gas
     // outside the craft, and on a surface of the cabin what it would add is what it holds between the eye and that

@@ -56,6 +56,28 @@
   frozen 31 such frames, spread over all eight). The arms job is being built (switches src/render/vfx/stability.ts, `vfxoff=` with coredebug=1).
   UNCOMMITTED of mine: the switches, src/render/vfx/smoke.ts (the light volume at every step) - a WIP object
   e45b7adb loaded on one page (class gpu, queued) before they are committed.
+- ITEM 1, THE CURES (by the law: what is drawn does not hang on the frame's number - on its parity, or on the jitter's
+  phase through a hard choice on the jittered depths):
+  (A) THE CAUSE OF THE EFFECTS' OWN BLINKS, FOUND BY THE ARMS AND TWO WIP ITERATIONS (r2-wip-cure1.log, r2-wip-cure2.log;
+  iteration only): the pad cloud's quarter-resolution march took BOTH its depth cuts from the FARTHEST surface of each
+  2 x 2 (the core's depthHalf r), so a ray whose sixteen pixels held one that saw past the ground's lip in front of the
+  pad (from 10 km at 20 m up the ground is grazed: its depth changes by a tenth from row to row) marched into the cloud
+  BEHIND the lip with both cuts, and the combine drew that hidden foot of the cloud as a flat band along the ground,
+  ruler-straight on top - on the jitter's phases that put a pixel past the lip. smoke.ts: the near cut is the NEAREST
+  surface of the sixteen (r and g of depthHalf), and the combine mixes the two cuts by where its own pixel's depth lies
+  between them (the log-midpoint of its 2 x 2's nearest and farthest). WIP 1 without it (the rest below): the effects'
+  own events 42.1 | 27.3 (the arms' 43.9 | 26.0); WIP 2 with it: 24.5 | 11.5, the jitter's phase share 0.13 -> 0.07.
+  (B) THE REST, LAWFUL AND MEASURED NEUTRAL ON THE COUNT (WIP 1): the combine's fall-back to the single best ray and its
+  outline's taps in or out at a hard depth difference made continuous; the composite's upsample without its
+  step(diff, 0.25) and its fall-back to the nearest tap, its zCap and its behind-the-surface cut by a smooth share of the
+  image's weight (volumes.ts); the flame's march weighted by the share of its 2 x 2 pixels that see so far (plumes.ts).
+  (C) director.ts: every cryogenic tank sheds every frame its share (was one tank a frame, round-robin by the frame
+  counter); unit test in director.test.ts (every tank in every two consecutive frames: the old choice, one of the
+  stack's five tanks a frame, cannot pass it - reasoned, not run against the old code).
+  (D) the cloud's light volume at every step (2c7ce9e4, the previous builder's).
+  NOT CURED HERE, NOT THE EFFECTS': the sea's glitter of the flame's light (request ocean-26); the blink meter's
+  "period" (request core-20). Open request vfx-17 (the flame's hint says it lights the scene: the core's rule 11) came
+  in during the round - not in this round's list, not taken.
 - ITEM 1, LIST (a): EVERYTHING IN THE EFFECTS, AND IN WHAT THEY READ, THAT CHANGES WITH THE FRAME WHILE THE SCENE DOES
   NOT (grep of the package for the frame's index, `& 1`, `% 2`, ping-pong, staggers, seeds, the jitter, the noise):
   OWN - (1) smoke.ts: the cloud's light volume (its transmittances AND the occupancy the march reads) made on every

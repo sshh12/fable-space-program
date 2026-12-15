@@ -381,7 +381,10 @@ struct FOut {
   let ray = viewRay(uv);
   let rayLen = length(ray);
   let dW = ray / rayLen;
-  let tScene = viewZFromDepth(textureLoad(sceneDepthHalfTex, vec2i(in.pos.xy), 0).r) * rayLen;
+  // The farthest and the nearest surface of the 2 x 2 pixels this ray stands for (the core's 'scene.depthHalf': r, g).
+  let dh = textureLoad(sceneDepthHalfTex, vec2i(in.pos.xy), 0);
+  let tScene = viewZFromDepth(dh.r) * rayLen;
+  let tSceneNear = min(viewZFromDepth(dh.g) * rayLen, tScene);
   let o3 = inst.origin.xyz;
   let ro = -vec3f(dot(o3, inst.axisX.xyz), dot(o3, inst.axisY.xyz), dot(o3, inst.axisZ.xyz));
   var rd = vec3f(dot(dW, inst.axisX.xyz), dot(dW, inst.axisY.xyz), dot(dW, inst.axisZ.xyz));
@@ -454,10 +457,16 @@ struct FOut {
     var nS = vec4f(0.5);
     if (inst.misc2.z > 0.5) { nS = vfxNoiseLod(normalize(p + vec3f(inst.light.w, 0.0, 0.0)) * 1.3 + vec3f(0.31, 0.57, 0.11), 0.0); }
     let f = plumeField(inst, p, n, n2, nS, dt);
-    let od = f.s * dt;
+    // THE SHARE OF THE RAY'S PIXELS THAT SEE THIS FAR (B11, vfx round 2 of 2026-12-15): between the nearest and the
+    // farthest surface of the 2 x 2 pixels it falls from 1 to 0. The ray went on to the farthest whole, so that where
+    // one of the four pixels saw past an edge - the ground's lip in front of the pad seen from kilometres away, a tower
+    // - the flame behind it was drawn into all four; the jitter moves the pixels across such an edge, and the flame's
+    // foot stood in the picture on some phases of its cycle and not on others.
+    let seen = 1.0 - saturate((t - tSceneNear) / max(tScene - tSceneNear, 1e-3 * tScene));
+    let od = f.s * dt * seen;
     let stepT = exp(-od);
     let src = f.e + f.scs * sun + f.sc * ambient;
-    let c = src * select(dt, (1.0 - stepT) / max(f.s, 1e-9), od > 1e-4);
+    let c = src * select(dt * seen, (1.0 - stepT) / max(f.s, 1e-9), od > 1e-4);
     let lw = T * luminance(c) + 1e-12;
     L += T * c;
     wsum += lw;

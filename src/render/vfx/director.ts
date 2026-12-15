@@ -252,11 +252,17 @@ export class EffectDirector {
       if (!vessel || !vd) continue;
       const tanks = this.cryoParts(vessel);
       if (tanks.length === 0) continue;
-      const n = this.take(`ice|${vesselId}`, P.ice.sheddingRate * (1 - age / P.ice.sheddingTime) ** 2 * frame.qualityScale, dt);
-      if (n > 0) {
-        const pick = tanks[this.frameCounter % tanks.length]!;
-        out.emitters.push(this.iceEmitter(vd, partFrame(vd, pick.part), pick.def, n, hashSeed('shed', vesselId, this.frameCounter), dt));
-      }
+      // Every tank sheds every frame, each its share of the rate (B11, round 2 of 2026-12-15: the ice came from ONE tank a
+      // frame, round-robin by the frame counter - with two tanks one on even frames and the other on odd ones, what was
+      // emitted depended on the frame's parity).
+      const rate = (P.ice.sheddingRate * (1 - age / P.ice.sheddingTime) ** 2 * frame.qualityScale) / tanks.length;
+      tanks.forEach((tank, k) => {
+        // (Each tank's count starts a k-th of a flake on: the tanks do not all shed on the same frames.)
+        const key = `ice|${vesselId}|${k}`;
+        if (!this.acc.has(key)) this.acc.set(key, k / tanks.length);
+        const n = this.take(key, rate, dt);
+        if (n > 0) out.emitters.push(this.iceEmitter(vd, partFrame(vd, tank.part), tank.def, n, hashSeed('shed', `${vesselId}|${k}`, this.frameCounter), dt));
+      });
     }
 
     // ---- ablation sparks in the shock layer

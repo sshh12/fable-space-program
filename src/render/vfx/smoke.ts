@@ -297,9 +297,15 @@ struct MarchOut {
   var mg = 0.0;
   for (var k = 0; k < 4; k++) {
     let ip = min(pix * 2 + vec2i(k & 1, k >> 1), hsize - 1);
-    let d = textureLoad(sceneDepthHalfTex, ip, 0).r;
-    dNear = max(dNear, d);
-    dFar = min(dFar, d);
+    // (r = the farthest, g = the nearest of each half-resolution pixel's 2 x 2: the ray's two cuts are the nearest and
+    // the farthest surface of all sixteen pixels it stands for. They were both taken from the farthest of each 2 x 2,
+    // so that where one pixel of every 2 x 2 saw past an edge - the ground's lip in front of the pad from kilometres
+    // away - both cuts lay behind it and the cloud behind the lip was drawn into the whole row; the jitter moves the
+    // pixels across such a line, and the band stood in the picture on some phases of its cycle and not on others.
+    // B11, vfx round 2 of 2026-12-15.)
+    let dd = textureLoad(sceneDepthHalfTex, ip, 0);
+    dNear = max(dNear, dd.g);
+    dFar = min(dFar, dd.r);
     if (su.lightA.w > 0.5) {
       let m = textureLoad(momentTex, ip, 0);
       mr += m.r;
@@ -549,7 +555,10 @@ struct CombineOut {
   // The four nearest rays of the quarter-resolution march, each with its two depth cuts: weighted by the
   // bilinear weight and by how well the cut matches the depth this pixel was meant to be marched to.
   // (Depths beyond the far end of the cloud count as that end, as in the march.)
-  let z = min(viewZFromDepth(textureLoad(sceneDepthHalfTex, pix, 0).r), su.misc.z);
+  // (This pixel's depth: between the nearest and the farthest of its own 2 x 2, in their logarithm - a pixel that
+  // straddles an edge takes the rays' two cuts in shares.)
+  let dPix = textureLoad(sceneDepthHalfTex, pix, 0);
+  let z = exp2(0.5 * (log2(min(viewZFromDepth(dPix.r), su.misc.z)) + log2(min(viewZFromDepth(dPix.g), su.misc.z))));
   let size = vec2i(textureDimensions(auxTex));
   let st = in.uv * vec2f(size) - 0.5;
   let base = floor(st);
@@ -561,12 +570,8 @@ struct CombineOut {
   var C = vec4f(0.0);
   var M = vec2f(0.0);
   var wsum = 0.0;
-  var bestC = vec4f(E.rgb, E.a);
-  var bestM = m;
-  var bestDiff = 3.0e38;
   // The smoke alone (its opacity, the distance of its front) for the outline, see below.
   var S = 0.0;
-  var bestS = 0.0;
   var sMin = 1.0;
   var sMax = 0.0;
   var dSum = 0.0;
@@ -585,12 +590,14 @@ struct CombineOut {
     let zf = exp2(a.g);
     let diffN = min(abs(zn - z) / max(min(zn, z), 1e-3), 1000.0);
     let diffF = min(abs(zf - z) / max(min(zf, z), 1e-3), 1000.0);
-    let near = diffN < diffF;
     let diff = min(diffN, diffF);
-    var fr: vec4f;
-    var bk: vec4f;
-    if (near) { fr = textureLoad(frontNearTex, ip, 0); bk = textureLoad(backNearTex, ip, 0); }
-    else { fr = textureLoad(frontFarTex, ip, 0); bk = textureLoad(backFarTex, ip, 0); }
+    // The ray's two cuts mixed by where this pixel's depth lies between them (in their logarithm): continuous in the
+    // depths, which are drawn under the frame's jitter (B11, vfx round 2 of 2026-12-15: the nearer cut was taken
+    // whole, and a pixel half-way between the two flipped from one to the other with the jitter's phase).
+    let span = a.g - a.r;
+    let s = select(0.0, saturate((log2(max(z, 1e-3)) - a.r) / span), span > 1e-4);
+    let fr = mix(textureLoad(frontNearTex, ip, 0), textureLoad(frontFarTex, ip, 0), s);
+    let bk = mix(textureLoad(backNearTex, ip, 0), textureLoad(backFarTex, ip, 0), s);
     let col = vec4f(fr.rgb + fr.a * (E.rgb + TE * bk.rgb), 1.0 - fr.a * TE * bk.a);
     // (The smoke behind the emitters counts too, at their distance: without it the image had no distance
     // where a flame stood in front of the cloud, and the composite fell back on the depth of the scene
@@ -605,22 +612,25 @@ struct CombineOut {
     wsum += w;
     let sk = 1.0 - fr.a * bk.a;
     S += sk * w;
-    if (diff < 0.06) {
-      sMin = min(sMin, sk);
-      sMax = max(sMax, sk);
-      dSum += (1.0 - fr.a) * exp2(a.b);
-      dW += 1.0 - fr.a;
-    }
-    if (all(o >= vec2i(0)) && all(o <= vec2i(1)) && diff < bestDiff) { bestDiff = diff; bestC = col; bestM = mom; bestS = sk; }
+    // (A ray takes part in the outline by how well its cut matches this pixel's depth, smoothly: it was in or out at a
+    // difference of 0.06, and the jitter moved rays across that line.)
+    let q = 1.0 - smoothstep(0.04, 0.08, diff);
+    sMin = min(sMin, mix(1.0, sk, q));
+    sMax = max(sMax, mix(0.0, sk, q));
+    dSum += q * (1.0 - fr.a) * exp2(a.b);
+    dW += q * (1.0 - fr.a);
   }
-  if (wsum < 0.02) { C = bestC; M = bestM; S = bestS; }
-  else { C /= wsum; M /= wsum; S /= wsum; }
+  // (Always the weighted mean: a fall-back to the single best-matching ray where the weights were small switched the
+  // pixel from a mean to one ray and back with the jitter.)
+  C /= max(wsum, 1e-30);
+  M /= max(wsum, 1e-30);
+  S /= max(wsum, 1e-30);
   // The outline. The rays stand four pixels apart: mixed smoothly, the edge of a dense cloud is a ramp eight
   // pixels wide, out of focus beside the sharp hull and towers in front of it. Where the opacity of the smoke
   // changes steeply from ray to ray (an edge, not a haze) the ramp is steepened to about three pixels about a
   // threshold that follows fine noise riding with the cloud at its surface: lumps the march is too coarse for.
-  let edge = smoothstep(0.25, 0.6, sMax - sMin);
-  if (edge > 0.0 && dW > 0.02 && S > 0.004) {
+  let edge = smoothstep(0.25, 0.6, sMax - sMin) * smoothstep(0.01, 0.03, dW) * smoothstep(0.002, 0.006, S);
+  if (edge > 0.0) {
     let ray = viewRay(in.uv);
     let dist = dSum / dW;
     let dWorld = ray / length(ray);
