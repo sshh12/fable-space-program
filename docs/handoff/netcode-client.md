@@ -6,6 +6,35 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 19 (2026-12-15): THE COMPARISON's LAW (ruling 4, request netcode-client-16), WHAT THE ISLAND NOW TELLS, FINDING 2 ON THE ISLAND's COMMIT - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- FINDINGS OF THE TIGHTENED COMPARISON, TO THE LEAD FIRST (10:06Z; the overlay of this round's files on d400f835, which holds
+  contact's 0b2e11a2; `b19/logs/ov-{unit,rig}-*-d400f835.log`; NOT YET ON A COMMIT of mine; not explained away):
+  (F1) THE BUDGET HOLDS WHOLE OUTCOMES BACK FOR SECONDS ON A LINK AT BURST 0 (hardFall.test, the pile of contact-docking-19,
+  `harness/holds.ts`): 20 m STATED - of 252 outcomes of the island from the fall on, 25 delivered, 197 replaced by a later one of
+  the member, 30 never; report-to-arrival (or to its replacement's arrival) median 825 ms, 90th 3,758 ms, the longest NEVER
+  ("meridian-lunar" stamped ..036792); 22 m stated: 33 / 71 / 0 of 104, median 558 ms, 90th 2,692 ms, longest 3,058 ms; 20 m
+  COMPACT: 179 / 42 / 18 of 239, median 25 ms, 90th 792 ms, longest never; 22 and 26 m compact: every one delivered in 25 ms.
+  WHAT THE PILOT SEES MEANWHILE: a member drawn up to 82.3 m from the server's at 20 m (stated and compact), 10.0 m at 22 m stated.
+  The two-pilot dock at burst 0: the probe is queued. -> a request to the budget's owner with the figures (being written).
+  (F2) A MEMBER FOLLOWED THROUGH A CONTACT IS NOT WITHIN THE TOLERANCE THE ISLAND NAMES FOR IT: the two-pilot dock, both servers,
+  both streams - first `i2@112588904017` on the harness (`t-dock-tandem` 1.306e-3 m/s and `t-dock-tandem-2` 1.370e-3 m/s off
+  in VELOCITY against 2e-4), `i1@112588904014` on the rig (1.650e-3, 1.831e-3); 120 to 180 ticks a flight; the review's 334 of
+  800 member-ticks, now counted. Positions within it.
+  (F3) THE NEIGHBOUR's WARP (edges5a, finding 5a's first flight): Bob 181 of 234 settled ticks not the server's, first
+  `i3@112624036512`: his own craft "meridian-lunar-2" - r.y 0.67 mm, parts' temperatures 289.9992074 | 289.9991961, v - the
+  review's finding 5a as it stood on e8d0ce16, on HEAD still.
+  (F4) THE RECONNECT IN A BURN (edges5a): 94 of 497 after the resume (stated), first `i2@112624036048` the island's
+  `seats<>.reference` "surface" (server) | "orbit" (replica), then her craft's propellant and `throttleActual` (0.8948 | 1.0) at
+  ..037592; the reviewer's `latchOpenTick` is gone (contact's 857877c1) - what is left is a seat's reference and the levers.
+  (F5) THE RIG, the docking commands and the two pilots: `seats<>.reference` "orbit" | "surface" at `i1@112588898573`, 9 ticks
+  after Ann's undock stamp (16 a flight); the hard dock's assembly `links[...]` and `parts[].pos` (1.2e-20 m) at ..904993.
+  (F6) A LOST OUTCOME MOVES THE LINE (lostOps, compact: 197 unexplained, first `i2@112588899889`); a lost carried input of the
+  KIND first dropped (the 2nd carried input Bob hears) changed no state and moved nothing - the case now drops her first
+  carried command.
+  BEING CURED IN THE COMPARISON ITSELF (my code's own false readings, not findings): a vessel's `name` (a label, out of the
+  hash) read as a difference; the tick of Ann's own undock (the replica's ring holds her inputs the server took late, applied at
+  once after its record - the operations of the tick now applied to the side that holds the tick before them, inputs alone,
+  operations alone); `groundClearance` (derived from the pose); the capture of a pair held in contact; an outcome DUE on the
+  server (`outcomePending`: the island's own word that a replica's copy is off) as the kind `outcomeDue`.
 - 08:41Z AT THE START: HEAD 4c5a4cfa (builder 18's last 19a47aa9); `git status --short` of src/client, labs/net,
   tests/net/client, tests/unit/client, this file, src/net, src/core/contracts: EMPTY. Gate: cpu[2] held by the reviewer's
   stuck probe (pid 54768, not mine), cpu[0] and cpu[1] by others. Runners and logs: `out/scratch/netcode-client/b19/`
