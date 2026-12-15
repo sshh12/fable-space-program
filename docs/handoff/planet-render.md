@@ -3,10 +3,37 @@
 ## ROUND 3 STATE (2026-12-15; the lead's rulings on review 1, docs/requests/planet-render-1.md)
 
 - **NOW (always true):** started 08:26Z on HEAD 25f208e6 (my paths unchanged since round 2's end 8c90a06c; between
-  them only the core's meter moved, picture-stability 5). Read: the rules, this file, review 1 whole with its
-  montages, the lead's request planet-render-1, ARCHITECTURE 18.6. Nothing of round 3 is built or committed yet.
-- **NEXT:** the acceptance spec (the review's lines as cases in tests/browser/giants/), flown red on round 2's pages;
-  then item 1 (the deck's detail below the texel).
+  them only the core's meter moved, picture-stability 5). THE ACCEPTANCE SPEC is committed (4c5a4cfa:
+  tests/browser/giants/acceptance.spec.ts, its measures acceptance/measure.ts - review 1's scripts ported, they
+  reproduce its figures on its own captures - and the photographs' numbers acceptance/references.ts) and FLOWN RED ON
+  ROUND 2's PAGES (pages of 955ea69d, gpu-shared, 3.3 min; out/screens/planet-render/r3/red-r2/, log
+  out/scratch/planet-render/r3/red-r2.log): 12 cases red, 1 green (below). Requests filed (15ce775c): core-17 (finding 5),
+  core-18 (finding 8), lead-27 (DeckRenderDef.detail). Item 1 is being built (src/render/giants/detail.ts, the deck
+  shader; not yet committed).
+- **THE LINES ON ROUND 2's PAGES (red-r2), each against the review's own figure:** F1 Jupiter fine contrast 0.60 /
+  0.51 / 0.51 / 0.51 / 0.51 % at 1.25 r, 1.1 r, 3,000, 1,000, 300 km (review 0.60 / 0.51 / 0.50 / 0.50 / 0.50; line >= 3);
+  Saturn 0.62 / 0.61 / 0.61 / 0.60 / 0.60 (review 0.59-0.68; line >= 1.2); Uranus streaks, anisotropy 2.0 / 3.0 / 3.3 /
+  1.9 / 2.0 (line <= 1.4; round 3's measure, the review saw the streaks); NEPTUNE GREEN (1.07-1.19: the review saw no
+  streak on Neptune, a flat field); the approach (60 frames, 30,000 -> 300 km): fine contrast 1.26 -> 0.50, the
+  registered residual 1.0-1.17 (line <= 0.5); the pass at 1,000 km: fine contrast 0.50, residual 0.40 at shift 0 (the
+  tone curve's fixed dither; nothing on the deck moves to be registered - green by having no detail). F3 Jupiter: belt /
+  zone 0.951 / 0.638 / 0.520 (review 0.95 / 0.64 / 0.52; PIA04866 0.487 / 0.413 / 0.248 +-12 %); the HDR brightest row
+  R/G 0.976 (review 0.81 / 0.84); the limb at mu 0.8 / 0.6 / 0.4 0.831 / 0.614 / 0.413 against PIA02873's 0.719 /
+  0.483 / 0.317; p(550) 0.495 (green, as the review). The stripes line as first written (rows of the disc) was GREEN
+  (largest row B/R 1.02): the review's 190, 225, 230 are local stripes, so the case measures 16-px blocks at 2 and 1.5
+  radii (the review's own captures: 1.11 and 1.17). F12 the crescent 0.94 (review 0.92; line <= 0.85). F2 rings: B
+  0.559 / 0.492 / 0.413, A 0.533 / 0.491 / 0.435, C 0.093 / 0.092 / 0.092 (all as the review), A/B 0.998, B structure
+  0.031 (review 0.019: another set of rows; line >= 0.12). F4 Uranus centre R/G 0.81, rim 0.44 (as the review); phase
+  30 0.88 / 0.53; from 1,000 km under foot 0.89, horizon 0.46. F7 Neptune at phase 0: the reddest block 2.20 x the
+  disc's R/G (line 1.25), the ruled line 83 px (line 50), bright blocks' colour spread 0.64 (line 0.10). F9 Saturn G/R
+  0.676 (review 0.68), bands 0.90 (northern rows of the 2017 view; the review's 0.82 was another crop). F11: THE LIT
+  FACE's LINE IS UNBROKEN on these pages at 0.2 / 0.1 / 0.05 deg (100 % of columns; the review's pictures, pages
+  73b13ee4, had it broken at 0.1 and gone at 0.05 - the core's picture-stability commits between are the suspected
+  cause, untraced); the unlit face red (0.64 / 0.10 of columns at 0.1 deg, 0 / 0.05 at 0.05); the lit line's light falls
+  faster than its width (0.18 and 0.20 per halving, line 0.33-0.67).
+- **NEXT:** item 1 committed, then flown on its commit (F1 cases, the approach and the pass), the cost pair in one
+  gpu-quiet job (tests/browser/giants/detail.perf.spec.ts), the sheets for the lead (out/scratch/planet-render/r3/
+  sheets.py); then item 2.
 
 ## ROUND 2 (2026-12-08; the lead's decisions D1-D4 on round 1's findings)
 

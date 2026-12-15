@@ -291,14 +291,22 @@ test('F3 jupiter: belt to zone, the zones\' hue, the limb along the equator, the
   const lo = rowsIF[lum.indexOf(Math.min(...lum))]!;
   const limb = M.equatorProfile(s.pic, disc);
   const light = await page.evaluate(() => window.__giants!.measureDisc(20));
-  record('F3-jupiter', { ev: s.ev, meridian: { ...scan, rows: undefined }, hdr: { brightest: hi, darkest: lo }, limb, geometricAlbedo: light.geometricAlbedo, centreIF: light.centreIF });
+  // The pale-cyan stripes where they fill the frame (review 1's approach at 2 and 1.5 radii).
+  const stripes: Record<string, unknown> = {};
+  for (const radii of [2, 1.5]) {
+    const near = await shot(page, `F3-jupiter-r${radii * 100}`, { radii, phaseDeg: 30, fovDeg: 50 });
+    const st = M.blockBlueOverRed(near.pic);
+    stripes[`r${radii * 100}`] = st;
+    expect.soft(st.worst, `${radii} radii: the bluest 16-px block's B/R (no stripe with blue 5 % over red)`).toBeLessThanOrEqual(1.05);
+  }
+  stripes['disc0'] = M.blockBlueOverRed(s.pic);
+  record('F3-jupiter', { ev: s.ev, meridian: { ...scan, rows: undefined }, hdr: { brightest: hi, darkest: lo }, limb, geometricAlbedo: light.geometricAlbedo, centreIF: light.centreIF, stripes });
   for (let c = 0; c < 3; c++) {
     const ref = PIA04866_MERIDIAN.ratio[c]!;
     expect.soft(scan.ratio[c]! / ref, `belt / zone in ${'RGB'[c]} against PIA04866's ${ref} (game ${scan.ratio[c]!.toFixed(3)})`).toBeGreaterThanOrEqual(0.88);
     expect.soft(scan.ratio[c]! / ref, `belt / zone in ${'RGB'[c]} against PIA04866's ${ref} (game ${scan.ratio[c]!.toFixed(3)})`).toBeLessThanOrEqual(1.12);
   }
   expect.soft(hi[0] / hi[1], `the brightest row's red over its green in the HDR target (${hi.map((v) => v.toFixed(3)).join(' / ')})`).toBeGreaterThanOrEqual(1);
-  expect.soft(scan.maxRowBlueOverRed, 'no row with blue 5 % over red (picture)').toBeLessThanOrEqual(1.05);
   for (let i = 0; i < limb.length; i++) {
     const ref = PIA02873_EQUATOR.luminance[i]!;
     expect.soft(limb[i]!.luminance / ref, `limb at mu ${limb[i]!.mu} against PIA02873's ${ref} (game ${limb[i]!.luminance.toFixed(3)})`).toBeGreaterThanOrEqual(0.88);

@@ -398,6 +398,43 @@ export function blockRedOverGreen(p: Picture, disc: Disc, block = 16): { worst: 
 }
 
 /**
+ * PALE-CYAN STRIPES (review 1, finding 3: "no row of the disc whose blue exceeds its red by more than 5 % in the
+ * picture (the pale-cyan stripes are 190, 225, 230 of 255 today)"): the 16 x 16 blocks of the picture that are lit
+ * throughout (every pixel's brightest channel over 0.05 linear); the largest linear B/R of a block and the share over
+ * 1.05. (Rows averaged across the disc do not see the stripes: on round 2's full disc the largest row's B/R is 1.00 and
+ * the largest block's 1.05; at 1.5 radii the stripes fill the frame and a block reaches 1.17.)
+ */
+export function blockBlueOverRed(p: Picture, block = 16): { worst: number; shareOver: number; blocks: number } {
+  const { width: w, height: h, data } = p;
+  let worst = 0;
+  let over = 0;
+  let n = 0;
+  for (let by = 0; by + block <= h; by += block) {
+    for (let bx = 0; bx + block <= w; bx += block) {
+      let r = 0;
+      let b = 0;
+      let lit = true;
+      for (let y = by; y < by + block && lit; y++) {
+        for (let x = bx; x < bx + block; x++) {
+          const o = (y * w + x) * 4;
+          if (Math.max(LIN[data[o]!]!, LIN[data[o + 1]!]!, LIN[data[o + 2]!]!) <= 0.05) {
+            lit = false;
+            break;
+          }
+          r += LIN[data[o]!]!;
+          b += LIN[data[o + 2]!]!;
+        }
+      }
+      if (!lit) continue;
+      n++;
+      worst = Math.max(worst, b / r);
+      if (b / r > 1.05) over++;
+    }
+  }
+  return { worst, shareOver: n ? over / n : 0, blocks: n };
+}
+
+/**
  * RULED LINES (review 1, finding 7: "no row-to-row step over 2 levels of 255 sustained along more than 50 px"): a step
  * between rows y and y + 1 is the red difference (8-bit) less the median of the differences of the three rows above and
  * the three below (a smooth gradient is not a step); the longest run of columns, inside the disc (rho < 0.9), where it
