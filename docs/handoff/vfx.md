@@ -2,6 +2,23 @@
 
 ## ROUND 3 STATE (2026-12-15; read first, the first lines are always true)
 
+- (19:53Z) THE IMAGE GATE AND THE BLINK METER FLOWN (vfx-r3-j3, class gpu-shared, 19:39-19:49Z after 19 min in the line,
+  log out/scratch/vfx/logs/r3-j3.log). THE GATE, compare only, pages of HEAD 225304f0 (which holds 8c5bfa98, 6068a766,
+  674db825), references 07127a84 (actuals out/screens/vfx/r3-gate; sheet out/screens/vfx/r3/sheets/gate-moved.png):
+  ascent-cloud-deck SAME (0 px), sweep-separation-debris SAME (0 px); LUNAR-TOUCHDOWN DIFFERS (mine: the sheet under the
+  lander, its shadow lying on it) 615,505 px up to 79, box x 0..1279 y 50..719; REENTRY-PEAK-HEATING DIFFERS (mine: the
+  capsule's back shell now lit pink by its sheath, fault 8) 41,730 px up to 143, box x 0..912 y 71..632; lunar-surface-cockpit
+  DIFFERS 781,710 px up to 107, box the whole frame - NOT MINE (no engine burns in that view; the cockpit's windows round
+  ccbf497e, 0ef42855, 712e5a2d since the references). FOR THE LEAD TO LOOK AT AND RE-RECORD: lunar-touchdown,
+  reentry-peak-heating. THE BLINK METER (moments.spec `blinks`, 360 consecutive frames of the game, T > 32; BEFORE pages
+  766e9393 = 674db825 with the round's start's effects, AFTER 674db825; records out/screens/vfx/r3/<sha>/blinks/): THE
+  LUNAR SHEET STREAMING (qa-lunar-surface, the lever 12 %): events of 16 px+ 3.33 -> 0 a hundred frames, blink px 1,949 ->
+  850, largest 33 -> 7 px - FEWER (the veil softens the ground's sparkle); THE ENTRY AT ITS PEAK FLOWN ON, the core's 16 m:
+  events of 16 px+ 548 -> 653 (+19 %), 256 px+ 1.39 -> 1.67, largest 866 -> 583 px, period 8 (the jitter) in both - the heat
+  maps (out/screens/vfx/r3/sheets/entry-blink-heat.png) put them in both arms on the near clouds streaming by at 60 km and on
+  the capsule's back shell; no new region. One run an arm: the +19 % is not separated from the spread, and whether the
+  tube light adds to the hull's shimmer is not separated either. NOW: the typecheck of the committed spec (cpu), then THE
+  COST PAIR (`bash out/scratch/vfx/r3-cost.sh 674db825 b3df5e47`, class gpu-quiet).
 - (19:20Z) ITEM 2's JUDGE FLOWN (vfx-r3-j2, class gpu-shared, 19:11-19:19Z, log out/scratch/vfx/logs/r3-j2.log; AFTER = pages
   of 674db825, BEFORE = 674db825 with src/render/vfx and plumes.json as at b3df5e47; sheets
   out/screens/vfx/r3/sheets/entry-day-before-after.png, entry-night-before-after.png, pictures out/screens/vfx/r3/{5ec9ab10,
@@ -1627,5 +1644,23 @@ What changed in code, data and specs, for the next owner (the STATE says what wa
   qa-powered-descent, the mission's pilot and picture stops), `liftoff` (qa-lunar-surface, staged by the test), `strip`
   (the lab's FakeSim lander at 10 m, twelve frames), `entry` (qa-entry-day, or `VFX_ENTRY_SCENARIO=qa-entry` by night:
   the core's three chase cameras and the eye behind the capsule - 'prograde' - and on the wake's axis -
-  'surfacePrograde'). Run through out/scratch/vfx/at.mjs on the pages of named commits; pictures
-  out/screens/vfx/r3/<sha8>/.
+  'surfacePrograde'), `blinks` (the blink meter on the lunar sheet streaming and the entry at its peak). Run through
+  out/scratch/vfx/at.mjs on the pages of named commits; pictures out/screens/vfx/r3/<sha8>/.
+- NOT COMMITTED, FOR THE NEXT OWNER (the lead's order put the lip sliver before them): ITEM 3, the jets - a valve clock
+  (actuation.ts `ValveClock`: the universe's seconds since each firing thruster opened) makes a thruster's opening the
+  look's start-up flash (clusters.ts); the look by the films (data, out/scratch/vfx/mk-plumes34.cjs: plume.rcs wider -
+  maxExpansionDeg 65, farField exponent 1.5 -, no core beam - core.luminance 45,000, vacuumGain 0.3 -, fan scatter 3,
+  halo 0.2, a pale opening puff 0.18 s, light efficacy 3); code in out/scratch/vfx/r3-item3.patch and the unit cases
+  r3-item3-valves.test.ts (they are also uncommitted in the working tree). ITEM 4, the flame at altitude - the vacuum
+  engines' condensate as a wide faint bell: farField.scatter 1.6 (hydrolox) / 1.2 (methalox booster), exponent 3 (same
+  script). Both seen in the lab only (out/scratch/vfx/r3w4-3-sheet.png, r3w4-4-sheet.png).
+- THE LIP SLIVER (the lead's word of 18:00Z, the core's round 8): the flame's foot is marched to the FARTHEST surface of each
+  2 x 2 and weighted by the share of it that sees so far; the composite then spreads that share over all four pixels, the
+  lip's included, and its cut "behind this pixel's surface" (1.1 - 1.35 of the distance) keeps volumes that hug the ground
+  and so cannot see a foot a few per cent beyond a lip. A step test on the 2 x 2's near and far depths would carve the
+  dust sheet on grazing ground (the depths differ by row there too). It wants the flame's emission split at the near cut
+  (as the smoke's two cuts) and the blink meter's arms (round 2's out/scratch/vfx/b11.sh). Not begun.
+- WHAT I WOULD NEED OF THE SIMULATION (not touched; for the owner's re-record): (1) the jets' own pulses - the allocation
+  states a continuous level per thruster and tick; the films' jets are valves open for tenths of a second: a thruster's
+  on / off per tick (or its open time in the tick) would let the drawing show pulses, not a steady faint cone; (2) the
+  cut's instant as a `ut` per engine (vfx-15's point 4).
