@@ -173,3 +173,26 @@ with each pass's due tick read), p-bucket.test.ts (each step's units and the buc
   fall). step-cost's collision at a pair sub-step of 1,000 units: behind in 97 of 300 (more than half before; the line holds
   that the bound follows the weights).
 PROOFS ON b3f3032c's EXPORT and the review's p-host on it: the hand-off, section F25 (this request's status line names them).
+
+## The lead's decision on F25's named scenes (2026-12-15, 15:52Z)
+
+ACCEPTED AS BUILT: the bucket lends one step; ONE PASS SHORT IS LATE, NOT BEHIND (on its clock, nobody told, caught up by
+the next pass); two short passes in a row is behind and told. That is the notice's threshold and it needs no number in
+the rules.
+
+1. AT THE ALLOWANCE (833): every ordinary scene holds (one collision, the dockings of one to four, the bump, the lander,
+   the pad; seven collisions with one late pass). FIFTEEN COLLISIONS AT ONCE IN ONE ISLAND (behind in 7 of 360 passes, at
+   most 2 ticks short, 24 ticks behind at the flight's end, its pilots told once) IS NOT ORDINARY CONTACT, IT IS A WRECK,
+   and it is what the bound is for: a second of steps at 1,000 units against 833, slowed by a fifth, said once. ACCEPTED
+   BY NAME. One figure is owed for it and for the wreck of tens alike: THE TIME UNTIL IT IS BACK ON ITS CLOCK after its
+   last dear step (the case flies on until it is, and holds the figure under a ceiling a little above it). An island that
+   never comes back is a finding.
+2. AT A QUARTER (208) the line is NOT MET by the collisions and the bump (one collision 38 ticks behind at the end, the
+   bump 192, seven 850, fifteen 1,096), so the allowance's margin over ordinary contact is less than four. I do not widen
+   208 and I do not keep a line that says nothing: IT IS REPLACED BY THE MEASURE - for each ordinary scene, THE LEAST
+   ALLOWANCE AT WHICH IT IS BEHIND IN 0 PASSES (halve between 208 and 833; a handful of flights a scene), held as figures
+   in ordinary-contact.test.ts, and the largest of them is "what ordinary contact needs". The capacity document's
+   sentence (request server-persistence-26) then says the allowance and that need side by side, for the development core
+   and the reference class. THE PRODUCT's ALLOWANCE STAYS 833.
+3. THE NUMBER stands as measured: 9 craft hold and 10 fall behind, on every machine; 344 units a step is 4.1 % of a tick
+   on the development core and 10.3 % on the reference class.
