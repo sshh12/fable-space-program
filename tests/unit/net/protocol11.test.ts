@@ -4,7 +4,8 @@
  *  1. THE INPUT'S ROUTE: the `input` body states `ahead`, a varint - the stamp less the island's tick when the island took the
  *     input (0: in the call; k > 0: queued, the island standing at `tick - k`). An encoder cannot leave it unset; a value
  *     that names a tick before 0 is refused both ways.
- *  2. THE RULES' NEW FIELDS (the rules document travels): `time.rateChangeLead` (s, 0.25), and `contact`'s work bound -
+ *  2. THE RULES' NEW FIELDS (the rules document travels): `time.rateChangeLead` (s; 0.25 at the step, in the corpus's record,
+ *     and 0.4 in the default document since the lead's restatement of 2026-12-15, request netcode-client-18), and `contact`'s work bound -
  *     `islandWorkPerTick` (not carried before) and its six weights, in units of a microsecond of a step on the development
  *     core.
  *  3. THE CLOCK'S PENDING CHANGE: `ClockState.pending` in every message that holds a clock; `clockTickAt` / `clockUpMsAt` read
@@ -155,7 +156,9 @@ describe('protocol 11', () => {
 
   it('THE RULES\' NEW FIELDS travel: the rate change\'s lead and the work bound (its allowance, carried from 11, and its six weights), each as the document states it', () => {
     const d = DEFAULT_UNIVERSE_RULES;
-    expect(d.time.rateChangeLead).toBe(0.25);
+    // (0.25 s when protocol 11 was cut; the lead's restatement of 2026-12-15 made it 0.4 s - universe-directory's 87f85248,
+    // request netcode-client-18. A default's value: the wire carries it as the document states it, whatever it is.)
+    expect(d.time.rateChangeLead).toBe(0.4);
     expect([d.contact.workPerStep, d.contact.workPerFreeStep, d.contact.workPerProbeSubstep, d.contact.workPerPairSubstep, d.contact.workPerContactPair, d.contact.workPerPairPass]).toEqual([4.6, 1.8, 0, 19.3, 0, 0]);
     const other: UniverseRules = {
       ...d,

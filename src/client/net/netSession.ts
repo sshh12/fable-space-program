@@ -418,7 +418,9 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
    * input once the replica holds it (`PredictingReplica.seatInput`). Let go when the server's frames have passed the stamp
    * (`syncSeat`): what the island made of it then is the server's word.
    */
-  private seatAsked: { vesselId: string; stamp: number | null; fromIsland: string | null } | null = null;
+  private seatAsked: { vesselId: string; stamp: number | null; fromIsland: string | null; entersAtAsk: number } | null = null;
+  /** When the last attach or spawn was sent: the island held then and how many islands had entered (`seatInFreshIsland`). */
+  private seatRequestedFrom: { island: string | null; enters: number } | null = null;
   /** A seat the island refused, settled (`SeatState` 'refused'), until another is asked or the island seats her. */
   private seatRefused: { vesselId: string; stamp: number } | null = null;
   private seatsRefused = 0;
@@ -1535,18 +1537,19 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   }
 
   /**
-   * AN ISLAND SENT AFTER THE SEAT WAS ANSWERED, OF ANOTHER ISLAND THAN THE ONE SHE HELD THEN (the island of the craft she asked
-   * for, which the server sends her because she is aboard by its directory), THAT HOLDS NEITHER HER SEAT NOR ITS INPUT: its island
-   * came past the seat's stamp and refused it before its bytes were written, and the bytes are the server's word at their tick -
-   * the refusal is settled at once (`refuseSeat`). (Found by seatSweep.test's undock sweep at +66.7 ms: Bob's first island came
-   * after its island had refused his seat, and no stamp of it ever reached his replica.)
+   * AN ISLAND SENT AFTER THE SEAT WAS ASKED FOR, OF ANOTHER ISLAND THAN THE ONE SHE HELD THEN (the island of the craft she asked
+   * for, which the server sends her because she is aboard by its directory - before the answer or after it), THAT HOLDS NEITHER
+   * HER SEAT NOR ITS INPUT: its island came past the seat's stamp and refused it before its bytes were written, and the bytes are
+   * the server's word at their tick - the refusal is settled at once (`refuseSeat`). Judged when such an island enters and when
+   * the answer comes. (Found by seatSweep.test: at +66.7 ms on the harness Bob's first island came after its island had refused
+   * his seat; on the rig it came before the answer.)
    */
-  private seatOnEnter(m: IslandEnterMessage): void {
+  private seatInFreshIsland(): void {
     const asked = this.seatAsked;
     const island = this.replica.island;
-    if (asked === null || asked.stamp !== null || island === null || m.islandId === asked.fromIsland) return;
+    if (asked === null || asked.stamp !== null || island === null || this.replica.stats.enters <= asked.entersAtAsk || this.replica.islandId === asked.fromIsland) return;
     if (island.seatOf(this.accountId) !== null || this.replica.seatInput(this.accountId) !== null) return;
-    this.refuseSeat(asked.vesselId, m.tick);
+    this.refuseSeat(asked.vesselId, island.tick);
     this.syncRoster();
   }
 
@@ -2096,8 +2099,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.tellRate();
     this.sentControls = null;
     this.syncRoster();
-    // (A seat answered before this island, which holds neither it nor its input: refused before the bytes were written.)
-    this.seatOnEnter(m);
+    // (A seat asked for before this island, which holds neither it nor its input: refused before the bytes were written.)
+    this.seatInFreshIsland();
     if (back.length > 0) {
       // WHAT WAS SHOWN AND IS TAKEN BACK IS SAID, NEVER SILENT (the lead's rule on the universe's 39fdadd1): a craft that
       // was shown destroyed and is whole in the island the server sends is on screen again in this frame, its
@@ -2334,8 +2337,11 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
           if (m.result.vesselId !== this.activeId) this.seatTaken = true;
           this.activeId = m.result.vesselId;
           // (THE SEAT IS AN INPUT OF THE ISLAND, NOT YET APPLIED: followed to what the island makes of it, `syncSeat`.)
-          this.seatAsked = { vesselId: m.result.vesselId, stamp: null, fromIsland: this.replica.islandId };
+          const from = this.seatRequestedFrom ?? { island: this.replica.islandId, enters: this.replica.stats.enters };
+          this.seatAsked = { vesselId: m.result.vesselId, stamp: null, fromIsland: from.island, entersAtAsk: from.enters };
           this.seatRefused = null;
+          // (The island of the craft may have come before the answer: judged now, `seatInFreshIsland`.)
+          this.seatInFreshIsland();
           // (A seat: the pilot is aboard again.)
           this.detached = false;
           this.touch();
@@ -2614,11 +2620,16 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     const result = (cmdId: number): Promise<CommandResult> => new Promise((resolve) => this.resultWaits.set(cmdId, resolve));
     // (Each takes a place of the gateway's seat window, as a request for the island does: `seatSends`.)
     const seatRequest = (): void => void this.seatSends.admit(this.scheduler.now());
+    // (A seat asked for: where the session stood when it asked - an island that enters after it is judged, `seatInFreshIsland`.)
+    const seatAsk = (): void => {
+      seatRequest();
+      this.seatRequestedFrom = { island: this.replica.islandId, enters: this.replica.stats.enters };
+    };
     return {
       spawn: (request) =>
         new Promise<SeatResult>((resolve) => {
           let reqId = 0;
-          seatRequest();
+          seatAsk();
           this.driver.enter((s) => (reqId = s.spawn(request)));
           this.spawnReq = { reqId, request, resolve };
           this.seatWaits.set(reqId, resolve);
@@ -2637,7 +2648,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       attach: (vesselId, clockId) =>
         new Promise<SeatResult>((resolve) => {
           let reqId = 0;
-          seatRequest();
+          seatAsk();
           this.driver.enter((s) => (reqId = s.attach(vesselId, clockId ?? null)));
           this.seatWaits.set(reqId, resolve);
         }),
