@@ -425,6 +425,15 @@ export interface SharedResourceMap {
   /** Sun shadow cascade array + its uniform buffer (per-frame world-to-shadow matrices, splits). */
   'shadow.cascades': GPUTextureView;
   'shadow.uniforms': GPUBuffer;
+  /**
+   * The frame bodies' rings: the NORMAL optical depth tau by radius, layer i = frame body i (r16float, 512 x 1 x
+   * MAX_BODIES, a full mip chain along x whose mips average the transmittance exp(-tau), stored back as an optical
+   * depth). Texel x of layer i is at radius inner + (x + 0.5) / 512 x (outer - inner) of BodyUniform.rings (x, y);
+   * a body without rings has tau 0. Published by the core every frame from the definitions (RingRenderDef.opticalDepth);
+   * neutral default 1 x 1 x 1, tau 0. Read it through the scene binding set 'rings' and the chunk 'rings'
+   * (ringSunTransmittance); RENDER_API section 8.
+   */
+  'rings.opticalDepth': GPUTextureView;
 }
 export type SharedResourceKey = keyof SharedResourceMap;
 

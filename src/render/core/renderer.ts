@@ -30,7 +30,7 @@ import { frameBodyIds } from './frame/bodies';
 import { atmosphereTransmittanceAlong, buildBodyPoses, buildProjection, buildVesselPoses, cameraBasis, frameShine, frustumTangents, jitterSequenceLength, lensShiftOf, nearestBody, sunAt, sunVisibilityAt, taaJitter } from './frame/math';
 import { FRAME_UNIFORM_FLOATS, packFrameUniforms, type CloudShadowParams } from './frame/uniforms';
 import { AmbientOcclusion, type ContactShader, type ContactShadowParams } from './lighting/ao';
-import { DeferredLighting, LIGHTING_FORM_DEFAULT, SUN_LIT_FORMAT, type LightingForm } from './lighting/deferred';
+import { DeferredLighting, LIGHTING_FORM_DEFAULT, RINGS_WGSL, SUN_LIT_FORMAT, type LightingForm } from './lighting/deferred';
 import { createMeshSystem, SHADOW_PASS_WGSL } from './mesh/meshSystem';
 import { TextureManager } from './mesh/textures';
 import { Perf, type GpuFrameRecord } from './perf';
@@ -550,6 +550,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   // (CoreRenderer.stageBegins).
   shaders.declareDefaults(['brdf_terrain', 'brdf_regolith', 'brdf_water']);
   shaders.register('eclipse', ECLIPSE_WGSL);
+  // The rings' shadow for any pass that binds the set 'rings' (request core-15's second half).
+  shaders.register('rings', RINGS_WGSL);
   shaders.register('local_lights', LOCAL_LIGHTS_WGSL);
   shaders.register('atmosphere_common', ATMOSPHERE_COMMON_WGSL);
   shaders.register('shadows', shadowSwitches ? shadowsWithSwitches(SHADOWS_WGSL, reportError) : SHADOWS_WGSL);

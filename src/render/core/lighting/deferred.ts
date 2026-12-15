@@ -99,6 +99,42 @@ export const RING_DEPTH_WIDTH = 512;
 export const RING_DEPTH_LEVELS = 10;
 
 /**
+ * The chunk 'rings' (request core-15's second half, round picture-stability 6; RENDER_API section 8): the rings' shadow
+ * for any pass. The includer declares `ringDepthTex: texture_2d_array<f32>` - the shared resource 'rings.opticalDepth',
+ * through the scene binding set 'rings' (the deferred lighting binds the same texture in its own group) - and has the
+ * frame uniforms and `linearClamp`. The deferred lighting's function, moved here as it was (no pixel moves).
+ */
+export const RINGS_WGSL = /* wgsl */ `/// Share of the sunlight that the frame bodies' rings pass to a camera-relative point (request core-15; 1 = none in
+/// the way): the sun ray from the point crosses each ring plane once at most; there the normal optical depth tau(r)
+/// is read over the width the solar disc covers on the plane (the penumbra: its mip, and the share of that width
+/// inside the annulus), and the slant transmittance exp(-tau x scale / |dot(sunDir, normal)|) multiplies. A frame
+/// without a ringed body (BodyUniform.rings.w = 0 for all) returns 1 at once.
+fn ringSunTransmittance(posRelCam: vec3f, sunDir: vec3f) -> f32 {
+  var t = 1.0;
+  for (var i = 0u; i < frame.counts.x; i++) {
+    let rg = frame.bodies[i].rings;
+    if (rg.w <= 0.0) { continue; }
+    let nrm = frame.bodies[i].fixedZ.xyz;
+    let s = dot(sunDir, nrm);
+    if (abs(s) < 1e-4) { continue; }
+    let toPlane = dot(frame.bodies[i].center.xyz - posRelCam, nrm) / s;
+    if (toPlane <= 0.0) { continue; }
+    let q = posRelCam + sunDir * toPlane - frame.bodies[i].center.xyz;
+    let span = rg.y - rg.x;
+    let x = (length(q) - rg.x) / span;
+    // Half the width of the solar disc's footprint on the plane, in units of the annulus' span.
+    let h = toPlane * frame.sunDir.w / (abs(s) * span);
+    let inside = clamp((min(x + h, 1.0) - max(x - h, 0.0)) / max(2.0 * h, 1e-7), 0.0, 1.0);
+    if (inside <= 0.0) { continue; }
+    let lod = clamp(log2(max(2.0 * h * ${RING_DEPTH_WIDTH}.0, 1.0)), 0.0, ${RING_DEPTH_LEVELS - 1}.0);
+    let tau = textureSampleLevel(ringDepthTex, linearClamp, vec2f(clamp(x, 0.0, 1.0), 0.5), i, lod).r;
+    t *= mix(1.0, exp(-tau * rg.z / abs(s)), inside);
+  }
+  return t;
+}
+`;
+
+/**
  * A ring's normal optical depth by radius as the lighting's table holds it (`RingRenderDef.opticalDepth`, any power
  * of two long, resampled to RING_DEPTH_WIDTH: groups averaged in transmittance, or entries repeated) and its mip chain:
  * level k averages pairs of level k - 1 IN TRANSMITTANCE (a wide footprint over a gappy ring passes the light its gaps
@@ -419,34 +455,7 @@ ${bindings}
 @group(2) @binding(6) var aoDepthTex: texture_2d<f32>;   // half resolution: the reversed-Z depth the AO was computed at
 @group(2) @binding(7) var hapkeLut: texture_2d<f32>;
 @group(2) @binding(8) var ringDepthTex: texture_2d_array<f32>;   // r = the normal optical depth of frame body i's rings by radius (layer i; mips)
-/// Share of the sunlight that the frame bodies' rings pass to a camera-relative point (request core-15; 1 = none in
-/// the way): the sun ray from the point crosses each ring plane once at most; there the normal optical depth tau(r)
-/// is read over the width the solar disc covers on the plane (the penumbra: its mip, and the share of that width
-/// inside the annulus), and the slant transmittance exp(-tau x scale / |dot(sunDir, normal)|) multiplies. A frame
-/// without a ringed body (BodyUniform.rings.w = 0 for all) returns 1 at once.
-fn ringSunTransmittance(posRelCam: vec3f, sunDir: vec3f) -> f32 {
-  var t = 1.0;
-  for (var i = 0u; i < frame.counts.x; i++) {
-    let rg = frame.bodies[i].rings;
-    if (rg.w <= 0.0) { continue; }
-    let nrm = frame.bodies[i].fixedZ.xyz;
-    let s = dot(sunDir, nrm);
-    if (abs(s) < 1e-4) { continue; }
-    let toPlane = dot(frame.bodies[i].center.xyz - posRelCam, nrm) / s;
-    if (toPlane <= 0.0) { continue; }
-    let q = posRelCam + sunDir * toPlane - frame.bodies[i].center.xyz;
-    let span = rg.y - rg.x;
-    let x = (length(q) - rg.x) / span;
-    // Half the width of the solar disc's footprint on the plane, in units of the annulus' span.
-    let h = toPlane * frame.sunDir.w / (abs(s) * span);
-    let inside = clamp((min(x + h, 1.0) - max(x - h, 0.0)) / max(2.0 * h, 1e-7), 0.0, 1.0);
-    if (inside <= 0.0) { continue; }
-    let lod = clamp(log2(max(2.0 * h * ${RING_DEPTH_WIDTH}.0, 1.0)), 0.0, ${RING_DEPTH_LEVELS - 1}.0);
-    let tau = textureSampleLevel(ringDepthTex, linearClamp, vec2f(clamp(x, 0.0, 1.0), 0.5), i, lod).r;
-    t *= mix(1.0, exp(-tau * rg.z / abs(s)), inside);
-  }
-  return t;
-}
+#include "rings"
 // Shadow maps of spot lights (request vehicle-pad-2): a light whose endKind.w is 3 + k has map k.
 struct SpotShadowU { viewProj: array<mat4x4f, ${SPOT_SHADOW_MAX}>, params: array<vec4f, ${SPOT_SHADOW_MAX}> }   // params: tan(half fov), near, far
 @group(3) @binding(0) var spotShadowTex: texture_depth_2d_array;
@@ -663,6 +672,8 @@ export class DeferredLighting {
     // Hapke rows; 0 (no ring) for a body without rings.
     this.ringDepth = device.createTexture({ label: 'lighting.ringDepth', format: 'r16float', size: [RING_DEPTH_WIDTH, 1, MAX_BODIES], mipLevelCount: RING_DEPTH_LEVELS, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.ringView = this.ringDepth.createView({ dimension: '2d-array' });
+    // The same table for every pass (request core-15's second half): the scene binding set 'rings' and the chunk 'rings'.
+    ctx.resources.publish('rings.opticalDepth', this.ringView);
 
     // Albedo -> single-scattering albedo, one row per frame body: written by setBodies, when the first
     // snapshot says which bodies the frame holds and whenever they are others (frame/bodies.ts). (The stage

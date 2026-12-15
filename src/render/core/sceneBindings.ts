@@ -20,7 +20,8 @@ export type SceneBindingSet =
   | 'oceanNearField'
   | 'oceanWetness'
   | 'plasmaWindow'
-  | 'gbuffer';
+  | 'gbuffer'
+  | 'rings';
 
 interface Slot {
   key: SharedResourceKey;
@@ -48,6 +49,8 @@ const SETS: Record<SceneBindingSet, { prelude?: string; slots: Slot[] }> = {
     ],
   },
   sceneDepth: { slots: [{ key: 'scene.depth', decl: 'var sceneDepthTex: texture_depth_2d;', layout: tex('depth') }] },
+  // The frame bodies' rings' optical depth by radius, for the chunk 'rings' (ringSunTransmittance; request core-15).
+  rings: { slots: [{ key: 'rings.opticalDepth', decl: 'var ringDepthTex: texture_2d_array<f32>;', layout: tex('float', '2d-array') }] },
   sceneDepthOpaque: { slots: [{ key: 'scene.depthOpaque', decl: 'var sceneDepthOpaqueTex: texture_depth_2d;', layout: tex('depth') }] },
   sceneDepthHalf: { slots: [{ key: 'scene.depthHalf', decl: 'var sceneDepthHalfTex: texture_2d<f32>;', layout: tex('unfilterable-float') }] },
   sceneColor: { slots: [{ key: 'scene.colorCopy', decl: 'var sceneColorTex: texture_2d<f32>;', layout: tex('float') }] },

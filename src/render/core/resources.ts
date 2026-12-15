@@ -95,6 +95,8 @@ export function createSharedResources(device: GPUDevice): CoreSharedResources {
     'shadow.cascades': depthDefault('shadowCascades', 1, true, 1),
     // count = 0: sampleSunShadow returns 1.
     'shadow.uniforms': uniform('shadowUniforms', new Float32Array(SHADOW_UNIFORM_BYTES / 4)),
+    // tau 0: no ring dims the sun (the lighting publishes its table at once; request core-15).
+    'rings.opticalDepth': texArray('ringsOpticalDepth', 'r16float', [0]),
   };
 
   const current = { ...defaults } as SharedResourceMap;

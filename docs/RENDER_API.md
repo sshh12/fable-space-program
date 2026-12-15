@@ -670,6 +670,20 @@ The mesh system implements rules 1-4 (`MeshInstance.bodyFixed`).
 
 ---
 
+### 8.1 The rings' shadow in a shader of your own (request `core-15`, round picture-stability 6)
+
+The deferred lighting multiplies the sun by the shadow of every frame body's rings (`ringSunTransmittance`, since
+core-15's first half). Any other pass can do the same: add the scene binding set `'rings'` to the sets you give
+`createSceneBindings` (it declares `ringDepthTex: texture_2d_array<f32>`, the shared resource `'rings.opticalDepth'`)
+and `#include "rings"` in your module (it needs the frame uniforms and `linearClamp`, which every core module has),
+then multiply your sun term by `ringSunTransmittance(posRelCam, sunDir)` where you multiply by `sunVisibility`.
+The table: the normal optical depth by radius, layer i = frame body i (r16float, 512 x 1 x MAX_BODIES, mips averaged
+in transmittance), published by the core every frame from `RingRenderDef.opticalDepth` (you publish nothing); texel x
+of layer i is at radius `inner + (x + 0.5) / 512 x (outer - inner)` of `BodyUniform.rings`. The cost: one loop over
+the frame bodies, one sample for each ringed body whose plane the sun ray from the point crosses; a frame without a
+ringed body returns 1 at once. The CPU twin is `sunVisibilityAt` (frame/math.ts). Unit test
+`tests/unit/render-core/ringsResource.test.ts`.
+
 ## 9. Transparents
 
 Everything drawn in `drawTransparent` is drawn after the atmosphere and cloud composite, so it must apply
