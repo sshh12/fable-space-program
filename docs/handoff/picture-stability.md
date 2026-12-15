@@ -2,7 +2,23 @@
 
 ## ROUND 7 (builder of round 7, 2026-12-15; the lead's list: item 1 the curve's family 10a-10d for the lead's eyes, item 2 requests core-18 then core-19, item 3 the meter's rule for an emitter that lights the scene)
 
-STATE (the newest line is the truth): step 3 (13:04Z) - ITEM 2 COMMITTED (4f2f8e4b): REQUEST core-18 BUILT (the rings light
+STATE (the newest line is the truth): step 4 (13:22Z) - THE UNIT SUITE AND HALF a OF THE GATE FLOWN; j2b QUEUED (13:21Z,
+then j3). RENDER-CORE's UNIT SUITE (class cpu, 13:05-13:07Z, logs/unit.log): on 01538cd6's export 350 of 350; ON 4f2f8e4b's
+EXPORT 353 OF 356 - A MISS OF MINE: two tests that pin the lighting shader's text (lightingForms.test.ts: the direct BRDF's
+call sites per form; ringsResource.test.ts: the line after binding 8) went red with the ringshine's call and binding 9;
+restated in 4c53c9f9 (tests only; 8 of 8 locally); the suite on 4c53c9f9's export runs after the chain. j2a (gpu-shared,
+13:13-13:21Z, 17 passed; pages of 29a83fd5, which hold 01538cd6, 4f2f8e4b, 4c53c9f9; log logs/j2a-count.log; JSONs
+out/screens/picture-stability-7-count/curve/): LOOK 4 AGAINST THE REFERENCES - 0 px on 11 of the 17, among them every
+lunar view and leo-day, -night, -terminator, -nadir-day / -night, translunar-earth / -moon (the lighting's new block runs on
+none of them); lunar-touchdown 25,679 px (the tolerance checkpoint, lead-8; round 6 22,657); FIVE DIFFER, NONE BY MY
+COMMITS: ascent-10km 253 px (17 levels, box x 600-679, y 573-718), ascent-40km 182 (9; 587-692, 664-717), ascent-cloud-deck
+125 (12; 584-713, 339-413) - the plume and its pad cloud, which vfx's a793cf81 (13:05Z, "the pad cloud's march cuts at the
+nearest and the farthest surface of its pixels") changed after round 6's proof; pad-noon 2,853 (20 levels; x 0-732, y
+211-403) and pad-sunset 1,290 (10; 0-731, 209-299) - THE SURF ALONG THE COASTLINE (looked at: reference | actual | diff x8,
+out/screens/picture-stability-7-count/pad-noon-gate.png), the ocean's 775f4d58 / 85184745 (the wash, the waterline) since
+round 6. THE COUNT, half a (the curve alone, each member against look 4 on one load): 15 of 17 move under every member
+(unmoved lunar-terminator-20000km, translunar-moon); nothing under the knee on any (0 px under 215).
+Step 3 (13:04Z) - ITEM 2 COMMITTED (4f2f8e4b): REQUEST core-18 BUILT (the rings light
 their own body's night side) and core-19's core half (the chunk far_atmosphere: T; S requested of the atmosphere,
 docs/requests/atmosphere-clouds-16.md). Before it, j0b (gpu-shared, HARNESS_SERVE=worktree, 13:02-13:03Z, 2 passed - my
 desk only): the lighting compiled on leo-day, the chunk compiled on the giants' lab, the rings' light seen on Saturn's
