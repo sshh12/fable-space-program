@@ -6,6 +6,25 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 20 (2026-12-15): THE PACKAGE's LINES UNDER THE COMPARISON's LAW ON A COMMIT, FINDING 2 ON THE ISLAND's COMMIT, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 11:54Z ITEM 1, THE FIRST LINES ON acf72049's EXPORT (`b19/logs/unit-{stated,compact}-acf72049.log`): THE CLIENT's UNIT SUITE
+  47 FILES - STATED 396 PASSED, 2 SKIPPED, 0 RED (529bd4a1: 395 / 1 red); COMPACT 396 PASSED, 2 SKIPPED, 0 RED (529bd4a1: 391 / 5
+  red). 33a9aa2f and acf72049 PROVEN on their export. (OPEN_DOCK's 160 and hardFall's compact atOperation 130 / 65 are builder
+  19's bounds taken from ONE measured value with a margin - 147, 85 and 41 read on 529bd4a1: so said; re-read below with the
+  rig.) The chain goes on (rigdock, flights, rev, landings, rig). ITEM 2 IN THE WORKING TREE (not committed): the client's own
+  resolution of an own input's craft GOES (replica.ts `applyOwnNow` skipped an input whose stated vessel was no member - the
+  at-once route of review 2's finding 2; `guardOf` and the session's reference filter read the island's own seat); ruling
+  3(c): `NetStats.ownInputs` (the island's `rebound` / `refusedAtStamp` summed over every island object the replica ran;
+  `differs`: a command the server said it never applied that the replica's island applied - counted, the island asked for);
+  the case tests/unit/client/commandAddress.test.ts (the reviewer's dockAwk: Bob through the two-pilot dock, Ann through her
+  own undock, every 3/5/7/11). FIRST FLIGHT ON THE TREE (not a proof): THE DOCK GREEN FOR FINDING 2 at every period (no switch
+  of any member ever not the server's; Bob's presses refused on both sides while his station is alone - NO COMMAND AUTHORITY,
+  no crew - and applied to the assembly from the hard dock, `rebound` 13/8/6/6); HER UNDOCK: A NEW FINDING (F8), the same on
+  HEAD's client without my edits (`b20/logs/ov-head-undock11.log`): EVERY PRESS OF HERS GIVEN OFF THE CUT WHOSE STAMP IS A
+  LANDING IS APPLIED AT ONCE AT ITS STAMP BY HER REPLICA's ISLAND, where the server's island queues it and applies it at the
+  head of the advance from the stamp - the replica's settled tick of the stamp has the switch, the server's not (first
+  `i2@112588898412`, `lightsOn false | true`; 17 to 194 ticks a flight). TRACED (`b20/probes/pressTrace.test.ts`): replica.ts
+  `queueGiven` gives the island the input after the rails advance LANDED AT ITS STAMP (the advance never passes a stamp), where
+  `applyInput` of an input stamped at the island's own tick applies it at once. The client's: cure next.
 - 11:36Z AT THE START: HEAD 0ed711e8 (builder 19's last; its last code commit acf72049, which also holds contact's eea6fa04, a
   contact wakes a sleeper); `git status --short` of src/client, labs/net, tests/net/client, tests/unit/client, this file, src/net,
   src/core/contracts: EMPTY. Gate: cpu[2] held by the reviewer's stuck probe (pid 54768, not mine), cpu[0] (contact's golden
