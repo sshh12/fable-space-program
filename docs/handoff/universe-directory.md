@@ -10,12 +10,21 @@ state now: the rule of a replica, the remaining messages, the pressure rule's no
 pass on a grid, the rules fields; and what is NOT done: 0.F), and 3D (SECTION 0.00, which is the state now:
 the four adversarial cases written whole, the fuzzer's lane on real islands with the overlap invariant, the
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
-fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F23, FOLLOW NEWEST FIRST: SECTION F23 IS THE STATE NOW, F22's, F21's,
-F20's, F19's, F18's, F17's and F16's under it hold what F23 did not touch (F15 was
+fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F24, FOLLOW NEWEST FIRST: SECTION F24 IS THE STATE NOW, F23's, F22's, F21's,
+F20's, F19's, F18's, F17's and F16's under it hold what F24 did not touch (F15 was
 cut off at its start by the account's spend limit and left nothing); section 0.00000000000000000 (F14) holds the state
 it builds on; section 0.000000000000000 (F12) holds THE TRANSPORT CONTRACT of the directory seam for the server's
 builder (F13's and F14's sections say what they add to it); THE DIRECTORY SEAM after F8's section is the answer to
 the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
+
+## F24 (2026-12-15): REQUEST -51 (ONE ANSWER TO "WHERE IS BOB"), THE WORK BOUND's WEIGHTS BY THE LEAD's SECOND ANSWER IN lead-26 (WHEN `heldSteps` IS COMMITTED), REQUEST -45 WAY (a), C5's RESULTS. A RUNNING STATE: READ THIS FIRST
+
+**STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 09:20Z, BEGUN (HEAD 2e64e6ab; src/universe, tests/universe, src/core/contracts clean against HEAD). ITEM 1 (request
+  -51) FIRST: the client's sweep's offsets at the directory's level on today's HEAD (contact's 0b2e11a2 in it). `heldSteps` NOT
+  COMMITTED YET (contact-docking STATE 09:19Z: next after its C) - so item 3 (request -45) comes before item 2. F23's chain C5 on
+  2803e142's export IS FLYING (not run again): its first step, tests/universe, 934 passed, 3 skipped, 0 red (f23/C5-u-summary.log,
+  09:16:23-09:19:58Z); the gate with shared hosts 1-1,000 asked at 09:19:59Z.**
 
 ## F23 (2026-12-15): THE WORK BOUND's WEIGHTS BY THE LEAD's ANSWER IN lead-26 (THREE FITS, THE MEDIANS), B TURNED ON (THE PENDING CHANGE A DECISION AT ONCE WITHDRAWS), SEED 1696, REQUEST -45, THE RESTORE LANE. A RUNNING STATE: READ THIS FIRST
 
