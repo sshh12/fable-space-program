@@ -35,7 +35,7 @@ STATE (the newest line is the truth; times `date -u`):
   FINDING 3's cure - a request for the island stands with a deadline (1 s and a round trip, doubling to 8 s), is sent again past
   it, a `rateLimited` of the seat window brings it forward, needs folded into the one that stands or kept while the link is down
   (`NetStats.resync`); its case tests/unit/client/resyncDeadline.test.ts. Ruling 3(b)'s probe `b18/probes/seatAddress.test.ts`.
-- 07:52Z ITEM 0 DONE ON THE EXPORT OF 9979c243 (builder 17's wire commit), every line through the gate: THE 18 SOLO FLIGHTS AND
+- 07:39Z ITEM 0 DONE ON THE EXPORT OF 9979c243 (builder 17's wire commit), every line through the gate: THE 18 SOLO FLIGHTS AND
   THE OBSERVED FLIGHT, EACH STREAM: 18 of 18 completed, 419,991 settled control ticks compared, 0 unexplained, 0 resyncs, 0
   reversals (`b17/flights-{stated,compact}-b18-9979c243.jsonl`); the observed flight 2 of 2. THE TICK-BY-TICK CHECK
   (`b17/ticks.sh`): `b17/ticks-{stated,compact}-9979c243.jsonl` ARE BYTE FOR BYTE builder 16's on e7d4c6d6 (`cmp`: identical) -
@@ -48,7 +48,7 @@ STATE (the newest line is the truth; times `date -u`):
   line builder 17 left unflown holds on 9979c243 as builder 16's held on e7d4c6d6; the browser batch (class gpu) waits for the
   round's end. ALSO SEEN: F22's part B is committed (87f85248: the planner's pending change, OFF wherever no directory is told
   it is shared - "nobody states it yet"); its lines (pending.test, the two pilots) are queued below.
-- 08:10Z THE CURE OF FINDINGS 1 AND 3 LAID OVER 87f85248 (`b18/ov.sh`, not a proof; `b18/logs/green-{stated,compact}.log`), the
+- 07:45Z THE CURE OF FINDINGS 1 AND 3 LAID OVER 87f85248 (`b18/ov.sh`, not a proof; `b18/logs/green-{stated,compact}.log`), the
   first time: 3 files red each stream, all three understood: (a) builder 17's pending.test 'pending' - `change - decided` 48
   where the case said 30: F22's 87f85248 moved `time.rateChangeLead` 0.25 -> 0.4 s by the lead's contract line; the case's one
   literal restated to read the rules (`CHANGE_LEAD`); (b) seatSweep's undock sweep: `NetSession.refresh` asked the view for a
@@ -62,7 +62,7 @@ STATE (the newest line is the truth; times `date -u`):
   attach is given 233 to 116 ms before the dock (first `i2@112588905000`, 7 ticks after the dock at ..904993; Ann's 0), 0 on
   the stated stream at every offset - to the lead with its first tick; whether the code before the cure does the same is
   the red run's (queued: `chain-green2.out`).
-- 08:40Z RED BEFORE THE CURE (the two cases laid over 87f85248 without it, `b18/logs/red-{stated,compact}.log`), EACH STREAM:
+- 07:57Z (three times above corrected at 08:16Z to their commits' own: I had written 07:52, 08:10 and 08:40) RED BEFORE THE CURE (the two cases laid over 87f85248 without it, `b18/logs/red-{stated,compact}.log`), EACH STREAM:
   seatSweep's undock sweep - THE SESSION THROWS from `peek` (`departureOfOwn` reading `.id` of an unset vessel: review 2's
   finding 1 as the reviewer had it); its hard-dock sweep - no throw, but no seat state named; resyncDeadline - need 3 (the
   third inside a second) answered only 19.8 s later by the island the link's cut brought, needs 4, 5, 6 and the page stall's
@@ -76,6 +76,19 @@ STATE (the newest line is the truth; times `date -u`):
   wake as threshold outcomes ('asleep' / 'awake', the member whole) at the next control tick; it now stamps them at the step's
   own tick and the predicting island counts the rest timer. "YOUR REPLICA STEPPING ON FOR 750 AND 1,866 STEPS AFTER THE SERVER'S
   SLEEP IS THE WORD NOT BEING APPLIED (OR UNDONE) ON YOUR SIDE: trace it there" - finding 5 is the client's to trace (ruling 5).
+  Request contact-docking-20 (latchOpenTick) RESOLVED by them: 857877c1, island codec 9, the reviewer's edges A "0 of 471".
+- 08:17Z H1 - THE REVIEWER'S PROBES ON THE EXPORT OF 87f85248, UNCHANGED (`b18/r2job.sh`, wrappers `b18/r2/b18_*`; log
+  `b18/logs/H1-87f85248.log`, summary `H1-sum.txt`). FINDING 1 STANDS AS WRITTEN on both servers and streams: Bob throws 443 of
+  570 frames at +66.7 ms on the harness (stated and compact), 446 and 444 at +100 and +125 ms on the rig, the same stacks, the
+  directory seating him in Ann's ferry. AND A LINE THAT CHANGED SINCE e8d0ce16 (to the lead, its first tick): AT THOSE OFFSETS
+  ANN's REPLICA IS NOT HER SERVER'S - 428 settled ticks on the harness (first `i2@112588898568`), 854 on the rig - where the
+  reviewer read 0: Bob's station as a MEMBER differs (its record: seat / helm / attended), no vessel path - the server's side
+  of "where is Bob" (finding 1 (iii)): REQUEST universe-directory-51 filed (one answer: the seat follows the craft, or is
+  undone and told; and what of the server's island makes Ann's not the server's there). The client's case holds it at the
+  pre-cure measure (854), named. A SECOND GAP OF FINDING 1 found by the case: at +66.7 ms Bob's first island came AFTER its
+  island had refused his seat - no stamp of it ever reached him, and he stayed 'awaiting'; cured: an island of another id than
+  the one held at the answer that holds neither her seat nor its input settles the refusal at once (`seatOnEnter`). Findings
+  3 and 2 of H1 are below with their cures.
 
 ## BUILDER 17 (2026-12-08): PROTOCOL 11's WIRE HALF - RUNNING STATE, read this first; it overrides every section below where they differ
 
