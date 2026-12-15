@@ -14,14 +14,18 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   REFERENCES ALONG THE SURF since builder 5's last two commits (4a744df7, bcd720b2) and are not re-recorded until the
   pool behind Ka Lae's shore rocks (a flat white patch with a hard outline, foam-kalae-noon-coast-100m.png lower right)
   is cured: those three reading different is the sea's, known - do not hunt it.
-- NOW (16:51Z): THE POOL's CURE COMMITTED, 5357f3cc (oceanSurfSheltered; the spec's two faults fixed); job b6-c2 (page
-  on the tree, 16:49Z): no error. QUEUED: job b6-t3 (gpu-shared, from 16:50Z; logs/b6-t3.log): `bash out/scratch/
-  second-site/b6/t3.sh 5357f3cc` - the splash's terms (far view noon +0.83 / +1 s, the game +10 s) and the coasts' foam
-  views (out/screens/second-site/b6-foam-5357f3cc/, beside b5-foam-bcd720b2/). NEXT, in order: k1 (gpu-quiet, the
-  shelter's cost: `bash out/scratch/second-site/b6/k1.sh 5357f3cc 1f14cb18`), then item 3's page check and commit (the
-  near pass's local lights, WRITTEN in surfaceWgsl.ts, not committed) and its proof `bash out/scratch/second-site/b6/
-  g1.sh 5357f3cc <its commit>` (gpu-shared), then item 2's profile `bash out/scratch/second-site/b6/f1.sh <HEAD> "home
-  pad"` (gpu-quiet).
+- NOW (17:36Z): THE SPLASH's CURE AND ocean-26's COMMITTED, 2279b738 (the rim's lace removed, the foot's churn thick
+  only against the hull, an impact's film fading at the lace's edge; local lights with their size and their image along
+  the capsule); job b6-c3 (page on the tree): no error; ocean unit 187 of 187 with boundaries on 2279b738's export.
+  QUEUED: job b6-d1 (gpu-shared, 17:36Z; logs/b6-d1-after.log): `bash out/scratch/second-site/b6/d.sh 2279b738 sunset,
+  noon,chase-low` - the after pictures and white-card measures (out/screens/ocean/splashdown/2279b738/). BEFORE pictures
+  for the sheet: far view = out/screens/second-site/b5-splash-after5/ (bcd720b2), the game by the low sun = out/screens/
+  ocean/splashdown/1f14cb18/chase-low-*.png (job t2: its +0.2 to +10 s pictures precede its terms, valid). NEXT, in
+  order: the sheet (`python -I out/scratch/second-site/b6/sheets.py splash <before dir> <after dir> <out>`: before dir
+  needs the far and near files side by side - copy them into one dir first); item 2's profile `bash out/scratch/
+  second-site/b6/f1.sh 2279b738 "home pad"` (gpu-quiet); ocean-26's proof `bash out/scratch/second-site/b6/g1.sh
+  5357f3cc 2279b738` (gpu-shared); the shelter's cost `bash out/scratch/second-site/b6/k1.sh 5357f3cc 1f14cb18`
+  (gpu-quiet); the game by day `bash out/scratch/second-site/b6/d.sh 5357f3cc chase-day` and `... 2279b738 chase-day`.
 - JOB t2 (16:22-16:29Z, 2 passed) - ITS SPLASH TERMS ARE VOID, MY SPEC's FAULT: the frame-exact captures restart the
   features' temporal state and the ocean's reset drops the impacts it has seen ("impacts: none" from the first terms
   capture at +0.83 s on); the measure keeps them (setTemporalReset(false)), flyTerms did not - fixed in the spec (not
