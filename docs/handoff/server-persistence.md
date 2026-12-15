@@ -1,5 +1,17 @@
 # server-persistence: hand-off (RUNNING STATE; builder 20 of several; a successor continues from the list below, then section 6)
 
+**BUILDER 20's STATE LINE, 12:42Z. ITEM 1's LINES BEFORE ANY CHANGE, each against builder 19's: THE UNIT SUITE (boundaries,
+tests/unit/server, tests/unit/net) ON 0f7237d8's EXPORT: 389 tests, 384 passed, 3 red, 2 skipped (builder 19: 380, 375, 3
+red, 2) - the same three: headSnapshot and transport's stand-alone proxy (THE EXPORT's OWN: the case took its tree's root
+for the repository / tsx beside the tree - the test's environment, not a fault; CURED 2a7f0ed0) and wreckStream's link case
+(known, the lead's); the nine more cases are others' (protocol 11's, the stepBound restatement). ON fa570d9e's EXPORT (the
+cures and the exact twin): 386 passed, 1 red (wreckStream's link case), 2 skipped. THE KILL SUITE (builder 19's figure 60
+of 60): seeds 0-19 on d4545ae2 19 of 20 (seed 5, check 1c, by the old twin); WITH THE EXACT TWIN seeds 0-59 60 OF 60
+(0-19 on 16b93d18, 20-39 on 62a65150, 40-59 on 7bf04878: no server change but fa570d9e's reported field), re-run at most
+200 ms, twins at the restore's tick and journal place 17, all the same, none at another place (`tickOnly` 0). THE RESTORE
+LANE (the universe's, shared hosts, seeds 1-250, 0f7237d8): running. (A slip: the 12:10Z line below was written at 12:07Z
+without reading the clock.)**
+
 **BUILDER 20's STATE LINE, 12:10Z (the newest; the 10:05Z line below stands where this does not say otherwise): FOR THE
 CLIENT's BUILDER 19 - `shared: true` IS COMMITTED AT 5836f1e9 (request -24 part 2): ON THE PRODUCT's SHARD A CHANGE OF
 RATE AT OR BELOW THE PHYSICS WARP NOW TAKES EFFECT 0.4 s OF UP-TIME AFTER IT IS DECIDED - the clock's word says
