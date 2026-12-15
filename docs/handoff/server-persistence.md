@@ -1,4 +1,20 @@
-# server-persistence: hand-off (RUNNING STATE; builder 21 of several; a successor continues from the list below, then section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 22 of several; a successor continues from the list below, then section 6)
+
+**STATE OF BUILDER 22 (2026-12-15 from 17:15Z machine time; builder 21's lines below stand where these do not say otherwise).
+THE NEWEST LINE, 17:17Z: STARTED. THE DISK: C: 45 GB free at 17:16Z (the lead's floor for an export or a stack: 15 GB).
+ITEM 1 (the pad's booking on the shard, request universe-directory-45, builder 21's item 2): THE WORKING TREE's 13 files
+(server/shard/core.ts, directory.ts, 11 under tests/unit/server) ARE BYTE FOR BYTE b21/item2-wip2.diff (`git diff -- server
+tests/unit/server` compared with it: identical; kept as b22/wt-at-start.diff). NOT PROVEN, NOT COMMITTED. RUNNING:
+`bash out/scratch/server-persistence/b22/chain4.sh i2a` (b15's overlay of HEAD 69255dcb with exactly those 13 files: the
+typecheck of server, src/net, deploy and the suites, then boundaries + tests/unit/server + tests/unit/net), waiting for a cpu
+slot (all three held at 17:16Z, one by the reviewer's pid 54768). THE STACK SERVES ONLY HEAD's EXPORT (deploy/local/
+headSnapshot.ts), so item 1's kill suite and its five-pilot run fly on its commit once the unit suite is green. Scratch:
+out/scratch/server-persistence/b22/ (step.sh, runs.sh, chain4.sh: builder 21's with this directory; cpu.log, runs.log).
+THE LEAD's LIST, IN ORDER: (1) item 1 proven and committed, or taken out of the tree within the first hour; (2) the proofs owed
+on HEAD (unit suite, kill suite 0-59, five pilots from pads) and platform-delivery-6's one line by the lead's leave; (3)
+request -25's four lines (a)-(d), both streams, burst spent, the compact defaults NOT changed; (4) review 2's 5, 6, 9's rest,
+10, 11, 12 with -23 (1), 13's small ones; (5) the image built and started locally (nothing deployed); (6) the wreckStream
+bisect, the restore lane's seeds 31, 54, 249, the craft that passed through another, request -26 when lead-26's measure is in.**
 
 **STATE OF BUILDER 21 (2026-12-15 from 15:25Z machine time; builder 20's lines below stand where these do not say
 otherwise). THE NEWEST LINE, 16:53Z, AT MY STOP: THE MACHINE's DISK IS FULL (C: 739 MB free of 1.9 TB): the kill suite on
