@@ -27,6 +27,23 @@ Step 0 (06:24Z) - read. Found while reading: RENDER_API 13.1's list of the meter
 EV100 18": 21 since round 2); the code's rules 6, 7 and 8 (post/exposure.ts, the METER2 text) are not in RENDER_API. The
 cabin's new rule is written as rule 9 in both.
 
+### Round 5, what is built and why
+
+- ITEM 1, THE METER'S RULE 9 (1dbd9e34; post/exposure.ts INTERIOR_TENTH_PERCENTILE 0.9, INTERIOR_TENTH_MAX 0.6,
+  INTERIOR_TENTH_SOFT_EV 0.25, `histogramQuantile`, `cabinTenthLift`; MeterInput.cabinTenth; the renderer's stage
+  `meterCabinTenth`, on). An interior view's target is raised until the near histogram's 90th percentile stands at 0.6
+  pre-exposed (under look 4's knee, 0.7): a floor on the EV, C1 (nothing from a quarter stop under the line, all of it
+  from as much over), after the cabin's other rules, before the camera's compensation and floor. The quantile is
+  interpolated in the logarithm within its bin, so it moves with the counts (within an occupied stretch of the
+  histogram; across empty bins a quantile jumps as the distribution's own does). Text: RENDER_API 13.1 rule 9 (the
+  lead's leave, that paragraph only) and the METER2 text. Unit: tests/unit/render-core/exposureCabinTenth.test.ts on
+  the three cabin checkpoints' recorded inputs (fixtures/cabinRecords.json, round 3's record) and 400 made-up cabins.
+- ITEM 2 (9947b3c1): the stage `meterEmitterAim` on in the game. It acts only on an emitter whose region the meter
+  measures (EmissiveHint.region: today vfx/plasma.ts's sheath alone) and by night only.
+- Specs: tests/browser/render-core/cabinTenth.spec.ts (the three cabin checkpoints, rule 9 off | on on one load, the
+  pre-exposed luminance by box from the resolved HDR image); pictureStability.spec.ts k5-cabin-sunrise, c5-plume-night,
+  lookPairs and whiteDiagnosis left on look 4; core.perf.spec.ts CORE_PERF_AB knobs joined by '+' as one arm.
+
 ## ROUND 4 (builder of round 4, 2026-12-08; the lead's decision: the display curve gets a shoulder, nothing under the knee moves)
 
 LOOK 4 IS THE GAME'S DISPLAY CURVE IN COMMIT e19f04d5 (2026-12-15) - THE IMAGE GATE IS TO BE RE-RECORDED ON ITS PAGES.
