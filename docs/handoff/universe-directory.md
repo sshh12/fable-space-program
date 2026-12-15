@@ -20,20 +20,59 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F23 (2026-12-15): THE WORK BOUND's WEIGHTS BY THE LEAD's ANSWER IN lead-26 (THREE FITS, THE MEDIANS), B TURNED ON (THE PENDING CHANGE A DECISION AT ONCE WITHDRAWS), SEED 1696, REQUEST -45, THE RESTORE LANE. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
-- **ITEM 1 UNDER WAY: the pad scene is in tools/sim/pileCost.ts (73b13ee4, tool only, by the lead's leave: a craft at rest on
-  its pad in its clamps - the island of a `lunar-direct` session taken as its bytes, 1 member, held by its clamps, stepped 10 s).
-  A FIRST LOOK AT IT, NOT A FIGURE OF THE FIT (the working tree, no gate, other builders' jobs running): its every count 0 a
-  step (no counter names a held craft's step) and 18.6 us a step - more than the lander's 8.8 with its free steps. Under F22's
-  one-run fit (a step 8.41) it would be predicted at 0.45 of its cost: IF THE THREE RUNS SAY THE SAME, NO NON-NEGATIVE WEIGHTING
-  OF THE FIVE TERMS HOLDS BOTH LINES (the pad needs a step >= 0.8 x its cost; the lander, a step + 0.99 free steps <= 1.5 x
-  its cost) and the tables come to the lead. THE THREE FITS: `bash out/scratch/universe-directory/f23/fit3.sh 73b13ee4` (each
-  job alone in its cpu slot, one after the other, on 73b13ee4's export; f23/fit-1.log to fit-3.log; the gate's slots written
-  before and after each), then `node out/scratch/universe-directory/f22/fit.mjs f23/fit-<k>.log` on each.**
-- AT THE START (2026-12-15 08:03Z, HEAD 4cd36e38): src/universe, tests/universe clean against HEAD; src/core/contracts/net.test.ts
-  modified in the working tree BY THE LEAD (lines 68 and 73: 833 and 0.4, request lead-26 answer 1) - not committed; my
-  weights' commit carries that file whole and says so. Scratch: out/scratch/universe-directory/f23/ (F22's chain.sh, gate.mjs
-  and fit.mjs are used from f22/). Contact's builder 25 at work in src/sim (an island codec step coming: section 30 of
-  docs/handoff/contact-docking.md).
+- **ITEM 1: THE THREE RUNS DO NOT HOLD THE LINES - NOTHING OF THE WEIGHTS IS COMMITTED; THE THREE TABLES ARE THE LEAD's
+  (below). The defaults stay F20's (b0f14cee: 4.6 / 1.8 / 0 / 19.3 / 0 / 0, `workPerContactPair` on `contactPairs`); f22/c2-fit.diff
+  is not applied; -44's restated lines, step-work.test.ts and p-host on the weights wait for the lead's word.**
+  THE JOB (each alone in its cpu slot, one after the other, ALL ON 73b13ee4's EXPORT - contact's counters and the pad scene;
+  `bash out/scratch/universe-directory/f23/fit3.sh 73b13ee4`, f23/fit-1.log 08:05:54-08:06:23Z, fit-2.log 08:14:24-08:15:00Z,
+  fit-3.log asked 08:15:00Z, ended 08:17:31Z; THE LOAD, written by the gate before and after each: run 1 beside another builder's docking
+  vitest and a golden flight; runs 2 and 3 beside the client's unit vitest, a golden flight or contact's vitest, and a GPU
+  recording - the machine was never quiet). THE ANALYSIS `node out/scratch/universe-directory/f23/fit3.mjs f23/fit-1.log
+  f23/fit-2.log f23/fit-3.log` (F22's fit.mjs per run, the median of each weight, the lead's check; f23/fit3-analysis.txt).
+  THE THREE HELD FITS (step / free step / pair sub-step / piece measure / contact point), none of which holds 0.8 / 1.5:
+  run 1 9.356 / 1.820 / 20.56 / 3.833 / 0.468; run 2 9.351 / 1.696 / 16.95 / 0 / 7.255; run 3 10.51 / 1.520 / 36.00 / 0 / 6.000.
+  THE MEDIANS 9.356 / 1.696 / 20.56 / 0 / 6.000. THE CHECK (the medians on every scene of every run within 0.75 to 1.6):
+  DOES NOT HOLD, 10 OF 51 OUTSIDE (13 of 51 outside 0.8 / 1.5). The tables - us a step (the mean of the middle 80 %) per run,
+  then the medians' predicted / measured per run:
+
+  | scene | us run 1 / 2 / 3 | medians' ratio run 1 / 2 / 3 |
+  |---|---|---|
+  | free flight, a station and 3 ferries | 21.8 / 20.7 / 22.1 | **0.74** / 0.78 / **0.73** |
+  | docking, 1 / 2 / 3 / 4 at one station | 55.7 / 55.2 / 58.2; 70.9 / 67.0 / 69.5; 94.3 / 86.9 / 94.3; 143.8 / 129.0 / 133.6 | 0.87 to 1.00 (4 at one station 0.78 / 0.87 / 0.84) |
+  | a collision of two ferries at 150 m/s, 30 s | 27.2 / 24.0 / 25.5 | 1.10 / 1.24 / 1.17 |
+  | a bump of two ferries at 3 m/s | 8.5 / 8.4 / 8.8 | 1.50 / 1.52 / 1.45 |
+  | a lander on the Moon from 30 m to rest | 8.6 / 9.4 / 9.7 | 1.28 / 1.17 / 1.14 |
+  | A CRAFT AT REST ON ITS PAD IN ITS CLAMPS (every count 0) | 12.0 / 11.9 / 13.6 | 0.78 / 0.79 / **0.69** |
+  | the wreck of tens coming to rest | 276.7 / 261.9 / 280.7 | 1.08 / 1.12 / 1.06 |
+  | the review's lattice, 8 craft | 392.5 / 384.7 / 384.3 | **2.36 / 2.40 / 2.41** |
+  | ... 10 / 20 / 30 craft | 1,206 / 1,228 / 1,149; 2,138 / 2,234 / 2,088; 3,856 / 4,582 / 3,519 | 1.27 to 1.59 |
+  | ... 60 craft | 8,098 / **14,774** / 8,646 | 1.13 / **0.62** / 1.06 |
+  | ... 100 craft | 15,481 / **26,239** / **22,153** | 1.15 / **0.68** / 0.80 |
+  | ... 200 craft | 36,033 / **50,931** / **50,710** | 1.03 / **0.73 / 0.73** |
+
+  WHY, THREE CAUSES, EACH FOUND IN THE TABLES: (1) THE PAD SCENE: a held craft's step counts nothing (no counter names it:
+  `res.path` 'held', src/sim/dynamics/integrator.ts:653) and costs 12 to 14 us, more than the lander's or the bump's step; with
+  free flight (4 free steps, 21 to 22 us) and the bump (2 free steps, 8.4 to 8.8 us) NO NON-NEGATIVE WEIGHTING OF THE FIVE
+  TERMS HOLDS 0.8 / 1.5 IN ANY OF THE THREE RUNS (the pad needs a step >= 0.8 of it; free flight then a free step >= 1.70 to
+  1.96; the bump is then predicted at >= 1.55 to 1.62 of its cost) - the three-scene test does not exclude 0.75 / 1.6. (2) THE
+  PILE's WEIGHT FLIPS BETWEEN ITS TWO COUNTS: piece measures and contact points are near-collinear over the lattices; run 1 put
+  the pile on piece measures, runs 2 and 3 on contact points (piece measures 0), so the median of each weight takes the pile
+  from contact points alone and the lattice of 8 (144 contact points a step) is predicted at 2.4 times its cost. (3) THE LOAD:
+  the large lattices' times differ 1.4 to 1.8 times between runs (60 craft 8,098 / 14,774 / 8,646 us) - every run shared the
+  machine with two other builders' cpu jobs. ALTERNATIVES COMPUTED FOR THE LEAD (f23/alt-analysis.txt and the commands in
+  fit3.mjs's FIT_TERMS; none committed): ONE PILE TERM (piece measures alone, builder 24's) with the pad: 7 of 51 outside
+  0.75 / 1.6 (free flight 0.73 / 0.74, the pad 0.69, the loaded runs' 60 to 200 craft 0.61 to 0.74); one pile term WITHOUT
+  the pad: 4 of 48 outside, ALL OF THEM THE LOADED RUNS' LARGE LATTICES (0.61 to 0.74), and run 1's own fit holds both lines
+  (7.215 / 2.556 / 20.77 / 4.247); five terms without the pad: 7 of 48. THE LEAD's DECISIONS THAT WOULD LET IT CLOSE: what of
+  a held craft (a counter of the held step - contact's - and a sixth term; or the pad's 12 to 14 us out of the 0.8 line, a
+  1.6 % of a tick's allowance); one pile term; and THE RUNS ON A QUIET MACHINE (nothing else in the cpu slots).
+- AT THE START (2026-12-15 08:03Z, HEAD 4cd36e38): src/universe, tests/universe and src/core/contracts clean against HEAD (the
+  lead's two lines of net.test.ts, 833 and 0.4, committed by the lead in 452e7073 meanwhile). Scratch:
+  out/scratch/universe-directory/f23/ (F22's chain.sh, gate.mjs and fit.mjs used from f22/). THE ISLAND's CODEC STEP 9 is in
+  HEAD (contact's 857877c1; request universe-directory-50, open: the socket's two timers change no state now, and host.ts:1305's
+  'older'), and contact's 7a2cd117 (the sleep and the wake told at their tick, no byte changed): tests/universe is flown on
+  my next code commit, which holds both. NEW REQUESTS AGAINST MY PATHS, NOT IN THIS ROUND's LIST: universe-directory-50
+  (contact-docking), universe-directory-51 (the client's builder 18: the pilot record after a refused seat).
 
 ## F22 (2026-12-15): PROTOCOL 11's UNIVERSE HALF (REQUEST -49: C THE BOUND IN COST, A `ahead`, B THE RATE CHANGE's LEAD), SEED 1696, REQUEST -45. A RUNNING STATE: READ THIS FIRST
 
