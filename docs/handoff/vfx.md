@@ -2,7 +2,12 @@
 
 ## STATE OF THE ROUND (2026-12-15; read first, the first lines are always true)
 
-- NOW (08:45Z): ITEM 1 DONE AND FLOWN, request vfx-15 resolved (below). ITEM 2 COMMITTED (85178894; flown before on
+- ENDED (09:15Z): c-before flown (log out/scratch/vfx/logs/c-before.log); THE CROWN'S BEFORE | AFTER SHEETS:
+  out/screens/vfx/crown/sheet-sunset-before-after.png, sheet-noon-before-after.png (+0.2, +1, +3 s). vfx-14 LEFT OPEN
+  (10 px over the card at sunset +1 s; the sunset crown still the brightest thing after the glitter: the lead's eye).
+  p1, b1 and the image gate are the lead's (out/scratch/lead/vfx-owed.sh); smoke.ts (item 3) left uncommitted for a
+  successor.
+- (08:45Z): ITEM 1 DONE AND FLOWN, request vfx-15 resolved (below). ITEM 2 COMMITTED (85178894; flown before on
   commit objects of my own on no branch, out/scratch/vfx/wip.sh, so that no shader that does not compile reached the
   shared tree: WIP 7d13990b and 526af706, logs c-wip1.log, c-wip2.log). c-after FLOWN (pages of 85178894, log
   out/scratch/vfx/logs/c-after.log; figures in ITEM 2 below). QUEUED: c-before (`node tools/dev/heavy.mjs --class=gpu
