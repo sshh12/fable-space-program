@@ -132,3 +132,47 @@ test('the ascent at 2 km/s through a cumulus layer: the failing pixels, and the 
   await page.evaluate(() => void (globalThis as unknown as { __core: Core }).__core.setStages({ temporal: true }));
   await expectNoErrors(page, pageLog);
 });
+
+/**
+ * The core's other state that a fast climb can leave behind: the sun-shadow cascades, staggered (the coarser ones are
+ * captured every few frames, early after a move of 15 % of their radius). The same climb with no cascade shadow at all
+ * (`shadowdebug=1`, the shadow chunk's switch 8): if the failing share falls, part of it is the cascades' lag.
+ */
+test('the same ascent without the sun-shadow cascades (what of the failing pixels is their lag)', async ({ page, pageLog }) => {
+  test.setTimeout(600_000);
+  fs.mkdirSync(OUT, { recursive: true });
+  await openLab(page, `cover=0.4,3&relief=0&sky=0&ev=${EV}&coredebug=1&shadowdebug=1`);
+  const view = { ...PAD, headingDeg: 35, pitchDeg: 5, fovDeg: 70 };
+  await setScene(page, { ...view, alt: 400 }, { azDeg: 160, elDeg: 55 });
+  await page.evaluate(() => {
+    window.__test!.setDeterministic(false);
+    window.__test!.setPaused(true);
+  });
+  await waitIdle(page, 60);
+  const report: Record<string, unknown> = {};
+  for (const flags of [0, 8]) {
+    await page.evaluate((f) => window.__atmo!.app.renderer.setShadowDebug(f), flags);
+    for (const stop of [1800]) {
+      await climb(page, stop);
+      const moving = await grab(page, 'hdr');
+      await page.evaluate(() => window.__atmo!.app.setLoop(true));
+      await waitIdle(page, 60);
+      const still = await grab(page, 'hdr');
+      const m = still.lum.reduce((s, v) => s + v, 0) / still.lum.length;
+      let off = 0;
+      const mark: boolean[] = [];
+      for (let i = 0; i < still.lum.length; i++) {
+        const o = Math.abs(moving.lum[i]! - still.lum[i]!) > 0.3 * Math.max(still.lum[i]!, 0.2 * m);
+        mark.push(o);
+        if (o) off++;
+      }
+      const tag = `shadows-${flags === 0 ? 'on' : 'off'}-${stop}m`;
+      fs.writeFileSync(path.join(OUT, `${tag}-converged-marked.png`), picture(still.w, still.h, still.rgb, mark));
+      report[tag] = { offPct: +((off / still.lum.length) * 100).toFixed(3) };
+      console.log(`[ghost] ${tag}: the suite's measure ${((off / still.lum.length) * 100).toFixed(3)} % off`);
+    }
+  }
+  fs.writeFileSync(path.join(OUT, 'ghost-shadows.json'), JSON.stringify(report, null, 1));
+  await page.evaluate(() => window.__atmo!.app.renderer.setShadowDebug(0));
+  await expectNoErrors(page, pageLog);
+});

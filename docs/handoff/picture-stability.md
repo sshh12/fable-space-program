@@ -2,7 +2,25 @@
 
 ## ROUND 9 (builder of round 9, 2026-12-15; the lead's list: item 1 request core-22 (an interior view has two exposures), item 2 request core-23 as ruled (the giants' deck tells its lit surface; rule 10's seat at sunny 16 + 0.767), item 3 rule 11 (b) (every exterior emitter dimmed), item 4 the critic's deep-space exposures and the stars (review-1 items 15, 9), item 5 the atmosphere suite's one red)
 
-STATE (the newest line is the truth): step 3 (19:22Z) - ITEM 2 MET ON THE SHEET's LINE (j2, gpu-shared, 19:19-19:21Z, pages
+STATE (the newest line is the truth): step 4 (19:54Z) - j7 FLOWN (gpu-shared, 19:49-19:53Z, pages of 68e9c2a5 holding both
+code commits; logs/j7-deep.log). ITEM 2's SHEET for the lead's eyes: out/screens/picture-stability-9/giants/
+sheet-giants-seat.png (round 5's meter EV | its third column | the meter's EV now, per view; looked at: the third and the
+fourth column the same picture). ITEM 4, THE CRAFT ALONE IN DEEP SPACE (deepSpace.spec.ts, out/screens/picture-stability-9/
+deep/, each arm's meter record <arm>-meter.json): the translunar stack with the sun behind the camera (FRONT, 12's light),
+at 90 degrees (SIDE, 08's), 40 degrees behind the craft out of the frame (BACK, 13's): EV 15.13 / 15.09 / 15.08 - all the
+sun's (sunny 16 of 130 klux 15.06): FRONT by the histogram (its sunlit share 1.6 %, incident bound), SIDE and BACK by the
+prior held by the bounds under the sun (sunlit share 0.71 % / 0.16 %). RULE 12 MOVES NONE OF THEM (on = off to the
+second decimal): in every arm a sunlit part is in the frame - in BACK the lit edges, 0.16 % (looked at: back.png, the lit
+top edges and a black hull: 13's picture) - and a meter of reflected light exposes for it, as the lead's first clause says
+("a craft alone against black is exposed for its sunlit hull"); the rule acts where nothing is in the beam. ITEM 5 SAID
+(ghostAscent.spec.ts, out/screens/picture-stability-9/ghost/): the suite's measure with the core's history on 2.768 % /
+2.478 % (1,800 / 3,400 m), off 2.878 % / 2.738 % - the history is not in it (it reads the HDR target before the resolve);
+without the cascades' shadow 3.099 % against 2.823 %: not them either; it moves run to run by tenths (round 8 3.09 / 3.12):
+it stands AT its line. THE FAILING PIXELS (history-1800m-converged-marked.png, looked at): a band round the edges of the
+clouds BELOW the camera against the sea - the clouds' own reprojection under the climb's parallax: request
+atmosphere-clouds-17 written. Not cured (not the resolve's). QUEUED (19:54Z): j3 (gpu: the night lift-off, rule 11 (b),
+before | after; then the three cabin views of the gate with the switch off).
+Step 3 (19:22Z) - ITEM 2 MET ON THE SHEET's LINE (j2, gpu-shared, 19:19-19:21Z, pages
 of 5c3332ad holding f76e4219 + 309c7168; logs/j2-giants.log; out/screens/planet-render/picture-stability-9/seat/): settled EV
 Jupiter phase 0 11.065, phase 60 11.062, Saturn 9.314 against the sheet's third column 11.065 / 11.062 / 9.313; the
 brightest zones 0.518 / 0.474 / 0.420 against 0.510 / 0.473 / 0.419. The rings from inside the shadow 4.610 / 4.959 / 4.101
