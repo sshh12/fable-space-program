@@ -20,6 +20,32 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F25 (2026-12-15): THE WORK BOUND's FLOWN LINES (lead-26, the lead's first answer 5: (a), (b), (c)), REVIEW 4's N2 (THE FOLLOW-BACK IN A WRECK AFTER A HOST DIES BETWEEN BATCHES), REQUEST -54, REQUEST -51 WAY (b). A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 14:58Z: THE CODE COMMIT IS b3f3032c (items 1, 2 and 3: the bucket lends a step and one pass short is late; THE
+  LAW of a restored island, `UniverseHost.flyTo`; -54's `dropQueued`). ITS PROOFS RUNNING ON ITS EXPORT, one job at a time:
+  `bash out/scratch/universe-directory/f25/chain.sh G1 b3f3032c` (tests/universe; the golden flight; the gate with shared hosts
+  and directories 1-1,000; the restore lane with shared hosts 501-750 and 751-1,000; then the review's p-host (f25/p-host.test.ts,
+  review 4's probe re-pointed: 0 of 900 behind must stay 0) and the reviewer's kills q-kill on b3f3032c and on f82c6ce7;
+  f25/G1-chain.log, G1-*-summary.log). Requests lead-26 and -54 are marked resolved only by those results.** N2 TRACED (f25/
+  q-kill.test.ts: review 4's q-host, KILL without the flush, with each first wrong row's story): ON THE TREE WITH `hostGone.flyTo`
+  OFF THE REVIEWER's FIGURES ARE REPRODUCED EXACTLY (6 craft: 7 flights threw - 2 the reviewer's harness, "nothing was ever
+  written" - 149 births refused, 1 at odds; 10 craft: 5 threw, 43 refused; f25/q-kill.wt-flyto-off.out.txt). THE FIRST WRONG
+  ROWS, TWO KINDS: (1) a piece the dead host saw BORN AND DESTROYED in the lost interval had no row (its id gone, not rolled
+  back), and the restored island, reporting the interval again, bore it again - refused, taken out of the island, the flight
+  diverged (seed 63352: `ff~landing-legs~2` born at ..073, destroyed at ..075, the directory at ..080, the island restored at
+  ..064; 20 refusals followed); (2) a row born in the interval and ROLLED BACK kept the head its dead host reported, later than
+  the restored island's tick: reopened there by the birth again, the island's next report, earlier, threw "head of X would
+  decrease (U1)" (seed 110866: `fa~vela-2v~2`, head ..084, reported at ..080). THE LAW AS BUILT: the restored island is flown by
+  its own rule to THE LATEST TICK ITS DEAD HOST TOLD THE DIRECTORY OF (`UniverseCore.heard`, kept by the holder calls report,
+  born - `BornVessel.at` - welded, docked, undocked; `IslandRec.gone.heard` at `hostGone`) BEFORE IT REPORTS, then checkpointed;
+  the follow-back then happens at that tick (no head back); the pilots' notice says the interval was flown again. (To the last
+  REPORT's tick alone was not enough: births up to a control tick after it are in the directory - kills after passes 72-74 of
+  the case's window still refused 2-4 births.) WITH THE LAW ON THE TREE (f25/q-kill.wt-law.out.txt): 40 flights, 290 kills, 0
+  births refused, 0 rows at odds, 0 throws of the universe (3 of the harness: a kill before any batch). THE CASE tests/universe/
+  kill-between.test.ts (seed 63352 on a shared host, passes of a tick; the window between two batches, passes 31-74: 39 born, 14
+  welded): killed at every tick of it, in the isolate and over a mirror - 0 thrown, 0 refused, 0 rows at odds, the record back
+  0, 0 rolled back; its twin (`hostGone.flyTo` off) red (back 28-40 ticks, 2-4 refused at 73-74). NOTHING OF THE SERVER's IS
+  NEEDED: the heard tick is kept where the endpoint calls the holder surface, the record travels whole to the new worker's
+  mirror. REQUEST server-persistence-26 written: the capacity document's sentence of the bound (5(c)), exact words.
 - **2026-12-15 14:46Z, ITEM 1 FLOWN AND ITS CURE BUILT IN THE TREE (NOT COMMITTED; with item 3's and item 2's code, one code
   commit after N2's trace and kill case).** ON f82c6ce7's EXPORT, passes of a control tick (the shard's: it sleeps to the next
   control-tick boundary), f25/p-ordinary.f82-pass4.out.txt - AT 833: the one collision, the dockings of 1 to 4, the bump, the
