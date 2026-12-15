@@ -62,6 +62,37 @@
   (RED). The rest as round 3's final run: F1 Jupiter and Saturn green, Uranus red, Neptune green, the approach red
   (residual), the pass green; F2 green; F5, F4, F7, F9, F11 red.
 
+### Round 4 as built (what a maintainer must know)
+
+- **Ruling 1, the map un-printed** (src/render/giants/photometry.ts `unprintFit`, `unprintTexel`; the map worker
+  applies it; data `photometry` of render/<id>.deck.json, contract `DeckRenderDef.photometry`, checked by the loader).
+  The deck's albedo is k_c s_c^gamma_c per channel, s the map's linear channel ('rgb') or its luminance ('luminance',
+  the ice giants' false-colour composites), fitted at load to: the light (the table's disc-centre I/F, the model of the
+  shell at mu = mu0 = 1 plus `multipleScatteringIF`, what the renderer was measured to draw beyond the model); the
+  zones' hue (`zoneRedOverGreen`, the brightest zonal row's I/F); the contrast (`beltZone` aim, taken up by one factor
+  for the three channels as far as the ceiling needs); the ceiling (`albedoCeiling` 0.97, held by each channel's
+  99.99th percentile, the texels above it scaled to it by their brightest channel). Per texel after the fit: white clouds
+  (`whiteClouds`: channels drawn to the brightest where the luminance stands over its row's mean) and no cyan
+  (`maxBlueOverRed`: the texel's I/F through the model's shell). A channel no flat deck can light under the ceiling is
+  SHORT: flat at the ceiling, its light short (status). The worker writes the deck's ALBEDO as the texture (sRGB, mips
+  as before): the shader multiplies nothing. Status `unprint` (gamma, k, ratios, zone, belt, maxAlbedo, short, fitMs).
+  Uranus' red methane in its shell taken down (its slant paths made the teal rim); Jupiter's haze 0.1 -> 0.04.
+- **Ruling 2, the weather** (src/render/giants/weather.ts with the shader's twins `deckWeather`, `deckVortexCalm`,
+  `deckVortices`; data `detail` of render/<id>.deck.json: resolvedKm, largestKm, share, calm, turnoverHours, seed,
+  vortices). The map's lookup is displaced and nothing is added: octaves from largestKm down by halves to two pixels,
+  each the curl of A(lat) psi (psi from a 32^3 rgba8 tiling volume holding the potential and its gradient: one fetch an
+  octave), read where the coarser octaves moved the point, a share of its scale; A from the zonal wind's |du/dlat|
+  (`shearProfile`); one field for both flow phases (the phases' blend has no mean shift); each octave's noise moved
+  through whole periods of the volume in turnoverHours / m_k (finer faster). The vortices (`vortexSet`: named where the
+  map holds them, seeded per band) wind each phase's lookup about their centres (rigid per ellipse), their cores drawn
+  from the band's lightest or reddest row; the weather is calmed inside them. A/B: the lab's `detail=0` (the map alone).
+  Fetches a pixel: the octaves above two pixels (at most 11) and the map twice.
+- **Run and verify (round 4):** `npx vitest run tests/unit/giants src/core/defs`; the acceptance spec
+  `R4_TAG=<name> node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/giants/acceptance.spec.ts --project=functional [-g <case>]`
+  (out/screens/planet-render/r4/<name>/, measures.json); the sheets `python -I out/scratch/planet-render/r4/sheets.py
+  <name> red-r3`; the cost `node tools/dev/heavy.mjs --class=gpu-quiet -- npx playwright test
+  tests/browser/giants/detail.perf.spec.ts --project=perf` (out/screens/planet-render/r4/perf-weather.json).
+
 ## ROUND 3 STATE (2026-12-15; the lead's rulings on review 1, docs/requests/planet-render-1.md)
 
 - **ROUND 3's END (11:35Z; everything committed, last code commit 3fc199f5):** THE FINAL ACCEPTANCE RUN (pages of
