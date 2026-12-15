@@ -21,6 +21,7 @@ import { mat3, quat, v3, type Vec3 } from '@/core/math';
 import { cameraBasis, coreOf, createSceneBindings, mipCount, type CoreApi, type SceneBindings, type Tracked } from '@/render/core';
 import { giantDataOf, mapOf, ringOf, type GiantData, type MapDescriptor } from './data';
 import { halfTexels, ringColours, ringMips, ringsHint } from './rings';
+import { deckHint } from './deckHint';
 import { boundingRadius, cameraInSphereSpace, spheroidOf, type Spheroid } from './ellipsoid';
 import { flowBounds, flowPhases, FLOW_LAT_ROWS, zonalRates } from './flow';
 import { prng } from './detail';
@@ -607,6 +608,29 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
         if (g.ring) whole = stepRing(g, g.ring.strip, `${id}.rings.${g.id}`) && whole;
         if (whole) g.state = 'ready';
         g.drawDeck = writeDeck(g, frame, i, detailWhole && g.map!.levelsDone >= g.map!.levels && g.axis!.rowsDone >= g.axis!.height);
+        // The deck tells the meter its lit disc as the rings tell theirs (request core-23, written by the core's builder by
+        // the lead's leave): the meter's rule 10 seats a told sunlit world by its incident light. The deck is geometry the
+        // histogram already holds: told as such, it adds no pixel.
+        if (g.drawDeck) {
+          const pose = frame.bodies[i]!;
+          const basis = cameraBasis(frame.camera);
+          const tanY = Math.tan(frame.camera.fovY / 2);
+          const sun = frame.sun;
+          const mc = def.render.meanColor;
+          const deck = deckHint({
+            centre: pose.centerRelCam,
+            radius: g.spheroid.a,
+            sunDir: pose.sunDir,
+            right: basis.right,
+            up: basis.up,
+            forward: basis.forward,
+            tanX: (tanY * frame.renderSize[0]) / frame.renderSize[1],
+            tanY,
+            sunLux: [sun.color[0] * sun.illuminance, sun.color[1] * sun.illuminance, sun.color[2] * sun.illuminance],
+            albedo: [mc[0], mc[1], mc[2]],
+          });
+          if (deck.coverage > 0 && deck.luminance > 0) core.addLitHint(deck.luminance, deck.coverage, true);
+        }
         if (g.ring && g.ring.strip.levelsDone >= g.ring.strip.levels.length) {
           writeRings(g, frame, i);
           g.drawRings = true;

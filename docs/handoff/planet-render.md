@@ -1,5 +1,20 @@
 # planet-render: hand-off
 
+## ADDED BY THE CORE's BUILDER (round picture-stability 9, 2026-12-15, by the lead's leave; request core-23, the lead's ruling (i))
+
+ONE CHANGE, NOTHING ELSE: A GIANT's DECK TELLS THE METER ITS LIT DISC, as the rings tell theirs. `src/render/giants/
+deckHint.ts` `deckHint(o): DeckHint` (`{ luminance, coverage }`; `DECK_HINT_GRID` = 24): the lit disc of a sphere of the
+spheroid's EQUATORIAL radius - its share of the frame and the mean luminance of its lit pixels, of a Lambert sphere whose
+geometric albedo is the body's `render.meanColor` (normal albedo 1.5 x it), in the sun's light at the body; a large disc
+(64 of the frame's 48 x 27 rays and more on it) sampled by the frame's rays, a small one by its own grid (its share held
+however few pixels it covers). In feature.ts `prepare`, for every giant whose deck is drawn this frame:
+`core.addLitHint(deck.luminance, deck.coverage, true)` - the third argument (the core's, round picture-stability 9) says
+the told surface is GEOMETRY THE HISTOGRAM ALREADY HOLDS: it adds no pixel and no sunlit share and counts for the meter's
+rule 10 alone, whose seat governs the disc (a white card at 0.59 pre-exposed, sunny 16 + 0.767: RENDER_API 13.1, rule 10).
+The deck's shading, the rings and their hint are unchanged. Unit tests/unit/giants/deckHint.test.ts (a far disc at full
+phase: its share and the geometric albedo times a white card within 5 %; half at phase 90; nothing off the frame, behind
+the eye or from inside; a near view fills the frame). Proof and figures: docs/handoff/picture-stability.md, ROUND 9.
+
 ## ROUND 5 STATE (2026-12-15; the lead's rulings for round 5, docs/requests/planet-render-3.md)
 
 - **NOW (always true; 17:39Z): THE ROUND STOPS HERE, everything committed (last code commit 77e5a2c1; my paths clean
