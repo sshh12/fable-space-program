@@ -1,5 +1,17 @@
 # server-persistence: hand-off (RUNNING STATE; builder 20 of several; a successor continues from the list below, then section 6)
 
+**BUILDER 20's STATE LINE, 13:57Z. ITEM 2's KILL SUITE (29a83fd5 / 98339675, both hold 5836f1e9): seeds 0-19 20 of 20,
+20-39 20 of 20 (re-run at most 200 ms; twins 17, all the same); 40-59 flying on 0ecf9322. SEED 5's READING CONFIRMED BY
+ANOTHER POINT: seed 17 (a claim) on 29a83fd5 had a read at the restore's tick AT THE NEXT JOURNAL PLACE (seq 1569 against
+the restore's 1568) whose hash was NOT the restored one - an island at a tick is not one state; by the old twin (the tick
+alone) that point would have failed check 1c as seed 5 did. ITEM 4 COMMITTED: 5cbd4c6a (request universe-directory-45's
+server side, way (a)): `warmsPads: true`; the shard's `warmPad` (`warmPadGround`: the site's ground, then a slice a pass
+of the widest disc of the vehicles its sessions asked to launch - over the library's widest the stack's pad took 214
+slices, over the vehicle asked 16); a spawn no longer waits in the shard; padSurface restated and green on the tree
+(15,544 vertices, 16 slices, the craft built in the pass of the last, its own warm-up 0, no pass over a slice); ITS PROOFS
+QUEUED (its unit suite, its kill suite) in b20/chain3.sh behind item 2's. Times of two lines below were written ahead of
+the clock (a slip): "13:20Z" was 13:14Z, "13:16Z" 13:15Z.**
+
 **BUILDER 20's STATE LINE, 13:20Z. FOR THE CLIENT's BUILDER 19: `shared: true` IS 5836f1e9 (the 12:10Z line says what a
 client now sees). ITEM 2's PROOFS SO FAR, on 5836f1e9's export: THE UNIT SUITE 384 passed, 3 red, 2 skipped - wreckStream x3:
 its link case (known) and TWO NEW, "THE CAUSE: IT IS ONE FLIGHT UNDER BOTH SENDERS" (555 compared ticks different) and "A
