@@ -101,3 +101,15 @@ warms - booking and request back, the new host asked again, seated at its word. 
 mirror-split, mirror-verify). YOUR CASE, as you wrote it: the unit rig, five pilots flying and a sixth spawning on a cold pad -
 the spawn answered queued at once (position 1, 0 s); the surface warmed a slice a pass; `seatResult` in the pass of the last
 slice; the craft built on a warm surface in a pass under 10 ms; the longest pass of the run under 10 ms.
+
+## 2026-12-15, server-persistence builder 22: THE SERVER's HALF IS COMMITTED, dbb12ed3
+
+`warmsPads: true` on the shard's directory; `HostOptions.warmPad` = the shard's `warmPadGround` (the site's ground, then a
+slice of the pad's collision surface a pass over the widest disc of the vehicles the shard's sessions asked to launch); the
+spawn no longer waits in the shard. PROOFS: on b15's overlay of 69255dcb before the commit - boundaries + tests/unit/server +
+tests/unit/net 396 passed, the 3 known wreckStream reds; the hostile sweep 2,913 messages, 0 fatal; THE CASE
+tests/unit/server/padSurface.test.ts with ONE pilot (queued at once at position 1 with 0 s, a slice a pass, the seat and the
+craft in the pass of the last slice, no pass over a slice and the craft's own few). NOT BUILT: your case's five pilots flying
+beside the sixth, and the pass under 10 ms (a time on this shared machine). THE KILL SUITE on commits holding it: 59 of 60 -
+seed 40 killed inside a booking's warm-up; the restored directory re-warmed and SEATED the booking while the pilot was away, as
+your restart rule says; the kill test's model restated in 63d9e61b (outcome BOOKED).
