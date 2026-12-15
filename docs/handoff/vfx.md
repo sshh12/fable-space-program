@@ -2,6 +2,17 @@
 
 ## STATE OF ROUND 2 (2026-12-15; read first, the first lines are always true)
 
+- (12:02Z) ARMS JOB A QUEUED since 11:57Z (class gpu-shared; behind a quiet waiter and two gpu jobs): `node
+  tools/dev/heavy.mjs --class=gpu-shared --label=vfx-r2-b11a -- bash out/scratch/vfx/b11.sh 2c7ce9e4 base=-
+  jitter=-+jitter lights=lights lights-noise=lights,noise lights-boil=lights,boil`, log out/scratch/vfx/logs/r2-b11a.log,
+  records out/screens/vfx-b11-r2/<arm>/. NEXT (job B): `... --label=vfx-r2-b11b -- bash out/scratch/vfx/b11.sh 2c7ce9e4
+  lights-stagger=lights,stagger lights-denoise=lights,denoise lights-updepth=lights,updepth lights-jitter=lights+jitter
+  all=noise,boil,stagger,denoise,updepth,lights+jitter`; then `node out/scratch/vfx/b11-analyse.cjs
+  out/screens/vfx-b11-r2/*/e-plume-night*.json`. COMMITTED: 2c7ce9e4 (the switches; the cloud's light at every step).
+  UNCOMMITTED of mine (written, not flown): director.ts (every cryogenic tank sheds every frame; unit test in
+  director.test.ts), volumes.ts (the composite's upsample and zCap continuous in the depths), smoke.ts (the combine's
+  two cuts mixed by depth, no fall-back to one ray, the outline's taps in by a smooth share) - candidate cures, to be
+  kept or dropped by the arms.
 - (11:28Z) ITEM 1: THE "PERIOD 2" OF THE RECORDS IS THE BLINK METER's, NOT THE PICTURE's (measured on the records on
   disk: out/scratch/vfx/b11-analyse.cjs). The meter's `period` (tests/browser/render-core/blinkMeter.ts 523-535)
   searches lags 2..48 only, on log(1 + blink px) per frame WITHOUT its trend taken out; the night lift-off's series has
