@@ -6,6 +6,19 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 21 (2026-12-15): THE THREE REDS, FINDING 2 RED-THEN-GREEN ON A COMMIT, F9, EVERY LINE AGAIN, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 16:47Z COMMITTED 9c50ac16 (the ended stream judged before the run; request netcode-client-19; commandAddress holds the server's
+  word true). ITS OVERLAY ON b8fd821c (not a proof; `b21/logs/ov-{fork-red-rig,cure2-rig,cure2-h}-*.log`,
+  `entry-stated-ov-cure2.jsonl`): REQUEST -19's CASE forkRate.test.ts - THE TWIN RED over c0ff4a8c on the rig: the words
+  {told 5, agreed 0, UNMATCHED 1}, 1 island asked for ("the clock's word (rate 2 from tick 112589112135) has no carried rate
+  input"), replays {schedule 1, input 1}; WITH THE CURE: agreed 1 (`entered` 1), nothing asked, replays {input 1}, each stream; on
+  the harness the server does not fork (`entered` 0, nothing asked: said, not held). THE UNIVERSE's 80270d6b (request
+  universe-directory-54 resolved; in b8fd821c): commandAddress on the rig and the harness, both streams - EVERY FLIGHT, EVERY
+  PILOT: 0 commands said dropped, 0 differing, 0 islands asked for, 0 ticks naming a switch (F9 0) - so the case now holds 0
+  (`DROPPED_OPEN` 0, `commandsDropped` held). THE ENTRY with the cure: rtt0 / 50 / 150 / 300 / 150-stalls 0 resyncs and 0
+  corrections beyond tolerance (as acf72049); rtt300-stalls STILL NOT COMPLETED ("splashdown: the active vessel is gone"; since
+  fca6bf4b: OPEN, next to trace). RUNNING (`b21/chain5.sh 9c50ac16`, out `b21/chain5-9c50ac16.out`): the unit suite and the rig
+  each stream, forkRate on the rig each stream, the entry each stream; then item 4's probes (f2twin, f4seat, f5ref, f3warp,
+  fall82, f11clock) on the same export.
 - 16:22Z THE ENTRY's NEW REDS BISECTED (`b21/entryBisect.sh`, logs `b21/logs/entry-stated-<sha>.*`): acf72049 clean; fca6bf4b and
   aac7ecd0 (my parent) rtt50 3 / rtt150 2 resyncs ("an own command differs: own sas stamped ..396060 ... left its island": 3(c) at
   once), one correction beyond tolerance each (108 mm) and rtt300-stalls NOT COMPLETED; 4a998369 and 7bbfad8b as c0ff4a8c (the
