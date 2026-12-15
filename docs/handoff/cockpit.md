@@ -2,8 +2,11 @@
 
 ## ROUND STATE (round of 2026-12-15, after the mission critic's faults 1 and 6; the lead's list: item 1 the windows, item 2 the panel)
 
-- NOW (2026-12-15 16:55Z): request core-22 WRITTEN AND COMMITTED (373b4c3f): an interior view has two exposures, the
-  frame's for the outside, `FrameContext.cabinExposure` for MATERIAL_INTERIOR pixels. COMMIT C1 (this commit): the
+- THE DISK IS FULL (2026-12-15 16:54Z, `df`: C: 258 MB free at 16:52Z, 1.2 GB at 16:54Z; rule 13d asks 25 GB). C1's
+  unit suite on its export FAILED TO START: at-head's `tar` wrote "No space left on device" (my partial export,
+  out/scratch/at-head/ccbf497ebcf4, 9.7 MB, is at-head's to collect). Not mine to hunt; the lead is told here.
+- NOW (2026-12-15 16:54Z): request core-22 WRITTEN AND COMMITTED (373b4c3f): an interior view has two exposures, the
+  frame's for the outside, `FrameContext.cabinExposure` for MATERIAL_INTERIOR pixels. COMMIT C1 (ccbf497e): the
   cockpit's side behind lab switches (the cabin uniform's `expo` slot, `setGlassLayers`, `setCabinExposure`,
   `setWindowsShut`; section 14), the window diagnostic tests/browser/cockpit/windows.spec.ts, item 2(a) the lit
   annunciator caps, a first cut of 2(f) (cockpit-25: the displays capped at the white card; lamps and readouts
