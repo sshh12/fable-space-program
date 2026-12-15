@@ -3,6 +3,16 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
+## BUILDER 22 (2026-12-15): THE ENTRY THAT DOES NOT COMPLETE, FINDING 11, THE COMPARISON's REMAINING KINDS - RUNNING STATE, read this first; it overrides every section below where they differ
+
+STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 17:20Z AT THE START: HEAD 7d6ee01c (the lead's STATUS; builder 21's last code commit 9c50ac16, its STATE 95e2b471; since then
+  the server's dbb12ed3 - a launch is `spawnQueued` before its seat on the shard: the rig flies it from my first commit on - and
+  the universe's 2b8f2b1c, documents). `git status --short` of src/client, labs/net, tests/net/client, tests/unit/client, this
+  file, src/net, src/core/contracts, tests/unit/net: EMPTY. Gate: cpu[2] held by the reviewer's stuck probe (pid 54768, not
+  mine), cpu[0] another lane's, cpu[1] free; the stack slot the server's. Disk: 261 GB free (`df -h /c`). Runners and logs:
+  `out/scratch/netcode-client/b22/`. ITEM 1 FIRST: the entry at rtt300-stalls ("splashdown: the active vessel is gone").
+
 ## BUILDER 21 (2026-12-15): THE THREE REDS, FINDING 2 RED-THEN-GREEN ON A COMMIT, F9, EVERY LINE AGAIN, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
