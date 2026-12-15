@@ -1,5 +1,15 @@
 # picture-stability: the picture strobes on single frames, the exposure at sunrise and at entry - hand-off, a RUNNING STATE
 
+## ROUND 5 (builder of round 5, 2026-12-15; the lead's list: the cabin by day, the aim by night on, the readback's cadence, the sunset splashdown)
+
+STATE (the newest line is the truth): step 0 (06:24Z) - read: PACKAGE_RULES, round 4 whole, RENDER_API 13 and 13.1, STATUS
+1-16. NOTHING OF MINE IS COMMITTED OR QUEUED YET. The lead's re-record of the gate on e19f04d5 (lead-record-look4) waits
+for the gpu slot behind another package's gpu-shared job; every compare of the gate reads 31 different until it lands.
+Found while reading: RENDER_API 13.1's list of the meter's rules ends at 6 ("the scale ends at EV100 18": 21 since round
+2); the code's rules 6, 7 and 8 (post/exposure.ts, the METER2 text) are not in RENDER_API. The cabin's new rule is
+written as rule 9 in both. Next: item 1 (the cabin's brightest tenth) and item 2 (the aim on) in code with unit tests,
+then the jobs.
+
 ## ROUND 4 (builder of round 4, 2026-12-08; the lead's decision: the display curve gets a shoulder, nothing under the knee moves)
 
 LOOK 4 IS THE GAME'S DISPLAY CURVE IN COMMIT e19f04d5 (2026-12-15) - THE IMAGE GATE IS TO BE RE-RECORDED ON ITS PAGES.
