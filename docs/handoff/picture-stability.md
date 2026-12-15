@@ -2,7 +2,13 @@
 
 ## ROUND 8 (builder of round 8, 2026-12-15; the lead's list: item 1 request core-20 (the blink meter's period) and B11's records re-read, item 2 request core-21 (rule 10 inside a planet's shadow), item 3 request atmosphere-clouds-16 and core-19's second half (both sides, by the lead's leave), item 4 the night lift-off told (after vfx-17))
 
-STATE (the newest line is the truth): step 8 (16:28Z; first written as 16:30Z before reading the clock - a time slip) - THE IMAGE GATE COMPARED, NOT RECORDED (j5a, j5b, gpu-shared,
+STATE (the newest line is the truth): step 9 (17:05Z) - THE ATMOSPHERE's FUNCTIONAL SUITE ON MY COMMITS (j6a, j6b, class
+gpu, 16:41-16:48Z and 17:02-17:05Z, pages of 0b43ba3f and c040b72d, both holding 6331422c; logs/j6{a,b}-atmo.log): 60
+PASSED, 1 FAILED - clouds.spec.ts '2 km/s ascent through a cumulus layer: no ghost trails' (the camera 400 m to 3.4 km up:
+INSIDE the Earth's shell, where item 3 runs nothing - no target, no pass - and the composite's text is the same to the
+byte). Its A/B on the commit before item 3 (947787de) and on HEAD is queued (j9, gpu, second-site's at.mjs:
+out/scratch/picture-stability-8/j9-ghost.sh), after j8 (gpu-shared, the flame's foot: running).
+Step 8 (16:28Z; first written as 16:30Z before reading the clock - a time slip) - THE IMAGE GATE COMPARED, NOT RECORDED (j5a, j5b, gpu-shared,
 16:10-16:28Z, against the lead's references bdbdf4c0 + 07127a84; pages of fd33f398 (half a) and ab25c29d (half b), both
 holding 3728e918, 03397631 and 6331422c; logs/j5{a,b}-gate.log; actuals out/screens/picture-stability-8/gate-{a,b}/):
 30 OF 33 CLEAN - every exact one 0 px, the tolerance ones within (lunar-touchdown 2.49 % as recorded) - among them every view
