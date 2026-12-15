@@ -45,10 +45,13 @@ ROUND 2 STATE (everything from here to "ROUND 1 STATE" is round 2's, 2026-12-08 
   panels in one column, which ran off the foot of the frame where Chrome rasters nothing; the copies' column wraps
   (74f0c864) and it is gone from all three warmed flights. Those three flights were RED on the spec's other line,
   warm.outside 3 (boxes partly outside the frame counted); the count now takes only a box with no part in the frame
-  (17f112e3: 0 at 1280 x 720, 2560 x 1440 and scale 1.5, hudLines.spec) - the spec not flown again since. Shared
-  helper: src/core/ui/warmRoots.ts (14f2ec08; unit tests/unit/core/warmRoots.test.ts 3), the shell's copy replaced in
-  the same commit (tests/unit/shell 120 passed), the HUD's removed (74f0c864); request shell-menu-14 resolved,
-  flight-ui-12 resolved on the lab.
+  (17f112e3: 0 at 1280 x 720, 2560 x 1440 and scale 1.5, hudLines.spec). FLOWN AGAIN, THREE FLIGHTS GREEN (class gpu,
+  pages of 976aede7): with the warm-up the longest flush after the mark 3.5 / 3.9 / 3.6 ms, 13 compiles of 1.1 / 1.1 /
+  1.2 ms in all, outside 0; without it 18.2 / 17.8 / 17.7 ms. Shared helper: src/core/ui/warmRoots.ts (14f2ec08; unit
+  tests/unit/core/warmRoots.test.ts 3), the shell's copy replaced in the same commit (tests/unit/shell 120 passed; THE
+  SHELL'S TRACED SPEC tests/browser/menu/warmAhead.spec.ts GREEN on it, class gpu, pages of 6b57d7f1: 2 passed, with
+  the warm-up 0 raster pipelines after the key and the longest wait after it 0.9 ms), the HUD's removed (74f0c864);
+  request shell-menu-14 resolved, flight-ui-12 resolved on the lab.
 - ITEM 4 (request flight-ui-11): B19 and B34 cured (1cf8d271; unit; B34 moves the gate, above); B18 not reproduced
   (its scenario is not in this tree; qa-entry read one zone 60 times in 15 s; likely cause stated in the request:
   src/sim/nav/landingTarget.ts, not this package's); B32 the lead's path (src/core/fakes/menuStores.ts).
