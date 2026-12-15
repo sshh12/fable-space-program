@@ -21,6 +21,7 @@
 import { describe, expect, it } from 'vitest';
 import { v3 } from '@/core/math/vec3';
 import type { IslandInput } from '@/sim/island';
+import { decodeIslandInput } from '@/sim/island/codec';
 import type { SeatInput } from '@/universe/host';
 import type { HostMessages } from '@/universe/messages';
 import { DIRECTORY_ACCOUNT } from '@/universe/records';
@@ -206,6 +207,54 @@ describe('protocol 10: the host\'s stream carries every input the island takes a
       expect(r.island!.mergeTick).toBe(far);
       expect(r.island!.replicatedHash()).toBe(h.island.replicatedHash());
     }
+  }, 60_000);
+
+  /**
+   * THE ROUTE STATED (protocol 11's `ahead`; request lead-25, the sender's half of request universe-directory-49 A). The
+   * `input` operation says how far ahead of the authoritative island the host took the input: its stamp less the tick the
+   * island stood at in the call (`IslandStream.inputTaken`, told by `UniverseHost.giveInput` right after the island's
+   * `applyInput`, which moves no island) - k > 0 for an input the island QUEUED, standing at `tick - k`; 0 for one it took
+   * in the call, at its stamp, and for one stamped before the island's tick (late: applied at once and carried restamped
+   * at the island's tick). Read off the wire, each operation decoded as a client decodes it; then the replicas of every
+   * session are the island at every pass end to a second past the queued one's tick (the route they placed it by is the
+   * island's).
+   */
+  it('THE ROUTE STATED (protocol 11, `ahead`): an input queued nine ticks ahead is carried with ahead 9 - its stamp less the island\'s tick at the take; one at the island\'s tick, and one stamped five ticks before it (late, carried restamped there), with 0; every replica is the island after', async () => {
+    const s = await scene(true);
+    const h = s.rg.host.islands.get(s.islandId)!;
+    const island = s.rg.host.journaled(s.islandId)!;
+    const carried = (): { tick: number; ahead: number; seq: number; at: number }[] =>
+      s.bob.sync().flatMap((m) => (m.type === 'islandOp' && m.body.op === 'input' ? [{ tick: m.tick, ahead: m.body.ahead, seq: decodeIslandInput(m.body.input).seq, at: decodeIslandInput(m.body.input).tick }] : []));
+    carried();
+    const at = h.island.tick;
+    const give = (tick: number, on: boolean): number => {
+      const seq = s.rg.u.nextInputSeq(s.islandId) ?? 0;
+      const receipt = island.applyInput({ tick, accountId: DIRECTORY_ACCOUNT, seq, kind: 'protect', vesselId: 'gamma', on });
+      expect(receipt.accepted, receipt.reason ?? '').toBe(true);
+      return seq;
+    };
+    const queued = give(at + AHEAD, true);
+    const now = give(at, true);
+    const late = give(at - 5, false);
+    expect(h.island.tick, 'no input moved the island').toBe(at);
+    const ops = carried();
+    expect(ops.map((o) => [o.seq, o.tick, o.at, o.ahead]), 'each input operation: its seq, the message\'s stamp, the input\'s own stamp, its route').toEqual([
+      [queued, at + AHEAD, at + AHEAD, AHEAD],
+      [now, at, at, 0],
+      [late, at, at, 0],
+    ]);
+    let compared = 0;
+    for (let n = 0; h.island.tick < at + AHEAD + 120; n++) {
+      if (n > 200) throw new Error('the island did not pass a second after the queued input');
+      await s.pass();
+      for (const r of [s.ann, s.bob, s.cy]) {
+        r.sync();
+        expect(r.island!.tick).toBe(h.island.tick);
+        expect(r.island!.replicatedHash(), `${r.accountId}'s replica at ${h.island.tick}`).toBe(h.island.replicatedHash());
+      }
+      compared++;
+    }
+    expect(compared).toBeGreaterThan(30);
   }, 60_000);
 
   /**

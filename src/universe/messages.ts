@@ -1868,7 +1868,11 @@ export class IslandStream implements HostListener {
     const tick = Math.max(input.tick, h.island.tick);
     const applied: IslandInput = input.tick === tick ? input : { ...input, tick };
     const vesselId = 'vesselId' in applied ? applied.vesselId : '';
-    // (Protocol 11, `ahead`: the stamp less the tick the island stood at when it took the input - 0 in the call, the queue's lead otherwise; request universe-directory-49.)
+    // THE ROUTE (protocol 11, `ahead`; request lead-25, universe-directory-49 A): the stamp less the tick the island stood at
+    // when it took the input. The host tells this right after the island's `applyInput` (`UniverseHost.giveInput`), which
+    // moves no island: so 0 for an input taken in the call (a late one restamped at the island's tick among them) and the
+    // queue's lead for a queued one. THE ONE SENDER of an `input` operation (the codec, the shard and the session layer
+    // carry it as it is; tests/universe/input-carrier.test.ts 'THE ROUTE STATED').
     const message: IslandOpMessage = { type: 'islandOp', island: islandNumber(islandId), epoch: this.port.islands.get(islandId)?.epoch ?? 0, tick, seq: ++h.opSeq, vesselId, body: { op: 'input', input: encodeIslandInput(applied), ahead: tick - h.island.tick }, checksum: null };
     l.ops.push(message);
     if (input.kind === 'command') this.commandAuthors.set(message, input.accountId);
