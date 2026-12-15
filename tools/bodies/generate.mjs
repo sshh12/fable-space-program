@@ -70,11 +70,13 @@ export interface DefRef {
 export type StagedBodyFile = Omit<BodyDef, 'warpAltitudeLimits' | 'terrain' | 'render'> & {
   warpAltitudeLimits?: number[];
   terrain: DefRef | (Omit<BodyTerrainDef, 'amplification'> & { amplification: TerrainAmplificationDef | DefRef }) | null;
-  render: Omit<BodyRenderDef, 'surface' | 'atmosphere' | 'clouds' | 'ocean'> & {
+  render: Omit<BodyRenderDef, 'surface' | 'atmosphere' | 'clouds' | 'ocean' | 'deck' | 'rings'> & {
     surface: BodyRenderDef['surface'] | DefRef;
     atmosphere: BodyRenderDef['atmosphere'] | DefRef;
     clouds: BodyRenderDef['clouds'] | DefRef;
     ocean: BodyRenderDef['ocean'] | DefRef;
+    deck?: BodyRenderDef['deck'] | DefRef;
+    rings?: BodyRenderDef['rings'] | DefRef;
   };
 };
 

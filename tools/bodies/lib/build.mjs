@@ -193,7 +193,7 @@ export function buildLibrary(S, live, bake) {
     def.terrain = solidNew ? { $ref: `../terrain/${id}.terrain.json` } : null;
     def.navballSwitchAltitude = id === 'sun' ? sunLive.navballSwitchAltitude : round(atmosphere ? atmosphere.simTop * navAtm : R * navAirless, 6);
     if (id !== 'sun') prov(id, 'navballSwitchAltitude', def.navballSwitchAltitude, null, atmosphere ? `simTop x ${earthLive.navballSwitchAltitude}/${earthLive.atmosphere.simTop} (the Earth precedent)` : `radius x ${moonLive.navballSwitchAltitude}/${moonLive.radius} (the Moon precedent)`);
-    def.render = id === 'sun' ? sunLive.render : { meanColor: meanColorOf(id, S, albedo[id], (f, v, s, n) => prov(id, f, v, s, n)), geometricAlbedo: albedo[id], surface: null, atmosphere: null, clouds: null, ocean: null };
+    def.render = id === 'sun' ? sunLive.render : { meanColor: meanColorOf(id, S, albedo[id], (f, v, s, n) => prov(id, f, v, s, n)), geometricAlbedo: albedo[id], surface: null, atmosphere: null, clouds: null, ocean: null, ...giantRenderRefs(id, c, def.rings) };
     bodies[id] = { json: def };
     if (solidNew) {
       terrain[id] = terrainSection(id, c, R, bake, S.bakeManifests.bodies, S.terrainBounds.bodies, moonLive.terrain.surfaceFriction, (f, v, s, n) => prov(id, f, v, s, n));
@@ -215,6 +215,19 @@ function shapeOf(pck, naif) {
 function radiiRow(id, meanM, pck, naif) {
   const r = pck[`BODY${naif}_RADII`].map((x) => round(x * 1e3, 12));
   return { id, meanRadius: round(meanM, 12), equatorialRadius: r[0], polarRadius: r[2], radiiAbc: r };
+}
+
+/**
+ * The render sections of a body without a surface (a giant), written by planet-render as files of
+ * data/defs/render and referenced here (rounds 1 and 2 of planet-render; request lead-19): its scattering shell
+ * (`render.atmosphere`, render/<id>.atmosphere.json), its cloud deck (`render.deck`, render/<id>.deck.json) and,
+ * for a body with rings, their render data (`render.rings`, render/<id>.rings.json). Nothing for any other body.
+ */
+function giantRenderRefs(id, c, rings) {
+  if (c.surface !== 'none' || id === 'sun') return {};
+  const refs = { atmosphere: { $ref: `../render/${id}.atmosphere.json` }, deck: { $ref: `../render/${id}.deck.json` } };
+  if (rings && rings.length > 0) refs.rings = { $ref: `../render/${id}.rings.json` };
+  return refs;
 }
 
 function saturnRings(S) {
