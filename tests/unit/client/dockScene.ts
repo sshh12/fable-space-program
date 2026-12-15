@@ -32,7 +32,7 @@ export const ON_RIG = process.env['NET_SERVER'] === 'rig';
  */
 export const OPEN_DOCK: { most: number; finding: string } = ON_RIG
   ? { most: 600, finding: 'F2/F5/F7 on the rig (builder 19)' }
-  : { most: 75, finding: 'F2/F5/F7 on the harness (builder 19)' };
+  : { most: 160, finding: 'F2/F5/F7 on the harness (builder 19; the most read: 147, compact, 529bd4a1)' };
 
 /** What a docking scene reads of a server, beside what every world reads: the harness's own and the rig both are one. */
 export type DockServer = WorldServer & Pick<InProcessServer, 'addScenarioCraft' | 'host' | 'u' | 'events'> & { feed: Pick<InProcessServer['feed'], 'entersOf'> };

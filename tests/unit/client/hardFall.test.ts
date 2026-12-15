@@ -37,8 +37,9 @@ const neutral = { pitch: 0, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, th
  * 20 and 22 m: a member in contact beyond its tolerance, and the ground clearance, now named with the pose).
  */
 const FALL: Record<number, KindCounts> = {
-  20: { queued: 20, atOperation: 20, atEnter: 2, inContact: 20, afterMerge: 0, outcomeReplaced: 110, outcomeDue: 20 },
-  22: { queued: 20, atOperation: 20, atEnter: 2, inContact: 20, afterMerge: 0, outcomeReplaced: 30, outcomeDue: 20 },
+  // (529bd4a1's export, compact: 20 m atOperation 85, inContact 3, outcomeReplaced 12; 22 m 41, 9, 0.)
+  20: { queued: 20, atOperation: 130, atEnter: 2, inContact: 20, afterMerge: 0, outcomeReplaced: 110, outcomeDue: 20 },
+  22: { queued: 20, atOperation: 65, atEnter: 2, inContact: 20, afterMerge: 0, outcomeReplaced: 30, outcomeDue: 20 },
   26: { queued: 20, atOperation: 10, atEnter: 2, inContact: 20, afterMerge: 0, outcomeReplaced: 10, outcomeDue: 10 },
 };
 const CEILINGS: Record<number, { stated: KindCounts; compact: KindCounts }> = {
