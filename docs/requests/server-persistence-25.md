@@ -48,3 +48,35 @@ member's whole state never sent), or the classes restated (a whole outcome of a 
 state forms are, or a floor of the outcomes' class that a dock's rate fits in), with the figures above as the case;
 (3) nothing of the client changes for it: the client's comparison counts the replaced ticks (`outcomeReplaced`, a ceiling per
 flight) and does not settle a tick an outcome not yet delivered will change (request netcode-client-16).
+
+## The lead's decision (2026-12-15, 15:25Z) on builder 20's proposal
+
+Builder 20 could not measure it on the product's shard (its pile flight under the budget's tap did not end in 43 minutes)
+and proposed from the code and the figures above. Decided:
+
+1. WHAT ENDS OR CHANGES WHAT A MEMBER IS, IS A RECORD. The last outcome of a member before the island's word on it goes
+   null (the end of a following: builder 20's `closing`), and every outcome that changes a member's structure (a weld, a
+   break, a removal - whatever the compact stream already sends as a state form), is reliable and in order: kept in the
+   operations' lane, never replaced by a later outcome, never let go by the backlog rule, paid as a carried input is
+   (bucket, then the structure's reserve, then the loan, then forced past the loan's cap), leaving in the flush of its
+   offer. BUILD (a) AS PROPOSED, and say for each kind of whole form that exists today ("a threshold", "the member after a
+   state form was let go") whether it is a record by this sentence or a position; a kind you cannot place is a question
+   to me with its smallest flight, not a guess.
+2. WHAT ONLY SAYS WHERE A MEMBER IS NOW, IS LATEST-WINS AT THE FLOOR, as proposed (b); the floor is not raised (c): no
+   share of 6 kB/s carries a whole member per control interval for every member in contact, and the rules' budget is the
+   product's hosting cost.
+3. WHAT A PILOT SEES MEANWHILE IS BOUNDED BY THE COMPACT STREAM, NOT BY THE BUDGET: on it the state forms are small and
+   reliable and the same pile is delivered in 25 ms. The stated stream cannot afford an age bound and gets none. The
+   product's default for that stream (`COMPACT_OUTCOMES`, `WITHHOLD_POSES` on: two lines of server/config.ts and a test)
+   was refused to its builder by the session's permission system and waits for the project's owner; NOBODY MAKES THAT
+   COMMIT ON A BUILDER's BEHALF. Until then every figure for this request is stated for both streams, and the product's
+   line is the compact one's.
+4. THE LINES, flown on the product's session layer with the burst spent, both streams: every record of (1) delivered,
+   in order, within one flush of its offer (0 replaced, 0 never sent); on the compact stream the oldest position of a
+   member in contact with the session's own craft that the replica draws is no older than 250 ms at the pile and at the
+   two-pilot dock (the client's `outcomeReplaced` ceiling restated from its measure); the lander that stood 82.3 m off in
+   the client's flight is within a metre at every drawn frame on the compact stream. A line not met is a finding with its
+   flight, not a wider number.
+5. THE MEASURE MUST END: a flight under the tap that does not end in ten minutes is cut down (a shorter watch, the dock
+   before the pile) until it does, and the reason it did not end is found before any figure is believed - a pile that
+   runs 43 minutes on the product's shard and seconds on the harness is itself a finding about the shard.
