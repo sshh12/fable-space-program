@@ -8,6 +8,24 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-14, builder 24, RUNNING (section 29; context: about 470k tokens used): **THE ACCOUNT WAS CUT AT ABOUT 21:52Z ON
+  2026-12-08; RESUMED.** WHAT WAS HALF-MADE AT THE CUT (all uncommitted, in the tree as left): item 1 whole (the case, the
+  request's resolution, netcode-client-16, this section 29.1) - its rerun `followed-2.log` had finished 52 of 52; ITEM 2's
+  counters (`PairWorkCounters` in api.ts, `markWork`/`countWork` in island.ts), its case pairWork.test.ts and the tool's
+  `PILE_SCENES=work` (tools/sim/pileCost.ts) - written and type-checked, NOT RUN, NOT MEASURED; ITEM 3's cure (structure.ts
+  `linkCarried`/`adoptCarried`, integrator.ts) and its case readNoWrite.test.ts - written and type-checked, NOT RUN, no golden
+  flight. All eight files type-check on the tree of today. Next: commit item 1 and its gate, then item 2, then item 3.
+- 2026-12-08, builder 24, RUNNING (section 29; context: about 340k tokens used): **ITEM 1, REQUEST contact-docking-19,
+  ANSWERED: NOT THE ISLAND'S REPORTING (29.1).** Traced on the client's own flights: the host's island reported every outcome of
+  `meridian-lunar` (the legs' `jointBroken` in the step they broke, the member at every control tick of the following, its twin
+  the member to the bit at each following's end); ann's replica was not given them in time - the session's downstream budget
+  holds a WHOLE outcome as a latest-wins record (0.8 to 2 s in this scene, its burst set to 0; or replaced by the member's next
+  before it left). The 15, 39 and 11 unexplained ticks are exactly the stretches from the island's null word to the late
+  outcome's arrival. The island's half of the law is a case, tests/unit/docking/followedEnds.test.ts (52: the pile at 20, 22,
+  26 m and every flight of the hard-fall table with legs, both forms): GREEN ON HEAD - NOT RED BEFORE, nothing in the island to
+  cure, nothing changed in src/sim. Request netcode-client-16 (a tick an undelivered outcome will still change is not settled).
+  Next: item 2.
+
 - 2026-12-08, builder 22, LAST (section 27; context: about 880k tokens used, near my end): **REQUEST contact-docking-14 RESOLVED:
   VESSEL AND CRAFT IDS UNIQUE BY CONSTRUCTION - VESSEL CODEC 6, ISLAND CODEC 8 (7ba4d2f0), every item of the request built and
   proven; no contradiction of the design found.** THE GATE ON b0f76f0d's EXPORT (`b22/gate-b0f76f0d.log`): 2,544 passed, 16 red,
@@ -4679,3 +4697,48 @@ not; its scene seats pilot-b in the helm's craft by naming none). src/sim/view/s
 - NOT RUN: tests/net (the stack's suites: the two pilots' docking flight of the client) - the stack slot was not taken; the
   docking pilot's unit cases (tests/unit/docking/dockingPilot*.test.ts, tests/unit/client/docking.test.ts) are green in the gate.
   The reviewer's `p-own` itself was not run again: its O3 to O6 are helmEdges.test.ts's cases.
+
+## 29. BUILDER 24 (2026-12-08): REQUESTS contact-docking-19 AND -18, AND A READ THAT MUST NOT CHANGE THE BYTES
+
+Logs and scratch: `out/scratch/contact-docking/b24/` (git-ignored; each file names its command). `serverPile.test.ts` is the
+trace of the client's pile (builder 17's scene set up again, read: run on an export by `vitest.config.ts`), `pileReplica.test.ts`
+the island-level probe, `p-work.test.ts` and `fit-work.mjs` item 2's measure and fit.
+
+### 29.1 Item 1, request contact-docking-19: THE ISLAND TOLD EVERY WORD; THE SESSION'S BUDGET HELD THEM (no src/sim change)
+
+THE CLIENT'S FLIGHTS, TRACED (`serverPile.test.ts` on 66c60a66's export: a tap on the host island - each member's word
+(`inContact`, `contactTolerance`, `outcomePending`), its legs, its twin's offset from it, every operation reported - and on ann's
+replica island - every operation it applied, with its tick and the server's). The same flights as the request's: 20 m stated 15
+of 190 unexplained from ..176, 22 m stated 39 of 176 from ..356, 20 m compact 11 of 190 from ..500.
+- 20 m, STATED: the lower lander's legs 2 and 3 collapse in the step ending ..112 while the island follows it through the upper
+  one's landing; the island reports `meridian-lunar` whole with `jointBroken` at ..112 and whole at every control tick to ..172
+  (and ..232 to ..456 in the next following); its word is null from ..176, where its twin (the ..172 blob stepped alone) is the
+  member to the bit. ANN'S REPLICA APPLIED NONE OF ..112 TO ..452: the session's downstream budget keeps a whole outcome as a
+  latest-wins record, and each was replaced by the next before it left; the first it applied was ..456's, with the server at
+  ..556. The 15 unexplained ticks are ..176 to ..232 exactly.
+- 22 m, STATED: ..132 (`jointBroken`) and ..172 to ..192 applied on time, ..196 to ..316 replaced, the following's last (..320)
+  applied with the server at ..564; the word null from ..356; the 39 unexplained are ..356 to ..508.
+- 20 m, COMPACT: the state forms applied on time to ..388; from ..392 the budget let them go (`takeLost`: the island's
+  `outcomeLost` voids the twin and the next outcome is whole), whole and state forms alternate to ..460 (whole), applied with the
+  server at ..664; the word null from ..496; 11 unexplained from ..500.
+NOT builder 23's limit 28.1 (no nascent pair is in it); NOT a contact that began and ended inside one control interval (the
+followings last 60 to 230 ticks); NOT a leg's break no outcome carries (a collapse is the threshold outcome `jointBroken` of the
+step it happens in, whole or in the state form); NOT a following that ends without a closing word (the outcome of its last
+control tick, and the twin checked against the member at its end: put right once unless exact).
+
+THE ISLAND'S HALF OF THE LAW, AS A CASE (tests/unit/docking/followedEnds.test.ts, 52): a server (authoritative, recording; whole
+outcomes and the state form) and the package's island-level replica given only its operations (`stepBoth`); at every control
+tick every member the island holds to the bit (`contactTolerance` null) is the replica's to the bit in its replicated blob -
+ONE LEAF EXCUSED AND COUNTED, the server's rest count (`restTimer`, which a predicting island never counts toward 'asleep': the
+client's `resting`) - and every member it follows has the same parts and THE SAME LEGS. The pile at 20, 22 and 26 m (at 20 m
+legs break while followed: the request's state) and every flight of the hard-fall table with legs: both landers from every
+height on both bodies, the client's start, the touchdown lander sideways at the equator (12), on slopes (6), on the sea (2) and
+at rest on the turning Earth. GREEN ON HEAD (src/sim as 4848b971's): NOT RED BEFORE - the island's reporting is complete and
+nothing in src/sim was changed for item 1. (A first run's one miss was the case's own: beside the rest count it listed the anchor
+numbers of probes no longer anchored, which no byte holds; the case now tests the rest count by the blob, `followed-1.log`.)
+
+WHERE THE CURE IS: request netcode-client-16 - the harness's `Bot.compare` takes a tick half a second behind as settled; a tick
+whose state an outcome stamped at or before it, still in the session's budget, will change (or was replaced by a later one of
+the member) is not; such ticks are a kind of their own, read from the session's own record (server-persistence's budget has
+`outcomeWaits` and the replaced counts). The scene's rules set the burst to 0 (no loan): the wait is the budget's design under
+that rate, not a loss. NOT DONE: the client's pile flown again with such a kind (the owner's).

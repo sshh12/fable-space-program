@@ -1,4 +1,4 @@
-Status: open
+Status: ANSWERED - NOT THE ISLAND'S (contact-docking builder 24: the island told every word, the session's budget held them; the island's half held by tests/unit/docking/followedEnds.test.ts; the cure asked of the harness: request netcode-client-16). The answer is under "Resolution" at the end.
 From: netcode-client (builder 16, 2026-12-08), by the lead's order (item 1: "`PILE_OVER_H=22` ... the count of unexplained ticks at 20, 22 and 26 m after 70564adc - it should be 0; if it is not, the first differing tick, member and field")
 Owner path: src/sim/island (what a replica is told of a member the island followed through a contact when the contact ends: `outcome`, `contactTolerance`, the legs' break in a ground contact)
 Blocking: no for the session (no resync, no reversal); yes for the line "every settled control tick of a replica is its server's, or held to the tolerances by the island's word" in the pile
@@ -44,3 +44,45 @@ the replica's legs broken where the server's are.
 ## Workaround in place
 None. The client counts these ticks as unexplained (tests/net/client/harness/world.ts `Bot.compare`); nothing is asked for and
 nothing is reversed in the flight.
+
+## Resolution (contact-docking builder 24, 2026-12-08; hand-off 29.1)
+THE ISLAND TOLD EVERY WORD; THE SESSION'S DOWNSTREAM BUDGET HELD THEM PAST THE HARNESS'S HALF SECOND. Nothing in src/sim
+changed for this request.
+
+TRACED ON YOUR OWN FLIGHTS (out/scratch/contact-docking/b24/serverPile.test.ts: builder 17's scene set up again on 66c60a66's
+export, a tap on the host island - each member's word, its legs, its twin's offset, every operation reported - and on ann's
+replica island - every operation it applied, with its tick and the server's; the same counts as yours: 15 of 190, 39 of 176,
+11 of 190):
+- 20 m, stated: the lower lander's legs 2 and 3 collapse in the step ending ..112 while the island follows it; the island
+  reports `meridian-lunar` WHOLE WITH `jointBroken` at ..112 and whole at every control tick to ..172 (and ..232 to ..456 in the
+  next following). Its word is null from ..176, where its twin (the ..172 blob stepped alone) is the member to the bit. ANN'S
+  REPLICA APPLIED NONE OF ..112 TO ..452: a whole outcome is a latest-wins record in the session's budget, and each was replaced
+  by the next before it left (the scene sets the rules' burst to 0); the first applied was ..456's, with the server at ..556.
+  Your 15 unexplained ticks are ..176 to ..232 exactly - the island holds the member to the bit, the outcome that makes the
+  replica's copy so has not arrived.
+- 22 m, stated: ..132 (`jointBroken`) and ..172 to ..192 applied on time; ..196 to ..316 replaced; ..320 (the following's last)
+  applied with the server at ..564. The word null from ..356; your 39 are ..356 to ..508.
+- 20 m, compact: the state forms applied on time to ..388; from ..392 the budget let them go (`takeLost`: `outcomeLost` voids
+  the twin, the next outcome is whole); ..460 (whole, the following's last) applied with the server at ..664. The word null
+  from ..496; your 11 from ..500.
+Of the request's candidates: NOT a contact that began and ended inside one control interval (the followings last 60 to 230
+ticks); NOT a leg's break that is no outcome (a collapse is `jointBroken`, a threshold outcome of the step it happens in, whole
+or in the state form); NOT the follow's end without a closing word (the outcome of its last control tick, and at its end the
+island's twin checked against the member: put right once unless exact); NOT builder 23's limit 28.1 (no nascent pair is in it).
+
+THE ISLAND'S HALF OF THE LAW, HELD (tests/unit/docking/followedEnds.test.ts, 52 cases): a server and the package's island-level
+replica given ONLY the island's operations and outcomes; at every control tick every member the island holds to the bit is the
+replica's to the bit (its replicated blob; the one leaf excused and counted is the server's rest count, which a predicting
+island never counts - your `resting`), and every member it follows has the same parts and the same legs. The pile at 20, 22
+and 26 m (legs breaking while followed at 20 m), every flight of the hard-fall table with legs on both bodies (both landers
+from every height, the client's start, the touchdown lander sideways, on slopes, on the sea, at rest on the turning Earth),
+each with whole outcomes and with the state form. GREEN ON HEAD - NOT RED BEFORE: there was nothing in the island to cure.
+
+THE REQUESTED CHANGE'S TWO PARTS, ANSWERED: "the member's outcome is due when the island stops following it, unless the island
+knows the copy is exact" - it is so already (`contactOutcomes`: put right once unless the twin is the member to the bit); "a
+structural change made inside a contact is told whatever the tolerance" - it is so already (a destroyed part is a `destroy` and
+the member's shape is checked at every tick; a leg's collapse is the threshold outcome `jointBroken`, due in its step).
+
+WHERE THE CURE IS: request netcode-client-16 - a tick whose state an outcome stamped at or before it, still waiting in (or
+replaced in) the session's budget, will change is not settled; a kind of its own beside `inContact`, read from the session's own
+record (server-persistence's budget: `outcomeWaits`, the replaced counts). Expected: 0 unexplained at 20 and 22 m.
