@@ -6,6 +6,18 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-15 ~10:30Z, BUILDER 7. DONE: ITEM 3 (request -43 resolved: menu.spec's parked-ship test green on 8debd191,
+  leaveBoard on d09f203b: LC-4 free at once, "9 of 9 pads free" = the store); REQUEST -42 (flown: the turntable sheet
+  out/screens/app-integration-1/b7-turntable-s1-sheet/sheet-01.png, each craft on its class's pad); REQUEST -44 (flown:
+  the chase pictures in out/screens/flight-view/, both sizes, every canopy and the capsule inside the free area; the
+  image gate not flown for it); THE RULE "vehicles" (214da8ce: the export shows only labs/shell/main.ts:219). ITEM 4:
+  ascent-cloud-deck compared three times (gpu-shared, compare only): CLEAN, CLEAN (0 pixels, pages of 8ad23609 and
+  after), TIMED OUT once (180 s for idle, pages of 380805c6): intermittent; the diagnosis (checkpointBusy.diag.spec,
+  the render core's busy list) is queued. ITEM 2: the second flight found a cut and it is cured (6859323b: a cover
+  begun from a drawn turntable kept nothing); the same-pad retarget flew clean; the third flight is queued after the
+  final quiet run q6 (the hero three times a craft and the Pathfinder's legs, on the final build). ITEM 5 NOT FLOWN:
+  the gate never showed no holder (other packages' cpu and gpu jobs throughout). Context: about a fifth left.
+
 - 2026-12-15 ~07:40Z, BUILDER 7. RUN q5 (THE HERO after request -42; "THE PAGE: the build of commit 74ccbd6ba87a";
   gpu-quiet in the stack, the candidate boot pack, not deployed, 50 Mbit/s; log b7-q5-hero-quiet.log): cold the
   Pathfinder 2.89 / 0.83 / 0.87 s, the lunar stack 2.10 / 3.68 / 2.19 s; warm 0.02 to 1.02 s and once 7.08 s (the
