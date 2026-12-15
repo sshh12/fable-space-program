@@ -1178,6 +1178,61 @@ test('c6-night-stops: the night lift-off from the ground at 2.8 and 10 km, as th
 });
 
 /**
+ * ITEM 3 OF ROUND 7 (the meter's rule 11: an emitter that lights a scene may clip by two stops): THE NIGHT LIFT-OFF BEFORE |
+ * AFTER. c6-night-stops' flight (bench-pad-dawn after a warp to the night, 5 s after the ignition), the simulation held at
+ * one instant; the chase camera, then the ground cameras at 2.8 and 10 km (fov 16). Per view and arm the live loop's
+ * exposure as the game settles it (the meter adapting with the simulation held), then the frame rendered exactly at it:
+ * BEFORE without the rule's stage (`meterEmitterLights` off), AFTER with it and with the frame's brightest exterior hint
+ * taken for one that lights the scene (`meterLightsAssumed`: the plume's flame, as request vfx-17 asks the effects to say).
+ * Pictures `c7-night-<chase|2.8km|10km>-<before|after>.png`, the EV and the meter's read-outs, the clipped share, the white
+ * areas, the mean luma. With STABILITY_LIGHTS=told the AFTER arm takes the effects' own hints as they come (after vfx-17).
+ */
+test('c7-night-lights: the night lift-off, the chase camera and the ground at 2.8 and 10 km, before | after rule 11 (round 7, item 3)', async ({ page, pageLog }) => {
+  test.skip(!curveWanted('c7-night-lights'), 'not in STABILITY_SCENES (named whole: c7-night-lights)');
+  const told = process.env['STABILITY_LIGHTS'] === 'told';
+  await openPage(page, url('scenario=bench-pad-dawn&view=chase'), { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await revealed(page);
+  await warpUntil(page, 9, `${SUN_ELEVATION} < -20`);
+  await frames(page, 120);
+  await ignite(page);
+  await frames(page, 300);
+  await page.evaluate(() => window.__test!.setPaused(true));
+  const stagesOf = (on: boolean): Record<string, boolean> => ({ meterEmitterLights: on, meterLightsAssumed: on && !told });
+  for (const [cam, dLat, dLon] of [['chase', 0, 0], ['2.8km', 0.018, 0.019], ['10km', 0.063, 0.0666]] as const) {
+    if (cam !== 'chase') await page.evaluate(([pad, a, b]) => window.__test!.setCinema!({ anchor: { bodyId: 'earth', latDeg: pad.latDeg + a, lonDeg: pad.lonDeg + b, height: 20 }, fov: 16 }), [PAD, dLat, dLon] as const);
+    for (const [arm, on] of [['before', false], ['after', true]] as const) {
+      await page.evaluate((s) => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages(s), stagesOf(on));
+      await page.evaluate(() => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setExposureOverride(null));
+      await frames(page, 90);
+      await settled(page, 20_000);
+      const meter = await page.evaluate(() => {
+        const r = (globalThis as unknown as { __core: { renderer: { meterInput(): unknown; exposureInfo(): Record<string, number> } } }).__core.renderer;
+        return { info: r.exposureInfo(), input: r.meterInput() };
+      });
+      fs.writeFileSync(path.join(OUT, `c7-night-${cam}-${arm}-meter.json`), JSON.stringify(meter));
+      const ev = meter.info['ev100']!;
+      await page.evaluate((v) => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setExposureOverride(v), ev);
+      await page.evaluate(() => window.__test!.setDeterministic(true));
+      let held = { idle: false, frames: 0 };
+      for (let k = 0; k < 4 && !held.idle; k++) {
+        await page.waitForFunction(() => window.__test!.isIdle(), undefined, { timeout: 60_000 }).catch(() => undefined);
+        held = await page.evaluate(() => window.__test!.renderExact!(16));
+      }
+      const file = path.join(OUT, `c7-night-${cam}-${arm}.png`);
+      await page.screenshot({ path: file });
+      const hints = ((meter.input as { emissive?: { luminance: number; coverage: number; lights?: boolean; region?: unknown }[] } | null)?.emissive ?? []).map((e) => `L ${e.luminance.toPrecision(3)} c ${e.coverage.toPrecision(2)}${e.lights ? ' lights' : ''}${e.region ? ' region' : ''}`);
+      console.log(`[lights] ${cam} ${arm}: ${held.idle ? 'held' : 'NOT HELD (work under way)'}; EV ${ev.toFixed(3)} (target ${meter.info['targetEv100']!.toFixed(3)}); hints ${JSON.stringify(hints)}; clipped ${JSON.stringify(clippedShare(file))}; white areas ${JSON.stringify(whiteBlobs(file, 3))}; mean luma ${await meanLumaOf(file)} -> ${path.relative(repoRoot, file)}`);
+      await page.evaluate(() => window.__test!.setDeterministic(false));
+    }
+  }
+  // (Back to the game's: the rule on, nothing assumed.)
+  await page.evaluate((s) => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages(s), { meterEmitterLights: true, meterLightsAssumed: false });
+  await page.evaluate(() => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setExposureOverride(null));
+  await expectNoErrors(page, pageLog);
+});
+
+/**
  * ITEM 1 OF ROUND 5 (the meter's rule 9): THE CABIN THROUGH A SUNRISE IN ORBIT. The parking orbit (qa-leo, the seat's
  * view; the attitude as the scenario holds it, which at its start lets the sun onto the right panel face - the
  * checkpoint sweep-cockpit-leo), warped through the night to 0.8 deg before the sun clears the limb, then captured at x1
