@@ -2,7 +2,48 @@
 
 ## ROUND 6 (builder of round 6, 2026-12-15; the lead's list: the curve's second form for the lead's eyes, the giants' requests core-17, -15, -19, -18, a sheet of the night launch at three exposures, RENDER_API 13's list of the meter's rules)
 
-STATE (the newest line is the truth): step 3 (10:06Z) - j1's FIRST TRY LOST, NOT TO A FAULT OF MINE: it started at
+STATE (the newest line is the truth): step 4 (10:30Z) - ITEM 1's SCENES FLOWN (j1, class gpu, 10:09-10:19Z, 3 passed;
+pages of 1688e5c3, which hold ec482f84; log out/scratch/picture-stability-6/logs/j1-scenes.log). FOR THE LEAD'S EYES,
+each look 3 | look 4 | look 7 left to right, the same held frame and the game's meter (the aim on), in
+out/screens/picture-stability-6/j1-scenes/: triple-c4-splash-canopies.png, triple-c4-splash-clouds.png (full size),
+triple-c4-splash-quarter.png; triple-c4-entry-day-16m-disc.png, triple-c4-entry-night-16m-sheath.png (+ -quarter);
+triple-c4-plume-day-chase-flame.png and -stage.png, triple-c4-plume-night-chase-flame.png, triple-c4-plume-day-ground-
+flame.png, triple-c4-plume-night-ground-flame.png (2x), each with its -quarter.png; the single pictures
+c4-<scene>-look<3|4|7>-aim.png. The ramps: ramps/colour-ramps.png (per colour three strips, look 3 over 4 over 7, m 1/4
+to 32), ramps/hue-table.txt. WHAT I SEE, FAULTS FIRST:
+- FAULT 1, THE SUNSET CLOUDS GO FLAT ORANGE: one saturated orange slab, their relief nearly gone - worse than look 4
+  (mean of the cloud box 242,203,158 | look 4 245,216,187 | look 3 248,231,184; the golden tops 247,193,136 | 250,209,169 |
+  254,223,158). THE CAUSE IS THE LAW MEETING THE GAMUT: the cloud's colour at the knee already stands at 0.89 in its
+  brightest display channel; held at its saturation it has 13 levels of headroom left for every brightness above the
+  knee (on the twin 242 -> 250 by m = 1, 252 by 2), and (b) lets it lighten toward white only slowly from 1 (w 0.02 at
+  m 1.3, 0.10 at 2). A colour at the gamut's edge can gain gradation only by giving up saturation.
+- FAULT 2, THE WHITE CORES ARE BACK: the day lift-off's flame core a white area of 17,811 px (look 3 19,866, look 4
+  none), the night chase's three (1,947 / 1,591 / 299 px; look 3 alike, look 4 none), the day entry's disc a white
+  core of 2,438 px (56 px across; look 3 63,125, look 4 none). The law's own consequence: (b) takes nearly all
+  saturation by four to five stops, and a source 16 times white and more then has every channel at 250+ (a grey there
+  is 250 under look 4 too); look 4 never counted one only because it never let the tint go. Unlike look 3's, the
+  cores keep a brightness gradation (250 -> 255) and the flame's edges and the engines' separate plumes stay orange
+  and visible. The knob: SECOND_FORM.whiteStops (5: the mix toward white 0.90 at four stops over 1; at 7 it is 0.61
+  there, and all of it only at seven).
+- FAULT 3, THE DAY ENTRY'S DISC: its rim and inner ring kept, its centre whiter, but its outer band PEACH-PINK, more
+  saturated than look 4's cream (the sheath's own knee colour held; its hue there not measured).
+- RIGHT: THE CANOPIES ARE ORANGE: the orange stripes deep orange (mean 254,120,63 | look 4 254,168,139 | look 3
+  253,149,75), the "yellow" stripes amber (252,178,104 | 255,205,163 | 255,225,128) - no pink, the folds still shaded.
+  Their knee hues are OKLab 41 and 62 deg: look 3's "orange and yellow" was its twist; a hue-true curve shows the scene's
+  red-orange and amber (yellow fabric in a 2.9-degree sun).
+- The plume: by day the flame white-cored with warm orange edges, the sunlit steam a shade warmer than look 4; by night
+  (chase) the flame-lit steam a saturated amber-orange where look 4 has cream, the hull warm; from the ground at 2.8 km
+  the three nearly alike (the steam a shade more amber). The night entry at 16 m: looks 4 and 7 nearly alike (the core
+  a shade creamier; the streaks and the orange rim kept). EVs: the same frame and exposure for all three looks but the
+  live loop's settle (splash 10.773 | 10.648 | 10.648, night ground 15.392 | 15.373 | 15.342).
+- NOT IN ANY SCENE: a SUNLIT orange hull part over the knee (the meridian's orange stage is on its shaded side in the
+  day chase: 209,157,104 under all three looks, under the knee); no vehicle has a blue skin.
+THE TRADE-OFF FOR THE LEAD (my reading, nothing more built): a colour at the gamut's edge cannot keep hue AND saturation
+AND gain brightness above the knee. Look 7 keeps hue and saturation (canopies right, clouds flat); the other way is to
+begin the path to white where the display cannot hold the colour (its brightest display channel near 1) instead of at
+m = 1 - gradation back, but a red-orange then goes salmon again (the canopy's orange 255,143,101 on the twin, proto2's
+'light' candidate). The span knob (whiteStops) moves the white cores only.
+Step 3 (10:06Z) - j1's FIRST TRY LOST, NOT TO A FAULT OF MINE: it started at
 10:03Z on the pages of fa570d9e, whose giants deck shader did not compile ('patch' is a WGSL reserved word: the giants'
 round 3; its fix af2427cd was committed at 10:03:50Z, seconds after the snapshot), and every page refused to initialise
 - 3 failed, no picture (logs/j1-scenes-try1.log). j1 QUEUED AGAIN at 10:06Z (HEAD holds af2427cd). Step 2 (09:59Z) -
