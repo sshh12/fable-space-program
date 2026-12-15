@@ -14,16 +14,22 @@
  * shadow on the rings is analytic here: the visible share of the solar disc behind the ellipsoid, taken in the
  * sphere space. Premultiplied over the scene, through applyAtmosphere.
  */
-import { DETAIL_MAX_OCTAVES, DETAIL_OCTAVE_GAIN, NOISE_CELLS } from './detail';
 import { FLOW_LAT_ROWS, FLOW_LAT_STEP_DEG } from './flow';
+import { MAX_VORTICES, WEATHER_CELLS, WEATHER_MAX_OCTAVES, WEATHER_RANGE, WEATHER_TANGENT_RMS, WEATHER_TURN } from './weather';
 
-/** vec4s that hold the flow's angular rates (FLOW_LAT_ROWS floats), and as many the detail's stretched latitude. */
+/** vec4s that hold the flow's angular rates (FLOW_LAT_ROWS floats), and as many the weather's stretched latitude and strength. */
 export const RATE_VEC4S = Math.ceil(FLOW_LAT_ROWS / 4);
 
-/** Floats of the deck uniform block, and where its tables begin. */
-export const DECK_UNIFORM_FLOATS = 4 * (16 + 2 * RATE_VEC4S);
-export const DECK_RATES_AT = 64;
+/** Floats of the deck uniform block, and where its arrays begin. */
+export const DECK_OCTAVES_AT = 56;
+export const DECK_RATES_AT = DECK_OCTAVES_AT + 4 * WEATHER_MAX_OCTAVES;
 export const DECK_STRETCH_AT = DECK_RATES_AT + 4 * RATE_VEC4S;
+export const DECK_SHEAR_AT = DECK_STRETCH_AT + 4 * RATE_VEC4S;
+export const DECK_VORTICES_AT = DECK_SHEAR_AT + 4 * RATE_VEC4S;
+export const DECK_UNIFORM_FLOATS = DECK_VORTICES_AT + 8 * MAX_VORTICES;
+
+/** The octaves' turn as WGSL (column-major: column c holds row-major entries c, 3 + c, 6 + c, so that M v is weather.ts's). */
+const TURN_WGSL = `mat3x3f(${[0, 3, 6, 1, 4, 7, 2, 5, 8].map((i) => WEATHER_TURN[i]!.toFixed(2)).join(', ')})`;
 
 const DECK_STRUCT = /* wgsl */ `
 struct DeckU {
@@ -39,12 +45,13 @@ struct DeckU {
   dm1: vec4f,
   dm2: vec4f,
   t: vec4f,
-  ceil: vec4f,     // x = the albedo's ceiling (photometry.ts: the map is the deck's albedo, un-printed under it at load)
-  detail: vec4f,   // the detail (detail.ts): x = the map's lowest mip level (its resolved scale), y = the first octave's scale (m), z = amplitude per unit of the contrast map, w = the map's warp (share of an octave's scale)
-  detail2: vec4f,  // xyz = the body's offset in the noise (cells), w = 1: the detail drawn (0: the map alone, an A/B switch)
-  tint: vec4f,     // rgb = the detail's exponent per channel: the map's own darkest over brightest zonal row, ln(ratio_c) / ln(ratio_Y) (detail.ts detailTint)
+  weather: vec4f,  // THE WEATHER (weather.ts): x = the map's lowest mip level (its resolved scale), y = the coarsest octave's scale (m), z = the share, w = 1: drawn (0: the map alone, an A/B switch)
+  weather2: vec4f, // x = the vortices' count, y = the radius the weather's metres are taken on (m)
+  octave: array<vec4f, ${WEATHER_MAX_OCTAVES}>,  // xyz = each octave's offset in the potential (cells): the body's, and the turnover's in z
   rates: array<vec4f, ${RATE_VEC4S}>,   // angular rate of the zonal drift (rad/s) at planetocentric latitudes -90 .. 90 every ${FLOW_LAT_STEP_DEG} deg
-  stretch: array<vec4f, ${RATE_VEC4S}>, // the detail's stretched latitude coordinate G at the same latitudes (detail.ts stretchTable)
+  stretch: array<vec4f, ${RATE_VEC4S}>, // the weather's stretched latitude G at the same latitudes (detail.ts stretchTable)
+  shear: array<vec4f, ${RATE_VEC4S}>,   // the weather's strength A at the same latitudes (weather.ts shearProfile)
+  vortices: array<vec4f, ${2 * MAX_VORTICES}>, // per vortex: (lat, lon, a, b) and (turn, the core's latitude, the core's weight, 0) (weather.ts Vortex)
 }
 `;
 
@@ -55,9 +62,8 @@ ${DECK_STRUCT}
 @group(1) @binding(0) var<uniform> deck: DeckU;
 @group(1) @binding(1) var cloudMap: texture_2d<f32>;
 @group(1) @binding(2) var mapSampler: sampler;
-@group(1) @binding(3) var noiseVol: texture_3d<f32>;
-@group(1) @binding(4) var contrastMap: texture_2d<f32>;
-@group(1) @binding(5) var noiseSampler: sampler;
+@group(1) @binding(3) var potential: texture_3d<f32>;
+@group(1) @binding(4) var potentialSampler: sampler;
 
 struct VOut {
   @builtin(position) pos: vec4f,
@@ -107,65 +113,103 @@ fn deckRate(lat: f32) -> f32 {
   return mix(a, b, f);
 }
 
-/// The detail's stretched latitude coordinate G (detail.ts stretchTable): linear in the table.
-fn deckStretch(lat: f32) -> f32 {
+/// A table by latitude (rows -90 .. 90 every ${FLOW_LAT_STEP_DEG} deg; weather.ts tableAt): x = the value, linear between
+/// rows, y = the row's slope (per rad). which: 0 the stretched latitude G, 1 the weather's strength A.
+fn deckTable(which: u32, lat: f32) -> vec2f {
   let x = clamp((lat * ${(180 / Math.PI).toFixed(10)} + 90.0) / ${FLOW_LAT_STEP_DEG.toFixed(1)}, 0.0, ${(FLOW_LAT_ROWS - 1).toFixed(1)});
   let i = min(u32(floor(x)), ${FLOW_LAT_ROWS - 2}u);
   let f = x - f32(i);
-  let a = deck.stretch[i / 4u][i % 4u];
-  let b = deck.stretch[(i + 1u) / 4u][(i + 1u) % 4u];
-  return mix(a, b, f);
+  var a: f32;
+  var b: f32;
+  if (which == 0u) {
+    a = deck.stretch[i / 4u][i % 4u];
+    b = deck.stretch[(i + 1u) / 4u][(i + 1u) % 4u];
+  } else {
+    a = deck.shear[i / 4u][i % 4u];
+    b = deck.shear[(i + 1u) / 4u][(i + 1u) % 4u];
+  }
+  return vec2f(mix(a, b, f), (b - a) / ${((FLOW_LAT_STEP_DEG * Math.PI) / 180).toFixed(10)});
 }
 
-/// A fixed rotation between octaves (orthonormal), so that no octave's lattice lines up with another's.
-const DETAIL_TURN = mat3x3f(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);
+/// The octaves' turn (weather.ts WEATHER_TURN), so that no octave's lattice lines up with another's.
+const WEATHER_TURN = ${TURN_WGSL};
 
-/// THE DETAIL OF ONE FLOW PHASE (detail.ts): at the deck's point (longitude carried by the phase, latitude), the
-/// pixel's footprint (m) and the amplitude of the first octave: x = the luminance modulation (zero mean), yz = the
-/// displacement of the map's lookup (m, east and north). Octaves from deck.detail.y down by halves, each faded out as
-/// it passes under two pixels; each octave's coordinates displaced by the coarser ones (eddies, filaments).
-fn deckDetail(lon: f32, lat: f32, footprint: f32, amp: f32) -> vec3f {
-  let cl = cos(lat);
-  var s = deck.detail.y;
-  // Unit-sphere coordinates with the latitude stretched, in cells of the first octave, the body's offset added.
-  var x = vec3f(cl * cos(lon), cl * sin(lon), deckStretch(lat)) * (deck.shape.w / s) + deck.detail2.xyz;
-  var a = amp;
-  var d = 0.0;
-  var warp = vec2f(0.0);
-  // Two octaves above the first (four and twice its scale) only curl the map's lookup: the map's own belt edges and
-  // spots wave and festoon at the scales the map holds but softly.
-  var sc = s * 4.0;
-  var xc = x * 0.25 + deck.detail2.zxy;
-  // Weather comes in patches: the finer octaves' amplitude rises and falls over the coarser one's cells (0.3 to 1.7,
-  // mean 1), so that the eye finds clusters of eddies and calm between them, not an even grain.
-  var clump = 1.0;
-  for (var k = 0u; k < 2u; k++) {
-    let fade = saturate(log2(sc / footprint) - 1.0);
-    if (fade > 0.0) {
-      let n = (textureSampleLevel(noiseVol, noiseSampler, fract(xc * ${(1 / NOISE_CELLS).toFixed(6)}), 0.0) - 0.5) * 8.0;
-      warp += (fade * deck.detail.w * 0.5 * sc) * n.yz;
-      if (k == 1u) { clump = mix(1.0, 0.3 + 1.4 * smoothstep(-0.8, 0.8, n.x), fade); }
-    }
-    xc = DETAIL_TURN * xc * 2.0;
-    sc *= 0.5;
-  }
-  a *= clump;
-  for (var k = 0u; k < ${DETAIL_MAX_OCTAVES}u; k++) {
+/// THE WEATHER (weather.ts weatherDisplacement, its twin): the displacement of the lookup (east, north; m) at the
+/// deck's point (lat, lon). Each octave is the curl of the potential A psi, read where the coarser octaves have moved
+/// the point; a share of its own scale; faded out as it passes under two pixels.
+fn deckWeather(lat0: f32, lon0: f32, footprint: f32) -> vec2f {
+  let R = deck.weather2.y;
+  var d = vec2f(0.0);
+  var s = deck.weather.y;
+  var m = mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);
+  let toEast = 1.0 / (R * max(cos(lat0), 0.05));
+  for (var k = 0u; k < ${WEATHER_MAX_OCTAVES}u; k++) {
     let fade = saturate(log2(s / footprint) - 1.0);
     if (fade <= 0.0) { break; }
-    let n = (textureSampleLevel(noiseVol, noiseSampler, fract(x * ${(1 / NOISE_CELLS).toFixed(6)}), 0.0) - 0.5) * 8.0;
-    // A billow (the signed noise) and a filament (bright where the fourth channel crosses zero: |n| of unit RMS has
-    // a mean of about 0.8).
-    // (The first octaves, at the map's own scales, mostly curl the map's colours: their own strokes come in over
-    // three octaves, so that the map's edges, not a grain laid over it, are what the eye finds there.)
-    d += fade * a * min(1.0, f32(k + 1u) / 3.0) * (0.6 * n.x + 0.8 * (0.8 - abs(n.w)));
-    if (k < 4u) { warp += (fade * deck.detail.w * s) * n.yz; }
-    x = DETAIL_TURN * (x + 0.8 * n.yzw) * 2.0;
+    let la = lat0 + d.y / R;
+    let lo = lon0 + d.x * toEast;
+    let g = deckTable(0u, la);
+    let a = deckTable(1u, la);
+    let cl = cos(la);
+    let sl = sin(la);
+    let co = cos(lo);
+    let so = sin(lo);
+    let q = m * (vec3f(cl * co, cl * so, g.x) * (R / s)) + deck.octave[k].xyz;
+    let n = (textureSampleLevel(potential, potentialSampler, q * ${(1 / WEATHER_CELLS).toFixed(6)}, 0.0) - 0.5) * ${WEATHER_RANGE.toFixed(1)};
+    let gw = (transpose(m) * n.yzw) / s;
+    let amp = fade * deck.weather.z * s * s * ${(1 / WEATHER_TANGENT_RMS).toFixed(6)};
+    d += amp * vec2f(a.x * dot(gw, vec3f(-sl * co, -sl * so, g.y)) + n.x * a.y / R, -a.x * dot(gw, vec3f(-so, co, 0.0)));
+    m = WEATHER_TURN * m;
     s *= 0.5;
-    a *= ${DETAIL_OCTAVE_GAIN.toFixed(4)};
   }
-  return vec3f(d, warp);
+  return d;
 }
+
+/// How much of the weather a vortex leaves at (lat, lon) in the map's coordinates (weather.ts vortexCalm): 1 outside every
+/// vortex, falling to 0 at a centre - a vortex is a coherent thing, the turbulence goes round it.
+fn deckVortexCalm(lat: f32, lon: f32) -> f32 {
+  let R = deck.weather2.y;
+  var keep = 1.0;
+  let count = u32(deck.weather2.x);
+  for (var i = 0u; i < count; i++) {
+    let v0 = deck.vortices[2u * i];
+    let dl = (fract((lon - v0.y) / TWO_PI + 0.5) - 0.5) * TWO_PI;
+    let u = dl * R * cos(v0.x) / v0.z;
+    let w = (lat - v0.x) * R / v0.w;
+    keep = min(keep, smoothstep(0.6, 1.6, sqrt(u * u + w * w)));
+  }
+  return keep;
+}
+
+/// THE VORTICES (weather.ts vortexLookup, its twin): the lookup (lat, lon) wound about each vortex's centre, rigid on
+/// each ellipse, more at the centre; the core drawn toward its latitude.
+fn deckVortices(lat: f32, lon: f32) -> vec2f {
+  let R = deck.weather2.y;
+  var la = lat;
+  var lo = lon;
+  let count = u32(deck.weather2.x);
+  for (var i = 0u; i < count; i++) {
+    let v0 = deck.vortices[2u * i];
+    let v1 = deck.vortices[2u * i + 1u];
+    let dl = (fract((lo - v0.y) / TWO_PI + 0.5) - 0.5) * TWO_PI;
+    let cv = cos(v0.x);
+    let u = dl * R * cv / v0.z;
+    let w = (la - v0.x) * R / v0.w;
+    let r2 = u * u + w * w;
+    if (r2 >= 4.0) { continue; }
+    let t = -v1.x * exp(-1.5 * r2);
+    let c = cos(t);
+    let sn = sin(t);
+    let u2 = c * u - sn * w;
+    let w2 = sn * u + c * w;
+    let core = v1.z * (1.0 - smoothstep(0.15, 0.45, sqrt(r2)));
+    la = v0.x + w2 * v0.w / R;
+    la += (v1.y - la) * core;
+    lo = v0.y + u2 * v0.z / (R * cv);
+  }
+  return vec2f(la, lo);
+}
+
 
 @fragment fn fs(in: VOut) -> Out {
   let bi = u32(deck.info.x);
@@ -197,35 +241,32 @@ fn deckDetail(lon: f32, lat: f32, footprint: f32, amp: f32) -> vec3f {
     let lon = atan2(qf.y, qf.x);
     // The zonal flow: each phase shows the map displaced eastward by omega x shift.
     let omega = deckRate(lat);
-    let v = 0.5 - lat / PI;
-    let lon0 = lon - omega * deck.flow.z;
-    let lon1 = lon - omega * deck.flow.w;
     // Mip from the pixel's footprint on the deck (the map's texel is 2 pi a / width at the equator), never finer than
     // the map's resolved scale: below it the map holds its source's noise, not the planet.
     let footprint = t * 2.0 * frame.cameraUp.w * frame.renderSize.w / max(dot(n, -d), 0.05);
-    let lod = max(log2(max(footprint * deck.info.y / (TWO_PI * deck.shape.w), 1.0)), deck.detail.x);
-    var w0 = vec2f(0.0);
-    var w1 = vec2f(0.0);
-    var detail = 0.0;
-    if (deck.detail2.w > 0.5) {
-      // The detail of each phase, from the map's local contrast there (detail.ts); blended so that its variance is
-      // kept (two independent patterns averaged would lose a third of it at the middle of the cross-fade).
-      let k0 = deck.detail.z * textureSampleLevel(contrastMap, mapSampler, vec2f(lon0 / TWO_PI + 0.5, v), 0.0).r;
-      let k1 = deck.detail.z * textureSampleLevel(contrastMap, mapSampler, vec2f(lon1 / TWO_PI + 0.5, v), 0.0).r;
-      let e0 = deckDetail(lon0, lat, footprint, k0);
-      let e1 = deckDetail(lon1, lat, footprint, k1);
-      let wa = deck.flow.y;
-      detail = (wa * e0.x + (1.0 - wa) * e1.x) / max(sqrt(wa * wa + (1.0 - wa) * (1.0 - wa)), 1e-3);
-      let toAngle = vec2f(1.0 / (deck.shape.w * max(cos(lat), 0.05)), 1.0 / deck.shape.w);
-      w0 = e0.yz * toAngle;
-      w1 = e1.yz * toAngle;
+    let lod = max(log2(max(footprint * deck.info.y / (TWO_PI * deck.shape.w), 1.0)), deck.weather.x);
+    // THE WEATHER (weather.ts): the lookup moved by the flow's octaves (one field for both phases), then, in each
+    // phase's map coordinates, wound by the vortices. The map is the deck's albedo (un-printed at load, photometry.ts):
+    // a pixel shows the colour the map holds at the displaced place, and nothing else.
+    var dLat = 0.0;
+    var dLon = 0.0;
+    if (deck.weather.w > 0.5) {
+      // (Calmed inside the vortices, which ride in the map's coordinates: the phases' blend has no mean shift, flow.ts.)
+      let calm = deckVortexCalm(lat, lon);
+      let w = deckWeather(lat, lon, footprint) * calm;
+      dLat = w.y / deck.weather2.y;
+      dLon = w.x / (deck.weather2.y * max(cos(lat), 0.05));
     }
-    let c0 = textureSampleLevel(cloudMap, mapSampler, vec2f((lon0 + w0.x) / TWO_PI + 0.5, v - w0.y / PI), lod).rgb;
-    let c1 = textureSampleLevel(cloudMap, mapSampler, vec2f((lon1 + w1.x) / TWO_PI + 0.5, v - w1.y / PI), lod).rgb;
-    // The map is the deck's albedo (un-printed at load, photometry.ts). The detail darkens and brightens each channel as
-    // the deck's own belts and zones differ (its tint): darker detail is the colour of the belts, brighter that of the
-    // zones; never over the albedo's ceiling.
-    albedo = min(mix(c1, c0, deck.flow.y) * exp(deck.tint.rgb * detail), vec3f(deck.ceil.x));
+    let la = clamp(lat + dLat, -0.5 * PI, 0.5 * PI);
+    var p0 = vec2f(la, lon - omega * deck.flow.z + dLon);
+    var p1 = vec2f(la, lon - omega * deck.flow.w + dLon);
+    if (deck.weather.w > 0.5) {
+      p0 = deckVortices(p0.x, p0.y);
+      p1 = deckVortices(p1.x, p1.y);
+    }
+    let c0 = textureSampleLevel(cloudMap, mapSampler, vec2f(p0.y / TWO_PI + 0.5, 0.5 - p0.x / PI), lod).rgb;
+    let c1 = textureSampleLevel(cloudMap, mapSampler, vec2f(p1.y / TWO_PI + 0.5, 0.5 - p1.x / PI), lod).rgb;
+    albedo = mix(c1, c0, deck.flow.y);
   }
 
   let prev = p + vec3f(dot(deck.dm0.xyz, p), dot(deck.dm1.xyz, p), dot(deck.dm2.xyz, p)) + deck.t.xyz;

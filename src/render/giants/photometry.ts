@@ -19,8 +19,8 @@
  *     UNPRINT_SMOOTH_RAD of latitude (review 1's central-meridian scan, as the acceptance spec takes it on the picture),
  *     the darkest row over the brightest (by luminance, seen through the shell) is the data's `beltZone` in each channel
  *     (the true-colour photograph's, measured the same way) - or, where the ceiling does not let it come so far, the
- *     aim FLATTENED TOGETHER, ln ratio_c = beta ln beltZone_c with one beta for the three channels, the largest the
- *     ceiling allows (`contrastShare`: the order of the planet's contrast and the belts' hue against the zones' kept);
+ *     aim FLATTENED TOGETHER, ratio_c = beltZone_c x f with one f >= 1 for the three channels, the smallest the
+ *     ceiling allows (`contrastShare`: the belts' hue against the zones' and the order of the planet's contrast kept);
  *     no `beltZone`: the map's own (gamma 1), unless the ceiling flattens a channel;
  *   - THE CEILING: the deck's albedo is under `albedoCeiling` (< 1: the deck returns no more light than falls on it).
  *     The fit holds the area-weighted UNPRINT_TOP_QUANTILE of each channel at the ceiling; the texels above it (the
@@ -169,7 +169,7 @@ export interface Unprint {
   beltZone: Rgb | null;
   /** True per channel where the ceiling held the contrast short of the aim. */
   ceilingBound: [boolean, boolean, boolean];
-  /** With an aim: beta, the share of the aim's contrast (in its logarithm, the same for the three channels) that the ceiling allows; 1 = the aim. */
+  /** With an aim: f, the factor (>= 1, the same for the three channels) the aim's ratios are taken up by to fit under the ceiling; 1 = the aim. */
   contrastShare: number;
   /** True per channel where even a flat deck could not carry the light under the ceiling: the light is short there (modelIF says by how much). */
   short: [boolean, boolean, boolean];
@@ -322,9 +322,9 @@ export function unprintFit(spec: UnprintSpec, hist: MapHistograms, terms: Centre
   const cur = state(gamma);
   let contrastShare = 1;
   if (beltZone) {
-    // THE AIM, FLATTENED TOGETHER: the ratios ln rho_c = beta ln aim_c, one beta for the three channels (the order of
-    // the planet's contrast, red flattest, and the belts' hue against the zones' kept), the largest beta in (0, 1] whose
-    // transform keeps every channel's top under the ceiling.
+    // THE AIM, FLATTENED TOGETHER: the ratios rho_c = aim_c x f, one f >= 1 for the three channels (the belts' colour
+    // against the zones' - their hue - and the order of the planet's contrast kept), the smallest f whose transform keeps
+    // every channel's top under the ceiling.
     const gammaFor = (c: number, ratio: number): number => {
       let a = 0.02;
       let b = 6;
@@ -338,10 +338,13 @@ export function unprintFit(spec: UnprintSpec, hist: MapHistograms, terms: Centre
       }
       return 0.5 * (a + b);
     };
+    const fFlat = 1 / Math.min(beltZone[0], beltZone[1], beltZone[2]);
     const tryBeta = (beta: number): boolean => {
+      // beta in [0, 1]: f = fFlat ^ (1 - beta), from 1 (the aim) at beta 1 to the flat deck at beta 0.
+      const f = Math.pow(fFlat, 1 - beta);
       for (let pass = 0; pass < 2; pass++) {
         for (let c = 0; c < 3; c++) {
-          const g = gammaFor(c, Math.pow(beltZone[c]!, beta));
+          const g = gammaFor(c, Math.min(0.999, beltZone[c]! * f));
           gamma[c] = g;
           const one = channelRows(c, g);
           cur.rows[c] = one.rows;
@@ -367,7 +370,7 @@ export function unprintFit(spec: UnprintSpec, hist: MapHistograms, terms: Centre
       }
       bound.fill(true);
     }
-    contrastShare = lo;
+    contrastShare = Math.pow(fFlat, 1 - lo);
   }
   for (let pass = 0; pass < (beltZone ? 0 : 4); pass++) {
     for (let c = 0; c < 3; c++) {
@@ -379,8 +382,8 @@ export function unprintFit(spec: UnprintSpec, hist: MapHistograms, terms: Centre
         return { ratio: ratioOf(extremes(rows, k))[c]!, over: k[c]! * Math.pow(top[c]!, g) > ceiling };
       };
       // The steepest gamma under the ceiling (the top's albedo grows with gamma). A channel whose light even a nearly
-      // flat deck cannot carry under the ceiling is SHORT: it keeps the aim's contrast (or the map's) and its light
-      // is what the ceiling lets through (kOf below scales it down; the fit says by how much).
+      // flat deck cannot carry under the ceiling is SHORT: flat, its light what the ceiling lets through (kOf below
+      // holds its top at the ceiling; the fit says how short).
       let lo = 0.02;
       let hi = 6;
       short[c] = at(lo).over;
@@ -403,7 +406,8 @@ export function unprintFit(spec: UnprintSpec, hist: MapHistograms, terms: Centre
         g = 0.5 * (a + b);
       }
       bound[c] = !short[c] && g > gMax;
-      gamma[c] = short[c] ? g : Math.min(g, gMax);
+      // (A short channel is as bright as the ceiling lets it be: flat, every texel near the ceiling.)
+      gamma[c] = short[c] ? lo : Math.min(g, gMax);
       const one = channelRows(c, gamma[c]!);
       cur.rows[c] = one.rows;
       cur.centreMean[c] = one.centreMean;

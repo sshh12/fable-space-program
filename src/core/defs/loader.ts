@@ -407,13 +407,24 @@ function validateDeckAndRings(b: BodyDef): void {
     if (un.beltZone !== null && (!Array.isArray(un.beltZone) || un.beltZone.length !== 3 || !un.beltZone.every((v) => finite(v) && v > 0 && v <= 1))) fail('render.deck.photometry.unprint.beltZone must be null or three ratios in (0, 1]');
     if (un.zoneRedOverGreen !== null && (!finite(un.zoneRedOverGreen) || un.zoneRedOverGreen <= 0)) fail('render.deck.photometry.unprint.zoneRedOverGreen must be null or a positive number');
     if (un.whiteClouds !== null && (!finite(un.whiteClouds) || un.whiteClouds <= 1)) fail('render.deck.photometry.unprint.whiteClouds must be null or a number over 1');
+    if (un.maxBlueOverRed !== null && (!finite(un.maxBlueOverRed) || un.maxBlueOverRed <= 0)) fail('render.deck.photometry.unprint.maxBlueOverRed must be null or a positive number');
     if (!Array.isArray(p.multipleScatteringIF) || p.multipleScatteringIF.length !== 3 || !p.multipleScatteringIF.every((v) => finite(v) && v >= 0 && v < 1)) fail('render.deck.photometry.multipleScatteringIF must be three I/F values in [0, 1)');
     const d = deck.detail;
-    if (!d || typeof d !== 'object') fail('render.deck.detail (the deck\'s detail below its map) is required');
+    if (!d || typeof d !== 'object') fail('render.deck.detail (the deck\'s weather below its map) is required');
     if (!finite(d.resolvedKm) || d.resolvedKm <= 0) fail('render.deck.detail.resolvedKm must be a positive number (km)');
-    if (!finite(d.gain) || d.gain < 0) fail('render.deck.detail.gain must be a number >= 0');
-    if (!finite(d.warp) || d.warp < 0 || d.warp > 2) fail('render.deck.detail.warp must lie in [0, 2]');
+    if (!finite(d.largestKm) || d.largestKm <= d.resolvedKm) fail('render.deck.detail.largestKm must be a number of km over resolvedKm');
+    if (!finite(d.share) || d.share < 0 || d.share > 2) fail('render.deck.detail.share must lie in [0, 2]');
+    if (!finite(d.calm) || d.calm < 0 || d.calm > 1) fail('render.deck.detail.calm must lie in [0, 1]');
+    if (!finite(d.turnoverHours) || d.turnoverHours <= 0) fail('render.deck.detail.turnoverHours must be a positive number of hours');
     if (!Number.isInteger(d.seed) || d.seed < 0) fail('render.deck.detail.seed must be an integer >= 0');
+    const vx = d.vortices;
+    if (!vx || !Array.isArray(vx.named) || !Array.isArray(vx.bands)) fail('render.deck.detail.vortices needs the lists named and bands');
+    for (const n of vx.named) {
+      if (typeof n.name !== 'string' || !finite(n.latDeg) || Math.abs(n.latDeg) >= 90 || !finite(n.lonDeg) || !Array.isArray(n.semiAxesKm) || n.semiAxesKm.length !== 2 || !n.semiAxesKm.every((v) => finite(v) && v > 0) || !finite(n.turns)) fail('render.deck.detail.vortices.named: each needs a name, latDeg in (-90, 90), lonDeg, two positive semiAxesKm and turns');
+    }
+    for (const b of vx.bands) {
+      if (!finite(b.latDeg) || Math.abs(b.latDeg) >= 90 || !Number.isInteger(b.count) || b.count < 0 || !Array.isArray(b.radiusKm) || b.radiusKm.length !== 2 || !(b.radiusKm[0]! > 0 && b.radiusKm[1]! >= b.radiusKm[0]!) || !finite(b.aspect) || b.aspect <= 0 || !finite(b.turns) || (b.core !== 'light' && b.core !== 'red')) fail('render.deck.detail.vortices.bands: each needs latDeg in (-90, 90), an integer count >= 0, radiusKm [min, max] > 0, aspect > 0, turns, core "light" or "red"');
+    }
   }
   const rings = render?.rings;
   if (rings) {

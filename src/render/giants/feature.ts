@@ -23,10 +23,11 @@ import { giantDataOf, mapOf, ringOf, type GiantData, type MapDescriptor } from '
 import { halfTexels, ringColours, ringMips, ringsHint } from './rings';
 import { boundingRadius, cameraInSphereSpace, spheroidOf, type Spheroid } from './ellipsoid';
 import { flowBounds, flowPhases, FLOW_LAT_ROWS, zonalRates } from './flow';
-import { LOCAL_CONTRAST_SCALE, NOISE_CELLS, NOISE_SIZE, prng, stretchTable } from './detail';
-import type { ContrastMap, MapStats, MapWorkerReply, MapWorkerRequest } from './mapStats';
-import { centreTerms, EMPTY_SHELL, shellColumns, type Unprint } from './photometry';
-import { DECK_RATES_AT, DECK_STRETCH_AT, DECK_UNIFORM_FLOATS, DECK_WGSL, RING_UNIFORM_FLOATS, RING_WGSL } from './shaders';
+import { prng, stretchTable } from './detail';
+import type { MapStats, MapWorkerReply, MapWorkerRequest } from './mapStats';
+import { centreTerms, EMPTY_SHELL, LUMA, shellColumns, type Unprint } from './photometry';
+import { DECK_OCTAVES_AT, DECK_RATES_AT, DECK_SHEAR_AT, DECK_STRETCH_AT, DECK_UNIFORM_FLOATS, DECK_VORTICES_AT, DECK_WGSL, RING_UNIFORM_FLOATS, RING_WGSL } from './shaders';
+import { shearProfile, vortexSet, WEATHER_CELLS, WEATHER_MAX_OCTAVES, WEATHER_SIZE, type Vortex } from './weather';
 import { FLOW_LAT_STEP_DEG } from './flow';
 
 export interface GiantsFeatureOptions {
@@ -43,13 +44,13 @@ export interface GiantsFeatureOptions {
    */
   ringFilter?: boolean;
   /**
-   * The deck's detail below its map (round 3, item 1; detail.ts) drawn (the default) or, false, the map alone as round
-   * 2 drew it: an A/B switch for pictures and the frame's cost (the giants lab's `detail=0`).
+   * The deck's weather below its map (round 4, ruling 2; weather.ts) drawn (the default) or, false, the map alone: an
+   * A/B switch for pictures and the frame's cost (the giants lab's `detail=0`).
    */
   deckDetail?: boolean;
 }
 
-/** The noise volume's seed (detail.ts noiseVolume): one volume for every giant, each giant offset in it by its own seed. */
+/** The potential volume's seed (weather.ts potentialVolume): one volume for every giant, each giant offset in it by its own seed. */
 const NOISE_SEED = 1;
 
 export interface GiantStatus {
@@ -65,6 +66,10 @@ export interface GiantStatus {
   /** Bytes written by this feature for the body so far, all counted in the frame's upload budget. */
   uploadedBytes: number;
   rings: boolean;
+  /** The weather (weather.ts): its vortices as drawn (centre deg, semi-axes km, turns). */
+  vortices: { latDeg: number; lonDeg: number; semiAxesKm: [number, number]; turns: number }[];
+  /** The rings' last hint to the meter (request core-17), or null: what `addLitHint` was given. */
+  hint: { luminance: number; coverage: number } | null;
 }
 
 export interface GiantsFeature extends RenderFeature {
@@ -103,11 +108,12 @@ interface Giant {
   stats: MapStats | null;
   map: MapUpload | null;
   ring: { inner: number; outer: number; scale: number; strip: RingStrip; phase: GiantData['rings']; premult: Float32Array } | null;
-  /** The map's local contrast (detail.ts), uploaded in bands of rows before the map. */
-  contrast: { texture: GPUTexture; map: ContrastMap; rowsDone: number } | null;
-  /** The detail's stretched latitude by the flow's rows (detail.ts stretchTable) and the body's offset in the noise. */
+  /** The weather's stretched latitude and strength by the flow's rows (detail.ts stretchTable, weather.ts shearProfile), the body's offset in the potential, its vortices. */
   stretch: Float64Array | null;
+  shear: Float64Array | null;
   noiseOffset: [number, number, number];
+  vortices: Vortex[];
+  hint: { luminance: number; coverage: number } | null;
   uploaded: number;
   deckBuffer: GPUBuffer;
   deckData: Float32Array<ArrayBuffer>;
@@ -168,59 +174,46 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
       waiting.delete(e.data.id);
       done?.(e.data);
     };
-    const request: MapWorkerRequest = { id: nextRequest++, url: '', unprint: null, row: false, contrast: null, noiseSeed: null, ...part };
+    const request: MapWorkerRequest = { id: nextRequest++, url: '', unprint: null, row: false, noiseSeed: null, ...part };
     return new Promise((resolve, reject) => {
       waiting.set(request.id, (r) => ('error' in r ? reject(new Error(r.error)) : resolve(r)));
       worker!.postMessage(request);
     });
   };
-  const decode = async (url: string, unprint: MapWorkerRequest['unprint'], contrast: MapWorkerRequest['contrast']): Promise<{ bitmap: ImageBitmap; stats: MapStats | null; contrast: ContrastMap | null }> => {
-    const r = await ask({ url, unprint, contrast });
+  const decode = async (url: string, unprint: MapWorkerRequest['unprint']): Promise<{ bitmap: ImageBitmap; stats: MapStats | null }> => {
+    const r = await ask({ url, unprint });
     if (!('bitmap' in r)) throw new Error(`${url}: the map worker answered without an image`);
-    return { bitmap: r.bitmap, stats: r.stats, contrast: r.contrast };
+    return { bitmap: r.bitmap, stats: r.stats };
   };
   const decodeRow = async (url: string): Promise<{ row: Uint8Array; width: number }> => {
     const r = await ask({ url, row: true });
     if (!('row' in r)) throw new Error(`${url}: the map worker answered without the strip's texels`);
     return { row: r.row, width: r.width };
   };
-  /** The detail's noise volume, asked of the worker once; written in z slices under the frame's byte budget. */
+  /** The weather's potential volume, asked of the worker once; written in z slices under the frame's byte budget. */
   const askNoise = (g: Giant): void => {
     if (noiseAsked) return;
     noiseAsked = true;
     ask({ noiseSeed: NOISE_SEED })
       .then((r) => {
-        if (!('noise' in r)) throw new Error('the map worker answered without the noise volume');
+        if (!('noise' in r)) throw new Error('the map worker answered without the potential volume');
         noise!.voxels = r.noise;
       })
-      .catch((err: unknown) => fail(g, `the detail's noise: ${err instanceof Error ? err.message : String(err)}`));
+      .catch((err: unknown) => fail(g, `the weather's potential: ${err instanceof Error ? err.message : String(err)}`));
   };
-  /** One frame's work on the noise volume; true when whole. */
+  /** One frame's work on the potential volume; true when whole. */
   const stepNoise = (g: Giant): boolean => {
     const n = noise!;
-    if (n.slicesDone >= NOISE_SIZE) return true;
+    if (n.slicesDone >= WEATHER_SIZE) return true;
     if (!n.voxels) return false;
-    const slice = NOISE_SIZE * NOISE_SIZE * 4;
-    while (n.slicesDone < NOISE_SIZE) {
-      if (!core.meshes.takeUploadBytes(slice, `${id}.noise`)) return false;
-      device.queue.writeTexture({ texture: n.texture, origin: [0, 0, n.slicesDone] }, n.voxels, { offset: n.slicesDone * slice, bytesPerRow: NOISE_SIZE * 4, rowsPerImage: NOISE_SIZE }, [NOISE_SIZE, NOISE_SIZE, 1]);
+    const slice = WEATHER_SIZE * WEATHER_SIZE * 4;
+    while (n.slicesDone < WEATHER_SIZE) {
+      if (!core.meshes.takeUploadBytes(slice, `${id}.potential`)) return false;
+      device.queue.writeTexture({ texture: n.texture, origin: [0, 0, n.slicesDone] }, n.voxels, { offset: n.slicesDone * slice, bytesPerRow: WEATHER_SIZE * 4, rowsPerImage: WEATHER_SIZE }, [WEATHER_SIZE, WEATHER_SIZE, 1]);
       g.uploaded += slice;
       n.slicesDone++;
     }
     n.voxels = null;
-    return true;
-  };
-  /** One frame's work on a giant's contrast map, in bands of rows; true when whole. */
-  const stepContrast = (g: Giant): boolean => {
-    const c = g.contrast!;
-    const { width, height, data } = c.map;
-    while (c.rowsDone < height) {
-      const n = Math.min(64, height - c.rowsDone);
-      if (!core.meshes.takeUploadBytes(n * width, `${id}.contrast.${g.id}`)) return false;
-      device.queue.writeTexture({ texture: c.texture, origin: [0, c.rowsDone, 0] }, data, { offset: c.rowsDone * width, bytesPerRow: width }, [width, n]);
-      g.uploaded += n * width;
-      c.rowsDone += n;
-    }
     return true;
   };
 
@@ -288,21 +281,41 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
       const ringFile = `render/${data.rings.maps}`;
       ringStrip = { desc: mapOf(await fetchJson(ringFile), ringFile, data.rings.map, 'radial'), file: ringFile };
     }
-    const texelKm = (2 * Math.PI * g.spheroid.a) / 1000 / map.width;
     // The map un-printed in the worker (photometry.ts): the deck's albedo is what comes back.
     const atm = def.render.atmosphere;
     const terms = centreTerms(atm ? shellColumns(atm) : EMPTY_SHELL);
-    const decoded = await decode(`${mapsUrl}/render/${map.path}`, { spec: data.deck.photometry, terms }, { texelKm, resolvedKm: data.deck.detail.resolvedKm });
+    const decoded = await decode(`${mapsUrl}/render/${map.path}`, { spec: data.deck.photometry, terms });
     if (decoded.bitmap.width !== map.width || decoded.bitmap.height !== map.height) {
       throw new Error(`${map.path} is ${decoded.bitmap.width} x ${decoded.bitmap.height}, its descriptor says ${map.width} x ${map.height}`);
     }
     const stats = decoded.stats!;
     g.stats = stats;
-    const cm = decoded.contrast!;
-    g.contrast = { texture: core.createTextureChecked({ label: `${id}.contrast.${g.id}`, format: 'r8unorm', size: [cm.width, cm.height], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }), map: cm, rowsDone: 0 };
+    // The weather (weather.ts): the stretched latitude and the strength by the zonal wind's shear, the body's offset in
+    // the potential, the vortices (their cores from the deck's own lightest or reddest row within 4 degrees).
+    const det = data.deck.detail;
     g.stretch = stretchTable(g.rates!, FLOW_LAT_STEP_DEG);
-    const rnd = prng(data.deck.detail.seed + 1);
-    g.noiseOffset = [rnd() * NOISE_CELLS, rnd() * NOISE_CELLS, rnd() * NOISE_CELLS];
+    g.shear = shearProfile(g.rates!, FLOW_LAT_STEP_DEG, det.calm).amplitude;
+    const rnd = prng(det.seed + 1);
+    g.noiseOffset = [rnd() * WEATHER_CELLS, rnd() * WEATHER_CELLS, rnd() * WEATHER_CELLS];
+    const h = stats.height;
+    const coreLatOf = (latRad: number, core: 'light' | 'red'): number => {
+      const j0 = Math.round((0.5 - latRad / Math.PI) * h - 0.5);
+      const span = Math.round((4 / 180) * h);
+      let best = j0;
+      let bestV = -Infinity;
+      for (let j = Math.max(0, j0 - span); j <= Math.min(h - 1, j0 + span); j++) {
+        const r = stats.rows[j * 3]!;
+        const gg = stats.rows[j * 3 + 1]!;
+        const b = stats.rows[j * 3 + 2]!;
+        const v = core === 'light' ? LUMA[0] * r + LUMA[1] * gg + LUMA[2] * b : r / Math.max(gg, 1e-6);
+        if (v > bestV) {
+          bestV = v;
+          best = j;
+        }
+      }
+      return (0.5 - (best + 0.5) / h) * Math.PI;
+    };
+    g.vortices = vortexSet(det.vortices, det.seed, g.spheroid.a, coreLatOf);
     g.map = makeUpload(`${id}.map.${g.id}`, decoded.bitmap, true);
     if (ringStrip && data.rings) {
       const geometry = ringOf(def, ringStrip.desc, ringStrip.file);
@@ -338,9 +351,11 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
       stats: null,
       map: null,
       ring: null,
-      contrast: null,
       stretch: null,
+      shear: null,
       noiseOffset: [0, 0, 0],
+      vortices: [],
+      hint: null,
       uploaded: 0,
       deckBuffer: device.createBuffer({ label: `${id}.deck.${def.id}`, size: DECK_UNIFORM_FLOATS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
       deckData: new Float32Array(DECK_UNIFORM_FLOATS),
@@ -381,15 +396,22 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     const flow = flowPhases(frame.snapshot.ut, g.periodS);
     const d = g.deckData;
     d.set([index, g.map!.width, 0, mapWhole ? 1 : 0], 0);
-    d.set([g.stats!.fit.ceiling, 0, 0, 0], 48);
-    // The detail (detail.ts): the map's lowest mip level (its resolved scale over its texel), the first octave's scale
-    // (twice the resolved one, m), the amplitude per unit of the contrast map, the map's warp; the body's offset.
+    // THE WEATHER (weather.ts): the map's lowest mip level (its resolved scale over its texel), the coarsest octave's
+    // scale (m), the share, on; the vortices' count and the radius the weather's metres are taken on; each octave's
+    // offset in the potential: the body's, and in z the turnover - the octave's noise moved through whole periods of
+    // the volume in turnoverHours / m_k (m_k = 1, 1, 2, 3, 4, 6, ...: finer octaves turn over faster), in float64 here.
     const det = g.data!.deck.detail;
     const texel = (2 * Math.PI * s.a) / g.map!.width;
-    d.set(deckDetail ? [Math.max(0, Math.log2((det.resolvedKm * 1000) / texel)), 2 * det.resolvedKm * 1000, det.gain * LOCAL_CONTRAST_SCALE, det.warp] : [0, 1, 0, 0], 52);
-    d.set([g.noiseOffset[0], g.noiseOffset[1], g.noiseOffset[2], deckDetail ? 1 : 0], 56);
-    const tint = g.stats!.tint;
-    d.set([tint[0], tint[1], tint[2], 0], 60);
+    d.set([deckDetail ? Math.max(0, Math.log2((det.resolvedKm * 1000) / texel)) : 0, det.largestKm * 1000, det.share, deckDetail ? 1 : 0], 48);
+    const vortexCount = deckDetail ? g.vortices.length : 0;
+    d.set([vortexCount, s.a, 0, 0], 52);
+    const turnover = det.turnoverHours * 3600;
+    for (let k = 0; k < WEATHER_MAX_OCTAVES; k++) {
+      const mk = Math.max(1, Math.round(2 ** (k / 2)));
+      const x = (frame.snapshot.ut * mk) / turnover;
+      d.set([g.noiseOffset[0], g.noiseOffset[1], g.noiseOffset[2] + WEATHER_CELLS * (x - Math.floor(x)), 0], DECK_OCTAVES_AT + 4 * k);
+    }
+    g.vortices.forEach((v, i) => d.set([v.lat, v.lon, v.a, v.b, v.turn, v.coreLat, v.coreWeight, 0], DECK_VORTICES_AT + 8 * i));
     d.set([s.R / s.a, s.R / s.c, s.R, s.a], 4);
     d.set([cam.up.x, cam.up.y, cam.up.z, cam.distance], 8);
     d.set([cam.altitude, flow.weight[0], flow.shift[0], flow.shift[1]], 12);
@@ -408,9 +430,11 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     d.set([t.x, t.y, t.z, 0], 44);
     const rates = g.rates!;
     const stretch = g.stretch!;
+    const shear = g.shear!;
     for (let i = 0; i < FLOW_LAT_ROWS; i++) {
       d[DECK_RATES_AT + i] = rates[i]!;
       d[DECK_STRETCH_AT + i] = stretch[i]!;
+      d[DECK_SHEAR_AT + i] = shear[i]!;
     }
     device.queue.writeBuffer(g.deckBuffer, 0, d);
     if (!g.deckGroup) {
@@ -422,8 +446,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
           { binding: 1, resource: g.map!.texture.createView() },
           { binding: 2, resource: mapSampler },
           { binding: 3, resource: noise!.texture.createView({ dimension: '3d' }) },
-          { binding: 4, resource: g.contrast!.texture.createView() },
-          { binding: 5, resource: noiseSampler },
+          { binding: 4, resource: noiseSampler },
         ],
       });
     }
@@ -471,7 +494,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
       });
       noiseSampler = device.createSampler({ label: `${id}.noise`, addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat', magFilter: 'linear', minFilter: 'linear' });
       noise = {
-        texture: core.createTextureChecked({ label: `${id}.noise`, format: 'rgba8unorm', dimension: '3d', size: [NOISE_SIZE, NOISE_SIZE, NOISE_SIZE], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }),
+        texture: core.createTextureChecked({ label: `${id}.potential`, format: 'rgba8unorm', dimension: '3d', size: [WEATHER_SIZE, WEATHER_SIZE, WEATHER_SIZE], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }),
         voxels: null,
         slicesDone: 0,
       };
@@ -482,8 +505,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
           { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
           { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
           { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '3d' } },
-          { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-          { binding: 5, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+          { binding: 4, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
         ],
       });
       ringScene = createSceneBindings(c, 1, 2, ['transparency']);
@@ -542,10 +564,10 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
         g.drawRings = false;
         frameGiants.push(g);
         if (g.state !== 'uploading' && g.state !== 'ready') continue;
-        // The detail's noise and the map's local contrast first (small), then the map; the deck shows its mean
-        // colour, without detail, until all of them are whole.
+        // The weather's potential first (small), then the map; the deck shows its mean albedo, without weather, until
+        // both are whole.
         askNoise(g);
-        const detailWhole = stepNoise(g) && stepContrast(g);
+        const detailWhole = stepNoise(g);
         let whole = detailWhole && stepUpload(g, g.map!, `${id}.map.${g.id}`);
         if (g.ring) whole = stepRing(g, g.ring.strip, `${id}.rings.${g.id}`) && whole;
         if (whole) g.state = 'ready';
@@ -577,6 +599,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
             sunLux: [sun.color[0] * sun.illuminance, sun.color[1] * sun.illuminance, sun.color[2] * sun.illuminance],
             sphere: [s.R / s.a, s.R / s.c, s.R],
           });
+          g.hint = { luminance: hint.luminance, coverage: hint.coverage };
           if (hint.coverage > 0 && hint.luminance > 0) core.addLitHint(hint.luminance, hint.coverage);
         }
       }
@@ -616,7 +639,6 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
       noise?.texture.destroy();
       for (const g of giants.values()) {
         g.map?.texture.destroy();
-        g.contrast?.texture.destroy();
         g.ring?.strip.texture.destroy();
         g.deckBuffer.destroy();
         g.ringBuffer.destroy();
@@ -634,9 +656,11 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
           error: g.error,
           unprint: g.stats ? { ...g.stats.fit, discMean: g.stats.discMean, areaMean: g.stats.areaMean, fitMs: g.stats.fitMs } : null,
           flow: bounds ? { periodS: g.periodS, maxShiftDeg: (bounds.maxShiftRad * 180) / Math.PI, maxShearDeg: (bounds.maxShearRad * 180) / Math.PI } : null,
-          vramBytes: mapBytes + (g.contrast ? g.contrast.map.data.byteLength : 0) + (g.ring ? g.ring.strip.levels.reduce((a, l) => a + l.byteLength, 0) : 0),
+          vramBytes: mapBytes + (g.ring ? g.ring.strip.levels.reduce((a, l) => a + l.byteLength, 0) : 0),
           uploadedBytes: g.uploaded,
           rings: g.ring !== null,
+          vortices: g.vortices.map((v) => ({ latDeg: (v.lat * 180) / Math.PI, lonDeg: (v.lon * 180) / Math.PI, semiAxesKm: [v.a / 1000, v.b / 1000] as [number, number], turns: v.turn / (2 * Math.PI) })),
+          hint: g.hint,
         };
       });
     },

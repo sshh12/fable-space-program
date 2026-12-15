@@ -84,7 +84,7 @@ describe('the map un-printed (round 4, ruling 1 of request planet-render-2: one 
     return { sources, bins, values, bands, latRad, counts, perBand };
   };
   const none = centreTerms(shellColumns(shell([0, 0, 0], 27000)));
-  const spec = (target: Rgb, beltZone: Rgb | null, zoneRedOverGreen: number | null = null, ceiling = 0.97, channels: 'rgb' | 'luminance' = 'rgb', multipleScatteringIF: Rgb = [0, 0, 0]) => ({ discCentreIF: target, albedoCeiling: ceiling, multipleScatteringIF, unprint: { channels, beltZone, zoneRedOverGreen, whiteClouds: null } });
+  const spec = (target: Rgb, beltZone: Rgb | null, zoneRedOverGreen: number | null = null, ceiling = 0.97, channels: 'rgb' | 'luminance' = 'rgb', multipleScatteringIF: Rgb = [0, 0, 0]) => ({ discCentreIF: target, albedoCeiling: ceiling, multipleScatteringIF, unprint: { channels, beltZone, zoneRedOverGreen, whiteClouds: null, maxBlueOverRed: null } });
   /** Belts (darker, redder) at 5 to 15 degrees either side of the equator, zones elsewhere. */
   const banded = (lat: number): Rgb[] => (Math.abs(lat) > 5 && Math.abs(lat) < 15 ? [[0.3, 0.2, 0.12]] : [[0.5, 0.5, 0.45]]);
   const luma = (c: readonly number[]): number => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;

@@ -42,6 +42,8 @@ export interface GiantView {
    * plane of a ringed body) and this azimuth from the Sun's meridian (deg, eastward).
    */
   ring?: { elevationDeg: number; azimuthDeg: number };
+  /** Instead of phase and tilt: the camera over this body-fixed point (planetocentric latitude, longitude east; deg), the map's own coordinates. */
+  nadirDeg?: [number, number];
   fovDeg?: number;
   /** Where the camera looks: the body's centre (default), its limb (with `altitude`), or a point given by its offset from the centre in radii along the camera's right / up. */
   look?: 'centre' | 'limb';
@@ -76,6 +78,8 @@ export interface GiantsLab {
    * Sun's elevation over the ring plane (deg).
    */
   placeCraft(ringRadiusKm: number | null, viewM?: number): number;
+  /** The Sun's body-fixed planetocentric longitude (deg, east) now: the noon meridian. */
+  subSolarLonDeg(): number;
 }
 
 export interface DiscMeasure {
@@ -189,6 +193,11 @@ async function boot(): Promise<void> {
       const az = v.ring.azimuthDeg * DEG;
       out = v3.normalize(v3.add(v3.scale(v3.add(v3.scale(meridian, Math.cos(az)), v3.scale(east, Math.sin(az))), Math.cos(el)), v3.scale(axis, Math.sin(el))));
     }
+    if (v.nadirDeg) {
+      const la = v.nadirDeg[0] * DEG;
+      const lo = v.nadirDeg[1] * DEG;
+      out = quat.rotate(b.qFixedToRoot, { x: Math.cos(la) * Math.cos(lo), y: Math.cos(la) * Math.sin(lo), z: Math.sin(la) });
+    }
     const dist = v.altitude !== undefined ? a + v.altitude : (v.radii ?? 20) * a;
     const eye = v3.addScaled(b.rRoot, out, dist);
     let forward = v3.neg(out);
@@ -240,6 +249,11 @@ async function boot(): Promise<void> {
       const data = new Float32Array(px.data.length);
       for (let i = 0; i < data.length; i++) data[i] = (i & 3) === 3 ? px.data[i]! : px.data[i]! / e;
       return { width: px.width, height: px.height, data };
+    },
+    subSolarLonDeg() {
+      const b = app.snapshot().bodies.find((x) => x.id === bodyId)!;
+      const s = quat.rotate(quat.conj(b.qFixedToRoot), b.sunDir);
+      return (Math.atan2(s.y, s.x) * 180) / Math.PI;
     },
     placeCraft(ringRadiusKm, viewM = 30) {
       const snap = app.snapshot();

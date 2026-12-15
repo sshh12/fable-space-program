@@ -279,6 +279,8 @@ export interface DeckRenderDef {
       zoneRedOverGreen: number | null;
       /** A texel whose luminance stands this far over its latitude's mean (> 1) is a white cloud (its channels drawn to its brightest from 1 up to this); null: none. */
       whiteClouds: number | null;
+      /** No texel's I/F at the disc's centre through the shell (the fit's model) has blue over this share of its red (> 0); null: no such bound. */
+      maxBlueOverRed: number | null;
     };
   };
   /**
@@ -288,12 +290,29 @@ export interface DeckRenderDef {
   detail: {
     /** km, > 0: the finest scale at which the cloud-top map holds the planet's own structure (its source's resolution; the data file cites it). */
     resolvedKm: number;
-    /** Dimensionless, >= 0: the detail's amplitude over the map's local contrast at that scale (a fit; the data file says to what). */
-    gain: number;
-    /** Dimensionless, 0..2: the share of an octave's scale by which the coarsest octaves displace the map's lookup. */
-    warp: number;
-    /** Integer >= 0: the body's place in the shared noise volume. */
+    /**
+     * THE DECK CLOSE UP IS WEATHER (round 4, the lead's request planet-render-2 ruling 2; src/render/giants/weather.ts):
+     * the lookup displaced by a divergence-free flow of octaves from `largestKm` (km, > resolvedKm) down by halves, each
+     * moving it by `share` (0..2) of its scale where the zonal wind shears hardest and `calm` (0..1) of that where it
+     * shears least; the noise of the coarsest octave renewed every `turnoverHours` (> 0, hours of universe time), finer
+     * ones faster.
+     */
+    largestKm: number;
+    share: number;
+    calm: number;
+    turnoverHours: number;
+    /** Integer >= 0: the body's place in the shared noise volume and the seed of its procedural vortices. */
     seed: number;
+    /**
+     * Vortices: `named` where the map holds them (centre in the map's planetocentric latitude and longitude, deg;
+     * semi-axes east and north, km; `turns` > 0 anticlockwise seen from outside, north up), and per band of `bands`
+     * `count` seeded ones (semi-axis east-west in `radiusKm`, north-south by `aspect`; the core drawn from the band's
+     * lightest or reddest zonal row).
+     */
+    vortices: {
+      named: { name: string; latDeg: number; lonDeg: number; semiAxesKm: [number, number]; turns: number }[];
+      bands: { latDeg: number; count: number; radiusKm: [number, number]; aspect: number; turns: number; core: 'light' | 'red' }[];
+    };
   };
 }
 

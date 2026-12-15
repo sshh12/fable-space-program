@@ -11,17 +11,8 @@ export interface MapWorkerRequest {
   unprint: { spec: UnprintSpec; terms: CentreTerms } | null;
   /** Hand back the 8-bit RGBA texels of the image's first row instead of the image (the ring strip). */
   row: boolean;
-  /** With an un-printed map: its local contrast at the source's resolution (detail.ts localContrast), or null. */
-  contrast: { texelKm: number; resolvedKm: number } | null;
-  /** Not a map: make the detail's noise volume of this seed (detail.ts noiseVolume); `url` is then not fetched. */
+  /** Not a map: make the weather's potential volume of this seed (weather.ts potentialVolume); `url` is then not fetched. */
   noiseSeed: number | null;
-}
-
-/** The map's local contrast at half its resolution, 8 bits (detail.ts localContrast). */
-export interface ContrastMap {
-  data: Uint8Array<ArrayBuffer>;
-  width: number;
-  height: number;
 }
 
 export interface MapStats {
@@ -33,14 +24,14 @@ export interface MapStats {
   discMean: Rgb;
   /** The deck's area mean albedo per channel (cos of the latitude). */
   areaMean: Rgb;
-  /** The deck detail's tint from the deck's own belts and zones (detail.ts detailTint). */
-  tint: Rgb;
+  /** The deck's zonal mean albedo per row (row 0 north; r, g, b): the vortices' cores are drawn from its rows (weather.ts vortexSet). */
+  rows: Float32Array<ArrayBuffer>;
   /** Milliseconds the worker took to measure, fit and write the map. */
   fitMs: number;
 }
 
 export type MapWorkerReply =
-  | { id: number; bitmap: ImageBitmap; stats: MapStats | null; contrast: ContrastMap | null }
+  | { id: number; bitmap: ImageBitmap; stats: MapStats | null }
   | { id: number; row: Uint8Array<ArrayBuffer>; width: number }
   | { id: number; noise: Uint8Array<ArrayBuffer> }
   | { id: number; error: string };

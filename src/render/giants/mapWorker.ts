@@ -3,13 +3,12 @@
  * (transferred, not copied). An equirectangular cloud-top map is UN-PRINTED here (round 4, photometry.ts): the map is
  * measured into row histograms, the transform per channel is fitted to the deck data's light, contrast and ceiling,
  * and the DECK's ALBEDO is written as the image that is handed back (sRGB-encoded, as the map was: the texture decodes
- * it); with it the deck's mean albedo, the fit, and for the deck's detail (round 3, detail.ts) the deck's local
- * contrast at the source's resolution and the detail's tint from its own belts and zones. Asked for the detail's noise
- * volume, it makes it.
+ * it); with it the deck's mean albedo, the fit, and the deck's zonal rows (the vortices' cores, weather.ts). Asked for
+ * the weather's potential volume, it makes it.
  */
-import { detailTint, localContrast, noiseVolume } from './detail';
-import type { ContrastMap, MapWorkerReply, MapWorkerRequest } from './mapStats';
+import type { MapWorkerReply, MapWorkerRequest } from './mapStats';
 import { LUMA, unprintFit, type MapHistograms, type Rgb } from './photometry';
+import { potentialVolume } from './weather';
 
 const scope = self as unknown as { onmessage: ((e: MessageEvent<MapWorkerRequest>) => void) | null; postMessage(m: MapWorkerReply, transfer?: Transferable[]): void };
 
@@ -30,11 +29,11 @@ const encode = (v: number): number => ENCODE[Math.round(Math.min(Math.max(v, 0),
 const LUMA_BINS = 1024;
 
 scope.onmessage = (e) => {
-  const { id, url, unprint, row, contrast: contrastOf, noiseSeed } = e.data;
+  const { id, url, unprint, row, noiseSeed } = e.data;
   void (async (): Promise<void> => {
     try {
       if (noiseSeed !== null) {
-        const noise = new Uint8Array(noiseVolume(noiseSeed));
+        const noise = new Uint8Array(potentialVolume(noiseSeed));
         scope.postMessage({ id, noise }, [noise.buffer]);
         return;
       }
@@ -55,7 +54,7 @@ scope.onmessage = (e) => {
         return;
       }
       if (!unprint) {
-        scope.postMessage({ id, bitmap, stats: null, contrast: null }, [bitmap]);
+        scope.postMessage({ id, bitmap, stats: null }, [bitmap]);
         return;
       }
       const t0 = performance.now();
@@ -100,16 +99,24 @@ scope.onmessage = (e) => {
         }
       }
       const clouds = unprint.spec.unprint.whiteClouds;
+      const blueBound = unprint.spec.unprint.maxBlueOverRed;
+      const lumOf = (r: number, g: number, b: number): number => LUMA[0] * r + LUMA[1] * g + LUMA[2] * b;
+      const shellT = [0, 1, 2].map((c) => unprint.terms.down[c]! * unprint.terms.up[c]!);
+      const shellS = [0, 1, 2].map((c) => unprint.terms.shell[c]! + unprint.spec.multipleScatteringIF[c]!);
       const latRad = Float64Array.from({ length: bands }, (_, j) => (0.5 - (j + 0.5) / bands) * Math.PI);
       const hist: MapHistograms = { sources, bins, values, bands, latRad, counts, perBand: w * rowsPerBand };
       const fit = unprintFit(unprint.spec, hist, unprint.terms);
+      // The zones' cream: the fit's brightest row's albedo per unit luminance (a cyan texel is drawn toward it).
+      const zoneY = Math.max(LUMA[0] * fit.zone[0] + LUMA[1] * fit.zone[1] + LUMA[2] * fit.zone[2], 1e-6);
+      const creamR = fit.zone[0] / zoneY;
+      const creamG = fit.zone[1] / zoneY;
+      const creamB = fit.zone[2] / zoneY;
       // The deck's albedo per source value and channel (k s^gamma), then every texel, a texel over the ceiling scaled
       // down by its brightest channel.
       const lut = [0, 1, 2].map((c) => Float64Array.from({ length: bins }, (_, b) => fit.k[c]! * Math.pow(Math.max(values[(lumOnly ? 0 : c) * bins + b]!, 1e-6), fit.gamma[c]!)));
       const disc = [0, 0, 0];
       const area = [0, 0, 0];
       const rows = new Float64Array(h * 3);
-      const luma = new Float32Array(w * h);
       let wDisc = 0;
       let wArea = 0;
       for (let y = 0; y < h; y++) {
@@ -141,6 +148,26 @@ scope.onmessage = (e) => {
             b += (m - b) * s;
             m = Math.max(r, gg, b);
           }
+          if (blueBound !== null) {
+            // No cyan: the texel's I/F through the shell (the fit's model) has blue at most blueBound of its red. A texel
+            // over it is drawn toward the zones' cream at its own luminance (the planet's white, not a green that a cut of
+            // its blue alone would leave), as far as the bound needs.
+            const over = (x: number): number => {
+              const rr = r + (creamR * lumOf(r, gg, b) - r) * x;
+              const bb = b + (creamB * lumOf(r, gg, b) - b) * x;
+              return bb * shellT[2]! + shellS[2]! - blueBound * (rr * shellT[0]! + shellS[0]!);
+            };
+            const f0 = over(0);
+            if (f0 > 0) {
+              const f1 = over(1);
+              const x = f1 >= 0 ? 1 : f0 / (f0 - f1);
+              const y = lumOf(r, gg, b);
+              r += (creamR * y - r) * x;
+              gg += (creamG * y - gg) * x;
+              b += (creamB * y - b) * x;
+              m = Math.max(r, gg, b);
+            }
+          }
           if (m > fit.ceiling) {
             const f = fit.ceiling / m;
             r *= f;
@@ -164,28 +191,22 @@ scope.onmessage = (e) => {
           rows[y * 3]! += lr / w;
           rows[y * 3 + 1]! += lg / w;
           rows[y * 3 + 2]! += lb / w;
-          luma[i] = LUMA[0] * lr + LUMA[1] * lg + LUMA[2] * lb;
         }
         wDisc += c3 * w;
         wArea += ca * w;
       }
-      // The deck's local contrast at its source's resolution: what the deck's detail is made from (detail.ts).
-      let contrast: ContrastMap | null = null;
-      if (contrastOf) {
-        const c = localContrast(luma, w, h, contrastOf.texelKm, contrastOf.resolvedKm);
-        contrast = { data: new Uint8Array(c.data), width: c.width, height: c.height };
-      }
       const deck = await createImageBitmap(image, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      const deckRows = Float32Array.from(rows);
       const stats = {
         width: w,
         height: h,
         fit,
         discMean: [disc[0]! / wDisc, disc[1]! / wDisc, disc[2]! / wDisc] as Rgb,
         areaMean: [area[0]! / wArea, area[1]! / wArea, area[2]! / wArea] as Rgb,
-        tint: detailTint(rows, h, [1, 1, 1]),
+        rows: deckRows,
         fitMs: performance.now() - t0,
       };
-      scope.postMessage({ id, contrast, bitmap: deck, stats }, contrast ? [deck, contrast.data.buffer] : [deck]);
+      scope.postMessage({ id, bitmap: deck, stats }, [deck, deckRows.buffer]);
     } catch (err) {
       scope.postMessage({ id, error: err instanceof Error ? err.message : String(err) });
     }

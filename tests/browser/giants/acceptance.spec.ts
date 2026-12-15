@@ -388,6 +388,33 @@ test('R2 jupiter: the detail adds no colour of its own (the map\'s colours, disp
   await expectNoErrors(page, pageLog);
 });
 
+test('R2 jupiter: vortices are things - the Great Red Spot and a white oval close up, in daylight', async ({ page, pageLog }) => {
+  test.setTimeout(600_000);
+  // The universe's time at which a body-fixed longitude stands 25 degrees west of the noon meridian (morning light):
+  // the sub-solar longitude at two times gives the rate.
+  await open(page, 'jupiter', '&stars=0');
+  const at0 = await page.evaluate(() => ({ ut: window.__giants!.app.snapshot().ut, lon: window.__giants!.subSolarLonDeg() }));
+  await open(page, 'jupiter', `&stars=0&ut=${at0.ut + 600}`);
+  const lon1 = await page.evaluate(() => window.__giants!.subSolarLonDeg());
+  const wrap = (x: number): number => ((((x + 180) % 360) + 360) % 360) - 180;
+  const rate = wrap(lon1 - at0.lon) / 600;
+  const period = 360 / Math.abs(rate);
+  const utFor = (lonDeg: number): number => at0.ut + ((((wrap(lonDeg + 25 - at0.lon) / rate) % period) + period) % period);
+  const status = async (): Promise<{ vortices: { latDeg: number; lonDeg: number }[] }> => page.evaluate(() => window.__giants!.giants.status().find((g) => g.bodyId === 'jupiter')! as unknown as { vortices: { latDeg: number; lonDeg: number }[] });
+  const out: Record<string, unknown> = { subSolarRateDegPerS: rate };
+  for (const [name, lat, lon, km] of [['grs', -20.8, -48.6, 25000], ['grs-close', -20.8, -48.6, 8000], ['oval', -37.1, 7.6, 4000]] as const) {
+    await open(page, 'jupiter', `&stars=0&ut=${utFor(lon)}`);
+    const s = await shot(page, `R2-jupiter-${name}`, { altitude: km * 1000, phaseDeg: 0, nadirDeg: [lat, lon], fovDeg: 50 });
+    out[name] = { ev: s.ev, fineContrast: M.fineContrast(s.pic) };
+  }
+  const st = await status();
+  out['vortices'] = st.vortices;
+  record('R2-jupiter-vortices', out);
+  expect.soft(st.vortices.length, 'vortices drawn (the named ones and the seeded set)').toBeGreaterThanOrEqual(7);
+  expect.soft(Math.abs((st.vortices[0]?.latDeg ?? 0) + 20.8), 'the Great Red Spot at its place on the map').toBeLessThan(0.01);
+  await expectNoErrors(page, pageLog);
+});
+
 test('R2 jupiter: the detail is strongest where the planet shears (the 23.7 N jet\'s flank against the equatorial zone\'s middle)', async ({ page, pageLog }) => {
   test.setTimeout(600_000);
   await open(page, 'jupiter', '&stars=0');
@@ -522,7 +549,9 @@ test('F5 saturn: the rings alone in the frame are exposed, not burned out (insid
     const s = await shot(page, `F5-saturn-${name}`, view);
     let white = 0;
     for (let i = 0; i < s.pic.width * s.pic.height; i++) if (s.pic.data[i * 4] === 255 && s.pic.data[i * 4 + 1] === 255 && s.pic.data[i * 4 + 2] === 255) white++;
-    out[name] = { ev: s.ev, whitePixels: white };
+    // (Round 4: what the rings told the meter in this view - the feature's status, request core-17's call.)
+    const hint = await page.evaluate(() => (window.__giants!.giants.status().find((g) => g.bodyId === 'saturn') as unknown as { hint?: unknown } | undefined)?.hint ?? null);
+    out[name] = { ev: s.ev, whitePixels: white, hint };
     expect.soft(s.ev, `${name}: the settled EV`).toBeGreaterThanOrEqual(4);
     expect.soft(s.ev, `${name}: the settled EV`).toBeLessThanOrEqual(8.5);
     expect.soft(white, `${name}: pixels at 255 in all three channels`).toBe(0);
