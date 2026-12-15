@@ -48,6 +48,20 @@ STATE (the newest line is the truth; times `date -u`):
   line builder 17 left unflown holds on 9979c243 as builder 16's held on e7d4c6d6; the browser batch (class gpu) waits for the
   round's end. ALSO SEEN: F22's part B is committed (87f85248: the planner's pending change, OFF wherever no directory is told
   it is shared - "nobody states it yet"); its lines (pending.test, the two pilots) are queued below.
+- 08:10Z THE CURE OF FINDINGS 1 AND 3 LAID OVER 87f85248 (`b18/ov.sh`, not a proof; `b18/logs/green-{stated,compact}.log`), the
+  first time: 3 files red each stream, all three understood: (a) builder 17's pending.test 'pending' - `change - decided` 48
+  where the case said 30: F22's 87f85248 moved `time.rateChangeLead` 0.25 -> 0.4 s by the lead's contract line; the case's one
+  literal restated to read the rules (`CHANGE_LEAD`); (b) seatSweep's undock sweep: `NetSession.refresh` asked the view for a
+  subject with nothing in view - now it does not (`view.empty`); (c) resyncDeadline: the session sent THREE requests in one
+  second (the third dropped by the seat window, then asked again past its deadline and answered 992 ms after its need): the
+  session now keeps the gateway's window itself (`seatSends`, a `RateWindow` of `limits.seatRequestsPerSecond` that its
+  attaches, spawns, detaches and withdrawals fill too): a request with no room stands unsent until there is (`resync.windowed`).
+  THE HARD-DOCK SWEEP (new, the reviewer had not flown it): at all 25 offsets (-300 to +100 ms of the server's dock) the
+  server's island seats Bob in the ASSEMBLY (the directory follows the station into it) and so does his session; no frame
+  throws. ON THE COMPACT STREAM ONLY, a NEW LINE NOT AT 0: Bob's replica has 8 to 10 settled ticks not the server's when his
+  attach is given 233 to 116 ms before the dock (first `i2@112588905000`, 7 ticks after the dock at ..904993; Ann's 0), 0 on
+  the stated stream at every offset - to the lead with its first tick; whether the code before the cure does the same is
+  the red run's (queued: `chain-green2.out`).
 
 ## BUILDER 17 (2026-12-08): PROTOCOL 11's WIRE HALF - RUNNING STATE, read this first; it overrides every section below where they differ
 
