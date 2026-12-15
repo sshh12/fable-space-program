@@ -20,6 +20,40 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F24 (2026-12-15): REQUEST -51 (ONE ANSWER TO "WHERE IS BOB"), THE WORK BOUND's WEIGHTS BY THE LEAD's SECOND ANSWER IN lead-26 (WHEN `heldSteps` IS COMMITTED), REQUEST -45 WAY (a), C5's RESULTS. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 13:10Z, ITEM 2 - THE THREE FITS BY THE LEAD's SECOND ANSWER DO NOT HOLD THE LINES OF ITS ANSWER 4: NOTHING OF THE
+  WEIGHTS IS COMMITTED (the counting of `heldSteps` was taken back out of the tree before 9c586d49; the text is in this STATE's
+  11:00Z line). FOR THE LEAD, THE THREE TABLES (f24/fit-1..3.log, the analysis f24/fit4-analysis.txt: `FIT_TERMS=step,free,pair,
+  pieceMeasures node out/scratch/universe-directory/f24/fit3.mjs fit-1.log fit-2.log fit-3.log` in f24/).** THE JOB: three runs of
+  contact's tools/sim/pileCost.ts (PILE_SCENES=work, PILE_TERMS=step,free,pair,pieceMeasures - ONE PILE TERM) in a snapshot of
+  9175e4e4 with its own data/defs, as `tools/sim/pileCostHeld.ts`: the free term counts freeSteps + heldSteps (A HELD CRAFT
+  COUNTED, by workPerFreeStep), nothing else changed; EACH IN CLASS gpu-quiet, one after another: fit-1 12:40:48Z, fit-2
+  12:46:36Z, fit-3 13:02:39Z. THE GATE's LINE OF EACH, QUOTED: "heavy: gpu-quiet STARTS BESIDE cpu[2] (held for more than 45
+  min: taken as hung), the machine's load 17.1 % / 19.2 % / 16.3 % over the last polls - NOT CALM after 2 min at the head of
+  the line (the load is not the gate's jobs)". EACH RUN's FIT HELD BY BOTH LINES (step / free / pair sub-step / piece measure):
+  run 1 8.315 / 1.901 / 18.415 / 3.938 (holds 0.8/1.5); run 2 8.977 / 1.836 / 18.372 / 3.998 (holds); run 3 9.240 / 1.648 /
+  18.219 / 3.968 (DOES NOT: free flight 0.78, the bump 1.53, the pad 0.76 - its three-scene test: no non-negative weighting
+  holds 0.8/1.5, nor in run 1). THE MEDIANS: 8.977 / 1.836 / 18.372 / 3.968 (the pile's term steady now: 3.94 to 4.00 in all
+  three). THE CHECK: every scene of every run within 0.75 to 1.6 - HOLDS (0.76 the least, 1.56 the most); within 0.8 to 1.5 -
+  5 OF 51 OUTSIDE, AND ON EACH SCENE's MEDIAN COST TWO SCENES OUTSIDE: THE BUMP and FREE FLIGHT. The tables (us a step, the
+  middle 80 %; the medians' predicted / measured):
+  | scene (counts a step) | us run 1 / 2 / 3 | medians' ratio run 1 / 2 / 3 |
+  |---|---|---|
+  | FREE FLIGHT, a station and 3 ferries (1 step, 4 free, 6 pair sweeps) | 19.9 / 20.4 / 20.4 | 0.82 / 0.80- / 0.80- (median cost 20.4: under 0.8) |
+  | THE BUMP of two ferries at 3 m/s (1 step, 2 free, 1 pair sweep, 0.23 advances, 0.3 piece tests) | 8.1 / 9.0 / 8.2 | 1.56 / 1.41 / 1.54 (median 8.2: 1.54) |
+  | THE PAD, a craft in its clamps (1 step, 1 HELD step) | 11.1 / 10.4 / 14.2 | 0.97 / 1.04 / 0.76 |
+  | a lander on the Moon to rest (1 step, 0.99 free) | 8.9 / 9.2 / 7.8 | 1.21 / 1.17 / 1.38 |
+  | docking 1 / 2 / 3 / 4 at one station | 51-55; 64-66; 86-88; 122-130 | 0.90 to 1.04 |
+  | a collision of two ferries at 150 m/s, 30 s | 23.1 / 22.9 / 23.4 | 1.35 / 1.36 / 1.33 |
+  | the wreck of tens coming to rest | 252.3 / 250.7 / 245.4 | 1.23 / 1.24 / 1.26 |
+  | the review's lattice 8 / 10 / 20 / 30 / 60 / 100 / 200 craft | 367; 1,078-1,102; 1,932-1,966; 3,304-3,404; 7,583-7,731; 14,506-14,863; 33,114-33,635 | 0.93; 0.99-1.01; 1.00-1.01; 0.98-1.01; 0.97-0.99; 0.97-1.00; 0.93-0.94 |
+  WHY (from the tables): THE LARGE SCENES ARE STEADY NOW (quiet runs, one pile term: the lattices 0.93 to 1.01 in every run);
+  WHAT IS OUTSIDE IS THE STEP's CONSTANT AGAINST SMALL SCENES. The bump (a step and 2 free steps of two small ferries) costs 8.1
+  to 9.0 us, LESS than the pad (a step and 1 held step of the whole Meridian stack) at 10.4 to 14.2 us and far less than free
+  flight's per member: the counts do not see a member's size (its parts), so a step constant large enough for the pad and free
+  flight (>= ~8) puts the bump over 1.5. Computed only, not committed and not flown: a HELD STEP WEIGHED BY A WEIGHT OF ITS OWN
+  (the next protocol step's field) would free the step constant from the pad - e.g. step 8.0, free 2.1, held 1.5 puts the pad
+  at 0.86, the bump at 1.49, free flight at 0.80, the lander at 1.13 on the median costs: on the edge of both lines. THE
+  LEAD's DECISION. The defaults stay F20's (b0f14cee) and `workBetween` weighs no held step.
 - **2026-12-15 12:35Z: ITEM 2's FITS FLOWN AGAIN FROM THE FIRST. A FAULT OF MY SNAPSHOT: f24/fit-tree-9175e4e4's `data` was a
   junction to the WORKING TREE's data/ (as F23's gate.mjs snapshots make it), so a fit read other builders' unsaved definitions:
   fit-2 died at its load on another builder's half-written data/defs/render/jupiter.deck.json (f24/fit-2-treedefs-crashed.log),
