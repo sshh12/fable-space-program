@@ -266,6 +266,20 @@ export interface DeckRenderDef {
     albedoKnee: number;
     albedoCeiling: number;
   };
+  /**
+   * The deck's detail below its map (planet-render round 3, item 1; request lead-27, granted 2026-12-15;
+   * src/render/giants/detail.ts). Looks only.
+   */
+  detail: {
+    /** km, > 0: the finest scale at which the cloud-top map holds the planet's own structure (its source's resolution; the data file cites it). */
+    resolvedKm: number;
+    /** Dimensionless, >= 0: the detail's amplitude over the map's local contrast at that scale (a fit; the data file says to what). */
+    gain: number;
+    /** Dimensionless, 0..2: the share of an octave's scale by which the coarsest octaves displace the map's lookup. */
+    warp: number;
+    /** Integer >= 0: the body's place in the shared noise volume. */
+    seed: number;
+  };
 }
 
 /** The render data of `BodyDef.rings[0]` (request lead-19, approved 2026-12-08): drawn by the giants feature. */
@@ -281,6 +295,40 @@ export interface RingRenderDef {
    * optical depth of the mean transmittance over its span of the strip.
    */
   opticalDepth: number[];
+  /**
+   * The ring's sunlit face from published photometry (planet-render round 3, item 3; request lead-27, granted
+   * 2026-12-15; src/render/giants/rings.ts ringColours): per region, the I/F the rings' own law must give at the
+   * published geometry (phase `phaseDeg`, eye and Sun at one elevation, each of `elevationsDeg`), or another region's
+   * opaque I/F times a factor; within a region the opaque I/F goes as (tau / the region's mean tau)^`tauExponent`.
+   * The data file cites every number (Salo & French 2010 table 5; NSSDC's ring fact sheet). Looks only.
+   */
+  photometry: {
+    /** Degrees: the phase angle of the published I/F. */
+    phaseDeg: number;
+    /** Degrees, 0..90: the ring openings (eye and Sun at one elevation) the published I/F are given at. */
+    elevationsDeg: number[];
+    /** Dimensionless, 0..1: the exponent of the opaque I/F on the optical depth within a region. */
+    tauExponent: number;
+    regions: {
+      name: string;
+      /** km from the planet's centre: the region's edges, and the published sample's (default the edges). */
+      fromKm: number;
+      toKm: number;
+      sampleFromKm?: number;
+      sampleToKm?: number;
+      /** I/F (650 / 550 / 444 nm), one triple per entry of `elevationsDeg`. */
+      iF?: Vec3Tuple[];
+      /** Instead of `iF`: this region's opaque I/F is that region's times `factor`. */
+      scaleOf?: { region: string; factor: number };
+    }[];
+  };
+  /**
+   * The lit face's I/F where opaque by radius, per channel (650 / 550 / 444 nm): entry i at inner + (i + 0.5) / n x
+   * (outer - inner) of `BodyDef.rings[0]`, n as `opticalDepth`'s (planet-render round 3; request lead-27 and core-18:
+   * the core's ringshine reads it beside `opticalDepth`). WRITTEN BY THE BODY GENERATOR from `photometry` and the strip,
+   * never by hand.
+   */
+  litIF?: Vec3Tuple[];
 }
 
 export interface BodyRenderDef {

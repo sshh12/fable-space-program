@@ -401,6 +401,12 @@ function validateDeckAndRings(b: BodyDef): void {
     const p = deck.photometry;
     if (!p || !Array.isArray(p.discCentreIF) || p.discCentreIF.length !== 3 || !p.discCentreIF.every((v) => finite(v) && v > 0 && v < 1)) fail('render.deck.photometry.discCentreIF must be three I/F values in (0, 1)');
     if (!finite(p.albedoKnee) || !finite(p.albedoCeiling) || !(p.albedoKnee > 0 && p.albedoKnee < p.albedoCeiling && p.albedoCeiling < 1)) fail('render.deck.photometry needs 0 < albedoKnee < albedoCeiling < 1');
+    const d = deck.detail;
+    if (!d || typeof d !== 'object') fail('render.deck.detail (the deck\'s detail below its map) is required');
+    if (!finite(d.resolvedKm) || d.resolvedKm <= 0) fail('render.deck.detail.resolvedKm must be a positive number (km)');
+    if (!finite(d.gain) || d.gain < 0) fail('render.deck.detail.gain must be a number >= 0');
+    if (!finite(d.warp) || d.warp < 0 || d.warp > 2) fail('render.deck.detail.warp must lie in [0, 2]');
+    if (!Number.isInteger(d.seed) || d.seed < 0) fail('render.deck.detail.seed must be an integer >= 0');
   }
   const rings = render?.rings;
   if (rings) {
@@ -412,6 +418,19 @@ function validateDeckAndRings(b: BodyDef): void {
     if (!finite(ph.forwardShare) || ph.forwardShare < 0 || ph.forwardShare > 1) fail('render.rings.phase.forwardShare must lie in [0, 1]');
     const t = rings.opticalDepth;
     if (!Array.isArray(t) || t.length < 2 || (t.length & (t.length - 1)) !== 0 || !t.every((v) => finite(v) && v >= 0)) fail('render.rings.opticalDepth must be a power-of-two number of optical depths >= 0');
+    const ph2 = rings.photometry;
+    if (!ph2 || typeof ph2 !== 'object') fail('render.rings.photometry (the rings\' I/F by region) is required');
+    if (!finite(ph2.phaseDeg) || !Array.isArray(ph2.elevationsDeg) || ph2.elevationsDeg.length === 0 || !ph2.elevationsDeg.every((e) => finite(e) && e > 0 && e <= 90)) fail('render.rings.photometry needs phaseDeg and elevationsDeg in (0, 90]');
+    if (!finite(ph2.tauExponent) || ph2.tauExponent < 0 || ph2.tauExponent > 1) fail('render.rings.photometry.tauExponent must lie in [0, 1]');
+    if (!Array.isArray(ph2.regions) || ph2.regions.length === 0) fail('render.rings.photometry.regions are required');
+    for (const g of ph2.regions) {
+      if (typeof g.name !== 'string' || !finite(g.fromKm) || !finite(g.toKm) || !(g.toKm > g.fromKm)) fail('render.rings.photometry: a region needs a name and fromKm < toKm');
+      if (g.iF) {
+        if (!Array.isArray(g.iF) || g.iF.length !== ph2.elevationsDeg.length || !g.iF.every((v) => Array.isArray(v) && v.length === 3 && v.every((x) => finite(x) && x > 0 && x < 1))) fail(`render.rings.photometry: region ${g.name}: iF must hold one I/F triple per elevation`);
+      } else if (!g.scaleOf || typeof g.scaleOf.region !== 'string' || !finite(g.scaleOf.factor) || g.scaleOf.factor <= 0) fail(`render.rings.photometry: region ${g.name}: iF or scaleOf is required`);
+    }
+    const lit = rings.litIF;
+    if (lit !== undefined && (!Array.isArray(lit) || lit.length !== t.length || !lit.every((v) => Array.isArray(v) && v.length === 3 && v.every((x) => finite(x) && x >= 0)))) fail('render.rings.litIF must hold one I/F triple (>= 0) per entry of opticalDepth');
   }
 }
 

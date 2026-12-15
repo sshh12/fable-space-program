@@ -7,6 +7,8 @@
  * opaque) times the opacity (the colour of what is there, weighted by how much is there). Pure, unit-tested.
  */
 
+import type { RingRenderDef } from '@/core/contracts/defs';
+
 /** The linear value of an 8-bit sRGB-encoded component. */
 const srgbToLinear = (v: number): number => {
   const c = v / 255;
@@ -53,24 +55,9 @@ export function ringMips(rgba: ArrayLike<number>, width: number, colour?: Float3
  * (the denser ring the brighter: the structure of the opaque B ring, which the saturated law alone cannot show), the
  * region's mean kept. A region without its own photometry (`scaleOf`) takes another's times a factor.
  */
-export interface RingRegion {
-  name: string;
-  fromKm: number;
-  toKm: number;
-  /** Published I/F per channel at each of `elevationsDeg` (650 / 550 / 444 nm), over [sampleFromKm, sampleToKm]. */
-  iF?: [number, number, number][];
-  sampleFromKm?: number;
-  sampleToKm?: number;
-  /** Instead of iF: this region's opaque I/F is that region's times `factor`. */
-  scaleOf?: { region: string; factor: number };
-}
-
-export interface RingPhotometry {
-  regions: RingRegion[];
-  phaseDeg: number;
-  elevationsDeg: number[];
-  tauExponent: number;
-}
+/** `RingRenderDef.photometry` (request lead-27) and one of its regions. */
+export type RingPhotometry = RingRenderDef['photometry'];
+export type RingRegion = RingPhotometry['regions'][number];
 
 /** Henyey-Greenstein in the cosine of the scattering angle (the shader's ringHg). */
 const hg = (c: number, g: number): number => (1 - g * g) / Math.pow(Math.max(1 + g * g - 2 * g * c, 1e-5), 1.5);

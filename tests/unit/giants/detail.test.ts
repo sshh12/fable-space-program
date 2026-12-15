@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { detailTint, localContrast, LOCAL_CONTRAST_SCALE, noiseVolume, NOISE_SIZE, prng, stretchTable, DETAIL_SHEAR_STRETCH } from '@/render/giants/detail';
 import { FLOW_LAT_ROWS, FLOW_LAT_STEP_DEG, zonalRates } from '@/render/giants/flow';
 import { giantDataOf } from '@/render/giants/data';
-import type { BodyDef } from '@/core/contracts/defs';
+import type { BodyDef, DefLibrary } from '@/core/contracts/defs';
+import { loadDefs, validateLibrary } from '@/core/defs/loader';
+import { fsDefSource } from '@/core/defs/fsSource';
 
 describe('the noise volume', () => {
   const v = noiseVolume(1);
@@ -122,14 +124,22 @@ describe('the detail\'s tint', () => {
   });
 });
 
-describe('the deck data\'s detail section', () => {
-  const body = (detail: unknown): BodyDef => ({ id: 'x', render: { deck: { detail } } }) as unknown as BodyDef;
-  it('is required and checked, naming the file', () => {
-    expect(() => giantDataOf(body(undefined))).toThrow(/render\/x\.deck\.json: "detail"/);
-    expect(() => giantDataOf(body({ resolvedKm: 0, gain: 1, warp: 0, seed: 1 }))).toThrow(/resolvedKm/);
-    expect(() => giantDataOf(body({ resolvedKm: 100, gain: -1, warp: 0, seed: 1 }))).toThrow(/gain/);
-    expect(() => giantDataOf(body({ resolvedKm: 100, gain: 1, warp: 2.5, seed: 1 }))).toThrow(/warp/);
-    expect(() => giantDataOf(body({ resolvedKm: 100, gain: 1, warp: 0, seed: 1.5 }))).toThrow(/seed/);
-    expect(giantDataOf(body({ resolvedKm: 100, gain: 1, warp: 0.3, seed: 1 })).deck.detail.gain).toBe(1);
+describe('the deck\'s detail and the rings\' photometry in the definitions (request lead-27: the loader checks them)', () => {
+  it('are required and checked by the loader, naming the body\'s file; the giants read them as they are', async () => {
+    const defs = await loadDefs(fsDefSource());
+    const jupiter = defs.bodies['jupiter']!;
+    expect(giantDataOf(jupiter).deck.detail.resolvedKm).toBeGreaterThan(0);
+    expect(giantDataOf(defs.bodies['saturn']!).rings!.photometry.regions.length).toBeGreaterThan(0);
+    const withDetail = (detail: unknown): DefLibrary => ({ ...defs, bodies: { ...defs.bodies, jupiter: { ...jupiter, render: { ...jupiter.render, deck: { ...jupiter.render.deck!, detail } } } as BodyDef } });
+    expect(() => validateLibrary(withDetail(undefined))).toThrow(/bodies\/jupiter\.json.*render\.deck\.detail/);
+    expect(() => validateLibrary(withDetail({ resolvedKm: 0, gain: 1, warp: 0, seed: 1 }))).toThrow(/resolvedKm/);
+    expect(() => validateLibrary(withDetail({ resolvedKm: 100, gain: -1, warp: 0, seed: 1 }))).toThrow(/gain/);
+    expect(() => validateLibrary(withDetail({ resolvedKm: 100, gain: 1, warp: 2.5, seed: 1 }))).toThrow(/warp/);
+    expect(() => validateLibrary(withDetail({ resolvedKm: 100, gain: 1, warp: 0, seed: 1.5 }))).toThrow(/seed/);
+    expect(() => validateLibrary(withDetail({ resolvedKm: 100, gain: 1, warp: 0.3, seed: 1 }))).not.toThrow();
+    const saturn = defs.bodies['saturn']!;
+    const withRings = (photometry: unknown): DefLibrary => ({ ...defs, bodies: { ...defs.bodies, saturn: { ...saturn, render: { ...saturn.render, rings: { ...saturn.render.rings!, photometry } } } as BodyDef } });
+    expect(() => validateLibrary(withRings(undefined))).toThrow(/render\.rings\.photometry/);
+    expect(() => validateLibrary(withRings({ ...saturn.render.rings!.photometry, tauExponent: 2 }))).toThrow(/tauExponent/);
   });
 });
