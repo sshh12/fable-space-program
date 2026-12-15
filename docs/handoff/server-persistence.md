@@ -1,7 +1,18 @@
 # server-persistence: hand-off (RUNNING STATE; builder 21 of several; a successor continues from the list below, then section 6)
 
 **STATE OF BUILDER 21 (2026-12-15 from 15:25Z machine time; builder 20's lines below stand where these do not say
-otherwise). THE NEWEST LINE, 15:53Z: ITEM 1's CODE COMMITTED, f9cb3138 (request -25 point 1, the records; proven BEFORE the
+otherwise). THE NEWEST LINE, 16:0xZ: THE LIST IS REORDERED BY THE LEAD (review 2 of the package, docs/qa/v2/server-persistence.
+review-2.md, NOT READY): A finding 1 (one message ends the process), B finding 4, C findings 7 and 8, D finding 3, E my items 1
+and 2 then the review's 5, 6, 9 to 13, F finding 2 (the image). ITEM 2 IS HALF-MADE AND OUT OF THE CODE: its shard side is
+saved as out/scratch/server-persistence/b21/item2-wip.diff (builder 20's hunks of core.ts and directory.ts applied by hand,
+and the 17 server cases restated to a booked launch's `seatResult` - rig.ts `seat` / `queued` / `seatOf`); core.ts and
+directory.ts are back to HEAD; the restated TEST files stay in the working tree, uncommitted, not proven. POINT 4's FIRST
+FLIGHTS (c9bffb34, b21/p4-c9bffb34.lines): records late 0 and never 0 on both streams; THE LANDER 82.317 m OFF at tick
+..7064 ON BOTH STREAMS - after the server stopped handing the session the island (her craft gone): cut at `Bot.handed` in
+b21/measure.ts, flown again later (b21/chain2.sh); the oldest position drawn 2,225 ms stated, 1,125 ms compact (a state
+form) - NOT the 250 ms line; the dock not flown (its `-t` filter was split by the gate's command line). RUNNING: the kill
+suite 0-59 on f4b026a0 (holds f9cb3138), stack slot.
+THE 15:53Z LINE: ITEM 1's CODE COMMITTED, f9cb3138 (request -25 point 1, the records; proven BEFORE the
 commit on b15's overlay of 49d96896 holding exactly its files: boundaries + tests/unit/server + tests/unit/net 391 passed, 3 red -
 wreckStream's three, the same figures 555 / 1,756 / 0 -, 3 skipped of 397; typecheck 0 under server, src/net and the suites);
 c9bffb34 protocol11's "THE RULES' NEW FIELDS travel" restated to the contract's weights - CURED (item 3's second red). THE
