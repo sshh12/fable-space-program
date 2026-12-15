@@ -1,4 +1,12 @@
-Status: open - PARTLY CURED (flight-view round: 822ee1cb, 7fd53aa7; src/ui/hud/warmRoots.ts and hud.ts `warm`). The
+Status: resolved on the flight-ui lab by the lead's line (flight-view round 2: the line is the wait a frame feels - no
+raster flush after the mark longer than half a frame at 60 Hz, 8.3 ms): tests/browser/flight-ui/hudWarm.spec.ts, class
+gpu, three flights (pages of 9731ca88): the longest flush after the mark WITH THE WARM-UP 3.6 / 3.8 / 2.2 ms (compiles
+after it 14 / 14 / 9, 1.3 / 1.3 / 0.8 ms in all), WITHOUT IT 17.2 / 16.8 / 15.9 ms. The 10.5 to 11 ms non-AA fill under
+a rounded clip was the ENTRY PANEL'S: a warm copy showed every panel of the left column in one column, which ran off
+the foot of the frame where Chrome rasters nothing; the copies' column wraps since 74f0c864 and the fill is gone from
+all three warmed flights (it stays in every flight without the warm-up, at the step 'skin near its limit'). The
+warm-up's code is src/core/ui/warmRoots.ts since 14f2ec08 (request shell-menu-14). The mission's tli:align was not
+flown by this package. Earlier status (round 1): PARTLY CURED (822ee1cb, 7fd53aa7; src/ui/hud/warmRoots.ts and hud.ts `warm`). The
 HUD's later looks are rastered at its mount by the shell's rule; the flight-ui lab's trace
 (tests/browser/flight-ui/hudWarm.spec.ts, two flights, class gpu, pages of 7ba4d2f0 and e198dc33): the compile time
 after the mark fell from 126.6 / 90.5 ms (no warm-up) to 22.9 / 11.3 ms, the longest raster wait after it from 31.5
