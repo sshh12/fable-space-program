@@ -8,6 +8,24 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ### STATE OF BUILDER 8 (the lead's list of 2026-12-15: the camera's and the HUD's faults of mission-pictures review 1; this round builder 8 also holds the package flight-ui - src/camera, src/ui, src/input, labs/flight-ui, tests/*/flight-ui - by the lead's leave, for the items of that list)
 
+- 2026-12-15 17:27Z, BUILDER 8: THE MISSION's FIRST PART THROUGH THE MENU ON THE LAW's PAGES - GREEN BUT FOR THE
+  KNOWN LINE (`MISSION_VIA=menu MISSION_UNTIL=STAGE_SEP_1`, class gpu, PAGES OF 5f13c42f, which hold dcf46772,
+  ad459b17, 5e23bcb4; log out/scratch/app-integration-1/logs/b8-g1-mission-sep1-28d63941.log; record
+  out/mission/browser-mission-menu-until-stage-sep-1.json): LIFTOFF, MAX_Q, STAGE_SEP_1 in order (0.7, 1.2, 1.7 min),
+  lift-off 0.017 m/s / 439.3 m/s inertial, max-q 28.35 kPa at 11.0 km, cheatCounter 0, no frame of 50 ms outside the
+  stops, the frame-interval line met in every phase, the GPU's p99 3.9 to 7.7 ms. SOFT REDS: the main thread's p99 in
+  five phases (prelaunch 9.5, ignition 13.3, vertical 17.3, pitch programme 11.7, M-1 separation 12.9 ms; class gpu,
+  other jobs beside it) - in every phase the top stage is `render` and its top feature the TERRAIN (3.2 to 7.2 ms);
+  the app's stages (views, hud) are in no phase's top three: the line the lead names as the sea's builder's; and
+  `STAGE_SEP_1+2s`, a stop past the part's end (the part stops at its milestone). THE ASCENT'S BEFORE | AFTER (left:
+  today's whole flight, pages of 32e4dea3, the same camera and HUD code as before dcf46772; right: the law):
+  out/screens/app-integration-1/b8-sheet/b8-before-after-ascent-01.png, LOOKED AT - ON THE PAD the whole stack and
+  its mount between the altitude plate and the speed bar (before: its nose under the plate, its foot under the speed
+  bar and the navball) and the radar 0.0 m (before 19.1 m); AT LIFT-OFF the flame, the trench and both jets above the
+  navball (before: no flame at all); AT MAX-Q the flame below the stack in the free area (before: a sliver beside the
+  navball) and no "Limited to" note; AT STAGE_SEP_1 both stages in frame. Next: the chain's chase-law arms (entry,
+  then descent), then the image gate.
+
 - 2026-12-15 16:56Z, BUILDER 8: THE DISK WAS FULL. At about 16:52Z C: had 203 MB free (1.9 TB, 100 %; the rule asks
   25 GB): the export of 5e23bcb4 for its unit check failed half-written ("No space left on device"); at 16:56Z 20 GB
   were free again (freed by someone else). Measured, junctions not followed: out/scratch/at-head holds 152 exports, 38
