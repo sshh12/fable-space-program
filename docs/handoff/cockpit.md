@@ -2,8 +2,10 @@
 
 ## ROUND STATE (round of 2026-12-15, after the mission critic's faults 1 and 6; the lead's list: item 1 the windows, item 2 the panel)
 
-- NOW (2026-12-15 17:26Z): ITEM 1's DIAGNOSIS IS FLOWN (run A, pages of c040b72d which hold C1; below). C1's unit
-  suite on its export: 29 files, 379 tests passed. C2 (this commit: the lamps dimmed to the white card with a floor,
+- NOW (2026-12-15 17:37Z): C2 COMMITTED (0ef42855); its unit suite on its export: 29 files, 379 tests passed. Run B
+  (every moment, the judge's sheet) and the image gate on its pages are queued in the GPU's line, in that order.
+- ITEM 1's DIAGNOSIS IS FLOWN (run A, pages of c040b72d which hold C1; below). C1's unit
+  suite on its export: 29 files, 379 tests passed. C2 (the lamps dimmed to the white card with a floor,
   the panes' coating 0.3, the panel hardware of 2(d), windows.spec's cockpit-25 figures): typecheck OK; the package's
   unit suite on the working tree before it 17 files, 208 passed (geometry and penetration with the new rows); its
   shaders loaded on the working tree before it (views.spec, HARNESS_SERVE=worktree). Running after it, in this
