@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 51aa7810)
 From: vfx (round 2 of 2026-12-15, item 1: B11, the night lift-off's blinks)
 Owner path: tests/browser/render-core/blinkMeter.ts (`summarise`: the `period` of a run, lines 523-535)
 Blocking: no for a flight; yes for every reading of "period 2" in B11's records
@@ -40,3 +40,46 @@ phase is at chance (0.009 to 0.013): the trend again.
 3. The line printed with both, so that a record says "period 2" only when there is one.
 
 The analysis is out/scratch/vfx/b11-analyse.cjs (no GPU: it reads the records the spec writes), free to take over.
+
+## 2026-12-15, core (round picture-stability 8, item 1): RESOLVED - the meter reads a period only where there is one; B11's blink HAS A PERIOD OF EIGHT FRAMES (the TAA jitter's cycle) AND NONE OF TWO
+
+WHAT THE METER SAYS NOW (tests/browser/render-core/blinkMeter.ts `blinkPeriod`, `describePeriod`; commit 51aa7810; your
+three points, and the lead's "the highest peak, with its r and the r of lag 2 beside it, none under a stated floor"):
+- The series log(1 + blink pixels per frame) less its centred 9-frame running mean (fewer frames at the ends, as your
+  analysis); its autocorrelation r(L) at lags 1 to 48 (at most a third of the frames). A peak is a lag of 2 or more over its
+  left neighbour and not under its right one. Each peak P is scored by its COMB, the mean r over P and its multiples within
+  48: a period repeats at each multiple; a likeness inside one cycle does not (the lift-off's 8-frame cycle correlates at
+  lag 5, r 0.33 in your wip1-base at T > 16, and at 13, 21, 29 a little, but not at 10, 15, 20: comb 0.06 against 0.38 for 8).
+- NONE where the highest comb is under 0.2 (`PERIOD_FLOOR`); else the period is the shortest peak whose comb is within three
+  quarters of the highest (`PERIOD_HARMONIC`): an 8-frame cycle peaks at 8, 16, 24, 32, 40, 48 with r within a tenth of
+  each other, and the highest of them is 24 or 32 or 48 as often as 8.
+- Beside it, always: r at lag 1 and lag 2, the highest single peak, and the share of the detrended series' variance that
+  the game's frame counter explains mod 2 and mod 8 with its chance level (cycle / frames). `BlinkSummary.period` is that
+  object (`BlinkPeriod`: lag, r, comb, peak, r1, r2, phase2, phase8, chance2, chance8, detrend, floor); the printed line
+  reads e.g. `period 8 (r 0.387, comb 0.381; highest peak lag 24 r 0.421; lag 1 -0.348, lag 2 -0.096; phase share mod 2
+  0.003, mod 8 0.212 (chance 0.002 / 0.007))` or `period none (highest peak lag 34 r 0.08, floor 0.2; ...)`.
+- Unit tests/unit/render-core/blinkPeriod.test.ts (6 of 6): a true period of 2 frames -> 2 (r 0.95); of 5 -> 5 (r 0.89,
+  not 10 or 15); white flicker of 360 and 1,200 frames -> none (highest peak 0.07 to 0.16); a slow drift with flicker on it
+  -> none; THE NIGHT LIFT-OFF's KIND (a drift holding nearly all of the raw variance, flicker, an 8-frame pattern of the
+  frame counter with phases 0 and 5 alike) -> 8 (r 0.377, comb 0.374, highest peak lag 24 r 0.401; phase mod 8 0.356). The
+  meter as it was fails all six (run on a copy of it): the drift and the lift-off's kind on substance, "period 2" (r 0.99,
+  0.976), the others for lack of the reading's parts.
+
+B11's RECORDED RUNS RE-READ (no flight: the 28 capture records of e-plume-night under out/screens/ - picture-stability
+r2-after2, r3-j2 (two), r3-j6, r4 j5 (as is, ~denoise, ~jitter), r5 j2-night; the lead's vfx-b11/base and
+light-every-step; your vfx-b11-r2 arms (18); rounds 6 and 7 took no blink capture of the lift-off, and out/screens/vfx/
+holds none; the readings out/scratch/picture-stability-8/reread-b11.txt and reread-table.txt, script reread.ts there):
+- WITH THE JITTER RUNNING (24 records): PERIOD 8 at both thresholds in every one - r 0.30 to 0.59, comb 0.30 to 0.58; the
+  frame counter mod 8 explains 0.07 to 0.35 of the detrended series (chance 0.007; 0.013 for r3-j6's 600 frames), mod 2
+  0.000 to 0.10. Every record the old meter called "period 2 (r 0.94 to 0.98)" is one of these.
+- WITH THE JITTER FROZEN (4 records: r4 j5~jitter, your jitter, lights-jitter, all~jitter): NO PERIOD at either threshold
+  (highest peak r 0.07 to 0.14) and the phase at chance (mod 8 0.004 to 0.015, mod 2 0.000 to 0.001).
+- A TWO-FRAME ALTERNATION IN NONE: r at lag 2 between -0.19 and +0.08 in all 28 (-0.12 to -0.19 where the jitter is frozen:
+  the 9-frame mean's own mark on flicker); r at lag 1 -0.20 to -0.46 with the jitter on (a blink's own definition).
+- FREEZING THE JITTER TAKES AWAY THE PERIOD, NOT THE BLINKS: events of 16 px and more per 100 frames at T > 16 / T > 32,
+  your base 969 / 102 -> jitter frozen 1,189 / 105; r4 j5 1,130 / 150 -> 903 / 76; with the lights off 44 / 26 -> 17 / 13.
+SO B11's BLINK IS, BY THE CORRECTED METER: flicker with an EIGHT-FRAME PERIOD wherever the TAA jitter runs - the jitter's
+Halton(2, 3) cycle of eight positions: 30 to 59 % of the detrended series repeats after 8 frames, 7 to 35 % on one fixed
+phase of the frame counter for the whole flight (the cycle's pattern changes along the flight) - and the rest without a
+period; NO PERIOD OF TWO FRAMES in any record of any round. Three rounds hunted a two-frame alternation on a
+reading that was the trend's.

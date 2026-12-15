@@ -2,7 +2,19 @@
 
 ## ROUND 8 (builder of round 8, 2026-12-15; the lead's list: item 1 request core-20 (the blink meter's period) and B11's records re-read, item 2 request core-21 (rule 10 inside a planet's shadow), item 3 request atmosphere-clouds-16 and core-19's second half (both sides, by the lead's leave), item 4 the night lift-off told (after vfx-17))
 
-STATE (the newest line is the truth): step 0 (13:50Z) - READ: the rules, round 7 whole, RENDER_API 8, 9 and 13, the
+STATE (the newest line is the truth): step 1 (13:58Z) - ITEM 1 DONE: REQUEST core-20 RESOLVED (51aa7810; its dated section
+written): THE BLINK METER's PERIOD IS A PERIOD (blinkMeter.ts `blinkPeriod`: the trend out by a centred 9-frame mean, the
+detrended autocorrelation at lags 1-48, each peak scored by its comb over its multiples, NONE under 0.2, the period the
+shortest peak within three quarters of the highest comb; r at lags 1 and 2, the highest peak and the frame counter's phase
+share mod 2 / mod 8 with chance beside it). Unit blinkPeriod.test.ts 6 of 6; the meter as it was fails all six (a copy run
+in out/scratch/picture-stability-8/old/). B11's 28 RECORDED RUNS RE-READ (no flight; out/scratch/picture-stability-8/
+reread-table.txt): WITH THE JITTER RUNNING (24) PERIOD 8 at both thresholds in every one (r 0.30-0.59; phase mod 8
+0.07-0.35, chance 0.007; mod 2 <= 0.10); WITH THE JITTER FROZEN (4) NONE (highest peak <= 0.14, phase at chance); A
+TWO-FRAME ALTERNATION IN NONE (lag 2 -0.19 to +0.08). Freezing the jitter takes the period away, not the blinks (vfx base
+969 / 102 events >= 16 px per 100 frames at T16 / T32, jitter frozen 1,189 / 105). B11's blink: flicker with an 8-frame
+period - the TAA jitter's cycle - and no period of 2. NOTHING QUEUED; the lead's lead-record-10b-1 holds the gpu slot
+(13:55Z). NEXT: item 2's code (the meter's unoccluded sun for rule 10) and its unit case.
+Step 0 (13:50Z) - READ: the rules, round 7 whole, RENDER_API 8, 9 and 13, the
 requests core-20, -21, -19 (with its dated sections), atmosphere-clouds-16, STATUS 1-14. NOTHING OF MINE IS QUEUED OR
 UNCOMMITTED. THE LEAD RE-RECORDS THE GATE ON 354ae770's PAGES (the manifest's last commit is still 58524713 at 13:50Z): no
 compare of mine before a later commit of the lead's. FOUND IN READING, item 2's cause: the renderer gives the meter
