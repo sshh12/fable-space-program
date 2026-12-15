@@ -2,10 +2,9 @@
 
 ## STATE OF THE ROUND (2026-12-15; read first, the first lines are always true)
 
-- NOW (06:12Z): ITEM 1 BUILT AND COMMITTED (80b6ac9f), its proof QUEUED since 06:03Z behind two gpu-quiet jobs of
-  other lanes: job r1-after (class gpu) `node tools/dev/heavy.mjs --class=gpu -- bash out/scratch/vfx/r1.sh 80b6ac9f
-  after`, log out/scratch/vfx/logs/r1-after.log; then r1-before (`... r1.sh 80b6ac9f before d4bb304c`: pages of
-  80b6ac9f with src/render/vfx as in d4bb304c). ITEM 2 WRITTEN, NOT COMMITTED (src/render/vfx/sprayLight.ts new;
+- NOW (06:45Z): ITEM 1 DONE AND FLOWN (below). ITEM 2: job c-wip1 (class gpu) flying the crown's sunset arm on a WIP
+  commit object 7d13990b (HEAD a69e28cd + my uncommitted item-2 files), log out/scratch/vfx/logs/c-wip1.log. ITEM 2
+  WRITTEN, NOT COMMITTED (src/render/vfx/sprayLight.ts new;
   splash.ts, particles.ts, common.ts, feature.ts, data.ts, index.ts; plumes.json; tests/browser/vfx/crown.spec.ts):
   its shaders are flown first on a commit object of my own on no branch (out/scratch/vfx/wip.sh: HEAD with my files,
   through an index of its own - the shared index untouched) so that no shader that does not compile reaches the shared
@@ -19,6 +18,30 @@
   since the cut (instant = `SimSnapshot.ut` less the stated `shutdownAge` where the cut is first seen; never less than
   the simulation's count; kept on rails too). Unit tests 7 (159 with the package's). Proof spec
   tests/browser/vfx/rails.spec.ts.
+  PROOF FLOWN (class gpu; r1-after = pages of 80b6ac9f, r1-before = the same pages with src/render/vfx as in
+  d4bb304c; logs out/scratch/vfx/logs/r1-after.log, r1-before.log): the fleet-pads rails flight (integration lab, real
+  session, qa-trans-earth; Lyra-A 10 s, cut, rails at once; the RCS's level at the grant 0.055, frozen for the whole
+  run): BEFORE `plume instances 1 [rcs:plume.rcs:0.055]` at 0 s, 5 s, 60 s, 1 h, 1 d on rails (the spec red there, as
+  it must be); AFTER `plume instances 0 []` at all five, the vessel 'rails', the session still stating 0.055 (held
+  back: `railsHeld 1`) - green. Off rails unchanged: x1 at the cut 5 instances before and after (the engine's
+  residual and 4 thrusters at 0.145-0.166), 5 s later 0 (the island had put the coasting craft on rails at x1).
+  THE PAIR a day on rails, with | without the effects (after): out/screens/vfx/rails/after/pair-rails-1d.png and
+  sheet-rails-1d-before-after-novfx.png (BEFORE with | AFTER with | AFTER without). I LOOKED: before, the lit puff at
+  the top rim of the stage; after, none - the stage as without the effects. 10,035 px differ over 8 levels in the
+  stage's box (largest 166): pair-rails-1d-diff.png shows them ALL ON EDGES (the self-shadow's striped terminator, the
+  rims, the Earth's limb) - two page loads whose rails grants came at a slightly different attitude, and the soft
+  shadow's noise; nothing where the plume was.
+  THE MISSION'S MOMENT - NOT THE MISSION's OWN FLIGHT (it reaches the Moon's sphere exit after 38 min of a browser
+  mission, over a job of the gate): the game's own page (`/?scenario=qa-trans-earth`, the same ascent stage and
+  capsule coasting home, chase view in its default framing, HUD), the same burn, cut and rails at once (RCS 0.054 /
+  0.055 frozen), pictured at 3 s and a day on rails: out/screens/vfx/rails/sheet-moment-before-after.png and
+  sheet-moment-crop.png (before | after). I LOOKED: before, a small lit puff at the stage's upper rim and, at 3 s, an
+  orange strip of its light on the hull's left side (the frame's lights 12 / 11); after, neither (10 lights). THE
+  CENTRED WHITE DISC OF 12-moon-soi-exit IS NOT REPRODUCED - NOT IN THE BEFORE ARM EITHER, in the app's oblique view
+  nor in the lab's near end-on view from behind the nozzle. And by the code the request's reading cannot hold: the
+  effects draw every RCS thruster as a cluster of its own at its own port (clusters.ts; n = 1, no merged jet), never a
+  merged jet over the engine. So by the lead's point 5 THE DISC GOES BACK TO THE FLEET-PADS LANE with these pictures;
+  what this item removed is the lit dome at the rim and the light it threw on the hull.
   ONE CLOCK, TWO COPIES - TO THE LEAD: the vehicle package's nozzle heat (src/render/vehicle/vesselFeature.ts) takes
   its time as `snapshot.ut - lastUt` each frame and cools the wall from the frame its `firing` (thrust > 0 or
   throttleActual > 0.02) reads false; it keeps no "seconds since the cut" of its own. The effects keep the cut's
@@ -51,7 +74,9 @@
   `nz.misc.x` (a nozzle's own flag, swapping noise channels per nozzle); the work staggered on the frames in which the
   clock advanced is particles.ts 311 (one sun-shadow tap a particle every fourth step, smoothed) and whatever else reads
   `vfx.misc.x`: to be traced, then measured with the core's spec (stagger off), cured, measured again as a pair.
-- PICTURES FOR THE LEAD: none yet.
+- PICTURES FOR THE LEAD: item 1 - out/screens/vfx/rails/sheet-rails-1d-before-after-novfx.png (the pair with |
+  without a day on rails, and before), after/pair-rails-1d.png, after/pair-rails-1d-diff.png;
+  sheet-moment-before-after.png and sheet-moment-crop.png (the game's page, before | after). Item 2: not yet.
 
 Visual effects as one `RenderFeature`: engine plumes (ray-marched analytic jets with shock cells), exhaust
 trails and contrails, launch-pad smoke and steam (advected grid), GPU particles (dust, ice, gas, sparks,
