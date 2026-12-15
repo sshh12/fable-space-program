@@ -2,7 +2,27 @@
 
 ## ROUND 6 (builder of round 6, 2026-12-15; the lead's list: the curve's second form for the lead's eyes, the giants' requests core-17, -15, -19, -18, a sheet of the night launch at three exposures, RENDER_API 13's list of the meter's rules)
 
-STATE (the newest line is the truth): step 7 (11:53Z) - THE COUNT AND CORE-15's PROOF (j5a 11:25-11:33Z, j5b 11:40-
+STATE (the newest line is the truth): step 8 (12:08Z) - ITEM 3 FLOWN (j3, class gpu, 12:05-12:07Z, 1 passed; log
+logs/j3-night.log). NOTHING OF MINE IS QUEUED OR UNCOMMITTED. THE SHEET FOR THE LEAD'S DECISION:
+out/screens/picture-stability-6/j3-night/sheet-night-stops.png (rows 2.8 km and 10 km from the pad, fov 16; columns the
+meter's EV | two stops more open | four; the night lift-off held 5 s after the ignition, look 4, frame-exact) and
+crop-2.8km.png, crop-10km.png (full size round the pad); the single frames c6-night-<cam>-<as-is|plus2|plus4>.png.
+2.8 km: EV 15.356 / 13.356 / 11.356, mean luma 0.6 / 1.1 / 1.6, no white pixel. AS IS black but for the flame, the
+steam's warm glow and the towers' outlines; +2 the stack (its orange stage), the red-white towers, the cable and the
+water tower read in the flame's light, the steam with its billows; +4 the steam's core near white, its structure lost
+there, the stack and towers well lit, the ground still dark. 10 km: EV 15.026 / 13.026 / 11.026, mean luma 0.2 / 0.2 /
+0.4 (the lit pad a small patch). COULD A PLUME TELL THE METER ITS REGION AS THE SHEATH DOES? Yes, and it is not the
+core's work: in src/render/vfx/feature.ts the plume's hint (the flame's ellipse) would gain `region` from the flame's
+box (its 8 corners: the nozzles' origin, the axis, the length and radius the hint already computes) through
+`boxRegion` (vfx/volumes.ts, as plasma.ts does) - about ten lines, the effects' (their builder has ended; smoke.ts lies
+uncommitted). The core needs nothing: the drawn histogram (exposureMeter.ts) and rule 7's aim by night exist and act on
+the largest told region - so the steam's hint (smoke.ts, the larger) would have to tell its region too, or the
+flame's be the larger. Then by night the aim would hold the drawn flame's 98th percentile at 4 pre-exposed (246 of
+255), by the drawn share's weight (0.05 to 1 % of the frame); how far that opens this view is not measured. THE
+PLUME'S NIGHT GROUND PAIR, looks 3 | 4 | 8 | 9 (lost in j4, flown here a few seconds later in the flight):
+j3-night/quad-c6-plume-night-ground-quarter.png and the singles c6-plume-night-ground-look<l>-aim.png; EV 15.401 /
+15.406 / 15.379 / 15.379; white pixels 101 / 0 / 6 / 6; the four nearly alike at this size.
+Step 7 (11:53Z) - THE COUNT AND CORE-15's PROOF (j5a 11:25-11:33Z, j5b 11:40-
 11:50Z, class gpu-shared, compare only, nothing recorded; pages of 16b93d18 and 62a65150, both holding every code commit of mine:
 logs/j5a-curve.log, j5b-curve.log; per checkpoint out/screens/picture-stability-6/curve/<name>.json and -look4/-look8.png):
 - THE CURVE ALONE (look 8 against look 4, one load): 30 OF 33 CHECKPOINTS WOULD MOVE; unmoved translunar-moon,
