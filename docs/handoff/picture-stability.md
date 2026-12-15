@@ -2,7 +2,31 @@
 
 ## ROUND 5 (builder of round 5, 2026-12-15; the lead's list: the cabin by day, the aim by night on, the readback's cadence, the sunset splashdown)
 
-STATE (the newest line is the truth): step 2 (06:47Z) - THE UNIT SUITE ON 9947b3c1's EXPORT: 30 FILES, 311 OF 311
+STATE (the newest line is the truth): step 3 (07:22Z) - ITEM 1 FLOWN (j1, class gpu, 07:10-07:21Z, 5 passed; pages of
+414353e7, which hold 1dbd9e34 and 9947b3c1; log out/scratch/picture-stability-5/logs/j1-cabin.log). (a) THE THREE CABIN
+CHECKPOINTS, rule 9 off | on on one load (out/screens/picture-stability-5/cabin/: sheet-<name>.png full size before |
+after, crop-<name>-<box>.png at 2-3x, <name>-meter-*.json with the pre-exposed luminance by box): sweep-cockpit-leo EV
+3.9178 -> 4.3937 (the replay said 4.3945), the rule's own change 921,408 px up to 90 levels; frame mean luma 126.6 ->
+110.7; the sunlit upper wall right mean luma 229 -> 216 (p90 240 -> 237), left 219 -> 204 (p90 236 -> 230), the console
+face in shade 0.19 -> 0.14 pre-exposed; the ADI mean luma 163 -> 153 - ITS PIXELS STILL 52 % OVER THE KNEE (pre-exposed
+p50 1.10, p90 2.98, p99 4.69): THE DISPLAYS STILL STAND OVER THE KNEE WITH THE CABIN'S EXPOSURE RIGHT -> request
+docs/requests/cockpit-25.md written (the rule, the crops, the levels). sweep-app-cockpit and lunar-surface-cockpit: EV
+5.5291 and 9.2069 both arms, 0 px changed (the lunar ground in the window at p50 0.79 pre-exposed both arms). (b)
+k5-cabin-sunrise (qa-leo, the seat's view at x1, the sun -0.65 -> +1.0 deg over the limb, 1,487 frames, 24.8 s; the
+meter's input every frame; out/scratch/picture-stability-5/sunriseSeries.ts): in the shadow EV 2.96 (the night key; the
+cabin's tenth 0.31); as the disc clears the limb (t 10 s) the night key lets go and the camera OPENS to 2.10 in a
+second (-0.80 EV; luma 69 -> 95), then the sun's light comes in (13 -> 42,830 lux at the camera) and from t 11.1 s
+RULE 9 HOLDS THE TENTH AT 0.600 while the EV rises smoothly 2.10 -> 3.78 over 14 s; without rule 9 (the replay) it
+would rise only to 2.94 and the tenth go over the line. THE LARGEST ONE-SECOND CHANGE +0.21 / -0.80 EV (rule 9 off:
++0.16 / -0.80), against round 3's line of 2.68 EV in a second: met; mean luma 69 -> 103, no frame over 180; blinks of
+16 px+ 19.4 a 100 frames, the largest 53 px. Pictures: j1-cabin/k5-cabin-sunrise-ev.png (EV white, target orange),
+-top1..3-*-full.png (the cabin lit by the sunrise, 0.9 deg over the limb). (c) k-cabin-fairing (lunar-direct at x1,
+1,500 frames through the jettison): NO FRAME OVER MEAN LUMA 180 (the largest 150.1; round 4: 179.0), the largest 1-s
+change +1.86 / -0.83 EV (round 4: +2.28): round 4's item 2 proof holds. FOUND: rule 9 acts in the cabin lit by its
+floods too - under the fairing (12 s after the first staging) it stops down 0.71 EV (3.56 -> 4.27; the tenth 0.98 ->
+0.60), after the jettison 0.40 EV (4.79 -> 5.19); the cabin reads well lit there (j1-cabin/k-cabin-under-fairing-as-is.png).
+NEXT: j2 queued (gpu, 07:22Z).
+Step 2 (06:47Z) - THE UNIT SUITE ON 9947b3c1's EXPORT: 30 FILES, 311 OF 311
 (log out/scratch/picture-stability-5/logs/unit-9947b3c1.log; class cpu). The base: e19f04d5's export 29 files, 306 of
 306 (unit-e19f04d5.log) - the 399 of round 4's last count was before e19f04d5 took looks 5 and 6 out with their tests;
 mine add exposureCabinTenth.test.ts (5). j1 QUEUED (gpu, 06:47Z; log out/scratch/picture-stability-5/logs/j1-cabin.log).
