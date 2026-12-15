@@ -394,6 +394,14 @@ export interface IslandRec {
    */
   clearing: Map<string, { a: string; b: string; later: string; laterByCommit: string; tied?: boolean; sinceTick: number; /** The tick of a timeout at which the pair was left standing (no clean place, its pilot flying): judged again `clearingTimeout` after it. */ retryTick?: number }>;
   dissolved: boolean;
+  /**
+   * THE `rate` INPUTS THE PLANNER QUEUED IN THIS ISLAND (request universe-directory-49 B; universe F23): each tick ahead at
+   * which its queue holds one, with the rate its queue will leave the island at there (the last such input given) - a
+   * pending change's, or one restating what a later plan's schedule has at a withdrawn change's tick. Every plan of the
+   * island's clock restates the schedule it makes at each of them still ahead where it differs (`clockPlan.planClock`).
+   * Absent when there is none. Written with the record.
+   */
+  rateAt?: [tick: number, rate: number][];
   /** Calls refused for an old epoch that are in the journal already, as `<epoch>:<call>` (`islands.refusedCall`). Written with the record. */
   refused?: Set<string>;
   /** The tick and the up-time of the island's last report (what it has looked at; U5 tells an appearance from an approach by it). */

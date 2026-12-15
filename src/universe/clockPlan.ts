@@ -622,16 +622,55 @@ export function planClock(u: UniverseCore, clock: ClockRec, atTick?: number, lea
   }
   clock.untilWhy = stop.why;
   const pending = clock.pending;
+  // (A DECISION WITH A LEAD CHANGES NOTHING WHERE IT IS DECIDED - its islands run at the rate in force already - so it gives
+  // them no input there, and a plan that keeps the pending change does not give its input a second time: each would be one
+  // more landing off the grid of the canonical cut, a journal row and a carried input for nothing (universe F23: with the
+  // directory shared, canonical-cut.test.ts's 'RATE 1,000, THEN 50' landed twice off the grid for one change, its log
+  // naming the decision's tick as well as the change's). Switch `rate.leadQuiet`.)
+  const quiet = leads && !ruleOff('rate.leadQuiet');
+  /** The rate the schedule this plan made has at `tick`, at or after the plan's: the pending change's from its tick, else the rate it runs at. */
+  const rateThere = (tick: number): number => (pending !== undefined && pending.tick <= tick ? pending.rate : runs);
   for (const island of [...u.islands.values()].sort(byId)) {
     if (island.clockId !== clock.id) continue;
     const from = Math.max(island.tick, now);
-    islandInput(u, island, { ...stamp(island, from), kind: 'rate', rate: runs });
-    // A CHANGE THAT WAS PENDING AND IS NOT ANY MORE (a second decision replaced it, or the clock changes at once): ITS
-    // QUEUED INPUT IS SUPERSEDED, NOT REMOVED - an input of its stamp restating the rate the schedule has there, which
-    // the island applies after it (one account, the later sequence: the island's canonical order). An island has no
-    // input that takes a queued one back, and a replica holds the first already.
+    if (!quiet) islandInput(u, island, { ...stamp(island, from), kind: 'rate', rate: runs });
+    if (!ruleOff('rate.withdrawn')) {
+      // EVERY `rate` INPUT THE PLANNER QUEUED IN THE ISLAND THAT IS STILL AHEAD IS MADE TO STATE THIS PLAN's SCHEDULE THERE
+      // (`IslandRec.rateAt`; universe F23): a withdrawn change's input is superseded by one of its stamp restating the rate
+      // the new schedule has there (see below) - and AGAIN BY EVERY LATER PLAN that changes that rate before the stamp
+      // comes, or the restatement of an earlier plan would act at the stamp against the schedule in force (F23's case: 4x
+      // pending, her island falls behind - U18 plans at once and the 4x is superseded at its stamp by the dilated pace;
+      // her island holds its clock again - planned at once at 4x - and at the stamp the dilated pace was set again, an
+      // island at 0.625 on a clock at 4). The same when an island comes onto another clock (U18's own clock, `reclockIsland`)
+      // with inputs its old clock's plans queued. A plan that keeps the pending change gives its input no second time.
+      const kept = (island.rateAt ?? []).filter(([t]) => t > from);
+      for (const entry of kept) {
+        const want = rateThere(entry[0]);
+        if (entry[1] === want) continue;
+        islandInput(u, island, { ...stamp(island, entry[0]), kind: 'rate', rate: want });
+        entry[1] = want;
+      }
+      if (pending !== undefined && pending.tick > from && !kept.some(([t]) => t === pending.tick)) {
+        islandInput(u, island, { ...stamp(island, pending.tick), kind: 'rate', rate: pending.rate });
+        kept.push([pending.tick, pending.rate]);
+      }
+      island.rateAt = kept.length > 0 ? kept.sort((a, b) => a[0] - b[0]) : undefined;
+      continue;
+    }
+    // A CHANGE THAT WAS PENDING AND IS NOT ANY MORE IS WITHDRAWN, AND ITS QUEUED INPUT DOES NOT ACT AT ITS STAMP: whether a
+    // second decision with a lead replaced it or a decision that takes effect at once came before it (the clock's word then
+    // says no pending change and the new rate from now: `reanchor` dropped it), the input is SUPERSEDED, NOT REMOVED - an
+    // input of its stamp restating THE RATE THE NEW SCHEDULE HAS THERE (`runs`: the rate in force when the new decision has
+    // a lead of its own, its own rate when it takes effect at once), which the island applies after it (one account, the
+    // later sequence: the island's canonical order), so the island stands at that rate through the stamp. An island has no
+    // input that takes a queued one back, and a replica holds the first already. ABOVE THE PHYSICS WARP no island of the
+    // clock is stepped and none is superseded: `cruise` above has handed the clock's attended vessels to the directory at
+    // the decision's tick and dissolved every island they leave empty, so the queued input is gone with its island and
+    // nothing acts at its stamp; back at or below the physics warp an island is opened at the rate in force, its queue
+    // empty. (An island of the clock that holds a vessel nobody attends stays, runs on rails at the clock's rate, and is
+    // superseded as above - the rate the schedule has at the stamp is the rate decided.)
     if (was !== undefined && was !== pending && was.tick > from) islandInput(u, island, { ...stamp(island, was.tick), kind: 'rate', rate: runs });
-    if (pending !== undefined) islandInput(u, island, { ...stamp(island, pending.tick), kind: 'rate', rate: pending.rate });
+    if (pending !== undefined && (pending !== was || !quiet)) islandInput(u, island, { ...stamp(island, pending.tick), kind: 'rate', rate: pending.rate });
   }
   touchClock(u, clock);
   if (rate > t.physicsWarpMax) repaceFrom(u, clock);

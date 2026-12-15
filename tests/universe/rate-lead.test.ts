@@ -18,11 +18,17 @@
  *   a second decision        3x asked, then 1x before the 3x takes effect: the 3x is REPLACED, and its queued input is
  *                            SUPERSEDED by one of its stamp restating 2x - the island stays at 2 through that tick; the
  *                            1x takes effect at its own decision + lead
+ *   withdrawn at once        (F23; the lead's law of 2026-12-15: A DECISION THAT TAKES EFFECT AT ONCE WHILE ANOTHER IS
+ *                            PENDING WITHDRAWS THE PENDING ONE) 4x pending, then her flying island falls behind (U18's own
+ *                            pace, at once): the word says no pending change and the dilated rate from now; the 4x input
+ *                            is superseded at its stamp by one restating the new schedule's rate there, and the island
+ *                            never runs at 4; ABOVE THE PHYSICS WARP: 4x pending, then 10x at once - her island is
+ *                            dissolved at the decision with the queued input in it; back at 2x a new island, nothing queued
  *   no lead                  the same request on a directory and host that are not shared (a `LocalSession`'s shape):
  *                            nothing pending, the rate in force where it is decided (today's schedule to the bit)
  * Her replica is the island's replicated hash at every pass end throughout.
  */
-import { describe, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { WARP_LEVELS } from '@/core/contracts/defs';
 import { clockTickAt, clockUpMsAt } from '@/core/contracts/universe';
 import type { IslandInput } from '@/sim/island';
@@ -31,7 +37,7 @@ import { clockMessageOf } from '@/universe/messages';
 import { FERRY, hostRig, type HostRig } from './hostRig';
 import { rule } from './mutation';
 import { messagesOver } from './portRig';
-import { Replica } from './replica';
+import { Replica, wireExact } from './replica';
 
 const PASS_MS = 1000 / 30;
 
@@ -40,7 +46,8 @@ interface Scene {
   ann: Replica;
   /** The rate inputs carried to Ann's session so far: their stamp, their route and their rate. */
   rates: { tick: number; ahead: number; rate: number }[];
-  pass(): Promise<void>;
+  /** A pass of a control tick of up-time (`workPerTick`: the caller's allowance of the pass, `RunOptions`), then Ann's take; her replica is the island at its end. */
+  pass(workPerTick?: number): Promise<void>;
   islandRate(): number;
   islandTick(): number;
 }
@@ -75,9 +82,9 @@ async function scene(shared: boolean): Promise<Scene> {
     rg,
     ann,
     rates,
-    pass: async () => {
+    pass: async (workPerTick?: number) => {
       rg.time.advance(slice++ % 3 === 2 ? 34 : 33);
-      await rg.host.runAwaited({ upMs: rg.time.upMs() });
+      await rg.host.runAwaited({ upMs: rg.time.upMs() }, workPerTick !== undefined ? { workPerTick } : undefined);
       take();
       expect(ann.island!.tick, 'Ann\'s replica stands where the island does').toBe(h().island.tick);
       expect(ann.island!.replicatedHash(), `Ann's replica at ${h().island.tick}`).toBe(h().island.replicatedHash());
@@ -152,6 +159,84 @@ describe('the rate change\'s lead on a shared universe (request universe-directo
     expect(s.islandRate()).toBe(1);
     expect(clockOf(rg).rate).toBe(1);
     expect(clockOf(rg).pending ?? null).toBeNull();
+    rg.host.dispose();
+  }, 120_000);
+
+  rule('rate.withdrawn', 'A DECISION THAT TAKES EFFECT AT ONCE WHILE ANOTHER IS PENDING WITHDRAWS IT (U18\'s own pace): the word says no pending change and the new rate from now; the queued input of the withdrawn change is superseded at its stamp by one restating the rate the new schedule has there - again by every later plan before the stamp - and the island\'s rate is its clock\'s at every pass end, the withdrawn stamp passed; Ann\'s replica the island at every pass end', async () => {
+    const s = await scene(true);
+    const { rg } = s;
+    // SHE FLIES (her island steps at every tick, so a pass that gives it less work than its steps leaves it behind).
+    s.ann.press({ kind: 'controls', vesselId: 'alpha', controls: wireExact({ throttle: 0.2 }), sasHold: null });
+    await s.pass();
+    ask(rg, 4);
+    const p = clockOf(rg).pending!;
+    expect(p.rate).toBe(4);
+    await s.pass();
+    expect(s.rates.filter((r) => r.tick === p.tick).map((r) => r.rate), 'the change\'s input carried, queued').toEqual([4]);
+    // HER ISLAND FALLS BEHIND BEFORE THE CHANGE (passes that give it 8 units a tick: her ferry's step weighs more than that at
+    // 2x): U18 plans her clock at once at the pace her island holds (behind.ts, `lead` false).
+    await s.pass(8);
+    const c = clockOf(rg);
+    expect(c.behind, 'her clock is behind').toBe(true);
+    expect([c.pending ?? null, clockMessageOf(rg.u, 'ann', 'own')!.clock.pending], 'the word: no pending change').toEqual([null, null]);
+    expect(c.rate, 'the new rate from now: the pace her island holds').toBeLessThan(1);
+    // THE WITHDRAWN CHANGE's INPUT SUPERSEDED AT ITS STAMP, carried after it: the last of that stamp restates the new schedule's rate there.
+    const atStamp = s.rates.filter((r) => r.tick === p.tick).map((r) => r.rate);
+    expect(atStamp[0], 'the withdrawn change\'s own input').toBe(4);
+    expect(atStamp.length, `the inputs stamped at the withdrawn change's tick (${atStamp.join(', ')})`).toBeGreaterThan(1);
+    expect(atStamp.at(-1), 'the last: the rate the new schedule has there').toBeLessThan(1);
+    // ... AND AT EVERY PASS END UNTIL THE STAMP IS PASSED THE ISLAND RUNS AT ITS CLOCK's RATE: kept on the work it is given, it
+    // falls behind and holds its clock again pass after pass (U18 planning at once each time: the dilated pace, the 4x she
+    // asked), and each of those plans restates the stamp - the restatement of an earlier one never acts against the clock.
+    // (THE STEP THAT LEAVES THE STAMP, inside its pass - plans are made between passes, so the clock's rate is the pass's: the
+    // island's rate there is what its queue left it at, the withdrawn input and every restatement of it applied.)
+    let crossed: { island: number; clock: number } | null = null;
+    rg.host.taps.push({
+      advanced: (id) => {
+        const h = rg.host.islandOfMember('alpha');
+        if (crossed !== null || !h || id !== h.id || h.island.tick <= p.tick) return;
+        crossed = { island: h.island.rate, clock: clockOf(rg).rate };
+      },
+    });
+    let passed = false;
+    for (let k = 0; k < 120 && !passed; k++) {
+      await s.pass(8);
+      expect(s.islandRate(), `at ${s.islandTick()}: the island's rate, its clock's`).toBe(clockOf(rg).rate);
+      passed = s.islandTick() > p.tick;
+    }
+    expect(passed, 'her island passed the withdrawn change\'s tick').toBe(true);
+    const at = crossed as { island: number; clock: number } | null;
+    expect(at, 'the step that left the stamp').not.toBeNull();
+    expect(at!.island, `past the withdrawn change's tick: the island at its clock's rate (${at!.clock})`).toBe(at!.clock);
+    rg.host.dispose();
+  }, 120_000);
+
+  it('ABOVE THE PHYSICS WARP NO ISLAND IS STEPPED: a change to 10x decided at once while 4x is pending withdraws it - the word says no pending change and 10x from now, her island is dissolved at the decision with the queued input in it, and back at 2x her island is opened at the rate in force with nothing queued; her replica the island at every pass end', async () => {
+    const s = await scene(true);
+    const { rg } = s;
+    ask(rg, 4);
+    expect(clockOf(rg).pending?.rate).toBe(4);
+    await s.pass();
+    const before = rg.host.islandOfMember('alpha')!.id;
+    ask(rg, 10);
+    const c = clockOf(rg);
+    expect([c.rate, c.pending ?? null, clockMessageOf(rg.u, 'ann', 'own')!.clock.pending], 'the word: 10x from now, nothing pending').toEqual([10, null, null]);
+    expect(rg.host.islandOfMember('alpha') ?? null, 'her vessel is the directory\'s: no island holds it').toBeNull();
+    expect([...rg.u.islands.values()].filter((i) => i.clockId === c.id), 'no island on her clock').toEqual([]);
+    expect(rg.host.islands.has(before), 'her island, with the queued input, is gone').toBe(false);
+    for (let k = 0; k < 6; k++) {
+      rg.time.advance(33);
+      await rg.host.runAwaited({ upMs: rg.time.upMs() });
+      s.ann.sync('none');
+    }
+    ask(rg, 2);
+    const back = clockOf(rg);
+    expect([back.rate, back.pending ?? null], 'back under the physics warp: at once, nothing pending').toEqual([2, null]);
+    expect(s.islandRate(), 'her new island at the rate in force').toBe(2);
+    for (let k = 0; k < 30; k++) {
+      await s.pass();
+      expect(s.islandRate()).toBe(2);
+    }
     rg.host.dispose();
   }, 120_000);
 

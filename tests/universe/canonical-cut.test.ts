@@ -16,7 +16,10 @@
  *              begins a pass at
  *   RATE 1,000 a shared clock of the two (Ann forks, Bob links, follows and jumps onto it; Ann asks 1,000, the rules'
  *              physics warp raised to 1,000 so that an island runs there), 40,000 km up; Ann asks 50 at a tick every
- *              pass length begins a pass at (A RATE CHANGE MID-FLIGHT: the grid's stride goes from 4,000 to 200)
+ *              pass length begins a pass at (A RATE CHANGE MID-FLIGHT: the grid's stride goes from 4,000 to 200). THE
+ *              DIRECTORY IS A SHARED UNIVERSE's as the hosts are (the rig's default, F23): each change is pending a lead
+ *              (`time.rateChangeLead`, request -49 B), its `rate` input queued and carried - a pass of 37 strides passes
+ *              its tick - and it is ONE landing the log names off the grid, at the change (switch `rate.leadQuiet`)
  *
  *   one island   at every pass length the island stands at every tick of its grid, and is one replicated hash at each
  *                across the lengths
@@ -207,7 +210,7 @@ describe('a shared host lands its islands on the canonical cut (request universe
     oneIsland(flights, lengths, 'rate 1');
   }, 600_000);
 
-  it('RATE 1,000, THEN 50 (a rate change mid-flight): the same, on the grid of the rate in force (strides of 4,000 ticks, then 200)', async () => {
+  rule('rate.leadQuiet', 'RATE 1,000, THEN 50 (a rate change mid-flight; the directory shared, the change pending a lead after it is decided): the same, on the grid of the rate in force (strides of 4,000 ticks, then 200), the change ONE landing its log names off the grid', async () => {
     const lengths = [1, 5, 37];
     const flights: Flight[] = [];
     for (const n of lengths) flights.push(await flight(n, { rate: 1000 }));

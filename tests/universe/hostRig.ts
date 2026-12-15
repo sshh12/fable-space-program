@@ -87,13 +87,17 @@ export interface HostRig extends Rig {
 
 export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, asked: Partial<Omit<HostOptions, 'universe'>> & { port?: PortKind; sharedDirectory?: boolean } = {}, given: { defs: DefLibrary; system: BodySystem; epochTick: number } | null = null): Promise<HostRig> {
   // (How the host reaches its directory, ./portRig.ts: the `Universe` itself unless the option or `HOST_RIG_PORT` says otherwise.)
-  const { port = portKind(), sharedDirectory = false, ...options } = asked;
+  const { port = portKind(), sharedDirectory: askedDirectory, ...options } = asked;
   // (`HOST_RIG_SHARED=1`: every host of the rig is a host of a shared universe, as the server's are - the rules' work
   // bound and THE CANONICAL CUT - unless the case states `shared` itself: the suites and the fuzz lanes flown so.)
   if (options.shared === undefined && process.env.HOST_RIG_SHARED === '1') options.shared = true;
   // (`sharedDirectory`: the directory is a shared universe's, `UniverseDeps.shared` - the rate change's lead, request
-  // universe-directory-49 B. A case's own word: NOT implied by shared hosts while the lead is off on the server - F22 found a
-  // replica that is not its island in canonical-cut.test.ts's rate-1,000 flight with it on, untraced.)
+  // universe-directory-49 B. BY DEFAULT WHERE THE RIG'S HOSTS ARE SHARED (F23), as the server's directory and hosts are one
+  // shared universe; a case may still state it. F22 held it off after canonical-cut.test.ts's 'RATE 1,000, THEN 50' found
+  // Bob's replica not the island with it on: traced by F23 to ./replica.ts, which placed a carried queued input by the
+  // server's tick at the take rather than by its route - the lead's input, queued 0.4 s ahead, was missing from the
+  // replica's queue at every landing a long pass made before its tick.)
+  const sharedDirectory = askedDirectory ?? options.shared === true;
   const base = await rig(rules, undefined, new MemoryStorage(Infinity, null, true), given, sharedDirectory);
   const epochTick = given ? given.epochTick : EPOCH;
   const terrainOf = (): TerrainProvider => options.terrain ?? flatTerrain(base.defs);

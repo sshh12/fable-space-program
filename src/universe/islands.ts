@@ -127,7 +127,10 @@ export function openIsland(u: UniverseCore, clock: ClockRec, vesselIds: string[]
   // AN ISLAND OPENED WHILE A CHANGE OF ITS CLOCK's RATE IS PENDING (request universe-directory-49 B): it is made at the rate
   // in force and is given the change's `rate` input at its tick, as every island of the clock was when it was decided.
   const pending = clock.pending;
-  if (pending !== undefined && pending.tick > tick) islandInput(u, island, { ...stamp(island, pending.tick), kind: 'rate', rate: pending.rate });
+  if (pending !== undefined && pending.tick > tick) {
+    islandInput(u, island, { ...stamp(island, pending.tick), kind: 'rate', rate: pending.rate });
+    island.rateAt = [[pending.tick, pending.rate]];
+  }
   return island;
 }
 

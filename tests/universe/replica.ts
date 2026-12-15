@@ -57,10 +57,8 @@ export class Replica {
   /** Carried island inputs received (protocol 10's `input` operation), and those applied, in the order applied. */
   inputs = 0;
   readonly inputsApplied: IslandInput[] = [];
-  /** Carried inputs stamped ahead of the server's tick when they arrived, given to the replica's island's queue then. */
+  /** Carried inputs the server's island queued (`ahead` > 0) given to this island's queue on receipt (it stood where the server's stood when it queued them, or past it). */
   queuedOnReceipt = 0;
-  /** The server's tick at the last take (what the frames of the pass state). */
-  private serverTick: number | null = null;
   /** Messages received, and the bytes of their records, by type; control frames (a delta `take` handed out) apart from the gateway's own deltas. */
   kinds = new Map<string, number>();
   bytes = new Map<string, number>();
@@ -78,6 +76,8 @@ export class Replica {
   private readonly sent = new Map<number, { input: SeatInput; stampTick: number }>();
   private due: { tick: number; seq: number; input: SeatInput }[] = [];
   private ops: IslandOpMessage[] = [];
+  /** Carried inputs the server's island QUEUED (`ahead` > 0), held until this island stands where that one stood when it queued them (`receive`). */
+  private queueAt: { at: number; seq: number; input: IslandInput }[] = [];
   /**
    * THE SERVER'S STEP SCHEDULE (protocol 9, `stepped` records; src/sim/island/schedule.ts): the runs not yet passed,
    * and whether the stream has carried any since the island was entered (a stream that carries none, `stream.stepped`
@@ -159,8 +159,6 @@ export class Replica {
    */
   sync(frames: 'none' | 'keys' | 'keysAndDeltas' = 'keys'): ServerMessage[] {
     const batch = overTheWire(this.feed.take(this.accountId, this.key ? { key: this.key, quantise: quantizePose } : null), this.out, this.into);
-    // (The server's tick at this take: what the session's frames of this pass state - a key or a delta at it.)
-    this.serverTick = this.hosted()?.island.tick ?? null;
     for (const m of batch) {
       this.count(m, m.type === 'islandDelta' ? 'controlFrame' : m.type);
       this.receive(m);
@@ -197,6 +195,7 @@ export class Replica {
       expect(this.island.members.map((x) => x.vessel.id)).toEqual(m.members);
       this.due = [];
       this.ops = [];
+      this.queueAt = [];
       this.runs = [];
       this.scheduled = false;
       this.states = [];
@@ -211,17 +210,25 @@ export class Replica {
       this.runsHeard++;
     } else if (m.type === 'islandOp' && m.body.op === 'input') {
       this.inputs++;
-      // A CARRIED INPUT STAMPED AFTER THE SERVER'S TICK AT THIS TAKE IS ONE ITS ISLAND QUEUED (request
-      // universe-directory-43 D: carried when it is queued): it goes into this island's queue now, which applies it at
-      // its tick in the canonical order as the server's does. One stamped at or before that tick is applied at its
-      // stamp in its place among the operations (`to`). (Exact while the server has not passed a queued input's tick
-      // before the session's take: hand-off section F19, item 1.)
+      // A CARRIED INPUT IS PLACED BY ITS ROUTE, AS THE CLIENT PLACES IT (protocol 11's `ahead`, request lead-25; universe
+      // F23): ONE THE SERVER'S ISLAND QUEUED (`ahead` > 0) was queued when that island stood at `tick - ahead`, and this
+      // island holds it in its queue FROM THE SAME TICK (the queue is state: in the bytes and the replicated hash) - at once
+      // when it stands there already, else when it gets there (`to`); its queue applies it at its tick in the canonical
+      // order as the server's does. One taken in the call (`ahead` 0, a late one restamped included) is applied at its
+      // stamp in its place among the operations (`to`). (Until F23 a queued one was placed by the server's tick at the
+      // take - exact only while the server had not passed its tick before the take, F19 item 1: a rate change's lead,
+      // request -49 B, queues an input 0.4 s of up-time ahead, which a pass of 37 strides at 1,000x passes, and the
+      // replica lacked it in its queue at every landing between - canonical-cut.test.ts's 'RATE 1,000, THEN 50' with the
+      // directory shared, F22's held finding.)
       const input = decodeIslandInput(m.body.input);
       expect(input.tick, 'a carried input stamped at another tick than its own').toBe(m.tick);
-      if (this.island && this.serverTick !== null && input.tick > this.serverTick) {
-        this.island.applyInput(input);
-        this.inputsApplied.push(input);
-        this.queuedOnReceipt++;
+      if (this.island && m.body.ahead > 0) {
+        const at = m.tick - m.body.ahead;
+        if (this.island.tick >= at) {
+          this.island.applyInput(input);
+          this.inputsApplied.push(input);
+          this.queuedOnReceipt++;
+        } else this.queueAt.push({ at, seq: m.seq, input });
       } else this.ops.push(m);
     } else if (m.type === 'islandOp') {
       this.ops.push(m);
@@ -280,6 +287,14 @@ export class Replica {
       }
       this.ops = this.ops.filter((o) => o.tick !== now);
       hashHere();
+      // (A carried input the server's island queued, given to this island's queue where that one stood when it queued it -
+      // after the hash of the tick, as the server's first report there was taken before it: `receive`.)
+      expect(this.queueAt.filter((q) => q.at < now), 'a queued input arrived for a tick the replica has left').toEqual([]);
+      for (const q of this.queueAt.filter((x) => x.at === now).sort((a, b) => a.seq - b.seq)) {
+        island.applyInput(q.input);
+        this.inputsApplied.push(q.input);
+      }
+      this.queueAt = this.queueAt.filter((x) => x.at !== now);
       for (const d of this.due.filter((x) => x.tick <= now).sort((a, b) => a.seq - b.seq)) island.applyInput({ ...d.input, tick: now, accountId: this.accountId, seq: d.seq } as IslandInput);
       this.due = this.due.filter((x) => x.tick > now);
       // The other helms: the control state the frames report at this tick, then the commands the events tell of.
@@ -301,6 +316,7 @@ export class Replica {
       if (now >= tick) return;
       let next = tick;
       for (const o of this.ops) if (o.tick > now) next = Math.min(next, o.tick);
+      for (const q of this.queueAt) next = Math.min(next, q.at);
       for (const d of this.due) next = Math.min(next, d.tick);
       for (const s of this.states) next = Math.min(next, s.tick);
       for (const t of this.told) next = Math.min(next, t.tick);
