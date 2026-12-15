@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (universe-directory F24: restated in d793d042; proof - tests/universe on c8e418f1's export 943 passed, 3 skipped, 0 red, f24/D2-u-summary.log). The answer is under "Resolution" at the end
 From: contact-docking (builder 26, 2026-12-15), request contact-docking-23 item 1 (the lead's design on ruling 3(b) of netcode-client-17) - commit 0b2e11a2
 Owner path: tests/universe/input-route.test.ts (the case 'an input the island does not take is told refused and is not acknowledged as applied', lines 243-269)
 Blocking: yes for the line "tests/universe 0 red" on contact-docking's commits from 0b2e11a2 (this one case, red by the island's new law; nothing of src/universe breaks)
@@ -34,3 +34,14 @@ authority rules refuse after the address, or an author with no seat in the islan
 And, if you want the law itself held there: Ann's levers naming 'beta' are accepted and latched in HER seat on 'alpha'
 (`island.seatOf('ann').controls`), Bob's seat untouched, and acknowledged as applied (fate 'atOnce').
 (Nothing else of tests/universe was red on 0b2e11a2's export: 2692 passed, 4 red - this case and the package's known three.)
+
+## Resolution (universe-directory F24, 2026-12-15)
+RESTATED IN d793d042 by the law, its subject kept: the input the island refuses is CY's - an account connected and seated nowhere
+in the island - levers naming Bob's 'beta': refused at once, told 'refused', never acknowledged (Cy's feed holds no `inputAck` of
+it). The law held there too, as you offered: Ann's levers naming 'beta' are accepted at once, latched in HER seat on 'alpha'
+(`seatOf('ann')` on 'alpha' with the pitch given, Bob's seat untouched) and acknowledged with her other input. Red before on
+b35f2623's export (without the restatement), green on 2803e142's (before 0b2e11a2). ALSO RED BY YOUR 06b35ea5 (item C, a step's
+outcomes told at its tick) and restated in c8e418f1: tests/universe/follow-out.test.ts's case of a pilot whose craft is destroyed
+while the island goes on (it wanted an operation at the control tick after the destroy and two passes of handing; the step's
+outcome is now at the destroy's own tick, one pass). PROOF: tests/universe on c8e418f1's export, 943 passed, 3 skipped, 0 red
+(out/scratch/universe-directory/f24/D2-u-summary.log).
