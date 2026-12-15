@@ -53,6 +53,11 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   half), with the core's contact shadow off nothing changes there (968 px elsewhere, x 2-808). Mine (the casters) until
   shown otherwise: whether the caster's bias (terrain) or the receiver's lookup (core) makes them speckle is the next
   pair (the terrain's caster slope bias raised); no request to core.
+- ITEM 2, JOB b4-k3 (class gpu-shared, 07:44-07:59Z, pages of f5baee34, `logs/b4-k3-exact-pops.log`): THE TERRAIN'S
+  POPS 7 OF 7 GREEN. THE OCEAN'S EXACT SPEC 3 OF 4: near-sea-stepped RED - load against load 1,001 px by up to 8 levels
+  (x 672-1279, y 615-659: the water nearest the eye); shoreline, splashdown, splashdown-stepped green. NOT ATTRIBUTED
+  (builder 2's g2 was 4 of 4 on f823920f, before builder 3's foam; builder 3's final ocean was never flown in it): job
+  k3b (gpu-shared, `b4/k3b.sh`: that case on dd5e7a3a | 5964fe17) queued after k1d.
 - ITEM 3 WRITTEN, NOT COMMITTED (waits for the ocean unit suite, which may not run beside a gpu-quiet job): src/render/
   ocean foamMap.ts, shaders/surfaceWgsl.ts, oceanFeature.ts; spec second-site.spec.ts. FOUND: BUILDER 3's 10 s SEQUENCE
   COULD NOT SHOW A WHITECAP AGE - every frame-exact picture ran the ocean's resetTemporal (the foam map started anew
