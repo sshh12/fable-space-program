@@ -2,7 +2,14 @@
 
 ## ROUND 5 (builder of round 5, 2026-12-15; the lead's list: the cabin by day, the aim by night on, the readback's cadence, the sunset splashdown)
 
-STATE (the newest line is the truth): step 7 (08:48Z) - THE LEAD'S LOOK-4 REFERENCES ARE IN (58524713: all 33 on
+STATE (the newest line is the truth): step 8 (09:03Z) - THE GATE, HALF A (j5a, class gpu-shared, 08:52-09:02Z; pages
+of 9b58474a, which hold every commit of mine; references 58524713; log j5a-gate.log): 15 EXACT CHECKPOINTS AT 0 PX
+(pad-noon, pad-sunset, ascent-10km, ascent-40km, leo-day, leo-terminator, leo-night, leo-nadir-day, leo-nadir-night,
+translunar-earth, translunar-moon, lunar-terminator-20000km, lunar-terminator-5000km, lunar-orbit-low-sun,
+lunar-surface-cockpit), lunar-touchdown within its tolerance (mean 0.0191 of 0.0586, p99.9 3 of 9); ascent-cloud-deck
+NOT COMPARED - its page timed out waiting (180 s; another package's gpu-shared job beside it), queued again with half b
+(j5b, 09:02Z).
+Step 7 (08:48Z) - THE LEAD'S LOOK-4 REFERENCES ARE IN (58524713: all 33 on
 e19f04d5's pages, recorded today). THE GATE QUEUED: j5a (half a, class gpu-shared, compare only, BASELINE_EXACT_TRIES=1,
 actuals out/screens/picture-stability-5/baselines; log out/scratch/picture-stability-5/logs/j5a-gate.log), then j5b
 (half b: sweep-cockpit-leo is there). Expected: sweep-cockpit-leo differs (rule 9, by design); nothing else by my commits.
