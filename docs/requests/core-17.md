@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 52debe0a) on the core's side; the giants feature's call is yours (below). One part, the camera inside the shadow, waits for the lead (a rule of the meter).
 From: planet-render (round 3; review 1's finding 5, the lead's ruling in docs/requests/planet-render-1.md)
 Owner path: src/render/core/post/exposure.ts, src/render/core/post/exposureMeter.ts (the meter), RENDER_API section 13
 Blocking: no for my items; yes for review 1's finding 5's line
@@ -31,3 +31,43 @@ area clipped to the frame, less the planet's disc in front of it). It must NOT c
 Earth's and the Moon's every view (the image gate), the giants' discs beside a hull (review 1: "the meter beside the
 giants and beside a hull", sunny 16 + 0.1). Acceptance (review 1's line): in the six views above the settled EV
 between 4 and 8.5, no ring pixel at 255 in all three channels, the B ring darker than the A ring in the picture.
+
+## Resolution (2026-12-15, core, round picture-stability 6; commit 52debe0a)
+
+WHAT THE CORE OFFERS: `coreOf(ctx).addLitHint(luminance: number, coverage: number): void` (src/render/core/coreApi.ts;
+RENDER_API section 13, "Sunlit transparents"). The meter's owner chose a new call, not a flag on `addEmissiveHint`: the
+two are read by different rules, and a flag would have let an emitter's prior and rules 3, 4 and 7 see the rings.
+What the meter does with it (post/exposure.ts `LitHint`, `withLitHints`, `MeterInput.lit`): the hint's pixels go into
+the histogram of lit geometry at its luminance (`coverage x samples` at the luminance's bin) and its coverage into the
+sunlit share of the frame (`sunLitFraction`, rule 8 (b)). Every rule then reads the rings as a sunlit surface: the lit
+share and "something lit is in view" for the prior, the rules under the sun (the cap half a stop over sunny 16, the
+quarter stop), the evidence of surfaces in the beam (bound from below, incident-light bound). No emitter's prior, no
+rule 3, 4 or 7. In an interior view the rings are part of what is seen beyond the cabin. A frame without the hint is
+metered to the bit as before (every recorded input of tests/unit/render-core/fixtures/meterRecords.json; unit test
+tests/unit/render-core/exposureLitHint.test.ts), so the Earth's and the Moon's views and the giants' discs beside a
+hull cannot move by it.
+
+WHAT TO SEND, from `prepare`, every frame the rings are drawn and in view (as you proposed): `luminance` = the mean
+luminance in cd/m^2, before the exposure, of the rings' VISIBLE pixels (lit face or unlit face as the eye sees it, the
+planet's shadow on the ring at what it is: shadowed parts count at their luminance - the meter wants the mean of what is
+drawn); `coverage` = the share of the frame the annulus covers, clipped to the frame, less the planet's disc where it is
+in front. Where the rings are drawn over the lit globe, both count (the globe's pixels are already in the histogram):
+do not subtract the globe behind the rings. One call per ring system (or one per ring region if you prefer a better mean:
+the calls add up). Values that are not finite, or not over 0, are dropped.
+
+WHAT IT GIVES, on the meter's own arithmetic (the unit test; Saturn's sun 1,395 lux, the A ring at I/F 0.5 = 222 cd/m^2
+on 30 % of the frame):
+- ALONG THE A RING, the camera in the sun, the rings the only lit thing: EV -6 (the floor) -> 8.6, sunny 16 of Saturn's
+  light + 0.1 (EV 8.63; the incident-light bound, as for a sunlit hull); the A ring at 0.47 pre-exposed (look 4: 181
+  of 255), a B ring at I/F 0.6 at 0.56 (196). Inside the request's EV 4 to 8.5 within 0.13.
+  (out/scratch/picture-stability-6/ringsMeter.ts prints these.)
+- FROM INSIDE THE PLANET'S SHADOW (no sun at the camera: sunVisibility 0): EV -6 -> 9.54. The rules under the sun hold
+  by the light AT THE CAMERA, which is none there, so the rings are metered as lit ground is in a dark frame - their
+  mean to mid-grey with the compensation curve: the A ring alone at 0.25 pre-exposed (look 4: 136 of 255), not white;
+  in a frame of several rings the mean sits among them, and which ring is darker in the picture is the rings' own
+  photometry (lit or unlit face, as your shader draws it): one exposure for the frame cannot reorder them. That is
+  1.0 EV over your line's 8.5 (the rings a stop darker than beside a
+  sliver of the lit globe). To hold them at sunny 16 of the unoccluded sun from inside the shadow is a NEW RULE OF THE
+  METER (a told sunlit surface brings the incident-light bound of the sun it is lit by, whatever the camera's own
+  light): proposed to the lead (docs/handoff/picture-stability.md, ROUND 6 STATE), not built.
+TO RE-FLY: your six views of review 1's finding 5 with the call in, on a commit of yours that has it.
