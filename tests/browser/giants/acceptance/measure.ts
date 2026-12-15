@@ -1,0 +1,587 @@
+/**
+ * planet-render round 3: the measures of review 1 (docs/qa/v2/planet-render.review-1.md; its scripts under
+ * out/scratch/planet-render-review-1/tools/, git-ignored) ported to TypeScript, so that the acceptance spec measures the
+ * game's frames as the reviewer measured them, and measures that the review did not make but round 3 is held to (the
+ * lead's request planet-render-1: streaks, the approach's pops, the pass's boil). Every picture is an 8-bit sRGB PNG of
+ * the page; "linear" is the sRGB decoding; luminance is Rec. 709's. Pure: no page, no GPU.
+ */
+import { PNG } from 'pngjs';
+
+export const LUMA = [0.2126, 0.7152, 0.0722] as const;
+
+export interface Picture {
+  width: number;
+  height: number;
+  /** RGBA, 8 bits a channel, row 0 at the top. */
+  data: Uint8Array;
+}
+
+export function decodePng(buf: Buffer): Picture {
+  const png = PNG.sync.read(buf);
+  return { width: png.width, height: png.height, data: new Uint8Array(png.data.buffer, png.data.byteOffset, png.data.byteLength) };
+}
+
+const LIN = new Float64Array(256);
+for (let i = 0; i < 256; i++) {
+  const c = i / 255;
+  LIN[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+export const linOf8 = (v: number): number => LIN[v]!;
+export const to8 = (v: number): number => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
+
+/** Linear luminance of every pixel. */
+export function luminance(p: Picture): Float64Array {
+  const out = new Float64Array(p.width * p.height);
+  for (let i = 0; i < out.length; i++) out[i] = LUMA[0] * LIN[p.data[i * 4]!]! + LUMA[1] * LIN[p.data[i * 4 + 1]!]! + LUMA[2] * LIN[p.data[i * 4 + 2]!]!;
+  return out;
+}
+
+/** numpy's percentile (linear interpolation between the order statistics). */
+export function percentile(values: ArrayLike<number>, q: number): number {
+  const s = Float64Array.from(values).sort();
+  const x = (q / 100) * (s.length - 1);
+  const i = Math.floor(x);
+  return i + 1 < s.length ? s[i]! + (s[i + 1]! - s[i]!) * (x - i) : s[i]!;
+}
+
+/**
+ * The reviewer's box: a centred mean of 2r + 1 samples with the edge repeated, down the columns then along the rows
+ * (detail.py `box`).
+ */
+export function boxBlur(a: Float64Array, w: number, h: number, r: number): Float64Array {
+  const k = 2 * r + 1;
+  const tmp = new Float64Array(w * h);
+  for (let x = 0; x < w; x++) {
+    let s = 0;
+    for (let j = -r; j <= r; j++) s += a[Math.min(h - 1, Math.max(0, j)) * w + x]!;
+    for (let y = 0; y < h; y++) {
+      tmp[y * w + x] = s / k;
+      s += a[Math.min(h - 1, y + r + 1) * w + x]! - a[Math.max(0, y - r) * w + x]!;
+    }
+  }
+  const out = new Float64Array(w * h);
+  for (let y = 0; y < h; y++) {
+    let s = 0;
+    for (let j = -r; j <= r; j++) s += tmp[y * w + Math.min(w - 1, Math.max(0, j))]!;
+    for (let x = 0; x < w; x++) {
+      out[y * w + x] = s / k;
+      s += tmp[y * w + Math.min(w - 1, x + r + 1)]! - tmp[y * w + Math.max(0, x - r)]!;
+    }
+  }
+  return out;
+}
+
+export interface HighPass {
+  /** Luminance, its blur (6 px box twice) and the difference. */
+  L: Float64Array;
+  blur: Float64Array;
+  hp: Float64Array;
+  /** The lit region 12 px inside its edge (detail.py's `inner`). */
+  inner: Uint8Array;
+  innerCount: number;
+}
+
+/** detail.py's decomposition of a 1280-px picture (the game's frames are 1280 wide: no resampling). */
+export function highPass(p: Picture): HighPass {
+  const { width: w, height: h } = p;
+  const L = luminance(p);
+  const blur = boxBlur(boxBlur(L, w, h, 6), w, h, 6);
+  const hp = new Float64Array(L.length);
+  for (let i = 0; i < L.length; i++) hp[i] = L[i]! - blur[i]!;
+  const p99 = percentile(L, 99);
+  const m = new Float64Array(L.length);
+  for (let i = 0; i < L.length; i++) m[i] = blur[i]! > 0.05 * p99 ? 1 : 0;
+  const mb = boxBlur(m, w, h, 12);
+  const inner = new Uint8Array(L.length);
+  let innerCount = 0;
+  for (let i = 0; i < L.length; i++) {
+    if (mb[i]! > 0.999) {
+      inner[i] = 1;
+      innerCount++;
+    }
+  }
+  return { L, blur, hp, inner, innerCount };
+}
+
+/**
+ * FINE CONTRAST (review 1, finding 1; detail.py): the RMS of luminance minus its 13-px box blur taken twice, over the
+ * mean, in per cent, over the lit region 12 px inside its edge. null when under 1,000 pixels are lit.
+ */
+export function fineContrast(p: Picture): { percent: number; litShare: number } | null {
+  const f = highPass(p);
+  if (f.innerCount < 1000) return null;
+  let s2 = 0;
+  let sl = 0;
+  for (let i = 0; i < f.L.length; i++) {
+    if (!f.inner[i]) continue;
+    s2 += f.hp[i]! ** 2;
+    sl += f.L[i]!;
+  }
+  return { percent: (100 * Math.sqrt(s2 / f.innerCount)) / (sl / f.innerCount), litShare: f.innerCount / f.L.length };
+}
+
+/**
+ * STREAKS AND TEXELS (round 3's measure for the ice giants, finding 1: "no streak and no texel visible"): a structure
+ * drawn out along a line of the picture (a streak, or the edge of a magnified texel, which is a straight kink across
+ * the frame) survives the mean of the high pass along that line, the tone curve's dither and isotropic detail do not.
+ * The high pass here is luminance minus its 41-px box blur taken twice (Uranus' streaks are 20 to 50 px wide; the
+ * 13-px high pass of the fine contrast misses them). The RMS over the columns of the column means of the high pass,
+ * and the same over the rows, per cent of the mean luminance, inside the frame less 64 px at the sides and 36 px at the
+ * top and bottom, which must be lit throughout: `percent` the larger, `anisotropy` the larger over the smaller (about
+ * 1 for detail without a direction; review 1's Uranus 1.9 to 3.2 at radii 1.25 to 300 km, Neptune 0.84 to 1.19).
+ */
+export function streaks(p: Picture, r = 20): { percent: number; anisotropy: number; columns: number; rows: number } | null {
+  const { width: w, height: h } = p;
+  const L = luminance(p);
+  const blur = boxBlur(boxBlur(L, w, h, r), w, h, r);
+  const p99 = percentile(L, 99);
+  const x0 = 64;
+  const x1 = w - 64;
+  const y0 = 36;
+  const y1 = h - 36;
+  let mean = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      if (!(blur[y * w + x]! > 0.05 * p99)) return null;
+      mean += L[y * w + x]!;
+    }
+  }
+  mean /= (x1 - x0) * (y1 - y0);
+  let c2 = 0;
+  for (let x = x0; x < x1; x++) {
+    let s = 0;
+    for (let y = y0; y < y1; y++) s += L[y * w + x]! - blur[y * w + x]!;
+    c2 += (s / (y1 - y0)) ** 2;
+  }
+  let r2 = 0;
+  for (let y = y0; y < y1; y++) {
+    let s = 0;
+    for (let x = x0; x < x1; x++) s += L[y * w + x]! - blur[y * w + x]!;
+    r2 += (s / (x1 - x0)) ** 2;
+  }
+  const columns = (100 * Math.sqrt(c2 / (x1 - x0))) / mean;
+  const rows = (100 * Math.sqrt(r2 / (y1 - y0))) / mean;
+  return { percent: Math.max(columns, rows), anisotropy: Math.max(columns, rows) / Math.max(Math.min(columns, rows), 1e-9), columns, rows };
+}
+
+export interface Disc {
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+}
+
+/** The reviewer's disc of a picture (meridian.py): pixels over 40 in any channel; rows by percentile, width from the middle row. */
+export function discOfMeridian(p: Picture): Disc {
+  const { width: w, height: h, data } = p;
+  const ys: number[] = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (Math.max(data[(y * w + x) * 4]!, data[(y * w + x) * 4 + 1]!, data[(y * w + x) * 4 + 2]!) > 40) ys.push(y);
+  const y0 = percentile(ys, 0.2);
+  const y1 = percentile(ys, 99.8);
+  const cy = (y0 + y1) / 2;
+  const row = Math.floor(cy);
+  let xmin = w;
+  let xmax = -1;
+  for (let x = 0; x < w; x++) {
+    const o = (row * w + x) * 4;
+    if (Math.max(data[o]!, data[o + 1]!, data[o + 2]!) > 40) {
+      xmin = Math.min(xmin, x);
+      xmax = Math.max(xmax, x);
+    }
+  }
+  return { cx: (xmin + xmax) / 2, cy, rx: (xmax - xmin) / 2, ry: (y1 - y0) / 2 };
+}
+
+/** The reviewer's disc for a near-full disc (discprofile.py): the box of the pixels over 40 by percentile. */
+export function discOfProfile(p: Picture): Disc {
+  const { width: w, height: h, data } = p;
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      if (Math.max(data[o]!, data[o + 1]!, data[o + 2]!) > 40) {
+        xs.push(x);
+        ys.push(y);
+      }
+    }
+  }
+  const x0 = percentile(xs, 0.2);
+  const x1 = percentile(xs, 99.8);
+  const y0 = percentile(ys, 0.2);
+  const y1 = percentile(ys, 99.8);
+  return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, rx: (x1 - x0) / 2, ry: (y1 - y0) / 2 };
+}
+
+export interface MeridianScan {
+  disc: Disc;
+  /** Linear RGB of the brightest and the darkest row (by luminance), each the mean over |x - cx| < 0.25 rx, smoothed over 2 % of ry. */
+  brightest: [number, number, number];
+  darkest: [number, number, number];
+  /** darkest / brightest per channel and in luminance. */
+  ratio: [number, number, number];
+  luminanceRatio: number;
+  /** The largest blue over red of any (smoothed) row. */
+  maxRowBlueOverRed: number;
+  rows: [number, number, number][];
+}
+
+/**
+ * THE CENTRAL MERIDIAN (review 1, findings 3 and 9; meridian.py): rows of linear RGB over |x - cx| < 0.25 rx between
+ * cy - 0.6 ry and cy + 0.6 ry (or the rows `fromTo` of the disc, in units of ry about cy), smoothed by a running mean of
+ * max(1, int(0.02 ry)) rows; the darkest over the brightest by luminance.
+ */
+export function meridian(p: Picture, disc: Disc = discOfMeridian(p), fromTo: [number, number] = [-0.6, 0.6]): MeridianScan {
+  const { width: w } = p;
+  const xa = Math.floor(disc.cx - 0.25 * disc.rx);
+  const xb = Math.floor(disc.cx + 0.25 * disc.rx);
+  const rows: [number, number, number][] = [];
+  for (let y = Math.floor(disc.cy + fromTo[0] * disc.ry); y < Math.floor(disc.cy + fromTo[1] * disc.ry); y++) {
+    const s = [0, 0, 0];
+    for (let x = xa; x < xb; x++) for (let c = 0; c < 3; c++) s[c]! += LIN[p.data[(y * w + x) * 4 + c]!]!;
+    rows.push([s[0]! / (xb - xa), s[1]! / (xb - xa), s[2]! / (xb - xa)]);
+  }
+  const k = Math.max(1, Math.floor(0.02 * disc.ry));
+  const sm: [number, number, number][] = [];
+  for (let i = 0; i + k <= rows.length; i++) {
+    const s = [0, 0, 0];
+    for (let j = i; j < i + k; j++) for (let c = 0; c < 3; c++) s[c]! += rows[j]![c]!;
+    sm.push([s[0]! / k, s[1]! / k, s[2]! / k]);
+  }
+  const lum = sm.map((v) => LUMA[0] * v[0] + LUMA[1] * v[1] + LUMA[2] * v[2]);
+  let hi = 0;
+  let lo = 0;
+  for (let i = 1; i < lum.length; i++) {
+    if (lum[i]! > lum[hi]!) hi = i;
+    if (lum[i]! < lum[lo]!) lo = i;
+  }
+  const b = sm[hi]!;
+  const d = sm[lo]!;
+  return {
+    disc,
+    brightest: b,
+    darkest: d,
+    ratio: [d[0] / b[0], d[1] / b[1], d[2] / b[2]],
+    luminanceRatio: lum[lo]! / lum[hi]!,
+    maxRowBlueOverRed: Math.max(...sm.map((v) => v[2] / Math.max(v[0], 1e-9))),
+    rows: sm,
+  };
+}
+
+export interface ProfileRing {
+  mu: [number, number];
+  srgb: [number, number, number];
+  /** Linear mean relative to the centre's, per channel. */
+  relative: [number, number, number];
+  rOverG: number;
+  bOverG: number;
+}
+
+/** THE DISC'S RADIAL PROFILE (review 1, findings 4 and 7; discprofile.py): the centre (rho < 0.12) and rings of mu. */
+export function discProfile(p: Picture, disc: Disc = discOfProfile(p), rings: [number, number][] = [[0.9, 1.0], [0.7, 0.8], [0.5, 0.6], [0.3, 0.4], [0.15, 0.25]]): { disc: Disc; centreSrgb: [number, number, number]; centre: [number, number, number]; rOverG: number; bOverG: number; rings: ProfileRing[] } {
+  const { width: w, height: h, data } = p;
+  const acc = (lo: number, hi: number): { lin: [number, number, number]; srgb: [number, number, number] } => {
+    const s = [0, 0, 0];
+    const e = [0, 0, 0];
+    let n = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const rho = Math.hypot((x - disc.cx) / disc.rx, (y - disc.cy) / disc.ry);
+        if (rho < lo || rho >= hi) continue;
+        const o = (y * w + x) * 4;
+        for (let c = 0; c < 3; c++) {
+          s[c]! += LIN[data[o + c]!]!;
+          e[c]! += data[o + c]!;
+        }
+        n++;
+      }
+    }
+    return { lin: [s[0]! / n, s[1]! / n, s[2]! / n], srgb: [Math.round(e[0]! / n), Math.round(e[1]! / n), Math.round(e[2]! / n)] };
+  };
+  const c = acc(-1, 0.12);
+  const out: ProfileRing[] = rings.map(([m0, m1]) => {
+    const v = acc(Math.sqrt(1 - m1 * m1), Math.sqrt(1 - m0 * m0));
+    return { mu: [m0, m1], srgb: v.srgb, relative: [v.lin[0] / c.lin[0], v.lin[1] / c.lin[1], v.lin[2] / c.lin[2]], rOverG: v.lin[0] / v.lin[1], bOverG: v.lin[2] / v.lin[1] };
+  });
+  return { disc, centreSrgb: c.srgb, centre: c.lin, rOverG: c.lin[0] / c.lin[1], bOverG: c.lin[2] / c.lin[1], rings: out };
+}
+
+/**
+ * THE LIMB ALONG THE EQUATOR (the lead's line for Jupiter, request planet-render-1): linear RGB along the rows within
+ * `band` x ry of the disc's centre row, binned by mu (= sqrt(1 - rho^2) of the pixel's place on the row), relative to
+ * the centre (mu > 0.95); both sides of the centre together.
+ */
+export function equatorProfile(p: Picture, disc: Disc, mus: number[] = [0.8, 0.6, 0.4], halfBin = 0.05, band = 0.03): { mu: number; relative: [number, number, number]; luminance: number }[] {
+  const { width: w, data } = p;
+  const sums = new Map<number, { s: number[]; n: number }>();
+  const centre = { s: [0, 0, 0], n: 0 };
+  for (let y = Math.round(disc.cy - band * disc.ry); y <= Math.round(disc.cy + band * disc.ry); y++) {
+    for (let x = Math.floor(disc.cx - disc.rx); x <= Math.ceil(disc.cx + disc.rx); x++) {
+      const rho = Math.abs((x - disc.cx) / disc.rx);
+      if (rho >= 1) continue;
+      const mu = Math.sqrt(1 - rho * rho);
+      const o = (y * w + x) * 4;
+      const v = [LIN[data[o]!]!, LIN[data[o + 1]!]!, LIN[data[o + 2]!]!];
+      if (mu > 0.95) {
+        for (let c = 0; c < 3; c++) centre.s[c]! += v[c]!;
+        centre.n++;
+      }
+      for (const m of mus) {
+        if (Math.abs(mu - m) > halfBin) continue;
+        const e = sums.get(m) ?? { s: [0, 0, 0], n: 0 };
+        for (let c = 0; c < 3; c++) e.s[c]! += v[c]!;
+        e.n++;
+        sums.set(m, e);
+      }
+    }
+  }
+  const cm = centre.s.map((v) => v / centre.n);
+  const cy = LUMA[0] * cm[0]! + LUMA[1] * cm[1]! + LUMA[2] * cm[2]!;
+  return mus.map((m) => {
+    const e = sums.get(m)!;
+    const v = e.s.map((x) => x / e.n);
+    return { mu: m, relative: [v[0]! / cm[0]!, v[1]! / cm[1]!, v[2]! / cm[2]!], luminance: (LUMA[0] * v[0]! + LUMA[1] * v[1]! + LUMA[2] * v[2]!) / cy };
+  });
+}
+
+/** Mean colour of a box (fractions of the picture; boxcolour.py): sRGB mean and the linear mean. */
+export function boxColour(p: Picture, f: [number, number, number, number]): { srgb: [number, number, number]; linear: [number, number, number]; rOverG: number } {
+  const { width: w, height: h, data } = p;
+  const s = [0, 0, 0];
+  const e = [0, 0, 0];
+  let n = 0;
+  for (let y = Math.floor(f[1] * h); y < Math.floor(f[3] * h); y++) {
+    for (let x = Math.floor(f[0] * w); x < Math.floor(f[2] * w); x++) {
+      const o = (y * w + x) * 4;
+      for (let c = 0; c < 3; c++) {
+        s[c]! += data[o + c]!;
+        e[c]! += LIN[data[o + c]!]!;
+      }
+      n++;
+    }
+  }
+  const lin: [number, number, number] = [e[0]! / n, e[1]! / n, e[2]! / n];
+  return { srgb: [Math.round(s[0]! / n), Math.round(s[1]! / n), Math.round(s[2]! / n)], linear: lin, rOverG: lin[0] / lin[1] };
+}
+
+/**
+ * STAINS (review 1, finding 7): the largest R/G (linear) of a 16 x 16 block wholly inside the disc (rho < 0.9) over
+ * the disc's mean R/G there.
+ */
+export function blockRedOverGreen(p: Picture, disc: Disc, block = 16): { worst: number; at: [number, number]; discRG: number } {
+  const { width: w, data } = p;
+  let sr = 0;
+  let sg = 0;
+  const blocks: { x: number; y: number; rg: number }[] = [];
+  for (let by = Math.floor(disc.cy - disc.ry); by + block <= disc.cy + disc.ry; by += block) {
+    for (let bx = Math.floor(disc.cx - disc.rx); bx + block <= disc.cx + disc.rx; bx += block) {
+      let inside = true;
+      for (const [x, y] of [[bx, by], [bx + block, by], [bx, by + block], [bx + block, by + block]] as const) if (Math.hypot((x - disc.cx) / disc.rx, (y - disc.cy) / disc.ry) >= 0.9) inside = false;
+      if (!inside) continue;
+      let r = 0;
+      let g = 0;
+      for (let y = by; y < by + block; y++) {
+        for (let x = bx; x < bx + block; x++) {
+          r += LIN[data[(y * w + x) * 4]!]!;
+          g += LIN[data[(y * w + x) * 4 + 1]!]!;
+        }
+      }
+      sr += r;
+      sg += g;
+      blocks.push({ x: bx, y: by, rg: r / g });
+    }
+  }
+  const discRG = sr / sg;
+  let best = blocks[0]!;
+  for (const b of blocks) if (b.rg > best.rg) best = b;
+  return { worst: best.rg / discRG, at: [best.x, best.y], discRG };
+}
+
+/**
+ * RULED LINES (review 1, finding 7: "no row-to-row step over 2 levels of 255 sustained along more than 50 px"): a step
+ * between rows y and y + 1 is the red difference (8-bit) less the median of the differences of the three rows above and
+ * the three below (a smooth gradient is not a step); the longest run of columns, inside the disc (rho < 0.9), where it
+ * exceeds 2 levels.
+ */
+export function ruledLines(p: Picture, disc: Disc, levels = 2): { longestRunPx: number; row: number } {
+  const { width: w, data } = p;
+  const R = (x: number, y: number): number => data[(y * w + x) * 4]!;
+  let longest = 0;
+  let where = -1;
+  for (let y = Math.ceil(disc.cy - 0.9 * disc.ry) + 3; y < Math.floor(disc.cy + 0.9 * disc.ry) - 4; y++) {
+    let run = 0;
+    for (let x = Math.ceil(disc.cx - disc.rx); x < Math.floor(disc.cx + disc.rx); x++) {
+      if (Math.hypot((x - disc.cx) / disc.rx, (y - disc.cy) / disc.ry) >= 0.9) {
+        run = 0;
+        continue;
+      }
+      const d = R(x, y + 1) - R(x, y);
+      const around = [-3, -2, -1, 1, 2, 3].map((k) => R(x, y + k + 1) - R(x, y + k)).sort((a, b) => a - b);
+      const med = (around[2]! + around[3]!) / 2;
+      if (Math.abs(d - med) > levels) {
+        run++;
+        if (run > longest) {
+          longest = run;
+          where = y;
+        }
+      } else run = 0;
+    }
+  }
+  return { longestRunPx: longest, row: where };
+}
+
+/**
+ * WHITE CLOUDS (review 1, finding 7: "clouds, where there are any, are white"): 16 x 16 blocks inside the disc whose
+ * luminance is over 1.08 times their 64-px surroundings; for each the spread of its linear R, G, B (max / min - 1).
+ */
+export function cloudWhiteness(p: Picture, disc: Disc, block = 16): { clouds: number; worstSpread: number } {
+  const { width: w, height: h, data } = p;
+  const L = luminance(p);
+  const around = boxBlur(boxBlur(L, w, h, 32), w, h, 32);
+  let clouds = 0;
+  let worst = 0;
+  for (let by = Math.floor(disc.cy - disc.ry); by + block <= disc.cy + disc.ry; by += block) {
+    for (let bx = Math.floor(disc.cx - disc.rx); bx + block <= disc.cx + disc.rx; bx += block) {
+      if (Math.hypot((bx + block / 2 - disc.cx) / disc.rx, (by + block / 2 - disc.cy) / disc.ry) >= 0.8) continue;
+      const s = [0, 0, 0];
+      let l = 0;
+      let a = 0;
+      for (let y = by; y < by + block; y++) {
+        for (let x = bx; x < bx + block; x++) {
+          for (let c = 0; c < 3; c++) s[c]! += LIN[data[(y * w + x) * 4 + c]!]!;
+          l += L[y * w + x]!;
+          a += around[y * w + x]!;
+        }
+      }
+      if (l <= 1.08 * a) continue;
+      clouds++;
+      worst = Math.max(worst, Math.max(s[0]!, s[1]!, s[2]!) / Math.max(Math.min(s[0]!, s[1]!, s[2]!), 1e-9) - 1);
+    }
+  }
+  return { clouds, worstSpread: worst };
+}
+
+/**
+ * THE CRESCENT'S BELTS (review 1, finding 12): along the crescent's ridge (each row's five brightest pixels, the
+ * rows within 0.7 ry of the centre), the luminance over its smooth trend (a quadratic in the row); min / max of that.
+ */
+export function crescentRidge(p: Picture, disc: Disc): { minOverMax: number; rows: number } {
+  const { width: w } = p;
+  const L = luminance(p);
+  const ys: number[] = [];
+  const v: number[] = [];
+  for (let y = Math.ceil(disc.cy - 0.7 * disc.ry); y <= Math.floor(disc.cy + 0.7 * disc.ry); y++) {
+    const row = Array.from(L.subarray(y * w, (y + 1) * w)).sort((a, b) => b - a);
+    ys.push(y - disc.cy);
+    v.push((row[0]! + row[1]! + row[2]! + row[3]! + row[4]!) / 5);
+  }
+  // Least squares of v = a + b y + c y^2.
+  const S = [0, 0, 0, 0, 0];
+  const T = [0, 0, 0];
+  for (let i = 0; i < ys.length; i++) {
+    let p0 = 1;
+    for (let k = 0; k < 5; k++) {
+      S[k]! += p0;
+      if (k < 3) T[k]! += p0 * v[i]!;
+      p0 *= ys[i]!;
+    }
+  }
+  const M = [
+    [S[0]!, S[1]!, S[2]!],
+    [S[1]!, S[2]!, S[3]!],
+    [S[2]!, S[3]!, S[4]!],
+  ];
+  const det = (m: number[][]): number => m[0]![0]! * (m[1]![1]! * m[2]![2]! - m[1]![2]! * m[2]![1]!) - m[0]![1]! * (m[1]![0]! * m[2]![2]! - m[1]![2]! * m[2]![0]!) + m[0]![2]! * (m[1]![0]! * m[2]![1]! - m[1]![1]! * m[2]![0]!);
+  const D = det(M);
+  const coef = [0, 1, 2].map((j) => det(M.map((row, i) => row.map((x, k) => (k === j ? T[i]! : x)))) / D);
+  const r = v.map((x, i) => x / (coef[0]! + coef[1]! * ys[i]! + coef[2]! * ys[i]! ** 2));
+  return { minOverMax: Math.min(...r) / Math.max(...r), rows: r.length };
+}
+
+/** Bilinear sample of a single-channel image (edge clamped). */
+function sample(a: Float64Array, w: number, h: number, x: number, y: number): number {
+  const xc = Math.min(w - 1.001, Math.max(0, x));
+  const yc = Math.min(h - 1.001, Math.max(0, y));
+  const x0 = Math.floor(xc);
+  const y0 = Math.floor(yc);
+  const fx = xc - x0;
+  const fy = yc - y0;
+  const i = y0 * w + x0;
+  return (a[i]! * (1 - fx) + a[i + 1]! * fx) * (1 - fy) + (a[i + w]! * (1 - fx) + a[i + w + 1]! * fx) * fy;
+}
+
+/**
+ * THE SAME DETAIL FRAME TO FRAME (round 3's measure of pops, swimming and boil; request planet-render-1, item 1): the
+ * high pass of picture B against that of picture A carried by the map that takes A's pixels to B's - a zoom by `scale`
+ * about the picture's centre (an approach along the nadir) and a shift - over the box `box` (fractions of B). The
+ * shift is searched (integer, then a parabola) when `search` > 0. Residual = RMS(hpB - hpA moved) / RMS(hpB): about
+ * 0 for detail fixed to the deck, about 1.4 for two independent patterns of one contrast (boil), between for detail
+ * that drifts or appears at a threshold.
+ */
+export function registeredResidual(a: Picture, b: Picture, opts: { scale?: number; search?: number; box?: [number, number, number, number] } = {}): { residual: number; shift: [number, number]; rmsB: number } {
+  const { width: w, height: h } = b;
+  const ha = highPass(a).hp;
+  const hb = highPass(b).hp;
+  const box = opts.box ?? [0.25, 0.25, 0.75, 0.75];
+  const s = opts.scale ?? 1;
+  const x0 = Math.round(box[0] * w);
+  const x1 = Math.round(box[2] * w);
+  const y0 = Math.round(box[1] * h);
+  const y1 = Math.round(box[3] * h);
+  const cx = w / 2;
+  const cy = h / 2;
+  const err = (dx: number, dy: number, step = 2): number => {
+    let e = 0;
+    let n = 0;
+    for (let y = y0; y < y1; y += step) {
+      for (let x = x0; x < x1; x += step) {
+        // B's pixel (x, y) shows what A showed at (cx + (x - cx) / s - dx, ...).
+        const va = sample(ha, w, h, cx + (x - cx) / s - dx, cy + (y - cy) / s - dy);
+        e += (hb[y * w + x]! - va) ** 2;
+        n++;
+      }
+    }
+    return e / n;
+  };
+  let bx = 0;
+  let by = 0;
+  const R = opts.search ?? 0;
+  if (R > 0) {
+    let best = Infinity;
+    for (let dy = -R; dy <= R; dy += 2) {
+      for (let dx = -R; dx <= R; dx += 2) {
+        const e = err(dx, dy, 4);
+        if (e < best) {
+          best = e;
+          bx = dx;
+          by = dy;
+        }
+      }
+    }
+    for (const [dx, dy] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const) {
+      const e = err(bx + dx, by + dy, 2);
+      if (e < best) {
+        best = e;
+        bx += dx;
+        by += dy;
+      }
+    }
+    // Sub-pixel by a parabola along each axis.
+    const ex = [err(bx - 1, by), err(bx, by), err(bx + 1, by)];
+    const ey = [err(bx, by - 1), err(bx, by), err(bx, by + 1)];
+    const px = ex[0]! - 2 * ex[1]! + ex[2]! > 0 ? (0.5 * (ex[0]! - ex[2]!)) / (ex[0]! - 2 * ex[1]! + ex[2]!) : 0;
+    const py = ey[0]! - 2 * ey[1]! + ey[2]! > 0 ? (0.5 * (ey[0]! - ey[2]!)) / (ey[0]! - 2 * ey[1]! + ey[2]!) : 0;
+    bx += Math.max(-0.5, Math.min(0.5, px));
+    by += Math.max(-0.5, Math.min(0.5, py));
+  }
+  let sb = 0;
+  let n = 0;
+  for (let y = y0; y < y1; y += 2) {
+    for (let x = x0; x < x1; x += 2) {
+      sb += hb[y * w + x]! ** 2;
+      n++;
+    }
+  }
+  const rmsB = Math.sqrt(sb / n);
+  return { residual: Math.sqrt(err(bx, by)) / Math.max(rmsB, 1e-12), shift: [bx, by], rmsB };
+}
