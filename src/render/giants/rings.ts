@@ -108,7 +108,7 @@ export function ringColours(alpha: ArrayLike<number>, width: number, innerKm: nu
     p.elevationsDeg.forEach((el, e) => {
       const mu = Math.sin((el * Math.PI) / 180);
       const model = idx.reduce((s, i) => s + shape(g, i) * litFaceIF(tau[i]!, mu, p.phaseDeg, phase), 0) / idx.length;
-      for (let c = 0; c < 3; c++) f[c] += g.iF![e]![c]! / model / p.elevationsDeg.length;
+      for (let c = 0; c < 3; c++) f[c]! += g.iF![e]![c]! / model / p.elevationsDeg.length;
     });
     factor.set(g.name, f);
   }
@@ -123,7 +123,7 @@ export function ringColours(alpha: ArrayLike<number>, width: number, innerKm: nu
     if (!g) continue;
     const f = factor.get(g.name)!;
     const s = shape(g, i);
-    for (let c = 0; c < 3; c++) out[i * 3 + c] = f[c] * s;
+    for (let c = 0; c < 3; c++) out[i * 3 + c] = f[c]! * s;
   }
   return out;
 }
