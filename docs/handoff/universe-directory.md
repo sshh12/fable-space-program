@@ -20,6 +20,21 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F24 (2026-12-15): REQUEST -51 (ONE ANSWER TO "WHERE IS BOB"), THE WORK BOUND's WEIGHTS BY THE LEAD's SECOND ANSWER IN lead-26 (WHEN `heldSteps` IS COMMITTED), REQUEST -45 WAY (a), C5's RESULTS. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 14:05Z: ITEM 2 COMMITTED BY THE LEAD's DECISION: f82c6ce7 - THE WEIGHTS ARE THE MEDIANS (8.977 / 1.836 / 0 / 18.372 /
+  0 / 3.968; a held step by `workPerFreeStep`); THE DEFINITIONS' HASH c5079d53286f5dfd (0a732a26) -> c5c98699e43b4cb3 (f82c6ce7;
+  f23/defsHash.ts on each export). ITS PROOFS RUNNING ON ITS EXPORT: `bash out/scratch/universe-directory/f24/chain.sh D4 f82c6ce7`
+  (tests/universe, the golden flight, the gate 1-1,000; f24/D4-chain.log).** WHAT THE COMMIT HOLDS ON THE TREE (W1 and after):
+  step-cost - every ordinary scene's dearest step within a tick, THE NUMBER 9 craft hold (344 units a step), 10 fall behind (1,093),
+  the review's collision on a shared host behind in 0 of 300 passes (and in 271 of 300 with a pair sub-step at 1,000 units);
+  step-work restated to 5(b) (each call within its allowance and the DEAREST step); step-held (a held craft counted, its twin red).
+  THE NEXT JOBS, IN THE LEAD's ORDER (lead-26, his decision of 2026-12-15 and his first answer's 5): (a) every ordinary scene on a
+  shared host behind in 0 passes at 833 AND at 208 - F23's probe out/scratch/universe-directory/f23/p-ordinary.test.ts becomes the
+  case (its scenes: the collision, docking 1-4, the bump, the lander to rest and standing, a craft on its pad, p-host's 1, 7 and 15
+  collisions); (b) the wreck of tens' most ticks behind and its time back on its clock, held as figures with a ceiling a little
+  above them, and whether its pilots are told (the notice's threshold and its value) - the same probe flies it; (c) THE NUMBER's
+  figures for the development core and the reference class into the case and the capacity document's sentence (9 / 10 by counts
+  now); the review's p-host again (out/scratch/contact-docking-review-3/, 0 of 900 behind must stay 0); then request lead-26
+  resolved with those commits and jobs in its status line.
 - **2026-12-15 13:56Z: D3 COMPLETE - EVERY LINE ON 9c586d49's EXPORT (review 4's N1): tests/universe 945 passed, 3 skipped, 0 red
   (weld-chain in it); the golden flight 38 of 39, d534fd6218d2189d at 596,915 steps; THE ISLAND GATE WITH SHARED HOSTS 1-1,000
   WITH THE NEW END-OF-FLIGHT CHECK: 0 FAILED; the restore lane with shared hosts 501-1,000: 0 differ (f24/D3-*). E1 - tests/universe
