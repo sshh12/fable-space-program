@@ -2,7 +2,39 @@
 
 ## ROUND 6 (builder of round 6, 2026-12-15; the lead's list: the curve's second form for the lead's eyes, the giants' requests core-17, -15, -19, -18, a sheet of the night launch at three exposures, RENDER_API 13's list of the meter's rules)
 
-STATE (the newest line is the truth): step 5 (10:53Z) - THE LEAD'S WORD ON STEP 4: LOOK 7 NOT TAKEN; LOOK 8 TO BE BUILT
+STATE (the newest line is the truth): step 6 (11:14Z) - LOOK 8 FLOWN (j4, class gpu, 10:59-11:11Z; pages of a74efbaf,
+which hold d681b595, daee2b6c, cafdbc92; log logs/j4-look8.log). FOR THE LEAD'S EYES, looks 3 | 4 | 8 | 9 left to right:
+out/screens/picture-stability-6/j4-look8/quad-c4-splash-canopies.png, quad-c4-splash-clouds.png, quad-c4-entry-day-16m-
+disc.png, quad-c4-entry-night-16m-sheath.png, quad-c4-plume-day-chase-flame.png, quad-c4-plume-day-ground-flame.png,
+quad-c4-plume-night-chase-flame.png (each with a -quarter.png); out/screens/picture-stability-6/curve/quad-pad-sunset-
+sky.png and -quarter.png, quad-sweep-cockpit-leo-adi.png (3x) and -quarter.png; the table ramps/hue-table-look8.txt.
+THE PLUME'S NIGHT GROUND PAIR IS MISSING: the plume test hit its 5.5-min bound in its last pair (the other five scenes
+whole); it is added to j3 (6fc85384: c6-night-stops takes it with CURVE_LOOKS). WHAT I SEE, FAULTS FIRST:
+- LOOK 8 LOSES PAD-SUNSET'S SKY: blue overhead and gold toward the sun (look 4) become a pale cream-grey wash, the clouds
+  faint (look 9 little better). The curve alone moves 257,505 px of it (up to 50 levels), nothing under the knee.
+- LOOK 8 TURNS THE DAY ENTRY'S DISC WHITE AGAIN: a white ball with its rim and ring faint, look 4's warmth gone (white
+  pixels, every channel 250+: look 3 65,139 | look 4 0 | look 8 1,921 | look 9 1,880 - fewer than look 3's because the
+  rim's gradation stays under 250, but it reads white).
+- LOOK 8 WHITENS THE ADI: its orange ground and blue sky nearly gone (ground 255,231,218 | look 4 255,203,176 | look 3
+  255,227,154; sky 226,235,246 | 194,217,249 | 214,233,249); look 9 a faint cream-peach. The curve alone moves 89,039 px
+  of sweep-cockpit-leo (up to 45 levels), nothing under the knee.
+- THE CANOPIES: look 8 salmon-orange and cream-white stripes (orange 254,160,122, yellow 255,230,207) - as pale as look
+  4; LOOK 9 the best of the hue-true ones: orange stripes orange (254,162,104), yellow ones pale cream-yellow
+  (255,232,190), still paler than look 3 (253,149,75 / 255,226,128).
+- THE CLOUDS: look 8 keeps their relief but pale cream-white (248,229,209); look 9 pale gold with relief (247,231,202);
+  look 3 still the goldest (248,231,184).
+- The plume: by day look 8 a white core with cream edges (white pixels 12,712 | look 3 19,910 | look 4 0), the engines'
+  separate plumes kept; by night the flame-lit steam cream (look 3 orange-gold, look 4 cream-peach).
+- THE CAUSE, AS I READ IT: the shoulder on each channel from the knee (0.7) squeezes every channel that stands over it
+  toward the same asymptote, so a colour whose channels all stand over the knee (a display, a bright sky, a sheath)
+  goes toward white within a stop; look 3's per-channel shoulder began at 1.0 and held four tenths of the colour on its
+  hue. Look 8 gives up saturation exactly as the room runs out, as designed - and the room runs out early.
+- EVs: the same for all four looks in every scene but the live loop's settle (day ground 14.479 | 14.510 | 14.510 |
+  14.486; splash 10.773 | 10.648 | 10.648 | 10.648; night entry 17.424 all).
+CORE-15's PROOF SO FAR: pad-sunset under look 4 equals its reference to 0 px on these pages; sweep-cockpit-leo 921,408 px
+(rule 9, as at round 5's gate: unchanged). The rest in j5a/j5b. QUEUED: j5a (gpu-shared, 11:12Z). STOPPING ITEM 1 HERE
+for the lead's eyes (the count follows from j5a/j5b).
+Step 5 (10:53Z) - THE LEAD'S WORD ON STEP 4: LOOK 7 NOT TAKEN; LOOK 8 TO BE BUILT
 (the shoulder on each channel, the hue put back); rule 10 approved; lead-28 granted; the sed slip noted. DONE SINCE:
 - LOOK 8 AND ITS SHEET VARIANT LOOK 9 BUILT (d681b595; corelook=8|9&coredebug=1, __core.setLook): look 3 to the bit while
   no inset channel is over the knee; above it look 4's grey shoulder on EACH inset channel (look 2's line under the knee),
