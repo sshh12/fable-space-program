@@ -91,7 +91,7 @@ STATE (the newest line is the truth; times `date -u`):
   3 and 2 of H1: FINDING 3 STANDS AS WRITTEN (harness and rig: need 3 "NONE in 1.5 s", need 4 none, the page stall none);
   FINDING 2 STANDS AS WRITTEN, the review's very counts (harness stated, every 11: Ann 462; `both`: Bob 254; rig compact, every
   7: Ann 789).
-- 08:50Z COMMITTED 25f208e6 (findings 1 and 3 cured, their cases) and 7cb88992 (finding 1 on the rig's order: an island that came
+- 08:40Z (written 08:50Z first: a slip, corrected) COMMITTED 25f208e6 (findings 1 and 3 cured, their cases) and 7cb88992 (finding 1 on the rig's order: an island that came
   BEFORE the answer is judged too, `seatInFreshIsland`; protocol11.test's default lead 0.4 s, request netcode-client-18).
   PROOF ON THE EXPORT OF 25f208e6 (`b18/logs/*-25f208e6.log`): THE CLIENT'S UNIT SUITE 43 FILES, 388 PASSED, 2 SKIPPED, EACH
   STREAM (builder 17's 385 + the 3 new); pending.test 4 of 4 each stream (F22's 48-tick lead: the change at its tick, no
