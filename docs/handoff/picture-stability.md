@@ -2,7 +2,53 @@
 
 ## ROUND 7 (builder of round 7, 2026-12-15; the lead's list: item 1 the curve's family 10a-10d for the lead's eyes, item 2 requests core-18 then core-19, item 3 the meter's rule for an emitter that lights the scene)
 
-STATE (the newest line is the truth): step 1 (12:44Z) - ITEM 1's FAMILY AND ITEM 3's RULE 11 COMMITTED (01538cd6); j1
+STATE (the newest line is the truth): step 2 (12:56Z) - ITEM 1 FLOWN (j1, class gpu, 12:46-12:54Z, 3 + 4 passed; pages
+of 37bdda6e, which hold 01538cd6; log out/scratch/picture-stability-7/logs/j1-family.log). STOPPING ITEM 1 HERE FOR THE
+LEAD's EYES; the count of the 33 checkpoints per member follows (j2a/j2b, gpu-shared, after the unit suite). QUEUED: j0b
+(gpu-shared, HARNESS_SERVE=worktree: the precheck of item 2's lighting shader before its commit), waiting for a slot.
+THE SHEETS, left to right look 3 | look 4 | 10a | 10b | 10c | 10d (the same held frame, the game's meter, the aim on), in
+out/screens/picture-stability-7/j1-family/: hex-c4-splash-canopies.png, hex-c4-splash-clouds.png (+ -clouds-detail.png at
+full size), hex-c4-entry-day-16m-disc.png, hex-c4-plume-day-chase-flame.png and -stage.png, each scene's hex-*-quarter.png;
+in out/screens/picture-stability-7/curve/: hex-pad-sunset-sky.png (+ -sky-sun.png full size), hex-sweep-cockpit-leo-adi.png
+(3x; -adi-2x.png), hex-leo-day-clouds.png (+ -clouds-detail.png), hex-pad-noon-pad.png (+ -detail.png); the singles
+<scene>-look<l>[-aim].png. The table: out/screens/picture-stability-7/ramps/family-table.txt. WHAT I SEE, FAULTS FIRST:
+- ALL FOUR: THE SUNSET CLOUDS ARE FLATTER THAN LOOK 3's - an apricot slab with less relief in the upper mass (clouds-
+  detail: look 3 shows its shading, 10a-10d little of it; mean of the clouds' bright pixels look 3 248,231,184 | look 4
+  245,216,187 | 10a 242,207,167 | 10b 242,215,168 | 10c 248,212,170 | 10d 248,220,171). The cause is the one the twin
+  measures: the cloud's brightest display channel stands near white at the knee and the schedule gives up only 6 % (10a)
+  / 4 % (10c) by 1 x, so from 0.7 to ~1.4 x the cloud brightens by little (10a's luma slope over the knee 0.6 of look 3's
+  within a tenth of a stop, then less).
+- 10c AND 10d BRING THE WHITES BACK: the day entry's disc a white core of 59,650 px (look 3 70,947; 10a 14,918; look 4
+  0) and its inner ring faint; pad-sunset blown white beside the sun (6,342 px; 10a 237); the ADI's sky white along the
+  horizon; the cabin 6,187 white px (look 4 401). Their knee at 0.8 stands on look 2's own shoulder: sunlit white at 239
+  where look 4 has 231, and a saturated colour is pure white by 8 x.
+- THE DAY PLUME's CORE IS WHITE AGAIN IN ALL FOUR (20,615 to 24,750 px; look 3 20,703; look 4 1): w = 1 at 16 x (10a) and
+  8 x (10c), as the lead's numbers ask; the edges warm orange and the separate engine plumes kept near the nozzles.
+- RIGHT: THE CANOPIES - no pink in any member: the orange stripes orange (look 3 253,149,75 | look 4 254,168,139 | 10a
+  254,130,79 | 10b 254,137,62 | 10c 254,133,78 | 10d 254,139,62), the light stripes amber-peach under 10a/10c
+  (252,186,122 / 255,187,120) and golden under 10b/10d (252,202,120 / 255,205,118; look 3 255,225,128), the folds shaded.
+- RIGHT: pad-sunset's sky as look 4 under 10a/10b (blue overhead, gold toward the sun, the clouds orange-peach with their
+  shapes); the ADI's ground orange under 10a (253,179,133) and amber under 10b (253,195,125), the sky a clear blue (look 4
+  salmon ground 255,203,176); the Earth's clouds at noon (leo-day) keep their modelling in every member (the curve alone
+  moves 5,841 px under 10a, 12,332 under 10c - their brightest tops, a few levels); pad-noon: NO VISIBLE CHANGE in any
+  member (560 to 639 px move, the white dome of a tank at the frame's edge; I compared the crops at full size).
+- NOTHING UNDER THE KNEE MOVED on the four checkpoints (0 px under 215 for every member).
+WHITE PIXELS (every channel 250+), look 3 | 4 | 10a | 10b | 10c | 10d: splash 541 | 9 | 44 | 44 | 714 | 717; day entry 16 m
+70,947 | 0 | 14,918 | 14,898 | 59,650 | 59,727; day plume chase 20,703 | 1 | 20,615 | 20,626 | 24,701 | 24,750; pad-sunset
+31 | 0 | 237 | 259 | 6,342 | 6,431; sweep-cockpit-leo 4,301 | 401 | 1,108 | 1,111 | 6,187 | 6,157; leo-day 192 | 16 | 56 |
+56 | 176 | 177; pad-noon 0 in all. EVs the same for all six in each scene.
+THE TABLE IN SHORT (the canopy's orange at 1 / 2 / 4 / 8 / 16 x: saturation given up since the knee; hue; Y): look 3 13 /
+39 / 58 / 82 / 98 %, h 46 -> 91, Y 162 / 187 / 225 / 241 / 254; look 4 29 / 59 / 73 / 81 / 86 %, h 39 -> 33, Y 171 / 196 /
+212 / 223 / 230; 10a 6 / 25 / 55 / 85 / 100 %, h 41 held, Y 156 / 169 / 194 / 229 / 255; 10b the same saturation, h 43 /
+52 / 64 / 62; 10c 4 / 22 / 60 / 100 %, Y 158 / 169 / 201 / 255; 10d as 10c, h to 67. Red's 10a 6 / 25 / 55 / 85 / 100 %
+(look 4's 29 / 62 / 75 %: the lead's "27, 60, 75").
+MY RANKING: (1) 10b - the best of the four: canopies orange and gold with no pink, the ADI amber under a blue sky, the
+sunset sky look 4's, whites only where the flame is 16 x over (the day plume) and a modest core in the entry's disc - its
+fault the flatter sunset clouds. (2) 10a - the same schedule hue-true: right everywhere 10b is, the light stripes and the
+clouds a shade more orange than gold. (3) 10d - the goldest canopies and clouds, nearest look 3's colour, but its knee at
+0.8 and short shoulder bring back look 3's whites (the entry's disc, the sun's side of pad-sunset, the ADI's horizon) and
+lift sunlit white to 239. (4) 10c - 10d's whites with 10a's oranges.
+Step 1 (written as 12:44Z; the clock said 12:42Z - a time slip) - ITEM 1's FAMILY AND ITEM 3's RULE 11 COMMITTED (01538cd6); j1
 (class gpu, item 1's sheets) QUEUED at 12:43Z: out/scratch/picture-stability-7/j1-family.sh (log logs/j1-family.log).
 NEXT IN THE LINE (one heavy command at a time): render-core's unit suite on 01538cd6's export (cpu), then the count of
 the 33 checkpoints per member (gpu-shared), then item 3's before | after (gpu). Building item 2 (core-18) meanwhile.
