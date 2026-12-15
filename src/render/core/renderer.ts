@@ -202,7 +202,9 @@ export interface CoreStages {
   meterReadback: boolean;
   /**
    * Rule 7 AIMS a large emitter's drawn light at the hue-true shoulder's top by night (round picture-stability 4, item 3;
-   * post/exposure.ts EMITTER_AIM_*). OFF in the game until the lead has chosen the shoulder; on for the A/B on one page.
+   * post/exposure.ts EMITTER_AIM_*). ON in the game since round picture-stability 5 (the lead's acceptance of the night
+   * entry under look 4 with the aim, 2026-12-15); off for the A/B on one page. It acts only on an emitter whose region the
+   * meter measures (EmissiveHint.region: today the entry's sheath alone) and only as far as the sun does not light the scene.
    */
   meterEmitterAim: boolean;
   /**
@@ -889,7 +891,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   let disposed = false;
   let historyReset = true;
   // Stages a measurement page has switched off (CoreDebugHandle.setStages); all on in the game.
-  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true, bloomClip: true, meterSunFromPicture: true, meterDisc: true, meterHistogram: true, meterDrawn: true, meterReadback: true, meterEmitterAim: false, meterCabinTenth: true };
+  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true, bloomClip: true, meterSunFromPicture: true, meterDisc: true, meterHistogram: true, meterDrawn: true, meterReadback: true, meterEmitterAim: true, meterCabinTenth: true };
   let jitterEnabled = true;
   /** The gain on what an interior view shows beyond its cabin (1 = none), following its target as the exposure does. */
   let farGain = 1;
@@ -1160,7 +1162,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       // (Look 3 is look 2's meter: the long shoulder is a curve, not a rule of the exposure.)
       look: look === 1 ? 1 : 2,
       incidentBound,
-      // (Rule 7's aim by night under the hue-true shoulder: round picture-stability 4, item 3; the stage is off in the game.)
+      // (Rule 7's aim by night under the hue-true shoulder: round picture-stability 4, item 3; on in the game since round 5.)
       ...(stages.meterEmitterAim ? { emitterAim: true } : {}),
       // (Rule 9, the cabin's brightest tenth: round picture-stability 5.)
       ...(stages.meterCabinTenth ? { cabinTenth: true } : {}),

@@ -458,7 +458,9 @@ export function drawnEmitter(histogramDrawn: ArrayLike<number> | undefined, samp
  * night entry's sheath is drawn over 2.9 % of the frame at 16 m and 0.2 % at 60 m, where its hint, the body's ellipse,
  * says 10 % and 1.1 %: rule 7's own weight, from 10 % of the frame, would not see it). BY DAY the scene's exposure
  * stands (the weight of the rules under the sun takes the aim away) and the shoulder carries the sheath. Off unless the
- * meter's input asks for it (`MeterInput.emitterAim`). (First built at 8 pre-exposed by rule 7's weight: on the night
+ * meter's input asks for it (`MeterInput.emitterAim`); the renderer asks for it in the game since round picture-stability
+ * 5 (the lead's acceptance of 2026-12-15). It needs the drawn histogram, which only an emitter that tells its region has
+ * (today the entry's sheath: vfx/plasma.ts; a plume tells none). (First built at 8 pre-exposed by rule 7's weight: on the night
  * entry it moved nothing, 19.63 -> 19.61 at 16 m.)
  */
 export const EMITTER_AIM_PERCENTILE = 0.98;
@@ -529,7 +531,8 @@ export interface MeterInput {
   /**
    * Rule 7 AIMS a large emitter's drawn light at the hue-true shoulder's top by night (EMITTER_AIM_*; round
    * picture-stability 4, item 3). Absent or false: rule 7 as before (a floor). The renderer states it from its stage
-   * `meterEmitterAim`, off until the lead has chosen the shoulder.
+   * `meterEmitterAim`, ON in the game since round picture-stability 5 (the lead's acceptance of the night entry under
+   * look 4 with the aim, 2026-12-15).
    */
   emitterAim?: boolean;
   /**
