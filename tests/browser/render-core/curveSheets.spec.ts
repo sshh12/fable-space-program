@@ -29,8 +29,9 @@ const manifest = readBaselineManifest();
 const [width, height] = manifest.viewport;
 const list = (v: string | undefined): string[] => (v ?? '').split(',').map((s) => s.trim()).filter((s) => s !== '');
 const only = list(process.env['CURVE_ONLY']);
-const GAME = Number(process.env['CURVE_GAME'] ?? 4);
-const NEW = Number(process.env['CURVE_NEW'] ?? 7);
+// (Round 7's flip: the game's look is 11, the family's member 10b; the default proposal is the curve before it, look 4.)
+const GAME = Number(process.env['CURVE_GAME'] ?? 11);
+const NEW = Number(process.env['CURVE_NEW'] ?? 4);
 const BEFORE = process.env['CURVE_BEFORE'] === 'none' ? null : Number(process.env['CURVE_BEFORE'] ?? 3);
 /** CURVE_ALSO=a,b: further looks captured on the same load for the sheets (round 6: 9, look 8 at hueKeep 0.5). */
 const ALSO = list(process.env['CURVE_ALSO']).map(Number).filter((l) => l > 0);

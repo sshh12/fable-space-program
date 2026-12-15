@@ -39,9 +39,9 @@ const LOOKS: HueShoulderLook[] = [4];
 /** A colour scaled so that its luminance is `y` pre-exposed. */
 const atLuminance = (c: Rgb, y: number): Rgb => scaled(c, y / luma(c));
 
-describe('the hue-true shoulder (look 4, the game\'s): look 3 under the knee to the bit, a C1 shoulder on the brightest channel above it', () => {
-  it('is the default since the lead accepted it (2026-12-15); its knee is 0.7, its power 0.4, its desaturation the square of the way to white', () => {
-    expect(DEFAULT_LOOK).toBe(4);
+describe('the hue-true shoulder (look 4, the game\'s from 2026-12-15 to round picture-stability 7): look 3 under the knee to the bit, a C1 shoulder on the brightest channel above it', () => {
+  it('was the default until the family\'s 10b (look 11) and is its grey; its knee is 0.7, its power 0.4, its desaturation the square of the way to white', () => {
+    expect(DEFAULT_LOOK).toBe(11);
     expect(HUE_SHOULDER).toEqual({ knee: 0.7, power: 0.4, desaturate: 2 });
     // The knee is on look 2's straight line (its own shoulder begins at 0.758), at 217 of 255 for a grey.
     expect(Math.round(10 * grey(0.7, 4)) / 10).toBe(217);

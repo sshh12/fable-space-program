@@ -131,11 +131,12 @@ describe("the camera curve (look 2; request ocean-10): the scene's own line abov
         expect(displayLinear(c, 2)).toEqual(displayLinear(c, 1));
       }
     }
-    // The default is look 4 since the lead's acceptance of 2026-12-15 (round picture-stability 4): look 3 under the
-    // knee at 0.7 pre-exposed TO THE BIT, and above it the hue-true shoulder (tonemapHueShoulder.test.ts). Look 3 (the
+    // The default is look 11, the family's member 10b, since the lead's choice in round picture-stability 7 (look 4, the
+    // hue-true shoulder, from 2026-12-15 to then): look 3 under the knee at 0.7 pre-exposed TO THE BIT, and above it the
+    // brightest channel's shoulder and the saturation's schedule (tonemapFamily.test.ts). Look 3 (the
     // default from the flip of 2026-12-01) is the camera curve of look 2 at and under sunlit white to the bit, and above
     // it a long shoulder per channel, never brighter than look 2; look 1 is the text the pass always compiled.
-    expect(DEFAULT_LOOK).toBe(4);
+    expect(DEFAULT_LOOK).toBe(11);
     for (let s = -8; s <= 8; s += 0.5) {
       const c = grey(s);
       if (c[1] <= 0.69) {

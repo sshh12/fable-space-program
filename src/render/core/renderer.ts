@@ -89,8 +89,10 @@ export interface RendererOptions {
   contactShader?: ContactShader;
   /**
    * The one switch of the display curve and the meter's bounds (requests ocean-10, ocean-13; RENDER_API
-   * section 13.1). 4 (the default since the lead's acceptance of 2026-12-15, DEFAULT_LOOK) = look 3 under a knee at
-   * 0.7 pre-exposed and above it the hue-true shoulder (post/tonemap.ts HUE_SHOULDER), with the meter's bounds on
+   * section 13.1). 11 (the default since the lead's choice in round picture-stability 7, DEFAULT_LOOK: the family's member
+   * 10b, post/tonemap.ts FAMILY_10B; look 4, the default before it, on a measurement page only, `corelook=4&coredebug=1`) =
+   * look 3 under a knee at 0.7 pre-exposed and above it the brightest channel's shoulder and the saturation's schedule
+   * along OKLab's hue (look 4: the hue-true shoulder, HUE_SHOULDER), with the meter's bounds on
    * small bright subjects and under a low sun (post/exposure.ts); 3 = the camera curve above mid-grey with a long
    * shoulder per channel above sunlit white (the default from 2026-12-01 to 2026-12-15), on a measurement page only
    * (`corelook=3&coredebug=1`); 2 = the camera curve without a long shoulder; 1 = curve and meter as they were
@@ -558,14 +560,11 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   const contactAsked = pageQuery.get('contact') ?? VITE_ENV?.VITE_CORE_CONTACT;
   const contactShader: ContactShader = opts.contactShader ?? (contactAsked === 'first' ? 'first' : 'near');
   const lookAsked = pageQuery.get('corelook') ?? VITE_ENV?.VITE_CORE_LOOK;
-  // (Look 3, the game's until round picture-stability 4, only on a page with the measurement handle: the BEFORE of a pair;
-  // look 7, the shoulder's second form of round picture-stability 6, likewise: for the lead's eyes; and the members 10a to
-  // 10d of round 7's family, `corelook=10a` to `10d` or 10 to 13.)
+  // (Looks 3 and 4, the game's until rounds picture-stability 4 and 7, only on a page with the measurement handle.)
   const measuring = pageQuery.get('coredebug') === '1';
-  const familyAsked = ({ '10a': 10, '10': 10, '10b': 11, '11': 11, '10c': 12, '12': 12, '10d': 13, '13': 13 } as const)[lookAsked ?? ''];
-  const look: Look =
-    opts.look ??
-    (lookAsked === '1' ? 1 : lookAsked === '2' ? 2 : measuring && lookAsked === '3' ? 3 : measuring && lookAsked === '7' ? 7 : measuring && lookAsked === '8' ? 8 : measuring && lookAsked === '9' ? 9 : measuring && familyAsked !== undefined ? familyAsked : DEFAULT_LOOK);
+  // (Round 7's flip: look 11, the member 10b, is the game's; look 4, the game's before it, is the BEFORE of a pair on a
+  // measurement page, as look 3; the other members and looks 7 to 9 are gone.)
+  const look: Look = opts.look ?? (lookAsked === '1' ? 1 : lookAsked === '2' ? 2 : measuring && lookAsked === '3' ? 3 : measuring && lookAsked === '4' ? 4 : DEFAULT_LOOK);
   // The meter's incident-light bound, on by default (post/exposure.ts, INCIDENT_BOUND_DEFAULT): never darker than the
   // incident-light exposure. `coreincident=0` / VITE_CORE_INCIDENT=0 turn it off.
   let incidentBound = incidentBoundAsked(opts.incidentBound, pageQuery.get('coreincident') ?? VITE_ENV?.VITE_CORE_INCIDENT);

@@ -11,11 +11,8 @@ import {
   agxDisplayLinear,
   DEFAULT_LOOK,
   displayLinear,
-  FAMILY_10A,
+  agxFamily,
   FAMILY_10B,
-  FAMILY_10C,
-  FAMILY_10D,
-  FAMILY_NAMES,
   familyGrey,
   familyKnots,
   familyOf,
@@ -65,18 +62,18 @@ const randomColours = (n: number, seed0: number): Rgb[] => {
   };
   return Array.from({ length: n }, () => [random(), random(), random()] as Rgb).filter((c) => Math.max(...c) > 0.02);
 };
-const MEMBERS: FamilyLook[] = [10, 11, 12, 13];
+/** The game's look since round 7's flip (look 11, the member 10b). */
+const MEMBERS: FamilyLook[] = [11];
+const FAMILY_NAMES: Record<number, string> = { 11: '10b' };
+/** 10b at hueKeep 1 (the member 10a, flown in round 7 and not taken): the law of the hue held, on the twin. */
+const HUE_HELD = { ...FAMILY_10B, hueKeep: 1 };
 
-describe('round 7\'s family (looks 10 to 13, the members 10a to 10d): the brightest channel\'s shoulder, the saturation\'s schedule along OKLab\'s hue', () => {
-  it('is behind the measurement handle (the game\'s look stays 4); the members are the lead\'s', () => {
-    expect(DEFAULT_LOOK).toBe(4);
-    expect(FAMILY_NAMES).toEqual({ 10: '10a', 11: '10b', 12: '10c', 13: '10d' });
-    expect(FAMILY_10A).toEqual({ knee: 0.7, power: 0.4, given: [[1, 0.06], [2, 0.25], [4, 0.55], [8, 0.85], [16, 1]], hueKeep: 1, fitSteps: 12 });
-    expect(FAMILY_10B).toEqual({ ...FAMILY_10A, hueKeep: 0.6 });
-    expect(FAMILY_10C).toEqual({ knee: 0.8, power: 1, given: [[1, 0.04], [2, 0.22], [4, 0.6], [8, 1]], hueKeep: 1, fitSteps: 12 });
-    expect(FAMILY_10D).toEqual({ ...FAMILY_10C, hueKeep: 0.6 });
-    expect([FAMILY_10A.knee, FAMILY_10A.power]).toEqual([HUE_SHOULDER.knee, HUE_SHOULDER.power]);
-    expect(MEMBERS.map((l) => familyOf(l))).toEqual([FAMILY_10A, FAMILY_10B, FAMILY_10C, FAMILY_10D]);
+describe('the game\'s display curve since round 7 (look 11, the family\'s member 10b): the brightest channel\'s shoulder, the saturation\'s schedule along OKLab\'s hue', () => {
+  it('is the default (the lead\'s choice); the member is the lead\'s', () => {
+    expect(DEFAULT_LOOK).toBe(11);
+    expect(FAMILY_10B).toEqual({ knee: 0.7, power: 0.4, given: [[1, 0.06], [2, 0.25], [4, 0.55], [8, 0.85], [16, 1]], hueKeep: 0.6, fitSteps: 12 });
+    expect([FAMILY_10B.knee, FAMILY_10B.power]).toEqual([HUE_SHOULDER.knee, HUE_SHOULDER.power]);
+    expect(familyOf(11)).toBe(FAMILY_10B);
   });
 
   it('nothing under a member\'s knee moves: while no inset channel is over it every colour is look 3\'s exactly', () => {
@@ -90,20 +87,15 @@ describe('round 7\'s family (looks 10 to 13, the members 10a to 10d): the bright
     }
   });
 
-  it('the greys: 10a and 10b are look 4\'s; 10c and 10d the member\'s (knee 0.8, power 1: 241.5, 251.0, 253.3, 254.2, 254.6 at 1 to 16 x); the white card of the incident bound where it stands (0.93: 230.9 | 238.9)', () => {
+  it('the greys are look 4\'s (1 to 16 x at 233, 242, 246, 248, 250); the white card of the incident bound where it stands (0.93: 230.9)', () => {
     for (let e = -10; e <= 20; e += 0.05) {
       const x = 0.7 * 2 ** e;
       const four = displayLinear([x, x, x], 4);
-      for (const look of [10, 11] as const) displayLinear([x, x, x], look).forEach((v, i) => expect(Math.abs(code(v) - code(four[i]!)), `grey ${x}`).toBeLessThan(0.05));
-      // Over 10c's knee, the member's grey (in look 2's terms; AgX's outset holds a grey to 2e-4 a channel: 0.99963).
-      if (x <= FAMILY_10C.knee) continue;
-      const own = code(familyGrey(x, FAMILY_10C) * 0.99963);
-      for (const look of [12, 13] as const) displayLinear([x, x, x], look).forEach((v) => expect(Math.abs(code(v) - own), `grey ${x}`).toBeLessThan(0.05));
+      displayLinear([x, x, x], 11).forEach((v, i) => expect(Math.abs(code(v) - code(four[i]!)), `grey ${x}`).toBeLessThan(0.05));
     }
-    for (let e = 0; e <= 12; e += 0.25) expect(Math.abs(familyGrey(0.7 * 2 ** e, FAMILY_10A) - hueShoulderGrey(0.7 * 2 ** e, HUE_SHOULDER))).toBeLessThan(1e-12);
-    expect([1, 2, 4, 8, 16].map((x) => Math.round(10 * code(displayLinear([x, x, x], 12)[1])) / 10)).toEqual([241.5, 251, 253.3, 254.2, 254.6]);
-    expect(Math.round(10 * code(displayLinear([0.93, 0.93, 0.93], 10)[1])) / 10).toBe(230.9);
-    expect(Math.round(10 * code(displayLinear([0.93, 0.93, 0.93], 12)[1])) / 10).toBe(238.9);
+    for (let e = 0; e <= 12; e += 0.25) expect(Math.abs(familyGrey(0.7 * 2 ** e, FAMILY_10B) - hueShoulderGrey(0.7 * 2 ** e, HUE_SHOULDER))).toBeLessThan(1e-12);
+    expect([1, 2, 4, 8, 16].map((x) => Math.round(code(displayLinear([x, x, x], 11)[1])))).toEqual([233, 242, 246, 248, 250]);
+    expect(Math.round(10 * code(displayLinear([0.93, 0.93, 0.93], 11)[1])) / 10).toBe(230.9);
   });
 
   it('the schedule meets every point of the member; 0 at the knee with no slope, 1 at the last point and beyond; monotone and C1 between', () => {
@@ -151,29 +143,25 @@ describe('round 7\'s family (looks 10 to 13, the members 10a to 10d): the bright
     }
   });
 
-  it('the hue: with hueKeep 1 (10a, 10c) the knee colour\'s OKLab hue from the knee to white within 1 degree; 10b turns it 0.4 of the way toward the per-channel shoulder\'s (look 8\'s)', () => {
-    for (const look of [10, 12] as const) {
-      const s = familyOf(look);
-      for (const c of [...COLOURS, ...randomColours(2000, 5)]) {
-        const h0 = lch(agxDisplayLinear(atM(c, s.knee), look));
-        if (h0.C < 0.01) continue;
-        for (let e = 0; e <= 6; e += 0.05) {
-          const o = lch(agxDisplayLinear(atM(c, s.knee * 2 ** e), look));
-          if (o.C < 0.005) continue;
-          expect(hueDistance(o.h, h0.h), `${FAMILY_NAMES[look]}, colour ${c.map((x) => x.toFixed(3))}, ${e.toFixed(2)} stops over`).toBeLessThan(1);
-        }
+  it('the hue: the form with hueKeep 1 (10a) holds the knee colour\'s OKLab hue from the knee to white within 1 degree; 10b turns it 0.4 of the way toward the per-channel shoulder\'s (the form at hueKeep 0)', () => {
+    for (const c of [...COLOURS, ...randomColours(2000, 5)]) {
+      const h0 = lch(agxFamily(atM(c, 0.7), HUE_HELD));
+      if (h0.C < 0.01) continue;
+      for (let e = 0; e <= 6; e += 0.05) {
+        const o = lch(agxFamily(atM(c, 0.7 * 2 ** e), HUE_HELD));
+        if (o.C < 0.005) continue;
+        expect(hueDistance(o.h, h0.h), `colour ${c.map((x) => x.toFixed(3))}, ${e.toFixed(2)} stops over`).toBeLessThan(1);
       }
     }
-    // 10b against looks 8 and 9 (knee 0.7, power 0.4: the same per-channel shoulder): look 9 is that shoulder's hue turned
-    // half of the way back to the knee colour's, so the per-channel hue is h8 + 2 (h9 - h8); 10b stands at 0.4 of the way to it.
+    const perChannelForm = { ...FAMILY_10B, hueKeep: 0 };
     for (const c of COLOURS) {
       for (let e = 0.25; e <= 4; e += 0.25) {
         const x = atM(c, 0.7 * 2 ** e);
-        const [h8, h9, b] = ([8, 9, 11] as const).map((l) => lch(agxDisplayLinear(x, l)));
-        if (h8!.C < 0.02 || h9!.C < 0.02 || b!.C < 0.02) continue;
-        const perChannel = h8!.h + 2 * hueDelta(h9!.h, h8!.h);
-        const knee = lch(agxDisplayLinear(atM(c, 0.7), 10)).h;
-        expect(Math.abs(hueDelta(b!.h, knee) - 0.4 * hueDelta(perChannel, knee)), `colour ${c.map((v) => v.toFixed(3))}, ${e} stops over`).toBeLessThan(0.2);
+        const p = lch(agxFamily(x, perChannelForm));
+        const b = lch(agxDisplayLinear(x, 11));
+        if (p.C < 0.02 || b.C < 0.02) continue;
+        const knee = lch(agxDisplayLinear(atM(c, 0.7), 11)).h;
+        expect(Math.abs(hueDelta(b.h, knee) - 0.4 * hueDelta(p.h, knee)), `colour ${c.map((v) => v.toFixed(3))}, ${e} stops over`).toBeLessThan(0.2);
       }
     }
   });

@@ -851,7 +851,7 @@ async function lookPairs(page: Page, tag: string): Promise<void> {
   }
   // (Back to the game's: look 4 since e19f04d5, the aim on since round 5.)
   await page.evaluate(() => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages({ meterEmitterAim: true }));
-  await setLook(page, 4);
+  await setLook(page, 11);
   await page.evaluate(() => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setExposureOverride(null));
   await page.evaluate(() => window.__test!.setPaused(false));
 }
@@ -998,7 +998,7 @@ async function whiteDiagnosis(page: Page, tag: string): Promise<void> {
     ['no-flare', (off) => page.evaluate((o) => void window.__test!.setCinema!({ flare: o ? false : null }), off)],
     ['no-bloom', (off) => page.evaluate((o) => void (globalThis as unknown as { __core: CoreHandle }).__core.setStages({ bloom: !o }), off)],
     // (Round 5: look 4 is the game's since e19f04d5; the other arm is look 3, and the page is left on look 4.)
-    ['look3', (on) => setLook(page, on ? 3 : 4)],
+    ['look3', (on) => setLook(page, on ? 3 : 11)],
   ];
   for (const [name, set] of configs) {
     await set(true);

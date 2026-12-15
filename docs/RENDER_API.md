@@ -1323,6 +1323,23 @@ the lead's proof over the integration lab is `tests/browser/shell/baseline-tooli
 
 ### 13.1 The look switch: the camera curve and the meter's bounds (requests `ocean-10`, `ocean-13`)
 
+**THE GAME'S CURVE SINCE ROUND picture-stability 7 IS LOOK 11, THE FAMILY'S MEMBER 10b** (the lead's choice of 2026-12-15 on
+the six-up sheets out/screens/picture-stability-7/j1-family/ and curve/; `DEFAULT_LOOK = 11`, post/tonemap.ts `FAMILY_10B`,
+`agxFamily`). Its law: at and under a knee of 0.7 pre-exposed on the brightest inset channel, look 3 to the bit; above it
+THE BRIGHTNESS from the brightest channel's shoulder with look 4's range - the knee's colour, all three channels by one
+factor, its brightest display channel on a shoulder from its value and slope at the knee toward 1 (every grey look 4's: 1,
+2, 4, 8, 16 x sunlit white at 233, 242, 246, 248, 250 of 255; the white card of the incident bound at 0.93 where it stood,
+231) - and THE SATURATION given up along OKLab's hue by the stops over the knee: 6 % AT SUNLIT WHITE, 25 % AT TWICE, 55 %
+AT FOUR TIMES, 85 % AT EIGHT, ALL AT SIXTEEN (a monotone cubic through the five points), the hue turned 0.4 of the way
+toward the per-channel shoulder's (hueKeep 0.6). What it costs in hue (the twin, `family-table.txt` of round 7): a flame's
+orange (1 : 0.42 : 0.14, OKLab 56 deg at the knee) turns toward yellow by 17, 13 and 10 degrees at 2, 4 and 8 x (73, 69,
+66 deg; held at 56 by hueKeep 1, 92 / 74 / 69 under look 3); a sky blue (263 deg at the knee) turns toward cyan by 11, 6
+and 5 degrees (252, 257, 258). ITS ONE FAULT, ACCEPTED BY THE LEAD AND NOT CURED: the sunset clouds are flatter than look
+3's - an apricot-gold mass where look 3 has gold with relief: the cost of holding four stops over white in three tenths of
+the display's range. Look 4 (the game's from 2026-12-15 to this flip) and look 3 are reachable on a measurement page only
+(`corelook=4&coredebug=1`, `=3`; `__core.setLook`); the other members (10a, 10c, 10d) and looks 7 to 9 are gone from the
+code (round 7's hand-off has their numbers). What follows of the switch's history is as it was written.
+
 `RendererOptions.look`, `corelook=<n>` in a page's address, `VITE_CORE_LOOK=<n>` in the env of a run's page
 server. THE SWITCH HAS THREE VALUES: 3, 2 and 1; anything else is the default. **Look 3 is the game's look
 since the flip of 2026-12-01** (lead decision of 2026-12-01, commit `92a7368d`; `DEFAULT_LOOK = 3`): the
