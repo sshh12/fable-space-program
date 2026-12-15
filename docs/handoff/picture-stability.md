@@ -2,7 +2,25 @@
 
 ## ROUND 5 (builder of round 5, 2026-12-15; the lead's list: the cabin by day, the aim by night on, the readback's cadence, the sunset splashdown)
 
-STATE (the newest line is the truth): step 8 (09:03Z) - THE GATE, HALF A (j5a, class gpu-shared, 08:52-09:02Z; pages
+STATE (the newest line is the truth): step 9 (09:26Z) - THE ROUND'S LIST IS FLOWN; NOTHING OF MINE IS QUEUED OR
+UNCOMMITTED. THE GATE AGAINST THE LEAD'S LOOK-4 REFERENCES (58524713, e19f04d5's pages), ALL 33 COMPARED (j5a pages of
+9b58474a, j5b pages of 234fa297, both holding every commit of mine; compare only, BASELINE_EXACT_TRIES=1; actuals and
+diffs out/screens/picture-stability-5/baselines; logs j5a-gate.log, j5b-gate.log): 27 CLEAN (21 exact at 0 px -
+ascent-cloud-deck, reentry-peak-heating, sweep-app-cockpit and lunar-surface-cockpit among them - and 6 within their
+tolerance); 6 DIFFER, with their diff boxes (node out/scratch/lead/bbox.mjs out/screens/picture-stability-5/baselines):
+- MINE, BY DESIGN (item 1, rule 9, 1dbd9e34): sweep-cockpit-leo, 921,408 px up to 90 levels (mean 16.1), box x 0..1279,
+  y 0..719 - the same count as the rule's own change on one load (cabinTenth.spec.ts: 921,408): the cabin 0.476 EV
+  darker. For the lead to look at and re-record.
+- NOT MINE - THE SEA, by the ocean's f5baee34 and 5964fe17 ("the whitecaps and the swell against rock by the surf's
+  law", "the foam's measure"), both after e19f04d5 (the references do not hold them; the pages do): splashdown 2,642 px
+  up to 51, box x 8..1274 y 277..718 (scattered whitecap spots, splashdown.diff.png); parachute-descent 234 px up to 30,
+  x 622..852 y 606..716; shoreline 20 px up to 3, x 136..801 y 322..439; ocean-climb-2m 126 px up to 6, x 92..735 y
+  138..163; ocean-climb-200m 340,667 px up to 124, the whole frame (an overcast sea: the meter is free there and moves
+  with the sea's brightness, RENDER_API 15a's note). None of my rules can act on them: rule 9 is for interior views,
+  the aim needs a told emitter's region and the night (every exterior checkpoint input replays to 0.0000 EV with both
+  flags, checkpointsReplay.ts), the readback's cadence is not used in deterministic mode.
+ITEM 2's PROOF: 0 checkpoints differ by 9947b3c1 (reentry-peak-heating, the one view with a told emitter, at 0 px).
+Step 8 (09:03Z) - THE GATE, HALF A (j5a, class gpu-shared, 08:52-09:02Z; pages
 of 9b58474a, which hold every commit of mine; references 58524713; log j5a-gate.log): 15 EXACT CHECKPOINTS AT 0 PX
 (pad-noon, pad-sunset, ascent-10km, ascent-40km, leo-day, leo-terminator, leo-night, leo-nadir-day, leo-nadir-night,
 translunar-earth, translunar-moon, lunar-terminator-20000km, lunar-terminator-5000km, lunar-orbit-low-sun,
