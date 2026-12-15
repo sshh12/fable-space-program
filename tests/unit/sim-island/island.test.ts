@@ -122,8 +122,11 @@ describe('the island', () => {
     const b = fly('at tick');
     expect(a.member('charlie')!.admittedFromHead).toBe(TICK0 - 50_000);
     expect(a.member('bravo')).toBeNull();
+    // The dead-man timers zeroed her levers (rotation, then throttle); her lost socket noted nothing in her seat (island codec
+    // 9, request contact-docking-20: the outage is the directory's).
     expect(a.seatOf(PILOT)!.controls.throttle).toBe(0);
-    expect(a.seatOf(PILOT)!.latchOpenTick).toBe(TICK0 + 600);
+    expect(a.seatOf(PILOT)!.controls.yaw).toBe(0);
+    expect(Object.keys(a.seatOf(PILOT)!)).not.toContain('latchOpenTick');
     expect(a.rate).toBe(2);
     expect(a.members.length).toBeGreaterThan(2);
     expect(b.hash()).toBe(a.hash());

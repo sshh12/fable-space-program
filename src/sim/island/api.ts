@@ -198,9 +198,13 @@ export type ReservationState = 'none' | 'requested' | 'granted' | 'denied' | 'co
 
 /** Timer-derived inputs: the host turns up-time and wall-clock timers into "at tick k" (ARCHITECTURE 3, 7.2, U16). */
 export type IslandTimer =
-  /** The pilot's socket is declared lost: the latch and dead-man timers open (they run on up-time, outside). */
+  /**
+   * The pilot's socket is declared lost: the latch and dead-man timers open - in the directory, which runs them on up-time
+   * and keeps the outage in its own records. CHANGES NO ISLAND STATE (island codec 9; request contact-docking-20: until then
+   * the seat noted the tick, `latchOpenTick`, which nothing in the island read): judged and stepped as every timer.
+   */
   | 'socketLost'
-  /** The socket is back: the open timers close and the latched controls stand. */
+  /** The socket is back: the open timers close (the directory's) and the latched controls stand. CHANGES NO ISLAND STATE (island codec 9), as `socketLost`. */
   | 'socketBack'
   /** Solo island, end of the latch: rotation and translation zeroed and the throttle closed. */
   | 'latchEnd'
@@ -385,7 +389,7 @@ export const INPUT_REPLICATION: { readonly [K in IslandInput['kind']]: InputRepl
   remove: { replica: 'apply', steps: 'always', what: 'the membership: the member leaves (its departure)' },
   reservation: { replica: 'apply', steps: 'always', what: "an admitted copy's reservation, and with it what the weld rule may take (`Island.weldable`)" },
   destruct: { replica: 'authoritative', steps: 'always', what: "a range-safety destruct is told to a replica by the 'destroy' operation it makes (every part of the vessel, cause 'explosion', stamped at its tick) and the departure that follows; a replica follows that operation as it follows every other, and the input applied as well would destroy the vessel a second time" },
-  timer: { replica: 'apply', steps: 'always', what: "a seat's timers: the latch opened or closed, her levers neutral or zeroed, her seat ended at the grace's end and a helm she held passed by rule" },
+  timer: { replica: 'apply', steps: 'always', what: "a seat's timers: her levers neutral or zeroed (the latch's end, the dead-man timers), her seat ended at the grace's end and a helm she held passed by rule; a socket lost or back changes nothing (island codec 9)" },
   rate: { replica: 'apply', steps: 'always', what: "the island's clock rate (and with it the canonical cut's grid)" },
   mergeAt: { replica: 'apply', steps: 'always', what: 'the merge tick the island does not pass' },
   protect: { replica: 'apply', steps: 'always', what: "the member's protection from every weld (`Island.weldable`)" },
@@ -1044,8 +1048,9 @@ export interface Island {
    * 2026-12-08). Null: a seat that states no craft (a version-1 body); it stays with the vessel object.
    * `controlPart` is HER CONTROL POINT (island codec version 5): the part of her craft she flies it from, by its key;
    * null = her craft's command part. At the helm it is the helm's control part.
+   * (No tick of an outage since island codec 9: the directory keeps it, request contact-docking-20.)
    */
-  seatOf(accountId: string): { vesselId: string; craftId: string | null; controlPart: string | null; controls: ControlInputs; sasHold: Vec3 | null; reference: 'surface' | 'orbit'; latchOpenTick: number | null } | null;
+  seatOf(accountId: string): { vesselId: string; craftId: string | null; controlPart: string | null; controls: ControlInputs; sasHold: Vec3 | null; reference: 'surface' | 'orbit' } | null;
   /**
    * THE VESSEL IDS THE ISLAND HAS RETIRED: ALWAYS NONE since island codec 8 (request contact-docking-14; kept one step:
    * src/universe calls it and then carries nothing). AN ISSUED VESSEL ID IS NEVER ISSUED AGAIN FOR ANOTHER CRAFT, BY

@@ -142,8 +142,8 @@ export interface Seat {
   controls: ControlInputs;
   sasHold: Vec3 | null;
   reference: 'surface' | 'orbit';
-  /** Tick the latch and dead-man timers opened (socket lost); null = none open. */
-  latchOpenTick: number | null;
+  // (No tick of an outage: until island codec 9 a seat held `latchOpenTick`, the tick its pilot's socket was lost, which
+  // nothing in the island read - the directory keeps the outage and runs its timers on up-time; request contact-docking-20.)
 }
 
 /** A member with everything the island keeps about it (the read view is `IslandMember`). */
@@ -1323,7 +1323,7 @@ export class IslandImpl implements Island {
 
   /** A new seat in a member's vessel: in the craft named, else in the craft the vessel's helm is of. */
   private newSeat(accountId: string, rec: Rec, craftId: string | null = null): Seat {
-    return { accountId, vesselId: rec.vessel.id, craftId: craftId ?? this.helmCraftId(rec), controlPart: null, controls: cloneControls(NEUTRAL_CONTROLS), sasHold: null, reference: 'surface', latchOpenTick: null };
+    return { accountId, vesselId: rec.vessel.id, craftId: craftId ?? this.helmCraftId(rec), controlPart: null, controls: cloneControls(NEUTRAL_CONTROLS), sasHold: null, reference: 'surface' };
   }
 
   /** The id of the craft a member's helm is of; null for a vessel without one. */
@@ -4052,11 +4052,13 @@ export class IslandImpl implements Island {
         if (!rec) return refuse('No vessel');
         if (!seat && input.timer !== 'graceEnd') return refuse('No such pilot');
         switch (input.timer) {
+          // THE OUTAGE IS THE DIRECTORY'S, NOT THE ISLAND'S (island codec 9; request contact-docking-20, the lead's ruling 5 of
+          // netcode-client-17): the directory keeps when a pilot's socket was lost (`pilot.lostUpMs`) and runs the latch's and
+          // the dead-man timers on up-time, and what they do to the seat comes here as their own inputs ('latchEnd',
+          // 'deadManRotation', 'deadManThrottle', 'graceEnd'). These two CHANGE NO STATE: judged (a member, a seat) and
+          // accepted or refused as every timer, and stepping as every timer does (`INPUT_REPLICATION`) - nothing more.
           case 'socketLost':
-            seat!.latchOpenTick = this.tick;
-            break;
           case 'socketBack':
-            seat!.latchOpenTick = null;
             break;
           case 'latchEnd':
             seat!.controls = cloneControls(NEUTRAL_CONTROLS);

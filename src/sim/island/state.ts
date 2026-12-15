@@ -11,7 +11,7 @@
  * protection) and its vessel's state (src/sim/vessel/state.ts: every number, switch and enumeration a step, a command
  * or an input changes); the nascent pairs with how each was born, the clearing pairs with their ticks, the capture items with their state
  * bytes and their three timers (the soft capture's, the cooldown's, the strain's); the seats with their latched
- * controls, hold direction, velocity reference and open latch, the vessel each is in and THE CRAFT SHE SITS IN (a
+ * controls, hold direction and velocity reference (no tick of an outage: island codec 9), the vessel each is in and THE CRAFT SHE SITS IN (a
  * `seat` input changes it, which is no structural operation); the queued inputs.
  *
  * WHAT IT IS VALID FOR, AND THE RULE FOR A STRUCTURAL OPERATION: a state is of ONE SHAPE of the island
@@ -205,8 +205,6 @@ function writeIslandItems(island: IslandImpl, b: StateBuffer): void {
     a[n++] = s.sasHold === null ? 0 : s.sasHold.y;
     a[n++] = s.sasHold === null ? 0 : s.sasHold.z;
     a[n++] = s.reference === 'orbit' ? 1 : 0;
-    a[n++] = s.latchOpenTick === null ? 0 : 1;
-    a[n++] = s.latchOpenTick === null ? 0 : s.latchOpenTick;
   }
   // (The vessel each seat is in, after the accounts; then the craft of it she sits in; then the part she controls from.)
   const seats = b.r - r0;
@@ -370,7 +368,7 @@ export function restoreIslandState(island: IslandImpl, s: SavedState, kept: bool
     for (let k = 0; k < seats; k++) {
       const accountId = refs[r + k] as string;
       let seat = had.get(accountId);
-      if (seat === undefined) seat = { accountId, vesselId: '', craftId: null, controlPart: null, controls: { pitch: 0, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle: 0 }, sasHold: null, reference: 'surface', latchOpenTick: null };
+      if (seat === undefined) seat = { accountId, vesselId: '', craftId: null, controlPart: null, controls: { pitch: 0, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle: 0 }, sasHold: null, reference: 'surface' };
       seat.vesselId = refs[r + seats + k] as string;
       seat.craftId = refs[r + 2 * seats + k] as string | null;
       seat.controlPart = refs[r + 3 * seats + k] as string | null;
@@ -386,8 +384,6 @@ export function restoreIslandState(island: IslandImpl, s: SavedState, kept: bool
       else seat.sasHold = { x: a[n + 1]!, y: a[n + 2]!, z: a[n + 3]! };
       n += 4;
       seat.reference = a[n++] !== 0 ? 'orbit' : 'surface';
-      seat.latchOpenTick = a[n] !== 0 ? a[n + 1]! : null;
-      n += 2;
       if (!inOrder) island.seats.set(accountId, seat);
     }
     r += 4 * seats;

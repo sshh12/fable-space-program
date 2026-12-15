@@ -98,7 +98,10 @@ const APPLIED: readonly Case[] = [
   },
   { name: 'remove', input: () => ({ i: { kind: 'remove', vesselId: 'beta', reason: 'left' }, account: HOST }) },
   { name: 'reservation', input: () => ({ i: { kind: 'reservation', vesselId: 'gamma', state: 'granted' }, account: DIRECTORY }) },
-  { name: 'timer', input: () => ({ i: { kind: 'timer', timer: 'socketLost', vesselId: 'alpha' }, account: PILOT }) },
+  // (Pilot-b's reconnect grace ends: her seat ends. Until island codec 9 the case was pilot-a's 'socketLost', which noted the
+  // tick in her seat; since then a socket lost or back changes no state - request contact-docking-20 - and no replica differs
+  // for not being given it: tests/unit/docking/outageNotState.test.ts.)
+  { name: 'timer', input: () => ({ i: { kind: 'timer', timer: 'graceEnd', vesselId: 'alpha' }, account: PILOT_B }) },
   { name: 'rate', input: () => ({ i: { kind: 'rate', rate: 2 }, account: HOST }), rate: 2 },
   { name: 'mergeAt', input: () => ({ i: { kind: 'mergeAt', mergeTick: TICK0 + 100_000 }, account: DIRECTORY }) },
   { name: 'protect', input: () => ({ i: { kind: 'protect', vesselId: 'beta', on: true }, account: HOST }) },
@@ -199,13 +202,13 @@ describe("the island's own input encoding: encodeIslandInput / decodeIslandInput
     return out;
   };
 
-  it('every kind of the table round-trips (`settle`, `clearing` and `jump` among them); the version written is the codec\'s (8: an input\'s layout is 7\'s); and the bytes after it are the input as an island blob writes it queued - ONE encoding', () => {
+  it('every kind of the table round-trips (`settle`, `clearing` and `jump` among them); the version written is the codec\'s (9: an input\'s layout is 7\'s); and the bytes after it are the input as an island blob writes it queued - ONE encoding', () => {
     const all = samples();
     expect(new Set(all.map((i) => i.kind))).toEqual(new Set(Object.keys(INPUT_REPLICATION)));
     for (const x of all) {
       const bytes = encodeIslandInput(x);
       expect([bytes[0], bytes[1]]).toEqual([ISLAND_CODEC_VERSION, 0]);
-      expect(ISLAND_CODEC_VERSION).toBe(8);
+      expect(ISLAND_CODEC_VERSION).toBe(9);
       expect(decodeIslandInput(bytes), x.kind).toEqual(x);
       // The island's queue holds the same bytes.
       const island = scene();

@@ -7,7 +7,7 @@
  * tick of birth, the threshold-watch and terrain-regime flags, the coast timer; the anchor; nascent pairs;
  * U5 pairs with their clearing timers; capture constraints with their timers; admitted copies with their
  * old heads and reservation state; the pending merge tick; per pilot the latched controls, the hold
- * direction, the velocity reference, the tick the latch and dead-man timers opened and the craft she sits in;
+ * direction, the velocity reference (in versions 1 to 8 the tick her socket was lost) and the craft she sits in;
  * in versions 2 to 5 the vessel ids the island has retired (from version 6 its members' vessels keep them); and the inputs queued for ticks
  * the island has not reached. It carries NO clock base and no phase of the control tick
  * or of the sun sample: those are fixed functions of the tick (src/sim/clock.ts).
@@ -106,8 +106,21 @@ import { orbitOf } from './rails';
  * WRITTEN IN 6 OR 7: vessels of version 5 (their counts as ENDED records); IN 1 TO 5: vessels of version 4 and the retired
  * list made of the members' counts (`endedRecordsOf`); a vessel that states what that version cannot (an origin, a solo id
  * that is not its own id) is refused.
+ *
+ * VERSION 9 (contact-docking builder 25, 2026-12-15; request contact-docking-20, the lead's ruling 5 of netcode-client-17:
+ * EVERYTHING IN THE ISLAND'S HASH REACHES A REPLICA, OR IS NOT IN THE HASH): A SEAT STATES NO TICK OF AN OUTAGE. Versions 1 to
+ * 8 wrote, after a seat's velocity reference, `latchOpenTick` (an optional tick: when her socket was lost) - the server's
+ * bookkeeping of an outage, which nothing in the island read (the latch's and the dead-man timers run on up-time in the
+ * directory, and what they do comes as their own inputs) and which a replica could not hold (the pilot whose socket is lost
+ * is the one whose replica is told nothing): after a reconnect every settled tick of her replica differed from its server's
+ * island by that one value. The field is gone from the seat, from the state copy and from the body; the `timer` inputs
+ * 'socketLost' and 'socketBack' change no state (their kind and index stay: a queued one's bytes). A reader of this build
+ * takes versions 1 to 9: A SEAT OF A BODY OF 1 TO 8 HAS ITS TICK READ AND DROPPED (an island with a latch open is read as
+ * the island without it; fixtures/island-v8b.bin). WRITTEN IN AN OLDER VERSION: every seat states none (what a seat whose
+ * socket was never lost stated). Nothing else of the layout changes - an island with no seat has version 8's body to the
+ * byte, and so its hash; the version moves because a reader of 8 must not read a seat of 9 as the start of a tick.
  */
-export const ISLAND_CODEC_VERSION = 8;
+export const ISLAND_CODEC_VERSION = 9;
 /** The first version this build reads. */
 export const ISLAND_CODEC_FIRST_VERSION = 1;
 const MAGIC = [0x46, 0x53, 0x50, 0x49]; // "FSPI"
@@ -323,7 +336,7 @@ function unsayable(i: IslandInput, version: number): string | null {
 }
 
 /** The island codec versions an encoder of this build writes (each for what was recorded in it; the newest by default). */
-export type IslandCodecVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export type IslandCodecVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
 /**
  * ONE ISLAND INPUT AS BYTES, STANDING ALONE: THE ISLAND'S OWN INPUT ENCODING (request contact-docking-8; the lead's decision on
@@ -332,7 +345,7 @@ export type IslandCodecVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
  * CODEC VERSION it is written in (u16, as an island blob's header states it), then the input EXACTLY AS AN ISLAND BLOB OF THAT
  * VERSION WRITES A QUEUED INPUT (`wInput`: its kind, tick, account, sequence and fields) and nothing after it. So there is ONE
  * encoding of an input: the queue in an island's bytes (a checkpoint's, the journal's), and the wire's.
- * WRITTEN IN `ISLAND_CODEC_VERSION` (8: its input layout is 7's). `version` writes an older one (for what was recorded in them, as `encodeIsland`),
+ * WRITTEN IN `ISLAND_CODEC_VERSION` (9: its input layout is 7's). `version` writes an older one (for what was recorded in them, as `encodeIsland`),
  * refusing ('format') what that version cannot state: a seat that names her craft (2), a `protect` (3), a reservation
  * 'committed' (4), a `settle` or a `clearing` (6), a `jump` (7). Nothing of an island's own bytes changes by this.
  */
@@ -454,7 +467,8 @@ export function encodeIsland(island: IslandImpl, names: boolean, version: Island
     b.bool(s.sasHold !== null);
     if (s.sasHold !== null) wVec(b, s.sasHold);
     b.bool(s.reference === 'orbit');
-    wOptTick(b, s.latchOpenTick);
+    // (Versions 1 to 8: the tick her socket was lost - none, written in one of them; version 9 states no such tick.)
+    if (version < 9) wOptTick(b, null);
     if (version >= 2) wOptStr(b, s.craftId);
     if (version >= 5) wOptStr(b, s.controlPart);
   }
@@ -927,7 +941,9 @@ export function decodeIslandInto(make: (init: IslandInit) => IslandImpl, deps: I
     for (let n = r.uint(); n > 0; n--) island.captures.push({ a: rStr(r), b: rStr(r), aPort: r.uint(), bPort: r.uint(), state: rBytes(r), clampTicks: r.f64(), ageTicks: r.f64(), dwellTicks: r.f64() });
     for (let n = r.uint(); n > 0; n--) {
       const accountId = rStr(r);
-      const seat: Seat = { accountId, vesselId: rStr(r), craftId: null, controlPart: null, controls: rControls(r), sasHold: r.bool() ? rVec(r) : null, reference: r.bool() ? 'orbit' : 'surface', latchOpenTick: rOptTick(r) };
+      const seat: Seat = { accountId, vesselId: rStr(r), craftId: null, controlPart: null, controls: rControls(r), sasHold: r.bool() ? rVec(r) : null, reference: r.bool() ? 'orbit' : 'surface' };
+      // (Versions 1 to 8 state the tick her socket was lost: read and dropped - the outage is the directory's, version 9.)
+      if (o.version < 9) rOptTick(r);
       if (o.version >= 2) seat.craftId = rOptStr(r);
       else {
         // (Version 1 states no craft: the craft of the helm of the vessel she is in, as a seat made now would state it.)
