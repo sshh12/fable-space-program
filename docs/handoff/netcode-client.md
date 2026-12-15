@@ -6,7 +6,7 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 21 (2026-12-15): THE THREE REDS, FINDING 2 RED-THEN-GREEN ON A COMMIT, F9, EVERY LINE AGAIN, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
-- 15:31Z FOR THE BISECT OF tests/unit/net/wreckStream.test.ts's TWO NEW REDS (the lead's word; the server's builder 21): I DO NOT
+- 15:26Z (first written 15:31Z without reading the clock: a slip, corrected) FOR THE BISECT OF tests/unit/net/wreckStream.test.ts's TWO NEW REDS (the lead's word; the server's builder 21): I DO NOT
   KNOW THE CAUSE, BUT BOTH ASSERTIONS READ MY HARNESS's COMPARISON - `comparisons(f, ...).different` is `bot.hashes.different`
   (wreckStream.test.ts:693 "expected 555 to be 0", :805 "expected 1756 to be 0"), and BUILDER 19's 529bd4a1 (RULING 4, THE
   COMPARISON's LAW: every settled tick compared, the `queued` ones included, a kind explains a NAMED difference, `resting` gone)
