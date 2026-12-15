@@ -189,9 +189,18 @@ describe("her own craft's commands from her seat, at the helm or not (COMMAND_AU
     expect(hers).not.toBe(island.seatOf(SAM)!.vesselId);
     expect(island.member(hers)!.pilot).toBe(ANN);
     expect(island.member(island.seatOf(SAM)!.vesselId)!.pilot).toBe(SAM);
-    // An account not aboard commands nothing of a vessel.
-    expect(command(island, island.seatOf(SAM)!.vesselId, ANN, { kind: 'stage' }).said).toBe('Not aboard this vessel');
-    expect(command(island, island.seatOf(SAM)!.vesselId, ANN, { kind: 'sas', on: true }).said).toBe('Not at the helm');
+    // An account commands nothing of a vessel she is not aboard. A PILOT's INPUT IS ADDRESSED TO HER SEAT (request
+    // contact-docking-23): a command naming Sam's vessel is HERS - the stated id is her belief and decides nothing - applied to
+    // the member her seat is in (her stage there is locked out after the one she fired; her SAS is her ferry's helm's), and
+    // Sam's stack and switches are untouched. An account with no seat in the island commands nothing at all, as before.
+    const sams = island.seatOf(SAM)!.vesselId;
+    const samsBefore = { stack: stacks(island).get('station'), sas: island.member(sams)!.vessel.sas.enabled };
+    expect(command(island, sams, ANN, { kind: 'stage' }).said).toBe('Staging locked out');
+    expect(command(island, sams, ANN, { kind: 'sas', on: true }).said).toBe('ok');
+    expect(island.member(hers)!.vessel.sas.enabled).toBe(true);
+    expect({ stack: stacks(island).get('station'), sas: island.member(sams)!.vessel.sas.enabled }).toEqual(samsBefore);
+    expect(command(island, sams, 'nobody', { kind: 'stage' }).said).toBe('Not aboard this vessel');
+    expect(command(island, sams, 'nobody', { kind: 'sas', on: true }).said).toBe('Not at the helm');
   });
 
   it('THE HELM VACATED AND PASSED BY RULE: to the pilot aboard whose craft holds the root, else the first aboard; told; the hand-over is the holder\'s alone, to a pilot aboard', () => {

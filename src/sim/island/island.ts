@@ -71,6 +71,7 @@ import {
   type ClearingPair,
   type CommandOutcome,
   type Departure,
+  type InputCounters,
   type InputReceipt,
   type Island,
   type IslandCommand,
@@ -472,7 +473,7 @@ export class IslandImpl implements Island {
   mergeTick: number | null = null;
   /** THE JUMP IN FORCE (`Island.jumpTo`; the `jump` input, island codec version 7): let go when the island stands at or past it. */
   jumpTo: number | null = null;
-  readonly counters: IslandCounters & PairWorkCounters = { steps: 0, railsAdvances: 0, freeSteps: 0, probeSubsteps: 0, pairSubsteps: 0, contactPairs: 0, armedTests: 0, armedSweeps: 0, debrisDuePosition: 0, debrisDueVelocity: 0, debrisDueStill: 0, debrisDueApart: 0, pairSweeps: 0, pairAdvances: 0, pieceTests: 0, pieceMeasures: 0, contactPoints: 0 };
+  readonly counters: IslandCounters & PairWorkCounters & { readonly inputs: InputCounters } = { steps: 0, railsAdvances: 0, freeSteps: 0, probeSubsteps: 0, pairSubsteps: 0, contactPairs: 0, armedTests: 0, armedSweeps: 0, debrisDuePosition: 0, debrisDueVelocity: 0, debrisDueStill: 0, debrisDueApart: 0, pairSweeps: 0, pairAdvances: 0, pieceTests: 0, pieceMeasures: 0, contactPoints: 0, inputs: { rebound: 0, refusedAtStamp: 0 } };
 
   readonly frames: BodyFrames;
   readonly policy: TerrainPolicy;
@@ -3764,6 +3765,11 @@ export class IslandImpl implements Island {
     return this.applyDue(this.carried, input) ?? { appliedTick: this.tick, accepted: false, reason: 'Not applied' };
   }
 
+  /** `Island.queued`: the queue, read only, in the order the island will apply it (the canonical order; a stable sort, as `applyDue`'s). */
+  queued(): readonly IslandInput[] {
+    return this.queue.slice().sort(inputOrder);
+  }
+
   /** The inputs stamped for the island's tick (or before it), in the canonical order, into the report of the advance that begins. */
   private applyQueued(): void {
     this.applyDue(this.report, null);
@@ -3783,6 +3789,9 @@ export class IslandImpl implements Island {
         mine = receipt;
         continue;
       }
+      // A QUEUED INPUT REFUSED AT ITS STAMP LEAVES NO WORD (its author's replica refuses it at the same tick by the same code):
+      // it is counted (`InputCounters.refusedAtStamp`, not state) - but a replica's refusal of a kind only the server applies.
+      if (!receipt.accepted && this.replicaRefuses(input) === null) this.counters.inputs.refusedAtStamp++;
       if (receipt.outcome) into.commands.push(receipt.outcome);
       if (receipt.report) mergeReports(into, receipt.report);
     }
@@ -3826,10 +3835,62 @@ export class IslandImpl implements Island {
    */
   private refusedAtTheHelm(input: IslandInput): boolean {
     if (input.kind !== 'controls' && input.kind !== 'reference') throw new Error(`island: an input of kind "${input.kind}" is not judged ahead (INPUT_REPLICATION states it steps ${INPUT_REPLICATION[input.kind].steps})`);
+    // (Addressed as `applyNow` addresses it, `addressOf`: the member her seat is in - a rails advance moves no seat.)
     const seat = this.seats.get(input.accountId);
-    const rec = this.rec(input.vesselId);
-    if (!seat || seat.vesselId !== input.vesselId || rec?.pilot !== input.accountId) return true;
+    const rec = this.addressOf(input);
+    if (!seat || rec === null || seat.vesselId !== rec.vessel.id || rec.pilot !== input.accountId) return true;
     return input.kind === 'controls' && rec.controllable === false;
+  }
+
+  /**
+   * WHERE AN INPUT IS APPLIED: ITS ADDRESS, RESOLVED WHEN IT IS APPLIED (request contact-docking-23, the lead's design on ruling
+   * 3(b) of netcode-client-17; `IslandInput` has the law). A PILOT's INPUT IS HERS, NOT A VESSEL ID's - the same code on the
+   * server's island and in every replica, so both apply it to one member and neither translates an id:
+   *  - `command`, `controls`, `reference` OF AN ACCOUNT WITH A SEAT IN THIS ISLAND: the member her seat is in. Her seat is moved
+   *    with her craft by everything that changes its id - a hard dock (`dockAccess.absorbed`), a member renamed (`renamed`),
+   *    every division (`reseat`) - so the queue is never rewritten. The id the input states is the sender's belief at her press
+   *    and decides nothing. OF AN ACCOUNT WITHOUT A SEAT (none of the three is ever accepted from one: each needs her seat - a
+   *    pilot who left between the take and the stamp, a LocalSession following a piece nobody can sit in): the member it names,
+   *    as before, so it is refused for the reason it always was.
+   *  - `seat`, ABOARD, NAMING A CRAFT: the member that holds that craft (the named one first, then in slot order: a craft id is
+   *    one craft's, island codec 8); null - 'No vessel' - when no member holds it. Naming no craft, and a leave: the member named.
+   *  - EVERY OTHER INPUT that names a vessel (the universe's own: the timers, a removal, a reservation, a protection, a destruct,
+   *    a helm, a settle): the member it names. Null for a kind that names none or names two (`add`, `rate`, `mergeAt`, `jump`,
+   *    `clearing`) and for an id that is no member.
+   * A read: it changes nothing (what it counts is counted where the input is applied, `applyNow`).
+   */
+  private addressOf(input: IslandInput): Rec | null {
+    switch (input.kind) {
+      case 'command':
+      case 'controls':
+      case 'reference': {
+        const seat = this.seats.get(input.accountId);
+        return this.rec(seat ? seat.vesselId : input.vesselId);
+      }
+      case 'seat': {
+        const craftId = input.aboard ? (input.craftId ?? null) : null;
+        const named = this.rec(input.vesselId);
+        if (craftId === null) return named;
+        const holds = (r: Rec): boolean => r.vessel.crafts.some((c) => c.craftId === craftId);
+        if (named !== null && holds(named)) return named;
+        for (const r of this.recs) if (holds(r)) return r;
+        return null;
+      }
+      case 'helm':
+      case 'remove':
+      case 'reservation':
+      case 'protect':
+      case 'destruct':
+      case 'timer':
+      case 'settle':
+        return this.rec(input.vesselId);
+      case 'add':
+      case 'rate':
+      case 'mergeAt':
+      case 'clearing':
+      case 'jump':
+        return null;
+    }
   }
 
   /** Why this island refuses `input` for being a replica's (the predict mode) and of a kind only the authoritative island applies (`INPUT_REPLICATION`); null = it does not. */
@@ -3860,12 +3921,17 @@ export class IslandImpl implements Island {
     // (A replica that holds a queued input of a kind it does not apply - it came in the island's bytes - refuses it here, changing nothing.)
     const replicaRefusal = this.replicaRefuses(input);
     if (replicaRefusal !== null) return { appliedTick: this.tick, accepted: false, reason: replicaRefusal };
+    // THE INPUT's ADDRESS, RESOLVED NOW (`addressOf`; request contact-docking-23): a pilot's command, levers and reference go to
+    // the member her seat is in, a seat naming a craft to the member that holds it. Where that is not the vessel the input names
+    // (the sender's belief at her press), it is counted - not state: how often the law mattered.
+    const target = this.addressOf(input);
+    if (target !== null && 'vesselId' in input && target.vessel.id !== input.vesselId) this.counters.inputs.rebound++;
     // (Whatever changes a member otherwise than its step under its controls does voids what is known of a replica's copy:
     // of every member; where the island follows the break-ups, of the member the input is about, `inputVoids`. A `settle`
     // and a `clearing` change no vessel - a member's mode and conic, a pair of the list - and void nothing, as the host's
     // calls they were did not; nor does a `jump`, which changes where the island lands next and no member.)
     if (input.kind !== 'controls' && input.kind !== 'settle' && input.kind !== 'clearing' && input.kind !== 'jump') {
-      if (this.following()) this.inputVoids(input);
+      if (this.following()) this.inputVoids(input, target);
       else this.voidShadows();
     }
     const appliedTick = this.tick;
@@ -3873,9 +3939,10 @@ export class IslandImpl implements Island {
     const ok: InputReceipt = { appliedTick, accepted: true };
     switch (input.kind) {
       case 'controls': {
+        // (Her seat is the address: with a seat, `target` is the member it is in; without one she is aboard nothing.)
         const seat = this.seats.get(input.accountId);
-        const rec = this.rec(input.vesselId);
-        if (!seat || !rec || seat.vesselId !== input.vesselId) return refuse('Not aboard this vessel');
+        const rec = target;
+        if (!seat || !rec || seat.vesselId !== rec.vessel.id) return refuse('Not aboard this vessel');
         // A SEAT'S LEVERS ARE HERS AND ARE WHAT SHE LAST SAID, AT THE HELM OR NOT (request contact-docking-16, the lead's
         // decision on review 3's finding 5): never refused for not being at the helm - recorded for her seat. Several
         // accounts may sit in one vessel and the helm alone steers it (ARCHITECTURE 7.5, "one helm or none": `controlsOf`
@@ -3890,18 +3957,19 @@ export class IslandImpl implements Island {
       }
       case 'reference': {
         const seat = this.seats.get(input.accountId);
-        if (!seat || seat.vesselId !== input.vesselId || this.rec(input.vesselId)?.pilot !== input.accountId) return refuse('Not at the helm');
+        if (!seat || !target || seat.vesselId !== target.vessel.id || target.pilot !== input.accountId) return refuse('Not at the helm');
         seat.reference = input.reference;
         return ok;
       }
       case 'command': {
-        const rec = this.rec(input.vesselId);
+        // (Addressed to the member her seat is in, `target`; of an account without a seat, the member named - and refused below.)
+        const rec = target;
         const seat = this.seats.get(input.accountId);
         if (!rec) return refuse('No vessel');
         // WHO COMMANDS WHAT (`COMMAND_AUTHORITY`, the one table): a command of her own craft from her seat, at the helm or
         // not; what moves the whole vessel from the helm alone.
         const helmOnly = COMMAND_AUTHORITY[input.command.kind] === 'helm';
-        if (!seat || seat.vesselId !== input.vesselId) return refuse(helmOnly ? 'Not at the helm' : 'Not aboard this vessel');
+        if (!seat || seat.vesselId !== rec.vessel.id) return refuse(helmOnly ? 'Not at the helm' : 'Not aboard this vessel');
         if (helmOnly && rec.pilot !== input.accountId) return refuse('Not at the helm');
         if (!rec.controllable) return refuse(NO_AUTHORITY);
         const saved = this.report;
@@ -3912,8 +3980,10 @@ export class IslandImpl implements Island {
         // that sets a switch, and any other leaves the replica's copy unknown.
         const s = this.following() ? this.shadows.get(rec) : undefined;
         const exact = s !== undefined && s.ok && this.shadowIs(rec, s);
-        // (The craft she commanded from, as it was before the command: a stage may seat her elsewhere.)
+        // (The craft she commanded from, as it was before the command: a stage may seat her elsewhere. And the member it is
+        // applied to, as it was named then: an undock may name it anew.)
         const craftBefore = seat.craftId;
+        const appliedTo = rec.vessel.id;
         const result = this.command(rec, input.command, seat);
         if (s !== undefined && result === null && this.shadows.get(rec) === s) {
           if (exact && !rec.removed && rec.vessel.hold === null) this.shadowFrom(rec, encodeMember(this, rec)).touch = s.touch;
@@ -3921,17 +3991,19 @@ export class IslandImpl implements Island {
         }
         const report = this.report;
         this.report = saved;
-        const outcome: CommandOutcome = { accountId: input.accountId, seq: input.seq, vesselId: input.vesselId, tick: appliedTick, ok: result === null };
+        // (The outcome names the member the command was applied to - its address - not the id it was given with.)
+        const outcome: CommandOutcome = { accountId: input.accountId, seq: input.seq, vesselId: appliedTo, tick: appliedTick, ok: result === null };
         if (result !== null) outcome.reason = result;
         return { appliedTick, accepted: true, outcome, report };
       }
       case 'seat': {
-        const rec = this.rec(input.vesselId);
+        // (Aboard with a craft named: the member that holds that craft at this tick, `addressOf` - whatever id the input states;
+        // none holds it: 'No vessel'. Naming no craft, and a leave: the member named.)
+        const rec = target;
         if (!rec) return refuse('No vessel');
         if (input.aboard) {
-          // The craft she sits in: the one the input names (a craft of this vessel), else the craft of the vessel's helm.
+          // The craft she sits in: the one the input names (a craft of this member, by its address), else the craft of the vessel's helm.
           const craftId = input.craftId ?? null;
-          if (craftId !== null && !rec.vessel.crafts.some((c) => c.craftId === craftId)) return refuse('No such craft');
           // THE ISLAND'S OWN RULE FOR A CRAFT NAMED (request contact-docking-16, O6): A CRAFT ANOTHER ACCOUNT SITS IN IS HERS -
           // a seat in it for this account is refused. The directory seats an account in her own craft (by ownership, the
           // universe's to choose) and never two accounts in one craft, so this refuses nothing the directory would ask.
@@ -4137,8 +4209,8 @@ export class IslandImpl implements Island {
     }
   }
 
-  /** What an input other than the levers leaves of what is known of the replicas' copies, where the island follows the break-ups (`following`). */
-  private inputVoids(input: IslandInput): void {
+  /** What an input other than the levers leaves of what is known of the replicas' copies, where the island follows the break-ups (`following`); `target`: its address (`addressOf`). */
+  private inputVoids(input: IslandInput, target: Rec | null): void {
     switch (input.kind) {
       case 'controls':
       case 'reference':
@@ -4157,9 +4229,8 @@ export class IslandImpl implements Island {
       case 'helm':
       case 'timer':
       case 'remove': {
-        // Who steers the member, or that it is here: how a replica learns it is the host's.
-        const rec = this.rec(input.vesselId);
-        if (rec) this.voidShadow(rec);
+        // Who steers the member, or that it is here: how a replica learns it is the host's. (A seat's member is its address.)
+        if (target) this.voidShadow(target);
         return;
       }
       default:

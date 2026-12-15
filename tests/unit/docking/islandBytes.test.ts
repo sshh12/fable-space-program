@@ -128,11 +128,16 @@ describe('every pilot leaves an undock in her own craft', () => {
       expect(partKeyOf(hers.vessel, hers.vessel.helm.controlPart)).toBe(herPart);
       // (A dock retires nothing: each craft bears its own id again.)
       expect(island.retiredIds()).toEqual([]);
-      // Each one's levers reach her own ferry and no other.
+      // Each one's levers reach her own ferry and no other. A PILOT's INPUT IS ADDRESSED TO HER SEAT (request contact-docking-23):
+      // levers naming the other's ferry are HERS - the stated id is her belief, it decides nothing - and are latched in her own
+      // seat; the other's seat keeps what it had.
+      const neutral = island.seatOf(PILOT)!.controls;
       expect(island.applyInput(input(island.tick, levers('b-ferry'), OTHER)).accepted).toBe(true);
-      expect(island.applyInput(input(island.tick, levers('a-ferry'), OTHER)).accepted).toBe(false);
+      expect(island.applyInput(input(island.tick, levers('a-ferry'), OTHER)).accepted).toBe(true);
+      expect([island.seatOf(OTHER)!.controls.pitch, island.seatOf(PILOT)!.controls]).toEqual([0.25, neutral]);
       expect(island.applyInput(input(island.tick, levers('a-ferry'))).accepted).toBe(true);
-      expect(island.applyInput(input(island.tick, levers('b-ferry'))).accepted).toBe(false);
+      expect(island.applyInput(input(island.tick, levers('b-ferry'))).accepted).toBe(true);
+      expect([island.seatOf(PILOT)!.controls.pitch, island.seatOf(OTHER)!.controls.pitch]).toEqual([0.25, 0.25]);
     }
     for (let i = 0; i < 240; i++) {
       stepBoth(server, replica, pending);

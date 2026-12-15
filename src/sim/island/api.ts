@@ -227,6 +227,19 @@ interface InputBase {
  * Everything that reaches an island from outside (ARCHITECTURE 7.2, "Nothing reaches an island except as a
  * tick-stamped, journaled input"). A journal of these, applied to the island state of a checkpoint,
  * reproduces the island hash.
+ *
+ * A PILOT's INPUT IS HERS, NOT A VESSEL ID's (request contact-docking-23, the lead's design on ruling 3(b) of netcode-client-17):
+ * the island resolves WHERE an input is applied AT ITS STAMP, on the server's island and in every replica by the same code, so
+ * neither translates an id and both are right however the craft's id changed between her press, the server's take and the stamp
+ * (an undock, a hard dock, any division - each moves the seat with her craft; the queue is never rewritten):
+ *  - a `command`, `controls` or `reference` of an account WITH A SEAT IN THE ISLAND is applied to THE MEMBER HER SEAT IS IN; its
+ *    `vesselId` is the sender's belief at her press and decides nothing (where it differs: `InputCounters.rebound`). The island's
+ *    authority rules then judge it as ever (not at the helm: refused as not at the helm). Of an account WITHOUT a seat: judged by
+ *    the member it names, as before - every one is refused (each needs her seat), for the reasons it always was;
+ *  - a `seat` (aboard) naming a craft (`craftId`) is applied in THE MEMBER THAT HOLDS THAT CRAFT at its stamp, whatever its
+ *    `vesselId` names ('No vessel' when no member holds it); one naming no craft, and a leave, by the member named;
+ *  - every other input (the universe's own: the timers, a removal, a protection, a range-safety destruct ...) by what it names.
+ * (`vesselId` stays in the input's bytes until the next protocol step: no codec or wire step was made for this.)
  */
 export type IslandInput =
   /** Continuous controls of a pilot, latched until replaced; `sasHold` is the hold direction of a 'maneuver' or target SAS mode (unit, island axes), null otherwise. */
@@ -241,7 +254,9 @@ export type IslandInput =
   /**
    * A pilot takes or leaves a vessel: the island latches that account's controls for it. `accountId` of the base is the pilot; `aboard` false = left.
    * `craftId` (optional): THE CRAFT OF THE VESSEL SHE SITS IN (`Island.seatOf(..).craftId`: the craft she leaves an
-   * undock with); absent or null = the craft the vessel's helm is of. A craft the vessel has not is refused.
+   * undock with); absent or null = the craft the vessel's helm is of. ABOARD WITH A CRAFT NAMED, THE SEAT IS TAKEN IN THE MEMBER
+   * THAT HOLDS THAT CRAFT AT THE STAMP, whatever `vesselId` names (request contact-docking-23: another pilot's undock or a hard
+   * dock between the attach's take and its stamp gives the craft a new vessel id); a craft no member holds is refused ('No vessel').
    */
   | (InputBase & { kind: 'seat'; vesselId: string; aboard: boolean; craftId?: string | null })
   /** Helm grant: the account that flies the vessel from now on (null = vacant), its craft and control part by key. */
@@ -720,6 +735,28 @@ export interface PairWorkCounters {
   contactPoints: number;
 }
 
+/**
+ * WHAT BECAME OF THE INPUTS (request contact-docking-23, the lead's design; `Island.counters.inputs`): counted since the island was
+ * made, not state (not encoded, not hashed; an island decoded from bytes begins at nought), deterministic - the measure the client
+ * and the tests take of how often the law of an input's address mattered, and of what was lost without a word.
+ */
+export interface InputCounters {
+  /**
+   * INPUTS APPLIED TO ANOTHER MEMBER THAN THE ONE THEY NAMED: a `command`, `controls` or `reference` of a pilot with a seat in the
+   * island, which is addressed to the member her seat is in (the id it names is the sender's belief at her press), and a `seat`
+   * naming a craft, which is addressed to the member that holds that craft - where that member is not the vessel id the input
+   * states. Counted where the input is applied (at once or at its stamp), whatever its authority rules then judge.
+   */
+  rebound: number;
+  /**
+   * QUEUED INPUTS REFUSED WHEN THEY CAME DUE: an input the island answered "queued" (`accepted` true, its tick ahead) and refused
+   * at its stamp - which leaves no word in any report (its author's replica refuses it at the same tick by the same code). Not
+   * counted: an input refused at once (its caller has the refusal), and a replica's refusal of a queued input of a kind only the
+   * authoritative island applies (`INPUT_REPLICATION` 'authoritative': the server applied it, and tells its result otherwise).
+   */
+  refusedAtStamp: number;
+}
+
 /** Distance and time of reach between the island and a point outside it (ARCHITECTURE 6.2 `tau`, 7.3). */
 export interface Reach {
   /** Smallest distance between the point's bounding sphere and a member's, m (negative = overlapping). */
@@ -866,8 +903,8 @@ export interface Island {
    * what a host reads for where its island's next landing of the grid is. (A read: it changes nothing.)
    */
   nextCutTick(): number;
-  /** The step loop's counters and the pair work of the steps (`IslandCounters`, `PairWorkCounters`): not state. */
-  readonly counters: Readonly<IslandCounters & PairWorkCounters>;
+  /** The step loop's counters, the pair work of the steps and what became of the inputs (`IslandCounters`, `PairWorkCounters`, `InputCounters` under `inputs`): not state. */
+  readonly counters: Readonly<IslandCounters & PairWorkCounters & { readonly inputs: Readonly<InputCounters> }>;
   /**
    * Journal the operations of the steps: with it set, `AdvanceReport.ops` holds every `split` and `destroy`
    * a step executed and, in the authoritative mode, an `outcome` for every member that had a threshold
@@ -945,6 +982,15 @@ export interface Island {
 
   /** Queue an input for its tick (see `IslandInput`). Queued inputs are island state: the codec carries them. */
   applyInput(input: IslandInput): InputReceipt;
+  /**
+   * THE INPUTS THE ISLAND HOLDS FOR A LATER TICK (request contact-docking-22 item 1, granted by the lead in -23): its queue,
+   * READ ONLY, IN THE ORDER IT WILL APPLY THEM - the canonical order (tick, account, sequence; `applyInput`). Every input given
+   * for a tick after the island's that it has not applied yet, and those stamped for the tick it stands at that the head of its
+   * next advance applies (an island stepped or landed onto an input's stamp applies it as that advance begins). A new array at
+   * every call; the inputs are the island's own (state: the codec carries them) - not to be changed. An input applied at once
+   * (stamped at or before the island's tick when nothing was queued for it) is never here.
+   */
+  queued(): readonly IslandInput[];
   /**
    * Execute a structural operation given as data, at the current tick: what a replica does with the
    * server's operation, and what `step` does internally with the operations of its own outcomes. Returns

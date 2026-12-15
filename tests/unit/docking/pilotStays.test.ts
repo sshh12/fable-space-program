@@ -80,10 +80,14 @@ describe('a pilot stays with her craft', () => {
       expect(left.attended).toBe(false);
       expect(island.member(assemblyId)).toBeNull();
     }
-    // Her levers reach her ferry and nothing else.
+    // Her levers reach her ferry and nothing else. A PILOT's INPUT IS ADDRESSED TO HER SEAT (request contact-docking-23): levers
+    // naming the station are HERS - the stated id is her belief and decides nothing - latched in her seat in her ferry; the
+    // station, which nobody flies, is steered by nobody.
     for (const island of [server, replica]) {
       expect(island.applyInput(input(island.tick, { kind: 'controls', vesselId: 'visitor', controls: { pitch: 0.25, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle: 0 }, sasHold: null })).accepted).toBe(true);
-      expect(island.applyInput(input(island.tick, { kind: 'controls', vesselId: 'station', controls: { pitch: 0.25, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle: 0 }, sasHold: null })).accepted).toBe(false);
+      expect(island.applyInput(input(island.tick, { kind: 'controls', vesselId: 'station', controls: { pitch: 0.5, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle: 0 }, sasHold: null })).accepted).toBe(true);
+      expect(island.seatOf(PILOT)).toMatchObject({ vesselId: 'visitor', controls: { pitch: 0.5 } });
+      expect(island.member('station')!.pilot).toBeNull();
     }
     for (let i = 0; i < 240; i++) {
       stepBoth(server, replica, pending);
