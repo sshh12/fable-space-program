@@ -1,7 +1,19 @@
 # server-persistence: hand-off (RUNNING STATE; builder 21 of several; a successor continues from the list below, then section 6)
 
 **STATE OF BUILDER 21 (2026-12-15 from 15:25Z machine time; builder 20's lines below stand where these do not say
-otherwise). THE NEWEST LINE, 15:41Z: REQUEST -25 POINT 5 ANSWERED - WHY BUILDER 20's PILE DID NOT END: NOT THE SHARD,
+otherwise). THE NEWEST LINE, 15:53Z: ITEM 1's CODE COMMITTED, f9cb3138 (request -25 point 1, the records; proven BEFORE the
+commit on b15's overlay of 49d96896 holding exactly its files: boundaries + tests/unit/server + tests/unit/net 391 passed, 3 red -
+wreckStream's three, the same figures 555 / 1,756 / 0 -, 3 skipped of 397; typecheck 0 under server, src/net and the suites);
+c9bffb34 protocol11's "THE RULES' NEW FIELDS travel" restated to the contract's weights - CURED (item 3's second red). THE
+UNIT SUITE's FIGURE NOW: 391 / 3 red (all wreckStream) / 3 skipped of 397. RUNNING (b21/chain1.sh c9bffb34): point 4's four
+flights on c9bffb34's export (the pile from 20 m and the two-pilot dock, burst spent, stated and compact; b21/measure.ts), then
+THE KILL SUITE 0-59 on the stack (three runs). THE LEAD's MESSAGE OF 15:5xZ, TAKEN: item 4's seeds on a commit holding
+80270d6b (HEAD does); REQUEST -26 (the capacity document's sentence) PUT AT THE END OF THE LIST - IT WAITS FOR THE UNIVERSE's
+NEXT MEASURE (the least allowance at which each ordinary scene is behind in 0 passes, the lead's decision in lead-26); "one
+pass short is late, not behind": the server's cases on 49d96896 (which holds 80270d6b) are green, stepBound among them - no
+case reads "behind" after a single short pass. ITEM 2's rig helper written (tests/unit/server/rig.ts `seat`, `queued`, `seatOf`:
+NOT COMMITTED, item 2 not begun in core.ts).
+THE 15:41Z LINE: REQUEST -25 POINT 5 ANSWERED - WHY BUILDER 20's PILE DID NOT END: NOT THE SHARD,
 NOT THE RIG, NOT THE TAP's HOOKS: ITS SUMMARY'S ARITHMETIC (b20/burstSummary.ts). The budget stamps every record with the
 gateway's WALL clock (`ServerDriver` ticks its session with `wallMs()`: on the rig 1.9e12 ms + up-time, on the harness's
 server the same), and builder 20's test took the first break on the world's UP-TIME (about 1,170 ms): the summary's loop
