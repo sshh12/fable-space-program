@@ -1,7 +1,22 @@
 # server-persistence: hand-off (RUNNING STATE; builder 22 of several; a successor continues from the list below, then section 6)
 
 **STATE OF BUILDER 22 (2026-12-15 from 17:15Z machine time; builder 21's lines below stand where these do not say otherwise).
-THE NEWEST LINE, 17:44Z: THE KILL SUITE ON HEAD (dbb12ed3's server processes: A-D, f9cb3138, item 1): SEEDS 0-19 20 OF 20
+THE NEWEST LINE, 18:11Z: THE KILL SUITE ON HEAD (holds A-D, f9cb3138, dbb12ed3): 0-19 20 of 20 (dbb12ed3), 20-39 20 of 20
+(2279b738; loss max 200 ms), 40-59 19 OF 20 (5acdf7e3; loss max 217 ms): SEED 40 (a reservation, `exit`) - "the reservation is
+absent in the store and the resumed session's seat is azimuth-pathfinder-2". READ: killed 473 ms after the spawn, INSIDE THE
+BOOKING's WARM-UP (no seat answered before the kill, `answered: null`); the store held no craft and no `pad_slot` row (both
+come at the seat) but the account's BOOKING (the pad's interval in phase 'warming', in the `interval` documents); the restored
+directory told its host the pad again and SEATED THE LAUNCH WHILE THE PILOT WAS AWAY (request universe-directory-45's restart
+rule), so the resumed session found that seat and its spawn was answered ok once. THE KILL TEST's MODEL, NOT THE PRODUCT: its
+store view never read a booking - a third outcome since dbb12ed3. RESTATED in the tree (tests/net/server/kill.test.ts: the
+store view reads the 'warming' intervals; outcome BOOKED = no craft, no slot, the account's one booking; booked must be seated
+after the restart): NOT COMMITTED, flies from the overlay (`chainU.sh ... kill40`) and with the next commit's kill suite. No
+restore differed (the lead's caveat on 58e5730c: twins `same` on every point read). FROM THE LEAD (18:0xZ): REQUEST -27 (the
+session layers' time-request window counts what the directory counts) is mine after item 2: written in the tree
+(src/net/session/limits.ts `TimeWindow`, used by both session layers; cases tests/unit/net/timeWindow.test.ts and the stack's
+tests/net/server/timeWindow.test.ts; tests/unit/net/session.test.ts's flood restated to a counted kind). Five pilots from pads:
+flying (b22/chainK.sh K1).
+THE 17:44Z LINE: THE KILL SUITE ON HEAD (dbb12ed3's server processes: A-D, f9cb3138, item 1): SEEDS 0-19 20 OF 20
 (loss median 67 ms, max 175 ms; b22/kill-0-20-kill-range-0-20-K1.json); 20-39 flying, then 40-59, then five pilots from pads
 (b22/chainK.sh K1). THE DISK 415 GB free. IN THE WORKING TREE, NOT COMMITTED, NOT YET TYPECHECKED (the gate's one job of
 mine is the stack's): review 2's finding 5 (a) OPS_TOKEN needed in production (server/config.ts; the runbook sets it from the
