@@ -2,8 +2,12 @@
 
 ## ROUND 6 (builder of round 6, 2026-12-15; the lead's list: the curve's second form for the lead's eyes, the giants' requests core-17, -15, -19, -18, a sheet of the night launch at three exposures, RENDER_API 13's list of the meter's rules)
 
-STATE (the newest line is the truth): step 2 (09:59Z) - j1 (item 1's scenes, class gpu) WAITING IN THE GATE'S LINE
-since 09:47Z (the GPU slot shows free; a ticket ahead of it holds the line - not relaunched). FOR THE LEAD'S DECISION:
+STATE (the newest line is the truth): step 3 (10:06Z) - j1's FIRST TRY LOST, NOT TO A FAULT OF MINE: it started at
+10:03Z on the pages of fa570d9e, whose giants deck shader did not compile ('patch' is a WGSL reserved word: the giants'
+round 3; its fix af2427cd was committed at 10:03:50Z, seconds after the snapshot), and every page refused to initialise
+- 3 failed, no picture (logs/j1-scenes-try1.log). j1 QUEUED AGAIN at 10:06Z (HEAD holds af2427cd). Step 2 (09:59Z) -
+j1 (item 1's scenes, class gpu) WAITING IN THE GATE'S LINE since 09:47Z (the GPU slot showed free; a ticket ahead of it
+held the line - not relaunched). FOR THE LEAD'S DECISION:
 (1) PROPOSAL, A RULE OF THE METER (request core-17): a told sunlit surface (`addLitHint`) brings the incident-light bound
 of the sun that lights it, the unoccluded sun, whatever the camera's own light - from inside Saturn's shadow the rings
 alone then stand at sunny 16 of Saturn's sun + 0.1 (EV 8.63) as they do with the camera in the sun, instead of their
