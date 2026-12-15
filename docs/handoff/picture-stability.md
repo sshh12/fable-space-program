@@ -2,7 +2,23 @@
 
 ## ROUND 5 (builder of round 5, 2026-12-15; the lead's list: the cabin by day, the aim by night on, the readback's cadence, the sunset splashdown)
 
-STATE (the newest line is the truth): step 5 (08:17Z) - ITEM 3 FLOWN AND MADE THE DEFAULT (b523853d). j3 (class
+STATE (the newest line is the truth): step 6 (08:42Z) - ITEM 4 FLOWN (j4, class gpu, 08:39-08:41Z, 1 passed; pages of
+302e1329, whose src/render/vfx is 85178894 - "the splash crown is translucent water, never brighter than a white card in
+the same light", request vfx-14 - and which hold every commit of mine; log out/scratch/picture-stability-5/logs/
+j4-splash.log). THE PAIR'S PATH: out/screens/picture-stability-5/j4-splash/c4-splash-look3-aim.png | c4-splash-look4-
+aim.png (full size, 2560 x 1440; qa-drogues flown down by the pilot, held 0.2 s after the splash, the sun 2.9 deg over
+the horizon, the chase camera; the game's meter in both, the aim on), pair-c4-splash-quarter.png (side by side),
+pair-c4-splash-canopies.png and -clouds.png (crops at full size; out/scratch/picture-stability-5/splashPair.mjs).
+WHAT I SAW, A FAULT FOR THE LEAD'S EYES: UNDER LOOK 4 THE SUNLIT CANOPIES' ORANGE GOES SALMON-PINK AND THEIR YELLOW
+PEACH (the stripes' mean RGB, look 3 | look 4: orange 253,149,75 | 254,168,139; yellow 255,225,128 | 255,205,163), AND
+THE GOLDEN SUNSET CLOUDS GO PEACH-PINK AND FLATTER (254,223,158 | 250,209,169) - the caution round 4 named on the ADI's
+ground, here on a hero view; look 3's twist toward yellow made them read orange and gold. The sea, the lines, the
+crown (a small translucent ring at the capsule) and the sky's blue are alike. NOT THE CURVE ALONE TO THE BIT: the live
+loop settled the held frame at EV 10.773 for look 3 and 10.648 for look 4 (both on their targets; the inputs differ by
+one histogram bin, 1/8 EV: the look-4 frame is 0.125 EV brighter) - lookPairs meters each entry afresh on the app's
+pages; the hue change is the curve's (1/8 EV does not turn orange to pink), its size a little larger than the curve's
+alone. Clipped: look 3 0.015 % white, the viewer's white 5.3 %; look 4 0 % and 0.06 %.
+Step 5 (08:17Z) - ITEM 3 FLOWN AND MADE THE DEFAULT (b523853d). j3 (class
 gpu-quiet, 08:12-08:14Z, 1 passed; pages of 1a68c8f2; log out/scratch/picture-stability-5/logs/j3-perf.log;
 core.perf.spec.ts, the ballast 7.0 ms, each A/B off/on/off/on on one page): THE TONEMAP + EXPOSURE LINE p99, BEFORE
 (every frame at once) | AFTER (every 3, mapped 2 late): 0.060 / 0.060 | 0.059 / 0.059 ms - BOTH UNDER THE 0.2 ms LINE;
