@@ -12,6 +12,28 @@ STATE (the newest line is the truth; times `date -u` at the moment of writing):
   (builder 18's runners write into b18/logs/). ITEM 0 QUEUED: `bash out/scratch/netcode-client/b18/chain1.sh 7cb88992
   proof` (out: `b18/chain-proof-7cb88992.out`; logs `b18/logs/{unit,rig-cases}-*-7cb88992.log`). Meanwhile: reading the
   harness's comparison (tests/net/client/harness/world.ts `Bot.compare`) for ruling 4.
+- 09:05Z ITEM 0 - 7cb88992 PROVEN ON ITS OWN EXPORT (`b18/chain1.sh 7cb88992 proof`, each job gated; logs
+  `b18/logs/{unit,rig-cases}-{stated,compact}-7cb88992.log`): THE CLIENT's UNIT SUITE 43 FILES, 388 PASSED, 2 SKIPPED, EACH
+  STREAM; THE RIG CASES (seatSweep, resyncDeadline, docking.test on the shard rig) STATED 3 FILES / 6 PASSED / 2 SKIPPED, GREEN;
+  COMPACT 1 RED, ONLY THE OPEN LINE BUILDER 18 NAMED: the hard-dock seat sweep, Ann 114 settled ticks not the server's at the
+  six offsets -283.3, -266.7, -150.0, -133.3, -116.7, -100.0 ms (Bob seated in the station; Ann 114 of 6,166 at each; resyncs
+  0, reversals 0). ITS TRACE (the first tick and what differs) is read by THE TIGHTENED COMPARISON of item 1, which names what
+  differs at an unexplained tick (below) - flown next on the rig compact with it. ALSO SEEN: contact's builder 26 committed
+  0b2e11a2 (request contact-docking-23 item 1, the island resolves a pilot's input by her seat; `Island.queued()`,
+  `Island.counters.inputs`), proof "next" by its own word - my item 3 waits for items 0 to 2 as the lead ordered.
+  ITEM 1 BUILT IN THE WORKING TREE (not committed; laid over HEAD for its first runs, `b19/chain.sh`): THE COMPARISON's LAW,
+  tests/net/client/harness/compare.ts - every settled tick the server hashed is compared (the queued included); equal by hash or
+  replicated form; otherwise both islands decoded and WHAT DIFFERS NAMED (each member by its replicated blob, the queue by its
+  inputs, the island's items by field, a last gate on the rest); the kinds `queued` (the queue alone), `atOperation` (the
+  replica's state WITH the first k operations of the tick applied is the server's), `atEnter` (queue and seats only, at the
+  enter's tick), `inContact` (a member the server held in contact: position, velocity, attitude within the island's own tolerance
+  for it; any field beyond the pose and what the step derives from it is unexplained), `afterMerge` (stated stream: the
+  assembly by the island's bytes, the same rule against `TOLERANCE`), `outcomeReplaced` (request -16: a member whose outcome the
+  budget replaced, to the later stamp); NOT SETTLED: a tick at or after the stamp of an outcome the island reported that has not
+  reached the session and that no later one of its member overtook; `resting` GONE (7a2cd117: the predicting island counts the
+  rest); `holdComparison` (every kind's ceiling stated per flight); the server's bytes kept per hashed tick (`ServerTicks`), its
+  outcomes (`OutcomeLog`); `PredictingReplica.opsAt`, `entryTick` (reads). tests/unit/client/hardFall.test.ts (the pile at 20, 22,
+  26 m on a link at burst 0) and harness/holds.ts (the budget's hold, measured); out/scratch/.../b19/probes/budgetDock.test.ts.
 
 ## BUILDER 18 (2026-12-15): REVIEW 2 BY THE LEAD's RULINGS (request netcode-client-17) - RUNNING STATE, read this first; it overrides every section below where they differ
 
