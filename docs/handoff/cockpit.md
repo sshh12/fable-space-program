@@ -2,7 +2,7 @@
 
 ## ROUND STATE (round of 2026-12-15, after the mission critic's faults 1 and 6; the lead's list: item 1 the windows, item 2 the panel)
 
-- NOW (19:27Z): RUN B2 FLOWN ON C3 (pages of 4197570f, 9 passed in 6.9 min): THE JUDGE's SHEET IS
+- NOW (19:22Z; 31c5b640 wrote 19:27Z, a time not read from the clock - corrected): RUN B2 FLOWN ON C3 (pages of 4197570f, 9 passed in 6.9 min): THE JUDGE's SHEET IS
   out/screens/cockpit/windows/runB2-c3/sheet-two-exposures.png (chase | the game's one exposure on those pages | the
   two exposures with stand-ins; eight moments) and runB2-c3/sheet-layers.png. Pane centres, game | after: the
   mission's orbit 132 / 153 | 8 / 8 (black space, a faint image of the cabin); the Earth in the windows 179 / 141 |
