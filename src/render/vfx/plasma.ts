@@ -323,7 +323,12 @@ fn plasmaBody(I: PlasmaInst, p: vec3f) -> BodyAt {
       let na = vfxNoiseLod((qa - v * (dot(qa, v) * 0.84)) * (1.5 / Rb) + seed, lod);
       let nb = vfxNoiseLod((qb - v * (dot(qb, v) * 0.84)) * (1.5 / Rb) + seed + vec3f(0.37, 0.71, 0.13), lod);
       let stream = 1.0 - e;
-      let tex = max(0.15, 1.0 + (0.6 + 1.0 * stream) * (mix(nb.g, na.g, wa) - 0.5) + (0.45 + 0.9 * stream) * (mix(nb.r, na.r, wa) - 0.5));
+      // AN EMITTER HAS NO DARK PARTS (request vfx-16): the structure is brighter streaks in a dimmer glow. The noise's
+      // swing below its mean is held to a quarter of its swing above (it went down to 0.15 of the glow: holes in the
+      // layer, darker than the gas round them, that read as smoke at night); the glow under the streaks is 0.8 of
+      // the layer's, and the mean of the two is about the old mean.
+      let swing = (0.6 + 1.0 * stream) * (mix(nb.g, na.g, wa) - 0.5) + (0.45 + 0.9 * stream) * (mix(nb.r, na.r, wa) - 0.5);
+      let tex = 0.94 + max(swing, 0.0) + 0.25 * max(min(swing, 0.0), -0.56);
       // (Brightest at the stagnation point, but the layer wraps the whole windward face: from the side it is a
       // crescent that hugs the shield from shoulder to shoulder, not a ball in front of its middle.)
       let face = e * e * (0.3 + 0.7 * e);
@@ -371,7 +376,9 @@ fn plasmaBody(I: PlasmaInst, p: vec3f) -> BodyAt {
       let s1 = vfxNoiseLod(vec3f((xw - I.params.x) * 0.05 / Rb, yz.x * 1.6, yz.y * 1.6) + seed * 2.3, foot * 1.6 / Rw);
       let s2 = vfxNoiseLod(vec3f((xw - I.params.x * 1.4) * 0.11 / Rb, yz.x * 4.1, yz.y * 4.1) + seed * 3.7, foot * 4.1 / Rw);
       let s3 = vfxNoiseLod(vec3f((xw - I.params.x * 2.1) * 0.23 / Rb, yz.x * 9.5, yz.y * 9.5) + seed * 5.1, foot * 9.5 / Rw);
-      let lines = (0.12 + 2.6 * s1.r * s1.r) * (0.3 + 1.4 * s2.a) * (0.45 + 1.1 * s3.g);
+      // (Streamers ON a glow, never holes in it - request vfx-16: the three scales' product went down to a fiftieth of
+      // its mean, and the sheath's rim stood in dark mottled patches at night; now half the mean glows under them.)
+      let lines = 0.44 + 0.5 * (0.12 + 2.6 * s1.r * s1.r) * (0.3 + 1.4 * s2.a) * (0.45 + 1.1 * s3.g);
       let cool = xs / (6.0 * Rb);
       var tint = mix(I.color.rgb, vec3f(1.0, 0.38, 0.15) * luminance(I.color.rgb) * 1.25, smoothstep(0.15, 1.0, cool));
       tint = mix(tint, vec3f(1.0, 0.22, 0.07) * luminance(I.color.rgb) * 1.1, smoothstep(1.0, 3.0, cool));
