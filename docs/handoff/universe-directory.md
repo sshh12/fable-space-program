@@ -20,6 +20,20 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F24 (2026-12-15): REQUEST -51 (ONE ANSWER TO "WHERE IS BOB"), THE WORK BOUND's WEIGHTS BY THE LEAD's SECOND ANSWER IN lead-26 (WHEN `heldSteps` IS COMMITTED), REQUEST -45 WAY (a), C5's RESULTS. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **AT F24's STOP (2026-12-15 14:13Z; context spent). EVERY CODE COMMIT OF F24 PROVEN ON ITS EXPORT, class cpu, one job at a time:
+  c8e418f1 (holds d793d042: -51, -45, -52; the island document's member order) - D2: tests/universe 943/0 red, the golden flight
+  38 of 39 at d534fd6218d2189d and 596,915 steps, the gate with shared hosts 1-1,000 0 failed, the restore lane with shared hosts
+  501-1,000 0 differ; 9c586d49 (review 4's N1) - D3: 945/0 red, the golden flight the same, the gate WITH THE END-OF-FLIGHT CHECK
+  0 failed, the restore lane 0 differ; 4ec96ff7 (-53, tests only; HEAD with contact's last five commits) - E1: 945/0 red;
+  f82c6ce7 (THE WEIGHTS, the lead's decision) - D4: 947 passed, 3 skipped, 0 red; the golden flight 38 of 39, d534fd6218d2189d at
+  596,915 steps (14:01:59Z); the gate with shared hosts and directories 1-1,000 0 failed (14:11:58Z). d793d042 ITSELF was not
+  0 red on its own export (D1: follow-out red by contact's 06b35ea5, restated in c8e418f1). REQUESTS RESOLVED: -50, -51 (the
+  directory's half), -45 (the universe's half), -52, -53. OPEN AND MINE: lead-26 (resolved after (a), (b), (c) below), review 4's
+  N2 (the follow-back in a wreck after a host isolate dies between batches: not traced). THE NEXT JOBS, IN THE LEAD's ORDER: (a)
+  F23's out/scratch/universe-directory/f23/p-ordinary.test.ts as a case of tests/universe - every ordinary scene on a shared host
+  behind in 0 passes at 833 and at 208; (b) the wreck of tens' most ticks behind and time back on its clock, held as figures, and
+  whether its pilots are told; (c) THE NUMBER for the development core and the reference class into the case and the capacity
+  document's sentence; the review's p-host again (0 of 900); lead-26's status line. Then -51's way (b) and N2's trace.**
 - **2026-12-15 14:05Z: ITEM 2 COMMITTED BY THE LEAD's DECISION: f82c6ce7 - THE WEIGHTS ARE THE MEDIANS (8.977 / 1.836 / 0 / 18.372 /
   0 / 3.968; a held step by `workPerFreeStep`); THE DEFINITIONS' HASH c5079d53286f5dfd (0a732a26) -> c5c98699e43b4cb3 (f82c6ce7;
   f23/defsHash.ts on each export). ITS PROOFS RUNNING ON ITS EXPORT: `bash out/scratch/universe-directory/f24/chain.sh D4 f82c6ce7`
