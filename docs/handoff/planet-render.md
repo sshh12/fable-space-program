@@ -2,6 +2,46 @@
 
 ## ROUND 3 STATE (2026-12-15; the lead's rulings on review 1, docs/requests/planet-render-1.md)
 
+- **ROUND 3's END (11:35Z; everything committed, last code commit 3fc199f5):** THE FINAL ACCEPTANCE RUN (pages of
+  16b93d18, which hold every commit of the round; gpu-shared, 3.8 min; out/screens/planet-render/r3/final/, its
+  measures.json; log out/scratch/planet-render/r3/final.log): 5 cases green, 9 red. FOR THE LEAD's EYES, made by review
+  1's montage scripts with its photographs (out/scratch/planet-render/r3/sheets.py final red-r2), all in
+  out/screens/planet-render/r3/final/sheets/: sbs-jupiter-close.png (17,900 and 7,150 km beside PIA21973) - WHAT I SEE:
+  the pastel of round 2 now carrying patchy, east-west-drawn streaks and ragged belt edges at several scales; no vortex,
+  no bright convective tower, no dark lane: NOT YET THE SAME KIND OF PLACE. sbs-jupiter-low.png (3,000 / 1,000 / 300
+  km): marbled cloud streaks, faint. ab-jupiter-*.png (round 2 | round 3 at the five altitudes). strip-approach.png and
+  strip-approach-centre.png (the 60 frames, whole and the centre at 1:1): the detail grows out of the far view and is
+  carried from frame to frame; no pop, no boil that I can see. strip-pass.png, strip-pass-centre.png (the ten seconds
+  at 1,000 km, 0.5 s apart): the deck slides steadily, the structure holds. sbs-rings-lit-ansa.png (round 2 | round 3 |
+  PIA06175): the B ring banded, the A ring darker than the B, the C ring dark - a ring system, not a card; the print
+  steeper still. sbs-rings-along.png: ringlets converge to the horizon on the lit face. sbs-saturn-eclipse.png: inside
+  the shadow the rings STILL burn out with the stars up (the hint does not take there: below); along the A ring
+  exposed. close-saturn/uranus/neptune.png: Saturn's deck with a faint texture, Uranus and Neptune smooth.
+  sbs-jupiter-disc.png, sbs-jupiter-crescent.png, sbs-uranus-disc.png, sbs-neptune-disc.png, sbs-saturn-disc.png:
+  unchanged in kind from round 2 (items 2 and 4 not built). strip-near-plane.png: F11 as before.
+- **THE LINES AT THE END (final run):** F1 Jupiter 3.99 / 3.92 / 3.57 / 4.53 / 4.92 % (>= 3: MET); Saturn 1.58 / 1.52 /
+  1.47 / 1.60 / 1.60 (>= 1.2: MET); Uranus anisotropy 1.14 / 1.20 / 1.12 / 1.50 / 1.71 (<= 1.4: NOT MET at 1,000 and 300
+  km - the 1,000-km mip's texel edges now show where 545 km left streaks at 1.25 radii); Neptune MET; the approach:
+  fine contrast >= 3.44 % at or under 17,900 km (MET), no pop (largest step 0.041, MET), registered residual 0.50-0.61
+  (my 0.5: NOT MET); the pass: >= 3.97 %, residual <= 0.42 (MET). F3 (item 2, not built): belt / zone 0.980 / 0.640 /
+  0.512, HDR zone R/G 0.973, the limb 0.831 / 0.615 / 0.413, p(550) 0.495 (met), stripes 1.084 / 1.059 at 2 / 1.5 radii
+  (review's 1.11 / 1.17; line 1.05): NOT MET. F12 0.940: NOT MET. F2 (item 3): C 0.0614 / 0.0556 / 0.0515, B 0.530 /
+  0.461 / 0.352, A 0.358 / 0.319 / 0.254, A/B 0.691, structure 0.178: ALL MET. F5 (the rings' hint, core-17's call,
+  a6884869): along the A ring EV 8.64 at 2,000 / 200 / 20 km, no white pixel (the EV 0.14 over the 8.5 line: the
+  incident-light bound, sunny 16 + 0.1, as the core said); INSIDE THE SHADOW NOT CURED: EV -5.15 / -5.87 / -6.58 at 37 /
+  15 / 6 radii (the core expected 9.54 with a hint; untraced - suspected: the hint's luminance computed with the sun's
+  illuminance at the camera, which is eclipsed there). F4 (not built): centre R/G 0.81, rim 0.44. F7 (not built but
+  item 1 moved it): the ruled line 14 px (<= 50: MET - the 830-km mip floor smoothed it), the stains 2.18, the clouds'
+  spread 0.66: NOT MET. F9 (not built): G/R 0.676, bands 0.898. F11 (not built): the lit line broken on one ansa at 0.1
+  deg (0.79 / 0.05 of columns), the unlit face at 0.1 and 0.05, the light 0.14 / 0.26 per halving.
+- **NEXT, in order:** (1) the lead's ruling on item 2 (below: the light or the print, or a deck law); (2) item 1's cost
+  (the 32^3 volume, the octaves from three pixels, the coarse octaves shared by the phases) and one more look at its
+  structure (vortices; the contrast is the pastel's until item 2); (3) F5 inside the shadow (the hint's sun); (4) Uranus'
+  texel edges (a smoother floor than one mip level); (5) items 4 and 5 (Saturn's and the ice giants' colour from
+  Karkoschka's true colour - tools/bodies/giant-colours.mjs has the numbers; the stains; F11's coverage across the ring's
+  thin projection); (6) F8 and F10 wait on core-18 and core-19 (the core has designed both; litIF is in the definitions
+  for core-18).
+
 - **NOW (always true):** started 08:26Z on HEAD 25f208e6 (my paths unchanged since round 2's end 8c90a06c; between
   them only the core's meter moved, picture-stability 5). THE ACCEPTANCE SPEC is committed (4c5a4cfa:
   tests/browser/giants/acceptance.spec.ts, its measures acceptance/measure.ts - review 1's scripts ported, they
