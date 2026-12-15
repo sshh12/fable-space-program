@@ -130,8 +130,18 @@ export interface NetStats {
   inputsLost: number;
   /** Lever samples the server said it dropped (`inputDropped`, protocol 7: taken out of the replica at once and stated again). */
   inputsDropped: number;
-  /** Commands of the seat the server answered "applied" and then answered once more, not ok (never applied: the craft left its island before the stamp); taken out of the replica. */
+  /** Commands of the seat the server answered "applied" and then answered once more, not ok (never applied: the craft left its island before the stamp); taken out of the replica where its island did not apply them either. */
   commandsDropped: number;
+  /**
+   * RULING 3(c) OF REQUEST netcode-client-17 - WHAT HER REPLICA's ISLAND DID WITH THE INPUTS (`PredictingReplica.islandInputs`, the
+   * island's own counters of request contact-docking-23 over every island object the replica ran): `rebound` applications of an
+   * input to another member than the vessel it states (her command, lever or reference addressed to the member her seat is in:
+   * the measure of how often the law of an input's address mattered; every replay counts again), `refusedAtStamp` queued inputs
+   * refused when they came due (the server's island refuses them alike, and neither says so). And `differs`: commands of hers the
+   * server said it never applied that her replica's island applied (`ReplicaStats.ownDiffers`): each a fault, counted and
+   * answered by asking for the island; with its newest words.
+   */
+  ownInputs: { rebound: number; refusedAtStamp: number; differs: number; differWords: readonly string[] };
   /** Predicted events and commands that the server never confirmed: must be 0. */
   reversals: number;
   reversalKeys: readonly string[];
@@ -1346,8 +1356,10 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       // not the navball's, gave it every control interval for as long as she sat aboard; and AN INPUT THAT COMES DUE MAKES
       // THE SERVER'S ISLAND STEP at its tick where it would advance on rails, which no other pilot's replica is told of:
       // theirs advanced on rails, a step short each time (step counts and part temperatures not the server's).
+      // (Judged as the island judges it, request contact-docking-23: at the member HER SEAT is in, whatever vessel the seat's input states.)
       const island = this.replica.island;
-      if (island !== null && island.member(input.vesselId)?.pilot !== this.accountId) return { appliedTick: tick, accepted: false, reason: 'Not at the helm' };
+      const seat = island !== null ? island.seatOf(this.accountId) : null;
+      if (island !== null && island.member(seat !== null ? seat.vesselId : input.vesselId)?.pilot !== this.accountId) return { appliedTick: tick, accepted: false, reason: 'Not at the helm' };
       this.sendCommand({ kind: 'velocityReference', reference: input.reference }, { kind: 'reference', vesselId: input.vesselId, reference: input.reference }, false);
       return { appliedTick: tick, accepted: true };
     }
@@ -2432,7 +2444,12 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       if (ok) return;
       this.commandsDropped++;
       if (again.setting !== null && this.settings.get(again.setting)?.cmdId === cmdId) this.settings.delete(again.setting);
-      if (again.own !== null && this.replica.refuse(again.own) && again.structural && again.shown) {
+      // RULING 3(c): THE SERVER's WORD AGAINST THE REPLICA's OWN OUTCOME. Where her replica's island APPLIED the command the server
+      // says it never applied, the two islands - which address it by her seat alike since request contact-docking-23 - differ: the
+      // replica counts it and asks for the island (`ownAnswerDiffers`; asked at the next `advance`), and takes nothing out on a
+      // word it cannot check.
+      const differs = again.own !== null && this.replica.ownAnswerDiffers(again.own, reason);
+      if (!differs && again.own !== null && this.replica.refuse(again.own) && again.structural && again.shown) {
         this.reversals++;
         if (this.reversalKeys.length < 64) this.reversalKeys.push(`command ${again.kind}: ${reason ?? 'dropped'}`);
       }
@@ -2699,6 +2716,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       inputsLost: this.inputsLost,
       inputsDropped: this.inputsDropped,
       commandsDropped: this.commandsDropped,
+      ownInputs: { ...this.replica.islandInputs(), differs: r.ownDiffers.count, differWords: [...r.ownDiffers.words] },
       reversals: this.reversals,
       reversalKeys: this.reversalKeys,
       rollbacks: r.rollbacks,

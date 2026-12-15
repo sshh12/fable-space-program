@@ -168,6 +168,13 @@ export class Bot {
    * (`pendingOutcomes`, read from `WorldServer.outcomes` after `outcomesRead`); and the spans of a member whose outcome the
    * session's budget replaced by a later one (`replacedSpans`: the member from `from` to before `to`).
    */
+  /**
+   * A CASE's OWN READING OF WHAT DIFFERS (builder 20): `detailAll` judges every unexplained tick in detail (what differs named by
+   * path, not the first few ticks alone: a case that holds WHICH fields may differ reads them all), and `onUnexplained` is handed
+   * each unexplained tick's key and words as the comparison judged it.
+   */
+  detailAll = false;
+  onUnexplained: ((key: string, words: readonly string[]) => void) | null = null;
   private readonly delivered = new Map<number, Map<string, number[]>>();
   private pendingOutcomes: ReportedOutcome[] = [];
   private outcomesRead = 0;
@@ -512,13 +519,14 @@ export class Bot {
         if (this.hashes.first.length < 5) this.hashes.first.push(`${key}: NOT JUDGED (the server's bytes of the tick are no longer kept)`);
         continue;
       }
-      const j = judgeTick({ deps: replica.deps, tick: t, server: record, mine, ops: replica.appliedAt(t), entered: replica.enteredAt(t), replaced: this.replacedAt(islandId, t), merged: this.mergedAt(server, replica, t) }, this.hashes.first.length < 5);
+      const j = judgeTick({ deps: replica.deps, tick: t, server: record, mine, ops: replica.appliedAt(t), entered: replica.enteredAt(t), replaced: this.replacedAt(islandId, t), merged: this.mergedAt(server, replica, t) }, this.detailAll || this.hashes.first.length < 5);
       if (j.equal) {
         this.hashes.equal++;
         continue;
       }
       if (j.unexplained.length > 0) {
         this.hashes.different++;
+        this.onUnexplained?.(key, j.unexplained);
         if (this.hashes.first.length < 5) this.hashes.first.push(`${key}: ${j.unexplained.slice(0, 4).join('; ')}`);
         // (By what differs, the numbers left out: the first tick and the count of each, so that a finding that begins later than
         // another's first ticks is seen with its own first tick.)

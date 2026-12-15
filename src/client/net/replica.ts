@@ -251,6 +251,26 @@ export interface ReplicaStats {
   answersHeldLongestMs: number;
   /** Calls of `advance` that made no new step because a staging the server answered waited for its frame with a canopy at risk (`standsBefore`). */
   answerWaits: number;
+  /**
+   * A COMMAND OF THE PILOT's OWN THE SERVER SAID IT NEVER APPLIED (its second answer, not ok: `NetSession.commandResult`) WHICH
+   * THIS REPLICA's ISLAND APPLIED (ruling 3(c) of request netcode-client-17: the island addresses an input by her seat on the
+   * server's island and here alike - request contact-docking-23 - so the two can no longer differ by the gap of a craft's id,
+   * and such a difference is a fault): counted with the newest words (at most `REFUSALS_KEPT`) and the island ASKED FOR, never
+   * followed silently (`ownAnswerDiffers`).
+   */
+  ownDiffers: { count: number; words: string[] };
+}
+
+/**
+ * WHAT THE REPLICA's ISLAND DID WITH THE INPUTS IT APPLIED (`Island.counters.inputs`, request contact-docking-23; not state, an
+ * island decoded begins at nought), summed over every island object the replica has run (one a restore decoded, one the server
+ * sent): `rebound` inputs applied to another member than the vessel they state - a pilot's command, lever or reference addressed
+ * to the member her seat is in (EVERY REPLAY COUNTS AGAIN: applications, not inputs) - and `refusedAtStamp` queued inputs the
+ * island refused when they came due (which leave no word in any report; the server's island refuses them alike).
+ */
+export interface IslandInputCounts {
+  rebound: number;
+  refusedAtStamp: number;
 }
 
 /**
@@ -298,8 +318,15 @@ interface OwnEntry {
   order: number;
   /** The island's own answer when it executed the command here (null: not executed yet, or no command). */
   ok: boolean | null;
+  /** The tick the run gave it to the island's queue AHEAD of the tick it was given at (`queueAhead`: given off the cut); null: not so. */
+  inQueue: number | null;
   /** What the command changed when it was given (a stage's index, the legs' or the lights' state): applied at once it is applied only to a vessel that has not got it. */
   guard: { kind: 'stage'; nextStage: number } | { kind: 'legs'; deployed: boolean | null } | { kind: 'lights'; on: boolean } | null;
+}
+
+/** The first tick whose state holds an own input in the island's queue: the tick it was given at, or the one the run gave it the queue ahead at (`queueAhead`). */
+function heldFrom(e: OwnEntry): number {
+  return e.inQueue !== null && e.inQueue < e.queuedAt ? e.inQueue : e.queuedAt;
 }
 
 /** A pose the server stated for the member at `slot` at a tick. */
@@ -580,7 +607,9 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0, landings: { rails: 0, offCut: 0, left: 0, replays: 0, ringRails: 0, guarded: 0 } }, ticksHeld: 0, inputs: { heard: 0, applied: 0, refused: 0, queued: 0, placedBack: 0, placedShort: 0, refusals: [] }, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, rateWords: { told: 0, agreed: 0, unmatched: 0, contradicted: 0, above: 0, restated: 0 }, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0 };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0, landings: { rails: 0, offCut: 0, left: 0, replays: 0, ringRails: 0, guarded: 0 } }, ticksHeld: 0, inputs: { heard: 0, applied: 0, refused: 0, queued: 0, placedBack: 0, placedShort: 0, refusals: [] }, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, rateWords: { told: 0, agreed: 0, unmatched: 0, contradicted: 0, above: 0, restated: 0 }, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0, ownDiffers: { count: 0, words: [] } };
+  /** The island's input counters of the island objects the replica let go (`islandInputs`). */
+  private readonly inputsRetired: IslandInputCounts = { rebound: 0, refusedAtStamp: 0 };
 
   /**
    * THE FORESEEN OUTCOME (`standsBefore`). `foresee`: the caller's switch (the session: on while the link is up
@@ -1164,6 +1193,7 @@ export class PredictingReplica {
    * again (`reap`). An island of ANOTHER id ends for good: it lets go of everything it held.
    */
   private retire(old: Island): void {
+    this.keepInputCounts(old);
     const island = this.island;
     if (island === null || island.id !== old.id) {
       old.dispose();
@@ -1193,6 +1223,18 @@ export class PredictingReplica {
       }
     }
     this.replaced.clear();
+  }
+
+  /** What an island object the replica lets go counted of the inputs (`islandInputs`). */
+  private keepInputCounts(old: Island): void {
+    this.inputsRetired.rebound += old.counters.inputs.rebound;
+    this.inputsRetired.refusedAtStamp += old.counters.inputs.refusedAtStamp;
+  }
+
+  /** The island's input counters over every island object the replica has run, the one it holds included (`IslandInputCounts`). */
+  islandInputs(): IslandInputCounts {
+    const now = this.island?.counters.inputs;
+    return { rebound: this.inputsRetired.rebound + (now?.rebound ?? 0), refusedAtStamp: this.inputsRetired.refusedAtStamp + (now?.refusedAtStamp ?? 0) };
   }
 
   get tick(): number {
@@ -1677,7 +1719,7 @@ export class PredictingReplica {
   ownInput(id: string, input: OwnInput, ahead = 1): number | null {
     const island = this.island;
     if (!island) return null;
-    const entry: OwnEntry = { id, stamp: island.tick + Math.max(1, ahead), queuedAt: island.tick, late: null, pending: false, answered: null, input, confirmed: false, order: ++this.order, ok: null, guard: this.guardOf(input) };
+    const entry: OwnEntry = { id, stamp: island.tick + Math.max(1, ahead), queuedAt: island.tick, late: null, pending: false, answered: null, input, confirmed: false, order: ++this.order, ok: null, guard: this.guardOf(input), inQueue: null };
     this.own.push(entry);
     this.queueOwn(entry);
     return entry.stamp;
@@ -1688,7 +1730,7 @@ export class PredictingReplica {
     const island = this.island;
     if (!island) return null;
     const stamp = island.tick + Math.max(1, ahead);
-    this.own.push({ id, stamp, queuedAt: island.tick, late: null, pending: true, answered: null, input, confirmed: false, order: ++this.order, ok: null, guard: null });
+    this.own.push({ id, stamp, queuedAt: island.tick, late: null, pending: true, answered: null, input, confirmed: false, order: ++this.order, ok: null, guard: null, inQueue: null });
     return stamp;
   }
 
@@ -1749,7 +1791,7 @@ export class PredictingReplica {
     e.late = late;
     if (moved) this.stats.retimed++;
     else this.stats.rerouted++;
-    this.mark(e.queuedAt, moved ? 'retime' : 'route');
+    this.mark(heldFrom(e), moved ? 'retime' : 'route');
     // Shown, and applied by the server at a tick this replica has not reached: it stands there from now on (the
     // server's clock has passed that tick, so this is no prediction, and what was shown stays shown).
     if (shown && at > this.island.tick) this.floorTick = Math.max(this.floorTick, at);
@@ -1795,7 +1837,7 @@ export class PredictingReplica {
     if (!e) return false;
     this.own = this.own.filter((x) => x !== e);
     if (e.pending) return false;
-    this.mark(e.queuedAt, 'refused');
+    this.mark(heldFrom(e), 'refused');
     return e.ok === true;
   }
 
@@ -1836,6 +1878,26 @@ export class PredictingReplica {
   }
 
   /**
+   * THE SERVER SAYS ITS ISLAND NEVER APPLIED THE OWN COMMAND `id` (its second answer, not ok - `reason`), AND THIS REPLICA's ISLAND
+   * DID (ruling 3(c) of request netcode-client-17: the server's answer against the replica's own outcome, where the answer allows
+   * it - the one answer that says "not applied" after an "applied"). Both islands address the command by her seat (request
+   * contact-docking-23), so they cannot differ by the gap of a craft's id: one of the two is wrong, and the replica cannot tell
+   * which. Counted (`ReplicaStats.ownDiffers`), the island ASKED FOR (`needsResync`: the server's island is the truth), and the
+   * command kept where the island put it until the island comes. True: so; false: the replica's island did not apply it either
+   * (the two agree - the caller takes it out, `refuse`).
+   */
+  ownAnswerDiffers(id: string, reason: string | null): boolean {
+    const e = this.own.find((x) => x.id === id);
+    if (!e || e.pending || e.ok === null) return false;
+    const words = `own ${e.input.kind === 'command' ? e.input.command.kind : e.input.kind} stamped ${e.stamp}${e.late !== null ? ` (applied at once at ${e.late})` : ''}: the server says "${reason ?? 'not applied'}", this replica's island applied it`;
+    this.stats.ownDiffers.count++;
+    if (this.stats.ownDiffers.words.length >= REFUSALS_KEPT) this.stats.ownDiffers.words.shift();
+    this.stats.ownDiffers.words.push(words);
+    this.needsResync ??= `an own command differs: ${words}`;
+    return true;
+  }
+
+  /**
    * The pilot's input given NOW is queued by `ownInput` itself; this is the same for a restore that stands at
    * the tick again (`applyAt`). Own inputs the server has not answered yet:
    */
@@ -1852,13 +1914,24 @@ export class PredictingReplica {
    */
   get unansweredFrom(): number {
     let t = Infinity;
-    for (const e of this.own) if (!e.confirmed && !e.pending && e.queuedAt < t) t = e.queuedAt;
+    for (const e of this.own) if (!e.confirmed && !e.pending && heldFrom(e) < t) t = heldFrom(e);
     return t;
+  }
+
+  /**
+   * THE VESSEL AN OWN INPUT ACTS ON, READ FROM THE ISLAND's OWN SEAT (request contact-docking-23: the island applies a pilot's
+   * command, lever or reference to the member her seat is in at its stamp, whatever vessel id it states, on the server's island
+   * and in this one alike; with no seat of hers, the member it names). A READ FOR THE GUARD of a toggle (`guardOf`,
+   * `applyOwnNow`) - the input itself is always given to the island as it was given, and the island addresses it.
+   */
+  private actedOn(island: Island, input: OwnInput): Vessel | null {
+    const seat = island.seatOf(this.accountId);
+    return island.member(seat !== null ? seat.vesselId : input.vesselId)?.vessel ?? null;
   }
 
   private guardOf(input: OwnInput): OwnEntry['guard'] {
     if (input.kind !== 'command' || !this.island) return null;
-    const v = this.island.member(input.vesselId)?.vessel;
+    const v = this.actedOn(this.island, input);
     if (!v) return null;
     if (input.command.kind === 'stage') return { kind: 'stage', nextStage: v.crafts[v.helm.craft]?.nextStage ?? 0 };
     if (input.command.kind === 'legs') return { kind: 'legs', deployed: legsDeployed(v) };
@@ -1892,11 +1965,13 @@ export class PredictingReplica {
   /** The server's second route: the input applied at once at the tick the replica stands at (the tick the server applied it late at). */
   private applyOwnNow(e: OwnEntry): void {
     const island = this.island!;
-    const v = island.member(e.input.vesselId)?.vessel;
-    if (!v) return;
+    // (THE ISLAND ADDRESSES IT, request contact-docking-23: given as it was given, whatever became of the vessel id it states -
+    // until the island's 0b2e11a2 this skipped an input whose stated vessel was no member, which the server's island applied to
+    // the craft her seat is in: review 2's finding 2, the at-once route.)
+    const v = this.actedOn(island, e.input);
     // A command that toggles or counts is applied once: not to a vessel that already has it (an island the server sent held it).
     const g = e.guard;
-    if (g) {
+    if (g && v) {
       if (g.kind === 'stage' && (v.crafts[v.helm.craft]?.nextStage ?? 0) !== g.nextStage) return;
       if (g.kind === 'legs' && legsDeployed(v) !== g.deployed) return;
       if (g.kind === 'lights' && v.lightsOn !== g.on) return;
@@ -2006,6 +2081,11 @@ export class PredictingReplica {
     for (const t of [...this.heldAt]) if (t >= at) this.heldAt.delete(t);
     // (A carried input given to the island's queue at `at` or later is not in the state restored: given again, `applyAt`.)
     for (const q of this.queuedCarried.values()) if (q.at !== null && q.at >= at) q.at = null;
+    // (What the island answered an own command applied at `at` or later is answered again by the replay - or not, if it refuses it now.)
+    for (const e of this.own) if ((e.late ?? e.stamp) >= at) e.ok = null;
+    // (An own input the run gave the queue ahead at `at` or later is not in the state restored - the ring's state of a tick is taken
+    // before the run goes on from it: given again, `queueAhead`.)
+    for (const e of this.own) if (e.inQueue !== null && e.inQueue >= at) e.inQueue = null;
     // (What an advance from `at` or later made is made again by the replay; what the advance that ended at `at` made stays.)
     for (const [t, list] of [...this.made]) {
       const kept = list.filter((x) => x.from < at);
@@ -2120,7 +2200,7 @@ export class PredictingReplica {
         if (e.late === tick) this.applyOwnNow(e);
       } else if (this.arrivedAtStamp(e)) {
         if (e.stamp === tick) this.applyOwnNow(e);
-      } else if (e.queuedAt === tick) this.queueOwn(e);
+      } else if (e.queuedAt === tick && e.inQueue === null) this.queueOwn(e);
     }
     if (helms) {
       for (const s of this.states) {
@@ -2178,7 +2258,7 @@ export class PredictingReplica {
     for (const m of this.ops) if (m.tick > now && m.tick < next) next = m.tick;
     for (const e of this.own) {
       if (e.pending) continue;
-      // (Under the canonical cut the tick an input was given at is no landing: it is queued by the advance that passes it, `queueGiven`.)
+      // (Under the canonical cut the tick an input was given at is no landing: it is given the queue before the advance that passes it, `queueAhead`.)
       const at = e.late ?? (this.cut ? Infinity : e.queuedAt);
       if (at > now && at < next) next = at;
       if (e.late === null && e.stamp > now && e.stamp < next) next = e.stamp;
@@ -2261,14 +2341,22 @@ export class PredictingReplica {
 
   /**
    * THE PILOT'S INPUT IS NO LANDING (the header, rule 2): an input given while the island stood at a tick the cut does not
-   * name (a frame between two landings) is queued by the rails advance that passed over that tick, where it lands (`now` to
-   * `landed`, both ends out: an input given at a landing is queued there, `applyAt`), and not at the tick it was given at,
-   * which would cut the advance there. The advance never passes its stamp (`nextLogTick`): the island lands there, at the
-   * latest, and steps for it as the server does. (Queued before the ring's state of `landed` is taken: that state holds it,
-   * as a state after the tick it was given at always did, and a replay from it does not queue it again.)
+   * name (a frame between two landings: the replica goes back to the ring's last landing and on from there) is given to the
+   * island's queue BEFORE THE RAILS ADVANCE FROM `now`, the landing before it (and not at the tick it was given at, which
+   * would cut the advance there): the advance never passes its stamp (`nextLogTick`), so the island lands there at the latest
+   * HOLDING IT QUEUED, and applies it at the head of its advance from the stamp - as the server's island, which holds it queued
+   * from its take, does. (Until builder 20 it was given AFTER the advance that passed that tick, where it landed: when that was
+   * its stamp, the island - standing at the input's own tick - applied it AT ONCE, and the replica's state of the stamp held
+   * the pilot's switch where the server's did not: finding F8, every such press, first `i2@112588898412` in
+   * tests/unit/client/commandAddress.test.ts's undock flights.) Given once (`inQueue`; a restore to it or before it lets it be
+   * given again), and an input given at a landing is queued there (`ownInput`, `applyAt`).
    */
-  private queueGiven(now: number, landed: number): void {
-    for (const e of this.own) if (!e.pending && e.late === null && !this.arrivedAtStamp(e) && e.queuedAt > now && e.queuedAt < landed) this.queueOwn(e);
+  private queueAhead(now: number): void {
+    for (const e of this.own) {
+      if (e.pending || e.late !== null || e.inQueue !== null || e.queuedAt <= now || e.stamp <= now || this.arrivedAtStamp(e)) continue;
+      this.queueOwn(e);
+      e.inQueue = now;
+    }
   }
 
   /** Step (or coast) to `target`, applying the log at every tick stood at. `live`: ticks beyond the frontier are new. */
@@ -2293,6 +2381,8 @@ export class PredictingReplica {
       }
       // (A step that is new: not into a foreseen outcome of the pilot's own craft before the server has spoken.)
       if (live && now >= this.frontier && this.standsBefore(now)) return;
+      // (Own inputs given off the cut after `now`: into the queue before the rails advance that passes them, `queueAhead`.)
+      if (this.cut && !island.mustIntegrate()) this.queueAhead(now);
       const made = this.advanceOnce(now, target);
       if (made === null) return;
       const stepped = made.stepped;
@@ -2301,7 +2391,6 @@ export class PredictingReplica {
       // it would have made. Nothing is carried from here (`advance` goes back to the ring's last landing first): no state of
       // it in the ring, no landing in the replica's schedule. (It is drawn; its own operations and events are as any.)
       const off = this.cut && !stepped && island.tick === made.to && made.to < made.natural;
-      if (this.cut && !stepped) this.queueGiven(now, island.tick);
       // (Following the schedule: the replica's own schedule as it was flown, a step from `now` or none from `now` to where it landed.)
       if (this.follows) {
         if (stepped) this.ownSteps.add(now);
@@ -2488,7 +2577,7 @@ export class PredictingReplica {
    * so the two are not comparable byte for byte there.
    */
   ownQueuedAt(tick: number): boolean {
-    for (const e of this.own) if (!e.pending && e.late === null && e.queuedAt < tick && e.stamp >= tick) return true;
+    for (const e of this.own) if (!e.pending && e.late === null && heldFrom(e) < tick && e.stamp >= tick) return true;
     return false;
   }
 
@@ -2623,6 +2712,7 @@ export class PredictingReplica {
   }
 
   dispose(): void {
+    if (this.island) this.keepInputCounts(this.island);
     this.island?.dispose();
     this.island = null;
     const twin = this.twin;
