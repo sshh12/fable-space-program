@@ -6,6 +6,26 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 21 (2026-12-15): THE THREE REDS, FINDING 2 RED-THEN-GREEN ON A COMMIT, F9, EVERY LINE AGAIN, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 14:02Z ITEM 1's PROOF ON 4a998369's EXPORT (`b20/proof.sh 4a998369 unit rig red`, logs `b20/logs/*-4a998369.log`): THE UNIT SUITE
+  48 FILES, 405 PASSED, 2 SKIPPED, 0 RED, EACH STREAM (fca6bf4b: 402 / 3 red) - THE THREE REDS GREEN. FINDING 2's RED BEFORE (the
+  case over 2803e142, the parent of contact's 0b2e11a2; harness): 7 of 9 RED each stream - Bob through the dock every 3 / 5 / 7 /
+  11: 46 / 472 / 0 / 88 ticks naming a switch stated (46 / 472 / 0 / 22 compact), Ann's undock every 5 / 7 / 11: 37 / 55 / 80
+  (first `i2@112588898772` rcsEnabled, `..898765`, `..898776`) - ON 4a998369 0 ON THE HARNESS, every flight, both streams. F9's
+  RED BEFORE (the tightened case over fca6bf4b, compact, the dock flights; `b21/logs/ov-f9red-fca6bf4b-compact.log`): every 3
+  and 7 RED, 5 and 11 green - green on 4a998369. THE RIG (never measured before), EACH STREAM 1 FILE RED of 4 (docking,
+  seatSweep, relaunch GREEN): commandAddress 5 of 9 - (a) THE DOCK's `outcomeDue` 36 to 166 a pilot stated (the rig hashes every
+  tick, the harness never meets the kind; ceiling 0) - a bound of the case, restated from this measure; and on both streams one
+  or two ticks a flight naming what a switch DRIVES (thrusters' `firing`, torque, RCS levels) of a member in contact beyond its
+  pose (F2's: `i1@112588904207..211`, the SAS answering the other pose; no switch of it differs) - the case's switch line now
+  keeps those apart as F2's (`f2Driven`); (b) A NEW FAULT, THE CLIENT's: HER UNDOCK EVERY 5 - 1,144 settled ticks, her lights the
+  other way from `i1@112588898798` to the flight's end (both streams): after the resync the false word asks for (request
+  universe-directory-54), her replica applied a lights toggle TWICE. THE CAUSE AS READ (the probe `b21/probes/enterLoses.test.ts`
+  on the rig is running to show it): the product's shard WRITES, THEN TELLS (a command's answer waits for its batch to be durable,
+  server/shard/core.ts `Told`) while the island goes at once, so the island sent holds in its QUEUE a command whose answer has
+  not come; `enter` keeps every unanswered own input and queues it again - two lights inputs at one stamp. CURE WRITTEN (working
+  tree): `enter` takes an own command the entered island holds in its queue (same stamp, same command) as the island's
+  (`ReplicaStats.ownHeldAtEnter`). I STOPPED MY OWN chain1 before its ticks and lines (and its orphaned ticks job, pid 44240):
+  item 3's lines go on the cured commit.
 - 13:45Z COMMITTED 4a998369: RULING 3(c) JUDGED AT THE SETTLED STAMP (replica.ts `ownDropped` marks, `judgeDropped` judges after
   every `advance`, `streamEndedBy`, `takeDropped`; netSession.ts counts a reversal of a taken-out structural command when it is
   judged; `ReplicaStats.ownDropped` {marked, out, left, gone}). F9 TRACED AND CURED BY IT (item 2): the host's FALSE 'dropped'
