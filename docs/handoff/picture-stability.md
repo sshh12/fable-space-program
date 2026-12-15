@@ -2,7 +2,12 @@
 
 ## ROUND 8 (builder of round 8, 2026-12-15; the lead's list: item 1 request core-20 (the blink meter's period) and B11's records re-read, item 2 request core-21 (rule 10 inside a planet's shadow), item 3 request atmosphere-clouds-16 and core-19's second half (both sides, by the lead's leave), item 4 the night lift-off told (after vfx-17))
 
-STATE (the newest line is the truth): step 5 (15:10Z) - ITEM 3 COMMITTED: 03397631 (the core's side: the key
+STATE (the newest line is the truth): step 6 (15:28Z) - RENDER-CORE's UNIT SUITE (class cpu, 15:19Z, logs/unit2.log): on
+03397631's export 349 of 349, on 6331422c's 351 of 351. THE LEAD's REFERENCES ARE IN (bdbdf4c0, 15:16Z): the gate compare
+may run. QUEUED: chain1's j2 + j7 (gpu-shared) behind lead-mission-menu-32e4dea3 (gpu since 15:07Z), then j4 (gpu); then
+chain2 (out/scratch/picture-stability-8/chain2.sh): j5a, j5b (the gate's 33 against bdbdf4c0, gpu-shared), j6a, j6b (the
+atmosphere's functional suite, gpu).
+Step 5 (15:10Z) - ITEM 3 COMMITTED: 03397631 (the core's side: the key
 'atmosphere.shellScatter', the default, the last slot of 'transparency', `shellScatterAt`; core-19's dated section for the
 giants: how the ring blends) and 6331422c (`atmosphere: (picture-stability 8, by the lead's leave)`: the composite's text in
 the mode 'scatter' into its own target for a camera outside every shell; the composite's other modes the same to the byte).
