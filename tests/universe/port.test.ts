@@ -49,12 +49,13 @@ const HANDED_TO: Record<string, readonly string[]> = {
 };
 
 describe('the directory port: what a host reaches of its directory (the seam, stages 1 and 2)', () => {
-  it('has 69 members: 30 calls, 20 tables and fields (four of them the stream\'s), 19 calls of a holder', () => {
-    expect(DIRECTORY_PORT_CALLS.length).toBe(30);
+  // (31 calls from universe F24: `padWarm`, a host's word that a pad's ground is warm - request universe-directory-45, way (a).)
+  it('has 70 members: 31 calls, 20 tables and fields (four of them the stream\'s), 19 calls of a holder', () => {
+    expect(DIRECTORY_PORT_CALLS.length).toBe(31);
     expect(DIRECTORY_PORT_FIELDS.length).toBe(20);
     expect(DIRECTORY_PORT_HOLDER_CALLS.length).toBe(19);
-    expect(DIRECTORY_PORT_MEMBERS.length).toBe(69);
-    expect(new Set(DIRECTORY_PORT_MEMBERS).size).toBe(69);
+    expect(DIRECTORY_PORT_MEMBERS.length).toBe(70);
+    expect(new Set(DIRECTORY_PORT_MEMBERS).size).toBe(70);
     expect([...DIRECTORY_PORT_STREAM]).toEqual(['durableSeq', 'up', 'wall', 'writeSeq']);
     for (const member of DIRECTORY_PORT_STREAM) expect(DIRECTORY_PORT_FIELDS).toContain(member);
   });

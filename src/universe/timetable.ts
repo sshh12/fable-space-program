@@ -17,8 +17,12 @@ export interface PadInterval {
   vesselId: string | null;
   accountId: string | null;
   clockId: string;
-  /** 'reserved': seated, not flown to; 'occupied': flown to; 'safing': cleared, safing runs; 'done': history. */
-  phase: 'reserved' | 'occupied' | 'safing' | 'done';
+  /**
+   * 'warming': BOOKED BEFORE THE SEAT, the pad's ground made ready by the host (request universe-directory-45, way (a): no
+   * vessel yet, the account's waiting request is served by it, `QueueEntry.pad`); 'reserved': seated, not flown to;
+   * 'occupied': flown to; 'safing': cleared, safing runs; 'done': history.
+   */
+  phase: 'warming' | 'reserved' | 'occupied' | 'safing' | 'done';
   /**
    * WHAT THE INTERVAL'S TIMERS ARE MADE OF (pads.armInterval; review 1, finding 1). Every timer of a pad
    * belongs to ONE interval and is a function of these fields, so a directory restored from its store arms

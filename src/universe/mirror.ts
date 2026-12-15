@@ -383,6 +383,7 @@ export class DirectoryEndpoint {
       // ---- the shared range
       padPoints: () => [...u.padPoints()].map(([key, p]): [string, PadPoint] => [key, { bodyId: p.bodyId, latitude: p.latitude, longitude: p.longitude, altitude: p.altitude, keepOutRadius: p.keepOutRadius }]),
       padCleared: (vesselId: string, tick: number) => u.padCleared(vesselId, tick),
+      padWarm: (padKey: string) => u.padWarm(padKey),
       rangeSafety: (vesselId: string, altitude: number, impact: { latitude: number; longitude: number }) => u.rangeSafety(vesselId, altitude, impact),
       recoverResting: () => u.recoverResting(),
       // ---- answers that are the directory's (a row's forecast is state)
@@ -586,6 +587,10 @@ export class DirectoryEndpoint {
           break;
         case 'padReleased':
           to = e.accountId !== null ? ofAccount(e.accountId) : outside;
+          break;
+        case 'padWarm':
+          // (The host that builds the craft at its seat: the island of a seat is opened by the host of the outside.)
+          to = outside;
           break;
         case 'notice': {
           if (e.accountIds.length === 0) {
@@ -1275,6 +1280,10 @@ export class MirrorPort implements DirectoryPort {
 
   padCleared(vesselId: string, tick: number): boolean {
     return this.ask('padCleared', [vesselId, tick]) as boolean;
+  }
+
+  padWarm(padKey: string): boolean {
+    return this.ask('padWarm', [padKey]) as boolean;
   }
 
   rangeSafety(vesselId: string, altitude: number, impact: { latitude: number; longitude: number }): boolean {

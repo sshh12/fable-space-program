@@ -30,6 +30,8 @@ import { rule } from './mutation';
 import { rigWithMessages } from './replica';
 
 interface Told {
+  /** Whose input (where a case tells several accounts' apart). */
+  account?: string;
   seq: number;
   stampTick: number;
   appliedTick: number;
@@ -240,31 +242,40 @@ describe('an acknowledgement says what happened and at which tick (request unive
     ]);
   }, 120_000);
 
+  // RESTATED BY universe F24 (2026-12-15) FOR THE ISLAND's LAW OF contact-docking's 0b2e11a2 (request contact-docking-23 item 1:
+  // A PILOT's INPUT IS ADDRESSED TO HER SEAT). Until then Ann's levers naming Bob's ship were refused ('Not aboard this vessel');
+  // from 0b2e11a2 they are hers - applied to the ship her seat is in, whatever id they state - and red here on b35f2623's export
+  // (green on 2803e142's). The island refuses such an input from an account WITH NO SEAT in it: Cy's, here.
   it('an input the island does not take is told refused and is not acknowledged as applied', async () => {
-    // Bob flies his own ship 150 m away: one island, and Ann is not at the helm of his ship.
+    // Bob flies his own ship 150 m away: one island. Cy is connected and seated nowhere.
     const { rg, feed } = await rigWithMessages();
     rg.ship('alpha', 'ann', v3.zero(), v3.zero(), FERRY);
     rg.ship('beta', 'bob', { x: 0, y: 150, z: 0 }, v3.zero(), FERRY);
     rg.seat('ann', 'alpha');
     rg.seat('bob', 'beta');
+    rg.u.connect('cy', 'CY');
     await rg.fly(3);
     expect(rg.host.islandOfMember('beta')!.id).toBe(rg.host.islandOfMember('alpha')!.id);
     const told: Told[] = [];
-    rg.host.taps.push({ inputApplied: (_account, _island, seq, stampTick, appliedTick, fate) => void told.push({ seq, stampTick, appliedTick, fate }) });
-    const acks = (): InputAckMessage[] => feed.take('ann').filter((m): m is InputAckMessage => m.type === 'inputAck');
-    const written = (): void => {
-      rg.u.flush(true);
-    };
-    const refused = rg.host.input('ann', { kind: 'controls', vesselId: 'beta', controls: controls({ pitch: 1 }), sasHold: null });
+    rg.host.taps.push({ inputApplied: (account, _island, seq, stampTick, appliedTick, fate) => void told.push({ account, seq, stampTick, appliedTick, fate }) });
+    const acks = (accountId: string): InputAckMessage[] => feed.take(accountId).filter((m): m is InputAckMessage => m.type === 'inputAck');
+    const seqs = (ack: InputAckMessage[]): number[] => ack.flatMap((m) => [...m.late.map((l) => l.seq), ...m.stamped.flatMap((s) => [s.from, s.to])]);
+    const refused = rg.host.input('cy', { kind: 'controls', vesselId: 'beta', controls: controls({ pitch: 1 }), sasHold: null });
     expect(refused.acceptance.accepted).toBe(true);
     expect(refused.receipt?.accepted).toBe(false);
     expect(refused.fate).toBe('refused');
-    expect(told[told.length - 1]).toMatchObject({ seq: refused.seq, fate: 'refused' });
+    expect(told[told.length - 1]).toMatchObject({ account: 'cy', seq: refused.seq, fate: 'refused' });
+    // (Ann's levers naming Bob's ship are hers: applied at once to the ship her seat is in.)
+    const hers = rg.host.input('ann', { kind: 'controls', vesselId: 'beta', controls: controls({ pitch: 1 }), sasHold: null });
+    expect(hers.fate).toBe('atOnce');
+    const island = rg.host.islandOfMember('alpha')!.island;
+    expect([island.seatOf('ann')!.vesselId, island.seatOf('ann')!.controls.pitch, island.seatOf('bob')!.controls.pitch], 'latched in HER seat on alpha; Bob\'s untouched').toEqual(['alpha', 1, 0]);
     const applied = rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ pitch: 0.5 }), sasHold: null });
     expect(applied.fate).toBe('atOnce');
-    written();
-    const ack = acks();
-    expect(ack.flatMap((m) => [...m.late.map((l) => l.seq), ...m.stamped.flatMap((s) => [s.from, s.to])])).toEqual([applied.seq]);
+    rg.u.flush(true);
+    expect(seqs(acks('cy')), 'the refused input is not acknowledged').toEqual([]);
+    expect(seqs(acks('ann'))).toEqual([hers.seq, applied.seq]);
+    expect(feed.dropped('cy')).toEqual([]);
     expect(feed.dropped('ann')).toEqual([]);
   }, 120_000);
 });

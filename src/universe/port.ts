@@ -60,7 +60,8 @@ export type PortPilot = Seen<PilotRec>;
  *   the executor                 `plan`
  *   one way, about a vessel      `addPassive`, `remove`, `fateBegan`, `atHorizon`, `reportReduced`,
  *                                `beginReservation`, `noteInput`, `effect`
- *   the shared range (9.4)       `padPoints`, `padCleared`, `rangeSafety`, `recoverResting`
+ *   the shared range (9.4)       `padPoints`, `padCleared`, `rangeSafety`, `recoverResting`, `padWarm` (a pad's ground
+ *                                is warm: the launch booked on it is seated, request universe-directory-45)
  *   answers from the records     `liveTick`, `tickOf`, `ownersOf`, `pilotsAboard`, `stateAt`, `localState`
  *   what a host says of a        `islandRec` (it marks the island for the next batch), `islandBody`,
  *   record it read               `nextInputSeq`, `rowSettled`, `clockHeldText`
@@ -83,6 +84,7 @@ export const DIRECTORY_PORT_CALLS = [
   'ownersOf',
   'padCleared',
   'padPoints',
+  'padWarm',
   'pilotsAboard',
   'plan',
   'rangeSafety',

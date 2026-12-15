@@ -87,9 +87,9 @@ export interface HostRig extends Rig {
   restoreIslands(islandIds: readonly string[], stored?: StoredUniverse): Promise<void>;
 }
 
-export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, asked: Partial<Omit<HostOptions, 'universe'>> & { port?: PortKind; sharedDirectory?: boolean } = {}, given: { defs: DefLibrary; system: BodySystem; epochTick: number } | null = null): Promise<HostRig> {
+export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, asked: Partial<Omit<HostOptions, 'universe'>> & { port?: PortKind; sharedDirectory?: boolean; /** The directory's `UniverseDeps.warmsPads` (request universe-directory-45): a launch waits for its pad's ground. */ warmsPads?: boolean } = {}, given: { defs: DefLibrary; system: BodySystem; epochTick: number } | null = null): Promise<HostRig> {
   // (How the host reaches its directory, ./portRig.ts: the `Universe` itself unless the option or `HOST_RIG_PORT` says otherwise.)
-  const { port = portKind(), sharedDirectory: askedDirectory, ...options } = asked;
+  const { port = portKind(), sharedDirectory: askedDirectory, warmsPads = false, ...options } = asked;
   // (`HOST_RIG_SHARED=1`: every host of the rig is a host of a shared universe, as the server's are - the rules' work
   // bound and THE CANONICAL CUT - unless the case states `shared` itself: the suites and the fuzz lanes flown so.)
   if (options.shared === undefined && process.env.HOST_RIG_SHARED === '1') options.shared = true;
@@ -100,7 +100,7 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, ask
   // server's tick at the take rather than by its route - the lead's input, queued 0.4 s ahead, was missing from the
   // replica's queue at every landing a long pass made before its tick.)
   const sharedDirectory = askedDirectory ?? options.shared === true;
-  const base = await rig(rules, undefined, new MemoryStorage(Infinity, null, true), given, sharedDirectory);
+  const base = await rig(rules, undefined, new MemoryStorage(Infinity, null, true), given, sharedDirectory, warmsPads);
   const epochTick = given ? given.epochTick : EPOCH;
   const terrainOf = (): TerrainProvider => options.terrain ?? flatTerrain(base.defs);
   const leo = base.system.body(base.earth).radius + 400_000;
@@ -213,7 +213,7 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, ask
       out.host.dispose();
       out.time = new ManualTime(stored.upMs, stored.wallMs);
       out.storage = new MemoryStorage(Infinity, stored, true);
-      out.u = restoreUniverse({ defs: base.defs, system: base.system, rules: rulesNow, time: out.time, storage: out.storage, epochTick, ...(sharedDirectory ? { shared: true } : {}) }, stored);
+      out.u = restoreUniverse({ defs: base.defs, system: base.system, rules: rulesNow, time: out.time, storage: out.storage, epochTick, ...(sharedDirectory ? { shared: true } : {}), ...(warmsPads ? { warmsPads: true } : {}) }, stored);
       out.host = await restoreHost({ universe: portOver(out.u, port), ...options, terrain: terrain ?? terrainOf() }, stored);
       // EVERY RESTORE OF EVERY SUITE IS EXACT: the fallback that brings an island to its journal's ticks when its
       // replay lands an advance elsewhere (`UniverseHost.restoredInexact`) is an emergency path of a deploy, and

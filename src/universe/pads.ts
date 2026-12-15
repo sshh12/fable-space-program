@@ -246,7 +246,8 @@ export function padStates(u: UniverseCore, siteId: string, facts: VehicleFacts |
   for (const pad of [...padsOf(u).values()].filter((p) => p.siteId === siteId)) {
     const now = pad.timetable.at(live);
     // (`range`: the shared range closes a pad while anything rests inside its keep-out, and recovers it; a universe without one does neither.)
-    const state: PadState['state'] = pad.withdrawn || (range && keepOutBlocked(u, pad, live)) ? 'closed' : !now ? 'free' : now.phase === 'reserved' ? 'reserved' : now.phase === 'safing' ? 'safing' : 'occupied';
+    // (A pad booked while its ground is made ready, 'warming', is reserved: the same word, a launch held for its account.)
+    const state: PadState['state'] = pad.withdrawn || (range && keepOutBlocked(u, pad, live)) ? 'closed' : !now ? 'free' : now.phase === 'reserved' || now.phase === 'warming' ? 'reserved' : now.phase === 'safing' ? 'safing' : 'occupied';
     const firstLive = plannedFree(u, pad, live);
     const slot = facts && fits(pad, facts) ? earliestCohortSlot(u, siteId, facts) : null;
     out.push({
@@ -279,9 +280,9 @@ function firstWaiting(left: readonly QueueEntry[], takes: (q: QueueEntry) => boo
   return (ruleOff('queue.order') ? [...left].reverse() : left).find(takes) ?? null;
 }
 
-/** The requests of one site and clock that wait, in the order a freed pad of class `c` serves them. */
+/** The requests of one site and clock that wait for a pad, in the order a freed pad of class `c` serves them (not one served by a booked pad whose ground warms: `QueueEntry.pad`). */
 function waiting(u: UniverseCore, siteId: string, clockId: string): QueueEntry[] {
-  return u.queue.filter((q) => q.request.site === siteId && q.clockId === clockId).sort((a, b) => a.seq - b.seq);
+  return u.queue.filter((q) => q.request.site === siteId && q.clockId === clockId && q.pad === undefined).sort((a, b) => a.seq - b.seq);
 }
 
 /**
@@ -418,11 +419,14 @@ export function serveQueue(u: UniverseCore, siteId: string, clockId: string): vo
       let pick: QueueEntry | null = null;
       for (const r of classesServed(pad.class)) pick ??= firstWaiting(left, (q) => rank(q.padClass) === r && fits(pad, q.facts));
       if (!pick) continue;
-      u.queue = u.queue.filter((q) => q !== pick);
-      const pilot = u.pilot(pick.accountId);
-      if (pilot) {
-        const rec = seatOnPad(u, pilot, pad, clock, tick, pick.request, pick.facts);
-        u.effect({ kind: 'seatResult', accountId: pick.accountId, reqId: pick.reqId, ok: true, vesselId: rec.id, clockId: clock.id, reason: null });
+      if (warmFirst(u)) bookWarming(u, pick, pad, clock, tick);
+      else {
+        u.queue = u.queue.filter((q) => q !== pick);
+        const pilot = u.pilot(pick.accountId);
+        if (pilot) {
+          const rec = seatOnPad(u, pilot, pad, clock, tick, pick.request, pick.facts);
+          u.effect({ kind: 'seatResult', accountId: pick.accountId, reqId: pick.reqId, ok: true, vesselId: rec.id, clockId: clock.id, reason: null });
+        }
       }
       seated = true;
       break;
@@ -464,7 +468,12 @@ function armQueueTimer(u: UniverseCore, siteId: string, clockId: string): void {
 
 // ------------------------------------------------------------------------------------------------- spawn
 
-function seatOnPad(u: UniverseCore, pilot: PilotRec, pad: PadRec, clock: ClockRec, tick: number, request: SpawnRequest, facts: VehicleFacts): VesselRec {
+/**
+ * Seat a launch on a pad: its craft, the pad's interval, the seat. `booked`: the interval booked for it while the pad's
+ * ground was made ready (phase 'warming', request universe-directory-45): it becomes the seat's interval, named by the
+ * vessel from here (its document under its first tick goes), its hold counted from the seat; else one is booked now.
+ */
+function seatOnPad(u: UniverseCore, pilot: PilotRec, pad: PadRec, clock: ClockRec, tick: number, request: SpawnRequest, facts: VehicleFacts, booked: PadInterval | null = null): VesselRec {
   const craftId = u.craftIds.next(facts.vehicleId);
   const rec = u.addVessel({
     id: craftId,
@@ -479,13 +488,90 @@ function seatOnPad(u: UniverseCore, pilot: PilotRec, pad: PadRec, clock: ClockRe
     massKg: facts.massKg,
   });
   rec.pad = pad.key;
-  const interval = pad.timetable.book(tick, ruleOff('pad.booking') ? 1 : cycleTicks(u), { vesselId: rec.id, accountId: pilot.accountId, clockId: clock.id, upMs: u.up });
+  let interval: PadInterval;
+  if (booked !== null) {
+    disarmInterval(u, pad, booked);
+    const was = `${pad.key}@${intervalName(booked)}`;
+    booked.vesselId = rec.id;
+    booked.phase = 'reserved';
+    booked.seatedUpMs = u.up;
+    u.touch('interval', was);
+    interval = booked;
+  } else interval = pad.timetable.book(tick, ruleOff('pad.booking') ? 1 : cycleTicks(u), { vesselId: rec.id, accountId: pilot.accountId, clockId: clock.id, upMs: u.up });
   writeInterval(u, pad, interval);
   takeSeat(u, pilot, rec, clock, tick);
   pilot.flown = false;
   // The hold of an unflown seat, on up-time (it does not run while the universe is down): the interval's own timer.
   armInterval(u, pad, interval);
   return rec;
+}
+
+/**
+ * A LAUNCH WAITS FOR ITS PAD's GROUND (request universe-directory-45, way (a), the lead's approval of 2026-12-15; switch
+ * `pad.warm`): on a directory whose host warms a pad's ground (`UniverseDeps.warmsPads`: the server's shard) a launch that
+ * gets a free pad does not take its seat in the same call. THE PAD IS BOOKED FOR IT - an interval of its own in the pad's
+ * timetable, phase 'warming', no vessel, the account's (`bookWarming`) - and the request stays FIRST IN THE QUEUE, served
+ * by that pad (`QueueEntry.pad`), while the host warms the collision surface under the pad (the effect `padWarm`). At the
+ * host's word that it is warm (`padWarm`) the craft is built and seated on the booked interval and the session is answered
+ * `seatResult` as any served request is; the shard then builds the craft on a warm surface. Until then the pad is
+ * 'reserved' to every pad screen, and the waiting session was told: first in the queue, an estimate of 0 s, no reason
+ * (`LaunchDelay` has no kind for ground being made ready; a kind of its own is on the lead's list for the next protocol
+ * step). A cancel, the session's end or a refusal frees the booking (`freeBooking`): the pad serves the queue again; the
+ * shard leaves the surface to the terrain's own rule. A host that never says the word (one gone, one that warms nothing)
+ * holds nothing for ever: at `pads.reservationHold` from the booking the request is seated as the ground stands (`PAD_HOLD`).
+ * Elsewhere (a `LocalSession`, every rig that does not state it) a launch is seated at once, as before.
+ */
+function warmFirst(u: UniverseCore): boolean {
+  return u.warmsPads && !ruleOff('pad.warm');
+}
+
+/** Book `pad` for the waiting `entry` while its ground is made ready: the interval, the host told (`armInterval`), the session told it is first. */
+function bookWarming(u: UniverseCore, entry: QueueEntry, pad: PadRec, clock: ClockRec, tick: number): void {
+  const interval = pad.timetable.book(tick, ruleOff('pad.booking') ? 1 : cycleTicks(u), { vesselId: null, accountId: entry.accountId, clockId: clock.id, upMs: u.up });
+  interval.phase = 'warming';
+  entry.pad = pad.key;
+  writeInterval(u, pad, interval);
+  armInterval(u, pad, interval);
+  entry.toldPosition = 1;
+  entry.toldReadyUpMs = quoteNow(u);
+  entry.toldReason = null;
+  u.effect({ kind: 'spawnQueued', accountId: entry.accountId, reqId: entry.reqId, position: 1, etaSeconds: 0, padClass: entry.padClass, reason: null });
+}
+
+/**
+ * THE HOST's WORD: THE GROUND UNDER `padKey` IS WARM (`Universe.padWarm`, request universe-directory-45). Every booking of
+ * the pad whose ground was being made ready is seated now (`seatOnPad` on the booked interval) and its session answered.
+ * True when one was; false when the pad has none (a cancel came first: nothing to do).
+ */
+export function padWarm(u: UniverseCore, padKey: string): boolean {
+  const pad = u.pads.get(padKey);
+  if (!pad) return false;
+  const warming = pad.timetable.intervals.filter((i) => i.phase === 'warming');
+  for (const interval of warming) seatWarmed(u, pad, interval);
+  return warming.length > 0;
+}
+
+/** Seat the request a booking waited for, on it; a booking whose request or session is gone, or whose pilot sits elsewhere meanwhile, is freed. */
+function seatWarmed(u: UniverseCore, pad: PadRec, interval: PadInterval): void {
+  const entry = u.queue.find((q) => q.pad === pad.key && q.accountId === interval.accountId && q.clockId === interval.clockId) ?? null;
+  const clock = u.clockOf(interval.clockId);
+  const pilot = entry ? u.pilot(entry.accountId) : undefined;
+  // (`dropQueued` frees the booking of the request it ends.)
+  if (entry === null) return freeBooking(u, pad, interval);
+  if (!clock || !pilot) return dropQueued(u, entry, 'The launch could not be seated');
+  if (pilot.vesselId !== null) return dropQueued(u, entry, 'Leave the present seat first');
+  u.queue = u.queue.filter((q) => q !== entry);
+  const rec = seatOnPad(u, pilot, pad, clock, u.tickOf(clock), entry.request, entry.facts, interval);
+  u.effect({ kind: 'seatResult', accountId: entry.accountId, reqId: entry.reqId, ok: true, vesselId: rec.id, clockId: clock.id, reason: null });
+  tellQueue(u, pad.siteId, clock.id);
+  armQueueTimer(u, pad.siteId, clock.id);
+}
+
+/** A booking whose ground was being made ready goes, before anything stood on the pad (no history): the pad serves its site's queues again. */
+function freeBooking(u: UniverseCore, pad: PadRec, interval: PadInterval): void {
+  disarmInterval(u, pad, interval);
+  pad.timetable.remove(interval);
+  for (const clockId of new Set(u.queue.filter((q) => q.request.site === pad.siteId && q.pad === undefined).map((q) => q.clockId))) serveQueue(u, pad.siteId, clockId);
 }
 
 /**
@@ -533,6 +619,14 @@ export function spawn(u: UniverseCore, accountId: string, reqId: number, request
   if (!ruleOff('queue.served') && u.queue.some((q) => q.request.site === request.site && q.clockId === clock.id)) serveQueue(u, request.site, clock.id);
   const tick = u.tickOf(clock);
   const pad = freePad(u, request, facts, tick);
+  if (pad && warmFirst(u)) {
+    // THE PAD IS BOOKED AND ITS GROUND MADE READY FIRST (request universe-directory-45, way (a)): the request is first in
+    // the queue, served by that pad, and is seated at the host's word (`padWarm`).
+    const entry: QueueEntry = { accountId, reqId, request, facts, padClass, clockId: clock.id, seq: u.nextNumber(), toldPosition: 0, toldReadyUpMs: 0, toldReason: null };
+    u.queue.push(entry);
+    bookWarming(u, entry, pad, clock, tick);
+    return { state: 'queued', position: 1, etaSeconds: 0, padClass, reason: null };
+  }
   if (pad) {
     const rec = seatOnPad(u, pilot, pad, clock, tick, request, facts);
     return { state: 'seated', vesselId: rec.id, clockId: clock.id, siteId: pad.siteId, padId: pad.padId };
@@ -561,6 +655,10 @@ export function cancelSpawn(u: UniverseCore, accountId: string): boolean {
 /** End a waiting request without a seat. */
 export function dropQueued(u: UniverseCore, entry: QueueEntry, reason: string): void {
   u.queue = u.queue.filter((q) => q !== entry);
+  // (A request served by a booked pad whose ground was being made ready frees its booking: request universe-directory-45.)
+  const pad = entry.pad !== undefined ? u.pads.get(entry.pad) : undefined;
+  const booking = pad?.timetable.intervals.find((i) => i.phase === 'warming' && i.accountId === entry.accountId && i.clockId === entry.clockId);
+  if (pad && booking) freeBooking(u, pad, booking);
   u.effect({ kind: 'seatResult', accountId: entry.accountId, reqId: entry.reqId, ok: false, vesselId: null, clockId: null, reason });
   tellQueue(u, entry.request.site, entry.clockId);
   armQueueTimer(u, entry.request.site, entry.clockId);
@@ -586,7 +684,18 @@ export function withdrawPad(u: UniverseCore, siteId: string, padId: string): boo
   if (!pad || ruleOff('queue.withdrawn')) return false;
   pad.withdrawn = true;
   u.touch('pad', pad.key);
+  // (A booking of it whose ground was being made ready goes, and its request waits for another pad in its place:
+  // request universe-directory-45.)
+  const unbooked = new Set<string>();
+  for (const interval of pad.timetable.intervals.filter((i) => i.phase === 'warming')) {
+    const entry = u.queue.find((q) => q.pad === pad.key && q.accountId === interval.accountId && q.clockId === interval.clockId);
+    if (entry) delete entry.pad;
+    unbooked.add(interval.clockId);
+    disarmInterval(u, pad, interval);
+    pad.timetable.remove(interval);
+  }
   revalidateQueue(u, 'The pad was withdrawn and no other pad of the site takes the vehicle');
+  for (const clockId of [...unbooked].sort()) serveQueue(u, siteId, clockId);
   // Who still waits is told its new estimate, and why it grew: a pad of the class was taken out of use.
   tellSite(u, siteId, 'padWithdrawn');
   return true;
@@ -653,6 +762,10 @@ function disarmInterval(u: UniverseCore, pad: PadRec, interval: PadInterval): vo
 /** The interval as it stands, written ahead: what a restart arms its timers from. */
 function writeInterval(u: UniverseCore, pad: PadRec, interval: PadInterval): void {
   u.touch('interval', `${pad.key}@${intervalName(interval)}`);
+  // (A booking before the seat, 'warming', is its document alone: the store's `padInterval` event, an event of a change
+  // whose state is in the same batch, names the phases of a seated interval (src/core/contracts/universe.ts), and is
+  // written for it at its seat, when it has its vessel. Request universe-directory-45.)
+  if (interval.phase === 'warming') return;
   u.write({
     kind: 'padInterval',
     siteId: pad.siteId,
@@ -689,6 +802,13 @@ export function armInterval(u: UniverseCore, pad: PadRec, interval: PadInterval)
   if (interval.phase === 'done') return;
   const p = u.rules.pads;
   const clock = u.clockOf(interval.clockId);
+  if (interval.phase === 'warming') {
+    // THE HOST IS TOLD TO WARM THE PAD's GROUND (request universe-directory-45): here, at the booking, and wherever the
+    // interval's timers are armed again (a rules change; `tellWarming` after a restore). The hold bounds the wait for its word.
+    tellWarm(u, pad);
+    if (!ruleOff('pad.reservationHold')) u.arm(timerKey('padHold', pad, interval), interval.seatedUpMs + p.reservationHold * 1000, PAD_HOLD, pad.key, intervalName(interval));
+    return;
+  }
   if (interval.phase === 'reserved') {
     if (!ruleOff('pad.reservationHold')) u.arm(timerKey('padHold', pad, interval), interval.seatedUpMs + p.reservationHold * 1000, PAD_HOLD, pad.key, intervalName(interval));
   } else if (interval.phase === 'occupied') {
@@ -722,7 +842,19 @@ function intervalTimer(due: (u: UniverseCore, pad: PadRec, interval: PadInterval
 const QUEUE_DUE = timerKind('queueDue', (u, siteId: string, clockId: string) => serveQueue(u, siteId, clockId));
 const PAD_HOLD = timerKind('padHold', intervalTimer((u, pad, interval) => {
   if (interval.phase === 'reserved') rollBack(u, pad, interval, 'The pad was held for you and you did not fly to it');
+  // (A booking whose ground the host never said warm is seated as the ground stands: request universe-directory-45.)
+  else if (interval.phase === 'warming') seatWarmed(u, pad, interval);
 }));
+
+/** Tell the host to warm the ground under `pad` (the effect `padWarm`; request universe-directory-45). */
+function tellWarm(u: UniverseCore, pad: PadRec): void {
+  u.effect({ kind: 'padWarm', siteId: pad.siteId, padId: pad.padId, bodyId: pad.bodyId, latitude: pad.latitude, longitude: pad.longitude, altitude: pad.altitude });
+}
+
+/** A directory restored from its store tells its host again of every pad whose ground is being made ready (the host's own list was not kept). */
+export function tellWarming(u: UniverseCore): void {
+  for (const pad of u.pads.values()) if (pad.timetable.intervals.some((i) => i.phase === 'warming')) tellWarm(u, pad);
+}
 const PAD_STAY = timerKind('padStay', intervalTimer((u, pad, interval) => stayDue(u, pad, interval)));
 const PAD_STAY_UP = timerKind('padStayUp', intervalTimer((u, pad, interval) => {
   if (interval.phase === 'occupied') rollBack(u, pad, interval, 'The longest stay on the pad has passed');

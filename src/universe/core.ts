@@ -161,6 +161,13 @@ export interface UniverseDeps {
    * is decided, so that a client is told it before it happens). Default false: every change where it is decided.
    */
   shared?: boolean;
+  /**
+   * ITS HOST WARMS A PAD's GROUND BEFORE A CRAFT IS BUILT ON IT (request universe-directory-45, way (a); the server's
+   * shard, `HostOptions.warmPad`): a launch on a free pad BOOKS the pad - an interval of its own, phase 'warming' - and
+   * waits, first in the queue, for the host's word that the ground is warm (`Universe.padWarm`); the craft is seated then.
+   * Default false: seated at once on the pad it gets, as before (a `LocalSession`: its terrain is its own).
+   */
+  warmsPads?: boolean;
 }
 
 /** An armed timer (./timers.ts): data, so that a store keeps it and a restart arms it again. */
@@ -265,6 +272,8 @@ export class UniverseCore {
   readonly terrainHeight: CoarseHeightFn | null;
   /** THIS DIRECTORY IS A SHARED UNIVERSE's (`UniverseDeps.shared`): what the rules hold only there is read (the rate change's lead). */
   readonly shared: boolean;
+  /** ITS HOST WARMS A PAD's GROUND BEFORE A CRAFT IS BUILT ON IT (`UniverseDeps.warmsPads`): a launch books its pad and waits for the word (`pads.padWarm`). */
+  readonly warmsPads: boolean;
 
   /** Live rows and tombstones by vessel id. */
   readonly vessels = new Map<string, VesselRec>();
@@ -396,6 +405,7 @@ export class UniverseCore {
     this.time = deps.time;
     this.storage = deps.storage;
     this.shared = deps.shared === true;
+    this.warmsPads = deps.warmsPads === true;
     // Without a state-only surface from the host, every ground-related decision (a horizon, a fate) uses the
     // TOP of the body's declared elevation range: conservative, and never a height query on a body that
     // may not be loaded.

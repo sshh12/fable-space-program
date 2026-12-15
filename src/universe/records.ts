@@ -472,6 +472,15 @@ export interface PilotRec {
   movedTold?: number;
   /** The clock from whose acceptances the loss of the socket struck the account (`sessions.socketLost`): the acceptance stands again when the socket is back on the same seat. Null or absent: none. */
   lostAccepted?: string | null;
+  /**
+   * THE CRAFT HE SITS IN BY THE SEAT THE DIRECTORY GAVE (request universe-directory-51, "one answer to where is Bob"):
+   * the craft the `seat` input of his seat names (`sessions.seatCraftOf`), kept while he is seated - his own craft,
+   * which a dock or an undock does not change. Between the attach and the seat's stamp the island holds no seat of his
+   * (the input waits in its queue), and an undock between puts him where that input will: in the piece that holds this
+   * craft (`lineage.undock`), as the island does at the stamp. Absent: the seat names no craft (the helm's craft of a
+   * vessel of several craft of his alone).
+   */
+  seatCraft?: string;
 }
 
 /** A pad of a site as the directory keeps it: its class, its limits, where it is, and its one timetable. */
@@ -514,6 +523,12 @@ export interface QueueEntry {
   toldReadyUpMs: number;
   /** The kind of delay last told with the estimate (lead decision F12); null = the plain plan. */
   toldReason: import('@/core/contracts/net').LaunchDelay['kind'] | null;
+  /**
+   * THE PAD BOOKED FOR IT WHILE ITS GROUND IS MADE READY (`site/pad`; request universe-directory-45, way (a)): the request
+   * is served - an interval of its own in that pad's timetable, phase 'warming' - and waits for the host's word that the
+   * ground is warm (`pads.padWarm`), first in the queue's order. Absent: it waits for a pad.
+   */
+  pad?: string;
 }
 
 export type NoticeKind = 'departure' | 'arrival' | 'clearing' | 'keepOut' | 'range' | 'info' | 'inconsistency' | 'behind';
@@ -555,6 +570,14 @@ export type Effect =
   | { kind: 'seat'; accountId: string; vesselId: string | null; clockId: string | null }
   | { kind: 'prompt'; accountId: string; proposalId: string; clockId: string }
   | { kind: 'padReleased'; accountId: string | null; siteId: string; padId: string; reason: 'cleared' | 'rolledBack' | 'safed' }
+  /**
+   * A PAD IS BOOKED FOR A LAUNCH AND ITS GROUND IS TO BE MADE READY (request universe-directory-45, way (a); a directory
+   * whose host warms a pad's ground, `UniverseDeps.warmsPads`): the host warms the collision surface under the pad
+   * (`HostOptions.warmPad`, asked at every pass) and says when it is warm (`Universe.padWarm`); the craft is built and
+   * seated after that, on a warm surface. Said when the interval is booked and again by a directory restored with it.
+   * `latitude`, `longitude` in radians, `altitude` in metres, as `PadRec`.
+   */
+  | { kind: 'padWarm'; siteId: string; padId: string; bodyId: string; latitude: number; longitude: number; altitude: number }
   | { kind: 'spawnQueued'; accountId: string; reqId: number; position: number; etaSeconds: number; padClass: 'light' | 'medium' | 'heavy'; /** Why the estimate is longer than the plain plan, or than what was told before (lead decision F12); null while it is the planned one. */ reason: import('@/core/contracts/net').LaunchDelay | null }
   | { kind: 'seatResult'; accountId: string; reqId: number; ok: boolean; vesselId: string | null; clockId: string | null; reason: string | null }
   | { kind: 'log'; what: string; detail: string };

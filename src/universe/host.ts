@@ -319,6 +319,15 @@ export interface HostOptions {
    */
   materialise?(rec: PortVessel): Vessel | null;
   /**
+   * THE GROUND UNDER A PAD BOOKED FOR A LAUNCH, MADE READY BEFORE THE CRAFT IS BUILT ON IT (request universe-directory-45,
+   * way (a); a directory that states `UniverseDeps.warmsPads` tells its host each such pad, the effect `padWarm`): asked
+   * for the pad at every pass, before the islands fly, until it answers true - the collision surface under the pad is
+   * warm - and the directory is then told (`DirectoryPort.padWarm`), which seats the launch; the host builds its craft
+   * in the settle that follows (`materialise`). The server's shard warms a slice a call (as 6c12b057's wait did) and
+   * answers true when the last is in. Absent: the ground needs nothing - true at the first pass.
+   */
+  warmPad?(pad: { siteId: string; padId: string; bodyId: string; latitude: number; longitude: number; altitude: number }): boolean;
+  /**
    * Whose a craft is, when the vessel itself does not say (an in-process universe of one account: everything
    * it launches and sheds is that account's). Default: the craft's own `ownerId`.
    */
@@ -706,6 +715,9 @@ export class UniverseHost {
     return this.shared && !ruleOff('host.cut');
   }
   private readonly materialise: ((rec: PortVessel) => Vessel | null) | null;
+  /** `HostOptions.warmPad`; and the pads whose ground is made ready, by `site/pad` (request universe-directory-45: `warmPads`). */
+  private readonly warmPad: NonNullable<HostOptions['warmPad']> | null;
+  private readonly warming = new Map<string, Extract<Effect, { kind: 'padWarm' }>>();
   private readonly ownerOf: ((vessel: Vessel, craftId: string) => string | null) | null;
   private readonly fars = new Map<string, FarSet>();
   /** The clock whose far set holds a vessel the directory holds. */
@@ -806,6 +818,7 @@ export class UniverseHost {
     this.padDuties = options.padDuties ?? true;
     this.shared = options.shared ?? false;
     this.materialise = options.materialise ?? null;
+    this.warmPad = options.warmPad ? options.warmPad.bind(options) : null;
     this.ownerOf = options.ownerOf ?? null;
     this.cadence = options.checkpoints === undefined ? DEFAULT_CHECKPOINT_CADENCE : options.checkpoints;
     this.u.hostJournals = true;
@@ -2379,9 +2392,30 @@ export class UniverseHost {
         this.tell('effect', e);
         return;
       }
+      case 'padWarm':
+        // A PAD WHOSE GROUND IS TO BE MADE READY (request universe-directory-45): asked of `HostOptions.warmPad` at every pass (`warmPads`).
+        this.warming.set(`${e.siteId}/${e.padId}`, e);
+        this.tell('effect', e);
+        return;
       default:
         this.tell('effect', e);
     }
+  }
+
+  /**
+   * THE PADS WHOSE GROUND IS MADE READY, ASKED ONCE A PASS BEFORE THE ISLANDS FLY (request universe-directory-45, way (a)):
+   * each is asked of `HostOptions.warmPad` (absent: warm at once) and, when it answers warm, the directory is told
+   * (`padWarm`: it seats the launch booked on it, and the settle that follows builds the craft on the warm ground). The
+   * list is the host's own and is not kept: a directory restored from its store tells it again (`pads.tellWarming`).
+   */
+  private warmPads(): void {
+    for (const [key, pad] of [...this.warming].sort((a, b) => byId(a[0], b[0]))) {
+      const warm = this.warmPad ? this.warmPad({ siteId: pad.siteId, padId: pad.padId, bodyId: pad.bodyId, latitude: pad.latitude, longitude: pad.longitude, altitude: pad.altitude }) : true;
+      if (!warm) continue;
+      this.warming.delete(key);
+      this.u.padWarm(key);
+    }
+    this.settle();
   }
 
   private forget(vesselId: string, fate: HostFate): void {
@@ -4352,6 +4386,7 @@ export class UniverseHost {
    */
   run(budget: StepBudget, options: RunOptions = {}): IslandPlan[] {
     this.settle();
+    if (this.warming.size > 0) this.warmPads();
     for (const h of this.islands.values()) this.onClock(h);
     const plans = this.u.plan(budget, (id) => this.factsOf(id));
     const maxSteps = options.maxSteps ?? Infinity;

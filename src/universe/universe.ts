@@ -9,7 +9,7 @@
  */
 import type { PadState, RemovedShip, TimeOffer, TimeRequest, UniverseRules } from '@/core/contracts/net';
 import type { SpawnRequest } from '@/core/contracts/session';
-import { cancelSpawn, flownTo, padCleared, padStates, padVehicleGone, padsOf, rangeSafety, recoverResting, rulesChanged, spawn, withdrawPad, type SpawnAnswer } from './pads';
+import { cancelSpawn, flownTo, padCleared, padStates, padVehicleGone, padWarm, padsOf, rangeSafety, recoverResting, rulesChanged, spawn, tellWarming, withdrawPad, type SpawnAnswer } from './pads';
 import type { DirectoryWrite, InputAcceptance, IslandFacts, IslandPlan, RemovalReason, StepBudget, StoredUniverse } from '@/core/contracts/universe';
 import { hostGone, restoredIslands, type HostGone, type IslandRestored, type RestoredIsland } from './hostGone';
 import { timerKind } from './timers';
@@ -125,6 +125,9 @@ export type HeldUniverse = Universe & { readonly [K in OwnSideCall]: never };
 export class Universe extends UniverseCore {
   constructor(deps: UniverseDeps, stored: StoredUniverse | null = null) {
     super(deps, stored);
+    // (Restored: its host is told again of every pad whose ground is being made ready - the host's list was not kept;
+    // request universe-directory-45.)
+    if (stored && this.warmsPads) tellWarming(this);
   }
 
   /**
@@ -618,6 +621,15 @@ export class Universe extends UniverseCore {
 
   padCleared(vesselId: string, tick: number): boolean {
     return this.done(padCleared(this, vesselId, tick));
+  }
+
+  /**
+   * THE HOST's WORD THAT THE GROUND UNDER A PAD IS WARM (request universe-directory-45, way (a); `padKey` is `site/pad`, as
+   * the effect `padWarm` names it): the launch booked on it is seated now (`pads.padWarm`). False when the pad has no booking
+   * whose ground was being made ready (its request was withdrawn meanwhile: nothing to do).
+   */
+  padWarm(padKey: string): boolean {
+    return this.done(padWarm(this, padKey));
   }
 
   /** `range`: false for a universe without a shared range (Practice: nothing is recovered there, so nothing at rest closes a pad). */

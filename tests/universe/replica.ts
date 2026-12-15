@@ -144,6 +144,19 @@ export class Replica {
     return stampTick;
   }
 
+  /**
+   * The pilot presses something STAMPED FOR `stampTick`, a tick of her clock (a client stamps by its clock, not by where the
+   * island last landed: a shared host lands a coasting island lazily). The host is given it so; this client applies it at
+   * that tick, as `press`. Returns the input's number.
+   */
+  pressAt(input: SeatInput, stampTick: number): number {
+    const answer = this.rg.host.input(this.accountId, input, stampTick);
+    expect(answer.acceptance.accepted).toBe(true);
+    this.sent.set(answer.seq, { input, stampTick });
+    this.due.push({ tick: stampTick, seq: answer.seq, input });
+    return answer.seq;
+  }
+
   private count(m: ServerMessage, as: string = m.type): void {
     this.kinds.set(as, (this.kinds.get(as) ?? 0) + 1);
     let n = encodeMessage(m, this.counter).length;

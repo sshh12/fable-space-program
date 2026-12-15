@@ -344,6 +344,7 @@ function leaveSeat(u: UniverseCore, accountId: string, explicit: boolean): { ok:
     pilot.clockId = null;
     pilot.holding = false;
     pilot.flown = false;
+    delete pilot.seatCraft;
     u.effect({ kind: 'seat', accountId, vesselId: null, clockId: null });
     if (!explicit) {
       // The session is lost past its grace: its waiting launch request goes with it (5.9).
@@ -433,8 +434,16 @@ function leaveSeat(u: UniverseCore, accountId: string, explicit: boolean): { ok:
  * his own going on with nobody at its helm. Null, the helm's craft as before, when no craft with a command part of
  * the vessel is anyone else's (a vessel of hers alone: the helm's craft is hers, and the input is the one it was);
  * else her own craft with a command part, the first in the vessel's order, or null when she has none there.
+ * A VESSEL OF ONE CRAFT NAMES THAT CRAFT (request universe-directory-51, "one answer to where is Bob"; switch
+ * `seat.oneCraft`): the island seats her in it either way, but a seat that names no craft is addressed to the
+ * vessel's id, and a hard dock between the attach and the seat's stamp gives her craft another id - the island
+ * then refused the seat ('No vessel') while the directory, following the dock, seated her in the assembly. A seat
+ * that names her craft is applied in the member that holds it at the stamp (contact-docking-23 item 1, 0b2e11a2),
+ * whatever its id is then. Only a vessel of several craft of hers alone names none: the helm's craft is the island's.
  */
 export function seatCraftOf(rec: VesselRec, accountId: string): string | null {
+  const only = rec.crafts.length === 1 ? rec.crafts[0]! : null;
+  if (only !== null && only.command && only.ownerId === accountId && !ruleOff('seat.oneCraft')) return only.craftId;
   if (ruleOff('seat.ownCraft') || !rec.crafts.some((c) => c.command && c.ownerId !== accountId)) return null;
   return rec.crafts.find((c) => c.command && c.ownerId === accountId)?.craftId ?? null;
 }
@@ -496,6 +505,11 @@ export function takeSeat(u: UniverseCore, pilot: PilotRec, rec: VesselRec, clock
   pilot.holding = false;
   pilot.lastInputUpMs = u.up;
   pilot.lastStampedTick = tick;
+  // THE CRAFT HER SEAT NAMES, KEPT WITH HER RECORD (request universe-directory-51; `PilotRec.seatCraft`): an undock
+  // before the island applies the seat puts her where the seat will (`lineage.undock`).
+  const craft = seatCraftOf(rec, pilot.accountId);
+  if (craft !== null) pilot.seatCraft = craft;
+  else delete pilot.seatCraft;
   // WRITTEN WITH THE DECISION THAT SETS THEM (the second review's finding N3): whoever seats a pilot may hold the
   // record without having asked for it through `UniverseCore.pilot` (`Universe.attach` does), and the row was then
   // written by the next call that happened to read the pilot: a kill between the two lost it.
