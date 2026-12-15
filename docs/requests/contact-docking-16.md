@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (the lead, 2026-12-15: built by contact-docking builder 23, 3584bd1b - the helm's edges; request universe-directory-47 confirms the sender's side, a5d87181)
 From: the lead (2026-12-08, 17:12Z), on the independent review 3 of contact-docking (docs/qa/v2/contact-docking.review-3.md, findings 5 and 6; probe `p-own`, cases O3 to O6, under out/scratch/contact-docking-review-3/)
 Owner path: src/sim/island (seats, the helm, `COMMAND_AUTHORITY`), src/sim/vessel (the helm's record); the universe's sender of a `helm` input is its own (a request from here when the island's side is said)
 Blocking: the review's conditions 5 and 6 (minor, each a thing a pilot can meet)

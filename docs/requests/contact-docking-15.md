@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (the lead, 2026-12-15: built by contact-docking builder 21, 9fbf205a - one crash law by the whole speed a part meets; the golden flight unmoved on it; the lead's own image-gate comparison after it is in docs/STATUS.md of 2026-12-08)
 From: the lead (2026-12-08, 17:10Z), on the independent review 3 of contact-docking (docs/qa/v2/contact-docking.review-3.md, finding 3: "the hard-landing law is judged along the surface normal only"; probes `p-land`, `p-blast` under out/scratch/contact-docking-review-3/)
 Owner path: src/sim/dynamics/contact.ts (about :358-374, the ground), src/sim/contact/damage.ts (about :134-152, vessel against vessel)
 Blocking: the review's verdict (its condition 3); the user's requirement is KSP-style physics with collisions
