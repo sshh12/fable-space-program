@@ -2,7 +2,7 @@
 
 ## ROUND 8 (builder of round 8, 2026-12-15; the lead's list: item 1 request core-20 (the blink meter's period) and B11's records re-read, item 2 request core-21 (rule 10 inside a planet's shadow), item 3 request atmosphere-clouds-16 and core-19's second half (both sides, by the lead's leave), item 4 the night lift-off told (after vfx-17))
 
-STATE (the newest line is the truth): step 7 (16:16Z) - ITEMS 2 AND 4 FLOWN, ITEM 3 READ BACK ON THE COMMIT; chain2 RUNNING
+STATE (the newest line is the truth): step 7 (16:10Z; first written as 16:16Z without reading the clock - a time slip) - ITEMS 2 AND 4 FLOWN, ITEM 3 READ BACK ON THE COMMIT; chain2 RUNNING
 (logs/chain2.log: j5a, j5b - the gate's 33 against bdbdf4c0, gpu-shared - then j6a, j6b - the atmosphere's suite, gpu).
 - ITEM 2 PROVEN (j2, gpu-shared, 16:02Z, pages of b3df5e47 which hold 3728e918; logs/j2-rings.log; out/screens/
   picture-stability-8/rings-shadow/shadow-r{37,15,6}.png, measures.json): F5's three views from inside Saturn's shadow,
