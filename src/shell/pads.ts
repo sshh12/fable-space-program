@@ -6,7 +6,7 @@
  * count, a rate or a horizon. A pad hosts its class and anything smaller, so a vehicle of a class may use the
  * pads of that class and of every larger one, and each class has its own figures.
  */
-import { TICKS_PER_SECOND, type PadClass, type PadState, type UniverseRules } from '@/core/contracts/net';
+import { TICKS_PER_SECOND, type PadClass, type PadState, type ShipRecord, type UniverseRules } from '@/core/contracts/net';
 import type { LaunchSiteDef } from '@/core/contracts/defs';
 import { padLimitsOf, padsOf } from '@/core/defs/sites';
 
@@ -124,3 +124,19 @@ export function launchesPerHour(padCount: number, cycleSeconds: number | null): 
 
 /** How far ahead of the live clock a cohort slot is, s. */
 export const cohortLeadSeconds = (cohortTick: number, liveTick: number): number => (cohortTick - liveTick) / TICKS_PER_SECOND;
+
+/**
+ * ON THE PAGE'S OWN UNIVERSE (its link is 'local': the menu path and Practice) A PAD THAT READS 'OCCUPIED' IS
+ * OCCUPIED BY A CRAFT OF THE PLAYER'S (src/session/local.ts; request session-switch-14 and the lead's ruling of
+ * 2026-12-08: "a pad is occupied by what rests on it, not by its history"): the craft she sits in, short of its pad's
+ * clearance, or one of hers at rest inside the pad's keep-out. A LAUNCH TO THAT PAD SENDS IT TO THE HANGAR FIRST,
+ * and it leaves My Ships. Its name, as My Ships has it ("Your craft" when the list does not name it); null for any
+ * other pad, and on a shared universe, where 'occupied' is a pilot's craft whose stay runs.
+ */
+export function ownCraftOnPad(state: Pick<PadState, 'state' | 'vesselId'> | null, local: boolean, ships: readonly Pick<ShipRecord, 'vesselId' | 'name'>[]): string | null {
+  if (!local || state === null || state.state !== 'occupied' || state.vesselId === null) return null;
+  return ships.find((s) => s.vesselId === state.vesselId)?.name ?? 'Your craft';
+}
+
+/** The briefing's line for a pad that `ownCraftOnPad` names: what the launch will do to the craft on it. */
+export const launchOverOwnCraft = (name: string): string => `${name} is on this pad. Launching here sends it back to the hangar first, and it leaves My Ships.`;

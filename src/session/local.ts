@@ -25,7 +25,7 @@
  * (`ObjectivesObserver` of src/universe/objectives.ts), attached to the craft the pilot flies.
  */
 import type { CommandResult, ControlInputs, PlayerCommands } from '@/core/contracts/controls';
-import { MAX_PHYSICS_WARP_INDEX, PHYSICS_DT, WARP_LEVELS, type DefLibrary, type ScenarioDef, type VehicleDef } from '@/core/contracts/defs';
+import { MAX_PHYSICS_WARP_INDEX, PHYSICS_DT, WARP_LEVELS, type DefLibrary, type LaunchSiteDef, type ScenarioDef, type VehicleDef } from '@/core/contracts/defs';
 import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type AssemblyView, type CensusEntry, type FeedEvent, type LinkState, type LobbySummary, type PadState, type PresenceSummary, type Prompt, type RosterEntry, type ShipRecord, type TimeOffer, type UniverseRules } from '@/core/contracts/net';
 import type { ClientStores, LaunchQueueEntry, LocalSession, PlanningService, SeatResult, SessionDebug, SpawnRequest, Subscriptions, UniverseCommands } from '@/core/contracts/session';
 import { CONTROL_TICK_STEPS, type MilestoneRecord, type SimEvent, type SimSnapshot, type SurfaceTarget } from '@/core/contracts/sim';
@@ -1698,10 +1698,14 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
         const out: PadState[] = [];
         for (const site of this.subscriptions.padSites ?? [this.scenario.site]) {
           if (!this.defs.sites[site]) continue;
-          // (Practice has no shared range: nothing at rest is recovered, so nothing at rest closes a pad.)
+          // (Practice has no shared range: nothing at rest is recovered by a clock, and debris at rest closes no pad. A
+          // pad is OCCUPIED by the craft that stands on it, else by a craft of hers that rests inside its keep-out:
+          // `restingInKeepOut`, named, and recovered by a launch to that pad.)
           for (const base of u.padStates(site, null, false)) {
             const on = standing.get(`${site}/${base.padId}`) ?? null;
-            out.push(practicePad(base, this.tick, on ? { vesselId: on.vessel.id, accountId: PILOT_ACCOUNT, callsign: u.callsignOf(PILOT_ACCOUNT), flown: on.flown } : null));
+            const resting = on === null ? (this.restingInKeepOut(site, base.padId)[0] ?? null) : null;
+            const by = on ?? (resting !== null ? { vessel: resting, flown: true } : null);
+            out.push(practicePad(base, this.tick, by ? { vesselId: by.vessel.id, accountId: PILOT_ACCOUNT, callsign: u.callsignOf(PILOT_ACCOUNT), flown: by.flown } : null));
           }
         }
         return out;
@@ -2071,6 +2075,10 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       const seatedNow = this.seatedIn();
       const leftOnPad = seatedNow !== null ? this.standsOnItsPad(seatedNow) : null;
       if (leftOnPad !== null) this.rollBack(leftOnPad.vessel, leftOnPad.site, leftOnPad.pad);
+      // A PAD IS OCCUPIED BY WHAT RESTS ON IT (the lead's ruling of 2026-12-08): every craft of hers at rest inside the
+      // keep-out of the pad asked for - the one she sits in too - is recovered to the hangar before the new craft is
+      // put down, as the shared range recovers a craft resting in a keep-out: nothing is under the new craft.
+      for (const v of this.restingInKeepOut(site.id, chosen.padId)) this.recover(v, site, chosen.padId);
       // (The clock may have moved while the terrain came in: the craft is put on the pad at the tick the launch is answered at.)
       const tick = this.tick;
       const sc = scenario(utOfTick(tick));
@@ -2191,6 +2199,45 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.universeHost.settle();
     this.onPad.delete(vessel.id);
     this.view.push({ type: 'padReleased', ut: this.ut, vesselId: vessel.id, siteId, padId, reason: 'rolledBack' });
+  }
+
+  /**
+   * A PAD IS OCCUPIED BY WHAT RESTS ON IT, NOT BY ITS HISTORY (the lead's ruling of 2026-12-08 on the leave round's
+   * miss 2): the craft of hers AT REST inside the keep-out of `siteId/padId` - whichever pad they left, or none - that
+   * stand on no pad of their own (`onPad`: that one is the pad's by its seat), in roster order. AT REST is the
+   * directory's own word for a row (`landed`: the vessel is held - asleep on the ground, or in clamps; host
+   * `rowState`); INSIDE THE KEEP-OUT is its range's measure (src/universe/pads.ts `insideKeepOut`: the great-circle
+   * distance on the body's sphere from the pad's point, against the pad's `keepOutRadius` - its own, or the rules'
+   * of its class). The shared directory counts debris at rest as well (a launch's clamps, a stage fallen back) and
+   * makes the pad safe of it; a LocalSession counts her craft - rows of kind ship or assembly with a craft of hers.
+   */
+  private restingInKeepOut(siteId: string, padId: string): Vessel[] {
+    const point = this.directory.padPoints().get(`${siteId}/${padId}`);
+    if (!point) return [];
+    const out: Vessel[] = [];
+    for (const v of this.roster) {
+      if (this.gone.has(v) || this.onPad.has(v.id) || this.view.entry(v) === null) continue;
+      const rec = this.directory.vessels.get(v.id);
+      if (!rec || rec.status === 'tombstone' || !rec.landed || rec.bodyId !== point.bodyId) continue;
+      if ((rec.kind !== 'ship' && rec.kind !== 'assembly') || !rec.crafts.some((c) => c.ownerId === PILOT_ACCOUNT)) continue;
+      const c = Math.sin(rec.x) * Math.sin(point.latitude) + Math.cos(rec.x) * Math.cos(point.latitude) * Math.cos(rec.y - point.longitude);
+      if (Math.acos(Math.max(-1, Math.min(1, c))) * this.system.body(point.bodyId).radius <= point.keepOutRadius) out.push(v);
+    }
+    return out;
+  }
+
+  /**
+   * A craft of hers at rest inside the keep-out of the pad a launch is seated on is RECOVERED first, as the shared
+   * range recovers a craft resting in a keep-out (src/universe/pads.ts `recoverResting`): to the hangar by the path a
+   * roll-back takes (removed without debris; `vesselRemoved` 'recovered'), the pad made safe in the same turn
+   * (`padReleased` 'safed'), and the feed says so.
+   */
+  private recover(vessel: Vessel, site: LaunchSiteDef, padId: string): void {
+    const name = vessel.name;
+    this.directory.remove(vessel.id, 'recovered', true);
+    this.universeHost.settle();
+    this.view.push({ type: 'padReleased', ut: this.ut, vesselId: vessel.id, siteId: site.id, padId, reason: 'safed' });
+    this.say('removed', `${name} rested on ${padTitle(site, padId)}: it was recovered to the hangar for the next launch`, [vessel.id]);
   }
 
   // --------------------------------------------------------------------------------------------- time

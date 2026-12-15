@@ -14,11 +14,11 @@ import type { SpawnRequest, SpawnSlot } from '@/core/contracts/session';
 import type { VehicleCapabilities } from '@/core/contracts/vehicle';
 import { presentableVehicleIds } from '@/core/access/presentable';
 import { padLocationOf, padsOf } from '@/core/defs/sites';
-import { el, focusable, keyCap, playerText, scrollBox, setText, svgEl, withUnit } from './dom/kit';
+import { clipText, el, focusable, keyCap, playerText, scrollBox, setText, svgEl, withUnit } from './dom/kit';
 import { leaveOutcome, standsOnItsPad } from './leaveOutcome';
 import type { HubTab, ShellEvent, ShellState } from './machine';
 import { delayWords } from './notices';
-import { classOutlook, cohortLeadSeconds, launchesPerHour, padRows, type PadRow, type VehicleFit } from './pads';
+import { classOutlook, cohortLeadSeconds, launchesPerHour, launchOverOwnCraft, ownCraftOnPad, padRows, type PadRow, type VehicleFit } from './pads';
 import { formatSpan, isNever, retentionSentence } from './rulesView';
 import { graticuleOf, mapLook, mapWeight, miniMap, siteMapOf, type Graticule } from './siteMap';
 import { formatSolarClock, solarViewAt } from './solar';
@@ -799,8 +799,12 @@ function padStateWords(ctx: ScreenCtx, r: PadRow): { mark: string; value: string
       return { mark: 'sh-free', value: 'Free', caption: 'now' };
     case 'reserved':
       return { mark: 'sh-busy', value: 'Taken', caption: wait ?? 'by a briefing' };
-    case 'occupied':
+    case 'occupied': {
+      // On the page's own universe the craft on it is the player's, and a launch here sends it to the hangar first (`ownCraftOnPad`).
+      const own = ownCraftOnPad(r.state, ctx.session.stores.link.get().state === 'local', ctx.session.stores.ships.get());
+      if (own !== null) return { mark: 'sh-busy', value: 'In use', caption: `${clipText(own, 24)} is on it` };
       return { mark: 'sh-busy', value: 'In use', caption: wait ?? 'no free slot in sight' };
+    }
     case 'safing':
       return { mark: 'sh-busy', value: 'Being made safe', caption: wait ?? 'soon' };
     case 'closed':
@@ -1100,6 +1104,13 @@ export function briefingScreen(ctx: ScreenCtx): ScreenView {
   };
   paintViews();
   const when = el('p', 'sh-body', '');
+  // WHAT THE LAUNCH WILL DO TO A CRAFT OF HERS ON THIS PAD (the page's own universe: `ownCraftOnPad`): it goes to the
+  // hangar first. Stated while the pad holds one, from the pads store, at the text clock.
+  const onPadLine = el('p', 'sh-body', '');
+  onPadLine.dataset['testid'] = 'briefing-on-pad';
+  const onPadGroup = el('div', 'sh-group', el('div', 'sh-label', 'On the pad'), onPadLine);
+  const ownOnPad = (): string | null =>
+    ownCraftOnPad(ctx.session.stores.pads.get().find((p) => p.siteId === site.id && p.padId === pad.id) ?? null, ctx.session.stores.link.get().state === 'local', ctx.session.stores.ships.get());
   const ruleLines = ctx.practice
     ? [el('p', 'sh-body', 'Practice: your own pads and your own clock. Nothing is kept when you leave.')]
     : [
@@ -1115,6 +1126,7 @@ export function briefingScreen(ctx: ScreenCtx): ScreenView {
     vehicle.crew.length > 0 ? el('div', 'sh-group', el('div', 'sh-label', 'Crew'), el('p', 'sh-body', vehicle.crew.map((c) => c.name).join(' · '))) : null,
     vehicle.cockpit ? el('div', 'sh-group', el('div', 'sh-label', 'You start'), views) : el('div', 'sh-group', el('div', 'sh-label', 'You start'), el('p', 'sh-body', 'Outside: this craft has no cabin.')),
     el('div', 'sh-group', el('div', 'sh-label', 'When'), when),
+    onPadGroup,
     el('div', 'sh-group', el('div', 'sh-label', 'Good to know'), ...ruleLines),
   );
   const main = el('div', 'sh-rail-body', titles('Briefing', `${vehicleTitle(ctx, vehicle)} · ${site.name} · ${pad.name}${ctx.practice ? ' · Practice' : ''}`), body);
@@ -1151,6 +1163,9 @@ export function briefingScreen(ctx: ScreenCtx): ScreenView {
   const live = (): void => {
     const slot = sel.slot;
     setText(when, slot.kind === 'live' ? 'Now, with everyone.' : slot.kind === 'cohort' ? `Now, ${spanOf(ctx, Math.max(0, cohortLeadSeconds(slot.tick, liveTickOf(ctx))))} ahead of everyone else, with your group. The others see you as an echo until your clocks meet.` : 'On your friend’s clock.');
+    const own = ownOnPad();
+    onPadGroup.hidden = own === null;
+    setText(onPadLine, own !== null ? launchOverOwnCraft(clipText(own, 24)) : '');
     queue?.live();
     if (map) {
       // The map is here only where the briefing shows the SITE (a pad without a model): the pad screen's look.
