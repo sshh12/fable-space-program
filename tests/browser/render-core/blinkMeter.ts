@@ -21,7 +21,8 @@
  * events at each threshold, the largest event (pixels and box), the peak excess, the dips (pixels DARKER than
  * both neighbours by the lowest T), the mean luma, the exposure (EV100 and its target). Per run: events per
  * 100 frames by size, the largest event, the period of the blinks (the autocorrelation of the blink pixels
- * per frame), the exposure's range and its largest step. The largest events are kept with pictures: the crop
+ * per frame with its trend taken out, and the share of them the frame counter's phase explains: `blinkPeriod`),
+ * the exposure's range and its largest step. The largest events are kept with pictures: the crop
  * around the event in frames i - 1, i, i + 1 side by side, and the whole frame i.
  */
 import fs from 'node:fs';
@@ -474,6 +475,138 @@ export async function captureBlinks(page: Page, opts: Partial<BlinkCaptureOption
 
 // ------------------------------------------------------------------------------------------ the numbers
 
+/**
+ * THE PERIOD OF THE BLINKS (request core-20, round picture-stability 8). Until this round the meter reported as "period"
+ * the first of the lags 2..48 at which the autocorrelation of log(1 + blink pixels per frame) passed 0.3, on the series
+ * as it was: a series with a slow trend (the night lift-off's many blinks at the ignition, few in mid-flight, many from
+ * 300 m up) correlates with itself at about 0.97 at every small lag, so lag 2 always won and every record of B11 said
+ * "period 2" whatever the blinks did. Now:
+ *   1. The trend is taken out first: the series less its centred running mean over PERIOD_DETREND_FRAMES (9) frames
+ *      (fewer at the ends). What a period of up to about eight frames does survives it (a two-frame alternation and the
+ *      TAA jitter's eight-frame cycle whole); a drift over tens of frames does not.
+ *   2. The autocorrelation r(L) of that series (the sum over the n - L pairs over the sum of squares) at lags 1 to
+ *      PERIOD_MAX_LAG (48, at most a third of the frames). A PEAK is a lag of 2 or more whose r is over its left
+ *      neighbour's and not under its right one's.
+ *   3. A period repeats at each of its multiples, so each peak P is scored by its COMB: the mean r over P and its
+ *      multiples within the lags searched. A likeness inside one cycle is a peak and no period: the night lift-off's
+ *      eight-frame cycle correlates at lag 5 (r 0.33 in vfx round 2's wip1-base, T > 16) and at 13, 21, 29 a little, but
+ *      not at 10, 15, 20 (comb of 5: 0.06; of 8: 0.39). Whether there is a period is the highest comb's to say: NONE where
+ *      it is under PERIOD_FLOOR (0.2) - less than a fifth of the detrended series repeats. (White flicker of 360 frames,
+ *      detrended so, has its highest peak at lag 5 at about 0.06 plus its noise, 0.05 a lag: under the floor; a true
+ *      period of 2 or 5 frames stands at 0.9 and more.) Where it stands out, THE PERIOD is the shortest peak whose comb
+ *      is within PERIOD_HARMONIC (three quarters) of the highest and at the floor or more: a period's multiples have
+ *      combs of about its own, and on a recorded run the noise between them is a tenth of it - the eight-frame cycle of
+ *      picture-stability 4 j5 (T > 32) peaks at 8, 16, 24, 32, 40, 48 with r 0.33, 0.32, 0.39, 0.40, 0.35, 0.33: its
+ *      period is 8, not 32. Reported: the period's own r and its comb, and the HIGHEST PEAK beside them.
+ *   4. Beside it, always: r at lag 1 (a blink is a frame brighter than both neighbours: negative, about -0.4, by the
+ *      definition) and at lag 2 (a two-frame alternation stands high there), the highest peak whether it stands out or
+ *      not, and the share of the detrended series' variance that the game's frame counter explains mod 2 and mod 8 (the
+ *      TAA jitter's cycle at native resolution, the scale of these runs) - the measure of "depends on the frame number" -
+ *      with its chance level (the cycle over the frames).
+ * The analysis is vfx round 2's (out/scratch/vfx/b11-analyse.cjs), taken over.
+ */
+export const PERIOD_DETREND_FRAMES = 9;
+export const PERIOD_MAX_LAG = 48;
+export const PERIOD_FLOOR = 0.2;
+export const PERIOD_HARMONIC = 0.75;
+export const PHASE_CYCLES = [2, 8] as const;
+
+export interface BlinkPeriod {
+  /** The period (frames), its r and its comb (the mean r over it and its multiples); null: none stands out (no comb at PERIOD_FLOOR or more), or the series is constant. */
+  lag: number | null;
+  r: number | null;
+  comb: number | null;
+  /** The highest peak of the detrended autocorrelation over lags 2..PERIOD_MAX_LAG, standing out or not (null: none). */
+  peak: { lag: number; r: number } | null;
+  /** The detrended autocorrelation at lags 1 and 2 (null: a constant series). */
+  r1: number | null;
+  r2: number | null;
+  /** The share of the detrended series' variance explained by the frame counter mod 2 and mod 8, and their chance levels (cycle / frames). */
+  phase2: number | null;
+  phase8: number | null;
+  chance2: number;
+  chance8: number;
+  /** The rule's constants, so that a record says what it was read with. */
+  detrend: number;
+  floor: number;
+}
+
+/**
+ * The period of a series of blink pixels per frame (`pixels`, in the order of the frames) and the share of it that the
+ * frame counter's phase explains (`counter`: the game's frame counter of each frame). See PERIOD_DETREND_FRAMES.
+ */
+export function blinkPeriod(pixels: readonly number[], counter: readonly number[]): BlinkPeriod {
+  const n = pixels.length;
+  const round = (x: number): number => +x.toFixed(3);
+  const empty: BlinkPeriod = { lag: null, r: null, comb: null, peak: null, r1: null, r2: null, phase2: null, phase8: null, chance2: round(PHASE_CYCLES[0] / Math.max(1, n)), chance8: round(PHASE_CYCLES[1] / Math.max(1, n)), detrend: PERIOD_DETREND_FRAMES, floor: PERIOD_FLOOR };
+  const s = pixels.map((p) => Math.log1p(Math.max(0, p)));
+  const half = (PERIOD_DETREND_FRAMES - 1) / 2;
+  const d = s.map((x, i) => {
+    let a = 0;
+    let c = 0;
+    for (let k = Math.max(0, i - half); k <= Math.min(n - 1, i + half); k++) {
+      a += s[k]!;
+      c++;
+    }
+    return x - a / c;
+  });
+  const v = d.reduce((a, x) => a + x * x, 0);
+  if (!(v > 1e-12) || n < 3) return empty;
+  const maxLag = Math.min(PERIOD_MAX_LAG, Math.floor(n / 3));
+  const r: number[] = [1];
+  for (let lag = 1; lag <= Math.min(maxLag + 1, n - 1); lag++) {
+    let acc = 0;
+    for (let k = 0; k + lag < n; k++) acc += d[k]! * d[k + lag]!;
+    r.push(acc / v);
+  }
+  const peaks: { lag: number; r: number; comb: number }[] = [];
+  for (let lag = 2; lag <= maxLag && lag + 1 < r.length; lag++) {
+    if (!(r[lag]! > r[lag - 1]! && r[lag]! >= r[lag + 1]!)) continue;
+    let sum = 0;
+    let k = 0;
+    for (let m = lag; m <= maxLag; m += lag, k++) sum += r[m]!;
+    peaks.push({ lag, r: r[lag]!, comb: sum / k });
+  }
+  let peak: { lag: number; r: number } | null = null;
+  let best = -Infinity;
+  for (const p of peaks) {
+    if (!peak || p.r > peak.r) peak = p;
+    best = Math.max(best, p.comb);
+  }
+  const period = best >= PERIOD_FLOOR ? (peaks.find((p) => p.comb >= Math.max(PERIOD_FLOOR, PERIOD_HARMONIC * best)) ?? null) : null;
+  const share = (cycle: number): number => {
+    const sum = new Array<number>(cycle).fill(0);
+    const count = new Array<number>(cycle).fill(0);
+    for (let i = 0; i < n; i++) {
+      const k = (((counter[i] ?? i) % cycle) + cycle) % cycle;
+      sum[k]! += d[i]!;
+      count[k]!++;
+    }
+    let e = 0;
+    for (let k = 0; k < cycle; k++) if (count[k]! > 0) e += (sum[k]! * sum[k]!) / count[k]!;
+    return e / v;
+  };
+  return {
+    ...empty,
+    lag: period ? period.lag : null,
+    r: period ? round(period.r) : null,
+    comb: period ? round(period.comb) : null,
+    peak: peak ? { lag: peak.lag, r: round(peak.r) } : null,
+    r1: r.length > 1 ? round(r[1]!) : null,
+    r2: r.length > 2 ? round(r[2]!) : null,
+    phase2: round(share(PHASE_CYCLES[0])),
+    phase8: round(share(PHASE_CYCLES[1])),
+  };
+}
+
+/** The period's reading as one phrase of the summary line. */
+export function describePeriod(p: BlinkPeriod): string {
+  const beside = `lag 1 ${p.r1 ?? '-'}, lag 2 ${p.r2 ?? '-'}; phase share mod 2 ${p.phase2 ?? '-'}, mod 8 ${p.phase8 ?? '-'} (chance ${p.chance2} / ${p.chance8})`;
+  const highest = p.peak ? `highest peak lag ${p.peak.lag} r ${p.peak.r}` : 'no peak';
+  if (p.lag !== null) return `period ${p.lag} (r ${p.r}, comb ${p.comb}; ${highest}; ${beside})`;
+  return `period none (${highest}, floor ${p.floor}; ${beside})`;
+}
+
 export interface BlinkSummary {
   frames: number;
   threshold: number;
@@ -484,8 +617,8 @@ export interface BlinkSummary {
   framesWithOver16: number;
   blinkPixelsPer100: number;
   largest: { pixels: number; i: number; box: [number, number, number, number] | null };
-  /** The lag (frames) at which the blink pixels per frame correlate most with themselves, and that correlation (null: no period). */
-  period: { lag: number; r: number } | null;
+  /** The period of the blinks, the autocorrelation at lags 1 and 2 and the share the frame counter's phase explains (`blinkPeriod`). */
+  period: BlinkPeriod;
   /** Lags between frames with an event of 16 px and more, most frequent first: [lag, count]. */
   intervals: [number, number][];
   ev: { first: number; last: number; min: number; max: number; maxStep: number; maxStepAt: number; maxRise1s: number; maxFall1s: number };
@@ -520,19 +653,11 @@ export function summarise(c: BlinkCapture, threshold = c.options.thresholds[c.op
     if (a.over16 > 0) withEvent.push(x.i);
     if (a.largest > largest.pixels) largest = { pixels: a.largest, i: x.i, box: a.box };
   }
-  // Period: autocorrelation of the blink pixels per frame (log-compressed: one huge frame must not dominate).
-  const s = fr.map((x) => Math.log1p(x.at[key]!.pixels));
-  const mean = s.reduce((a, b) => a + b, 0) / n;
-  const varSum = s.reduce((a, b) => a + (b - mean) ** 2, 0);
-  let period: BlinkSummary['period'] = null;
-  if (varSum > 0) {
-    for (let lag = 2; lag <= Math.min(48, Math.floor(n / 3)); lag++) {
-      let acc = 0;
-      for (let k = 0; k + lag < n; k++) acc += (s[k]! - mean) * (s[k + lag]! - mean);
-      const r = acc / varSum;
-      if (r > 0.3 && (!period || r > period.r + 0.02)) period = { lag, r: +r.toFixed(3) };
-    }
-  }
+  // Period: the detrended autocorrelation of the blink pixels per frame (log-compressed: one huge frame must not dominate).
+  const period = blinkPeriod(
+    fr.map((x) => x.at[key]!.pixels),
+    fr.map((x) => x.app),
+  );
   const gaps = new Map<number, number>();
   for (let k = 1; k < withEvent.length; k++) gaps.set(withEvent[k]! - withEvent[k - 1]!, (gaps.get(withEvent[k]! - withEvent[k - 1]!) ?? 0) + 1);
   const intervals = [...gaps.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
@@ -582,7 +707,7 @@ export function describeSummary(id: string, s: BlinkSummary): string {
   return (
     `[stability] ${id} T>${s.threshold}: ${s.frames} frames at ${s.hz} Hz; events ${s.eventsPer100}/100 frames ` +
     `(>=16 px ${s.over16Per100}, >=256 px ${s.over256Per100}; frames with >=16 px ${s.framesWithOver16}); blink px ${s.blinkPixelsPer100}/100; ` +
-    `largest ${s.largest.pixels} px at frame ${s.largest.i}${s.largest.box ? ` box ${s.largest.box.join(',')}` : ''}; period ${s.period ? `${s.period.lag} (r ${s.period.r})` : 'none'}; ` +
+    `largest ${s.largest.pixels} px at frame ${s.largest.i}${s.largest.box ? ` box ${s.largest.box.join(',')}` : ''}; ${describePeriod(s.period)}; ` +
     `intervals ${s.intervals.map(([l, k]) => `${l}x${k}`).join(' ') || '-'}; EV ${s.ev.first} -> ${s.ev.last} [${s.ev.min}, ${s.ev.max}] step<=${s.ev.maxStep} 1s +${s.ev.maxRise1s}/${s.ev.maxFall1s}; ` +
     `target [${s.targetRange.join(', ')}]; frames over mean luma 40: ${s.framesOverLuma40}; dips ${s.dipsPer100}/100; counter gaps ${s.counterGaps}, duplicates ${s.duplicates}`
   );
