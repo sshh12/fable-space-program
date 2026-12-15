@@ -88,7 +88,32 @@ STATE (the newest line is the truth; times `date -u`):
   pre-cure measure (854), named. A SECOND GAP OF FINDING 1 found by the case: at +66.7 ms Bob's first island came AFTER its
   island had refused his seat - no stamp of it ever reached him, and he stayed 'awaiting'; cured: an island of another id than
   the one held at the answer that holds neither her seat nor its input settles the refusal at once (`seatOnEnter`). Findings
-  3 and 2 of H1 are below with their cures.
+  3 and 2 of H1: FINDING 3 STANDS AS WRITTEN (harness and rig: need 3 "NONE in 1.5 s", need 4 none, the page stall none);
+  FINDING 2 STANDS AS WRITTEN, the review's very counts (harness stated, every 11: Ann 462; `both`: Bob 254; rig compact, every
+  7: Ann 789).
+- 08:50Z COMMITTED 25f208e6 (findings 1 and 3 cured, their cases) and 7cb88992 (finding 1 on the rig's order: an island that came
+  BEFORE the answer is judged too, `seatInFreshIsland`; protocol11.test's default lead 0.4 s, request netcode-client-18).
+  PROOF ON THE EXPORT OF 25f208e6 (`b18/logs/*-25f208e6.log`): THE CLIENT'S UNIT SUITE 43 FILES, 388 PASSED, 2 SKIPPED, EACH
+  STREAM (builder 17's 385 + the 3 new); pending.test 4 of 4 each stream (F22's 48-tick lead: the change at its tick, no
+  replay at the change, also "at the lines"); the two pilots (harness and rig, each stream) as before: green. THE CASES ON THE
+  RIG on 25f208e6: red (stated: Bob 'awaiting' where the island came before the answer - cured by 7cb88992, its overlay green
+  on the rig stated, `fix-rig-stated.log`); COMPACT: the hard-dock sweep red by ANN's 114 settled ticks at six offsets where
+  Bob IS seated (-283 to -100 ms) - THE SAME BEFORE AND AFTER 7cb88992: AN OPEN FINDING (the third of the sweep; rig compact
+  only; first tick not yet extracted: `fix-rig-compact.log`). 7cb88992 laid over 25f208e6: unit suite stated 43 / 388 green.
+  THE LEAD's ANSWER TO 3(b) (request contact-docking-23, the design; contact's builder 26 building it): a queued input across a
+  change of id IS REFUSED on both sides; the client's rig sweep shows it for the seat (attach 50 / 33 ms before the dock); my
+  own command probe found nothing to judge (Bob's station has no command authority: all 680 of his commands refused for that).
+  REQUESTS: contact-docking-20 (resolved by them, 857877c1), -21 (answered: finding 5 is the client's to trace), -22 (granted
+  in -23), universe-directory-51 (where is Bob). NOT BEGUN: finding 2's cure (ruling 3(a): to the island when -23 lands - the
+  client's resolution then GOES; 3(c) reads the island's two counters), finding 4 with request netcode-client-16, findings
+  5 / 5a / 11's traces, the browser batch.
+  NEXT JOB, IN ORDER: (1) `bash out/scratch/netcode-client/b18/chain1.sh 7cb88992 proof` (the unit suite each stream and the
+  rig cases each stream on 7cb88992's export; the rig compact hard-dock line is expected red as said: trace Ann's 114 first);
+  (2) the review's touchdown (K2, 150 ms) and relaunch on 7a2cd117 (the sleep told at its tick): `b18/r2` wrappers of
+  `relaunch.test.ts` and `k2_flights_rig`, reading `resting` and `cannotRail`; (3) finding 2 on contact-docking-23's commit:
+  the reviewer's `dockAwk` toggle / both cases into the suite, the island resolving, `Island.queued()` for the cast in
+  `PredictingReplica.seatInput`, 3(c)'s count; (4) finding 4 with netcode-client-16; (5) 5 / 5a / 11 traced; (6) the browser
+  batch (class gpu) once at the round's end.
 
 ## BUILDER 17 (2026-12-08): PROTOCOL 11's WIRE HALF - RUNNING STATE, read this first; it overrides every section below where they differ
 
