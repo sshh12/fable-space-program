@@ -20,6 +20,16 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built). SECTIO
 ## F27 (2026-12-15): THE RESTORE LANE's TWO SEEDS OF 58e5730c FIRST; F8 IN THE TREE; THEN REVIEW 3's REST (-51 PATH 1, F4's ISLAND LANE, F11), F12's ENGINES, lead-26's TWO MEASURES, F13 (b). A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 20:09Z, ITEM 1's CURE COMMITTED: 14568ceb (host.rails, switch `journal.armedBefore`, case fuzz-islands "seeds 547
+  and 977 on hosts of a shared universe"). BEFORE THE COMMIT (f27/P1-*, HEAD 225304f0 + exactly its three files): the case RED on
+  HEAD with the test file alone ("expected 'island fuzz seed 547, killed before e…' to be ''"), on the cure typecheck OK,
+  boundaries 93/93, the case and its twin 2 passed, tests/universe 1,007 passed, 3 skipped, 0 red. ON ITS EXPORT (`chain.sh C1
+  14568ceb`, class cpu, one job at a time; f27/C1-*): tests/universe 1,007 PASSED, 3 SKIPPED, 0 RED (19:49Z); THE GOLDEN FLIGHT 38
+  OF 39, d534fd6218d2189d AT 596,915 STEPS, the one red the tile lines (19:53Z); THE ISLAND GATE WITH SHARED HOSTS 1-1,000: 0
+  FAILED, U5 pairs 382 (20:08Z). RUNNING: the restore lane with shared hosts 1-1,000 in four quarters (F25's and F26's chains flew
+  501-1,000 only; the probe tree with the cure had 501-1,000 at 0, f27/job3.out). NEXT: F8 restored from f27/F26-F8-tree.diff
+  (`git apply`, its own hunks of pads.ts and ruleSwitch.ts - the exact inverse of the checkout) and the queue case copied back,
+  its pre-commit jobs, its commit, its chain; then the probes (F12's engines, the queue at 1,600, lead-26's measures).**
 - **2026-12-15 18:55Z, ITEM 1 TRACED, ITS CURE IN THE TREE (NOT COMMITTED; ITS PRE-COMMIT JOBS NEXT).** (a) WHICH SWITCHES: seed 977 on
   58e5730c's code (f27/sw977.out; probe tree f27/tree-37f4c637-o-probe, one gated job): as committed DIFFERS; all 22 off passes;
   EACH ONE OFF ALONE differs except `hold.aboard` off, which PASSES; EACH ONE ON ALONE (21 off) passes except `hold.aboard` on,
