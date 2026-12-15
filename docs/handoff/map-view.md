@@ -3,6 +3,10 @@
 ## FLIGHT-VIEW (round of 2026-12-08; map-view + flight-ui + the chase camera's framing)
 
 ROUND 2 STATE (running; everything below this block up to "ROUND 1" is round 2's):
+- THE CUT (the account's spend limit, 2026-12-08 ~21:52Z; resumed 2026-12-14): half-made then and committed on resuming
+  - hudLines.spec.ts's B18 reading (item 4) and request shell-menu-14's status; the pictures job (gpu-shared) had waited
+  in the gate's line and never started: queued again. Nothing else was mid-change.
+- ITEM 4 (1cf8d271): B19 and B34 cured (unit); B18 and B32 below once read.
 - ITEM 1 BUILT, NOT YET IN THE GAME: the chase rig fits its subject in the free area (fce3649f; src/camera), the HUD
   states the free area (74f0c864, `HudImpl.freeArea`); src/app/game.ts must pass it - REQUEST app-integration-44 (one
   line). Unit tests/unit/flight-ui/chaseCanopies.test.ts 22 green. Pictures: not yet flown.

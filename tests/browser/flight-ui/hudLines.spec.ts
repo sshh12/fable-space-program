@@ -59,6 +59,34 @@ test.describe('item 2: the two lines', () => {
   });
 });
 
+/**
+ * Item 4, request flight-ui-11's B18 (the RECOVERY line flipped between two zones once a second during an entry, in
+ * the trailer's scenario trailer-entry-dawn, which this tree does not have): the game's own entry (qa-entry), the
+ * landing-target panel's name and line read every 15 displayed frames, 60 times; the sequence printed, and how often it changed.
+ */
+test.describe('item 4: the recovery line in an entry', () => {
+  test.use({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+  test('B18: the recovery line read through an entry (qa-entry)', async ({ page }) => {
+    await openPage(page, '/?scenario=qa-entry&view=chase&governor=off', { timeoutMs: 240_000 });
+    await assertDiscreteGpu(page);
+    await page.waitForFunction(() => window.__app!.viewMode() === 'chase', undefined, { polling: 100, timeout: 120_000 });
+    const seen: string[] = [];
+    for (let i = 0; i < 60; i++) {
+      seen.push(await page.evaluate(() => {
+        const lt = document.querySelector('.hud:not(.hud-warm) .lt') as HTMLElement | null;
+        const name = (lt?.querySelector('.ptitle .pname') as HTMLElement | null)?.innerText ?? '';
+        const line = (lt?.querySelector('.ltline') as HTMLElement | null)?.innerText ?? '';
+        return `${window.__test!.state()!.ut.toFixed(1)} ${name} | ${line}`.replace(/\s+/g, ' ');
+      }));
+      await page.evaluate(() => window.__test!.waitFrames(15));
+    }
+    const names = seen.map((x) => x.split(' | ')[0]!.split(' ').slice(1).join(' '));
+    const changes = names.filter((n, i) => i > 0 && n !== names[i - 1]).length;
+    console.log(`[hud-lines] B18 on qa-entry: ${changes} change(s) of the zone in ${seen.length} readings over 15 s; zones seen: ${[...new Set(names)].join(' / ')}`);
+    for (const x of seen.filter((_, i) => i % 4 === 0)) console.log(`[hud-lines]   ${x}`);
+  });
+});
+
 test('item 1: the free area the HUD states, at 1280 x 720, 2560 x 1440 and a UI scale of 1.5', async () => {
   const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL ?? 'chrome', headless: !process.env.E2E_HEADED, args: chromeArgs() });
   const out: Record<string, unknown> = {};
