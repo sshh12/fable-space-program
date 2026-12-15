@@ -2,7 +2,26 @@
 
 ## ROUND 6 (builder of round 6, 2026-12-15; the lead's list: the curve's second form for the lead's eyes, the giants' requests core-17, -15, -19, -18, a sheet of the night launch at three exposures, RENDER_API 13's list of the meter's rules)
 
-STATE (the newest line is the truth): step 6 (11:14Z) - LOOK 8 FLOWN (j4, class gpu, 10:59-11:11Z; pages of a74efbaf,
+STATE (the newest line is the truth): step 7 (11:53Z) - THE COUNT AND CORE-15's PROOF (j5a 11:25-11:33Z, j5b 11:40-
+11:50Z, class gpu-shared, compare only, nothing recorded; pages of 16b93d18 and 62a65150, both holding every code commit of mine:
+logs/j5a-curve.log, j5b-curve.log; per checkpoint out/screens/picture-stability-6/curve/<name>.json and -look4/-look8.png):
+- THE CURVE ALONE (look 8 against look 4, one load): 30 OF 33 CHECKPOINTS WOULD MOVE; unmoved translunar-moon,
+  lunar-terminator-20000km, sweep-map-translunar. The largest: ocean-climb-2m 77,702 px (25 levels), -200m 73,078,
+  sweep-cockpit-leo 89,039 (45), sweep-app-cockpit 52,374 (49), lunar-surface-cockpit 39,066, ocean-climb-400km 36,745,
+  sweep-separation-debris 33,746, leo-nadir-day 22,931; pad-sunset 257,505 (50). NOTHING UNDER THE KNEE MOVES IN THE
+  CANVAS (0 px under 215 on 29); on the four with the flight HUD sweep-hud-leo 616, sweep-separation-debris 1,538,
+  sweep-app-pad 2,427, sweep-app-cockpit 1 px - round 4's pattern (577 / 1,482 / 2,813 / 1): the HUD's translucent DOM
+  panels over canvas pixels that are over the knee; their 4 tests fail on that assertion (j5b: 12 passed, 4 failed).
+- LOOK 4 AGAINST THE REFERENCES (the game's curve on pages that hold cafdbc92, core-15's second half): 0 px on 25;
+  sweep-cockpit-leo 921,408 (rule 9, as at round 5's gate); the five sea views as at round 5's gate to the pixel
+  (parachute-descent 234, splashdown 2,642, shoreline 20, ocean-climb-2m 126, ocean-climb-200m 340,667: the ocean's
+  commits after the references); lunar-touchdown 22,657 px up to 17 levels (a tolerance checkpoint, lead-8: raw pixels
+  here, within its tolerance at round 5's gate). CORE-15's SECOND HALF MOVED NO PIXEL.
+- RENDER-CORE's UNIT SUITE on e89d6855's export (holds every code commit of the round): 34 files, 334 of 334
+  (logs/unit-head.log; class cpu).
+- A TIME SLIP: step 6 was written as 11:14Z; the clock said 11:12Z at its commit.
+QUEUED: j3 (class gpu, 11:52Z): item 3's night sheet and the plume's night ground pair under looks 3 | 4 | 8 | 9.
+Step 6 (11:12Z) - LOOK 8 FLOWN (j4, class gpu, 10:59-11:11Z; pages of a74efbaf,
 which hold d681b595, daee2b6c, cafdbc92; log logs/j4-look8.log). FOR THE LEAD'S EYES, looks 3 | 4 | 8 | 9 left to right:
 out/screens/picture-stability-6/j4-look8/quad-c4-splash-canopies.png, quad-c4-splash-clouds.png, quad-c4-entry-day-16m-
 disc.png, quad-c4-entry-night-16m-sheath.png, quad-c4-plume-day-chase-flame.png, quad-c4-plume-day-ground-flame.png,
