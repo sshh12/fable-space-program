@@ -1,7 +1,22 @@
 # server-persistence: hand-off (RUNNING STATE; builder 22 of several; a successor continues from the list below, then section 6)
 
 **STATE OF BUILDER 22 (2026-12-15 from 17:15Z machine time; builder 21's lines below stand where these do not say otherwise).
-THE NEWEST LINE, 18:11Z: THE KILL SUITE ON HEAD (holds A-D, f9cb3138, dbb12ed3): 0-19 20 of 20 (dbb12ed3), 20-39 20 of 20
+THE NEWEST LINE, 19:12Z: COMMITTED 63d9e61b - review 2's findings 5, 6, 9 (the gateway's windows, the shard's maps, the
+journal's retention), 10, 11, 12, 13 (the planning thread's bound); request -27 (both session layers' time window counts what
+the directory counts); request -25 (c)'s case; the kill test's reservation point restated (BOOKED); the hostile sweep extended
+to the session layer's own kinds. PROVEN BEFORE ITS COMMIT on b15's overlay of 03b4a27c (b22/U-unit-U2.log): typecheck 0;
+boundaries + server + net + platform 454 passed, red only wreckStream's three and three platform files on the shared temp
+fixture `fable-terrain-core-fixtures-v4` (red the same on plain HEAD 98f35841, b22/pf-twin.log: NOT MINE, not touched);
+tests/unit/client 315 passed 0 red; THE HOSTILE SWEEP: isolate 2,913 messages 0 fatal; session layer 322 messages, 0 thrown, 0
+welcomed on a name of nothing. NOT YET FLOWN: its store suite (findings 9-12's cases), request -27's stack case, its kill suite
+0-59, five pilots from pads - THE STACK SLOT WAITED 18 MIN BEHIND A gpu-quiet TICKET (another lane's; by the gate's rule a later
+stack waits behind it while gpu-shared work keeps arriving): I stopped my own two waiting stack launches (never started) and
+did the cpu work first. RUNNING (in order): `bash out/scratch/server-persistence/b22/chainM.sh 63d9e61b` (request -25's lines,
+both streams, burst spent), then `bash out/scratch/server-persistence/b22/chainS.sh S1` (store suite, -27's stack case, kill
+0-19/20-39/40-59, five, the image with the Dockerfile's two uncommitted files laid over the export). IN THE TREE, NOT COMMITTED:
+deploy/Dockerfile (definitions in the image, DEFS_DIR, TILES_DIR) and deploy/Dockerfile.dockerignore (`!server/**`: the
+image's context lacked the game role) - item 5, until the image is built and `game` started.
+THE 18:11Z LINE: THE KILL SUITE ON HEAD (holds A-D, f9cb3138, dbb12ed3): 0-19 20 of 20 (dbb12ed3), 20-39 20 of 20
 (2279b738; loss max 200 ms), 40-59 19 OF 20 (5acdf7e3; loss max 217 ms): SEED 40 (a reservation, `exit`) - "the reservation is
 absent in the store and the resumed session's seat is azimuth-pathfinder-2". READ: killed 473 ms after the spawn, INSIDE THE
 BOOKING's WARM-UP (no seat answered before the kill, `answered: null`); the store held no craft and no `pad_slot` row (both
