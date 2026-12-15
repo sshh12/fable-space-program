@@ -71,6 +71,7 @@ import {
   type ClearingPair,
   type CommandOutcome,
   type Departure,
+  type HeldStepCounters,
   type InputCounters,
   type InputReceipt,
   type Island,
@@ -492,7 +493,7 @@ export class IslandImpl implements Island {
   mergeTick: number | null = null;
   /** THE JUMP IN FORCE (`Island.jumpTo`; the `jump` input, island codec version 7): let go when the island stands at or past it. */
   jumpTo: number | null = null;
-  readonly counters: IslandCounters & PairWorkCounters & { readonly inputs: InputCounters } = { steps: 0, railsAdvances: 0, freeSteps: 0, probeSubsteps: 0, pairSubsteps: 0, contactPairs: 0, armedTests: 0, armedSweeps: 0, debrisDuePosition: 0, debrisDueVelocity: 0, debrisDueStill: 0, debrisDueApart: 0, pairSweeps: 0, pairAdvances: 0, pieceTests: 0, pieceMeasures: 0, contactPoints: 0, inputs: { rebound: 0, refusedAtStamp: 0 } };
+  readonly counters: IslandCounters & HeldStepCounters & PairWorkCounters & { readonly inputs: InputCounters } = { steps: 0, railsAdvances: 0, freeSteps: 0, heldSteps: 0, probeSubsteps: 0, pairSubsteps: 0, contactPairs: 0, armedTests: 0, armedSweeps: 0, debrisDuePosition: 0, debrisDueVelocity: 0, debrisDueStill: 0, debrisDueApart: 0, pairSweeps: 0, pairAdvances: 0, pieceTests: 0, pieceMeasures: 0, contactPoints: 0, inputs: { rebound: 0, refusedAtStamp: 0 } };
 
   readonly frames: BodyFrames;
   readonly policy: TerrainPolicy;
@@ -2394,6 +2395,8 @@ export class IslandImpl implements Island {
     const env = pre.env;
     const must = pre.must;
     if (res.path === 'free') this.counters.freeSteps++;
+    // (A member held on the body - asleep, in its clamps - visited and not integrated: `HeldStepCounters`.)
+    else if (res.path === 'held') this.counters.heldSteps++;
     else if (res.path === 'substep') {
       if (res.probeNear) this.counters.probeSubsteps++;
       else this.counters.pairSubsteps++;

@@ -739,6 +739,23 @@ export interface PairWorkCounters {
 }
 
 /**
+ * THE HELD MEMBERS' STEPS (the lead's addition to request contact-docking-23, 2026-12-15; request lead-26: the universe bounds an
+ * island's work a tick by its counts, src/universe/host.ts `workBetween`, and a base of sleeping craft cost it nothing). A type of
+ * its own beside `IslandCounters` (whose `freeSteps` counts the steps on the free path), as `PairWorkCounters` is: a literal of the
+ * older fields stays one. Counted since the island was made, NOT STATE (not encoded, not hashed; an island decoded from its bytes
+ * begins at nought), deterministic - the same on a server and on every replica that steps the same ticks.
+ */
+export interface HeldStepCounters {
+  /**
+   * ONE PER HELD MEMBER PER ISLAND STEP: a member the step visits and does not integrate because it is HELD ON THE BODY (its
+   * `hold` set: 'asleep' - at rest on the ground - or 'clamps' - in its launch clamps; the integrator's 'held' path, whatever
+   * holds it). A member on rails is never held (a held member is 'landed'), and is not one of them; nor is a member of the Armed
+   * tier, which a step does not visit; nor a rails advance (it steps no member).
+   */
+  heldSteps: number;
+}
+
+/**
  * WHAT BECAME OF THE INPUTS (request contact-docking-23, the lead's design; `Island.counters.inputs`): counted since the island was
  * made, not state (not encoded, not hashed; an island decoded from bytes begins at nought), deterministic - the measure the client
  * and the tests take of how often the law of an input's address mattered, and of what was lost without a word.
@@ -906,8 +923,8 @@ export interface Island {
    * what a host reads for where its island's next landing of the grid is. (A read: it changes nothing.)
    */
   nextCutTick(): number;
-  /** The step loop's counters, the pair work of the steps and what became of the inputs (`IslandCounters`, `PairWorkCounters`, `InputCounters` under `inputs`): not state. */
-  readonly counters: Readonly<IslandCounters & PairWorkCounters & { readonly inputs: Readonly<InputCounters> }>;
+  /** The step loop's counters, the held members' steps, the pair work of the steps and what became of the inputs (`IslandCounters`, `HeldStepCounters`, `PairWorkCounters`, `InputCounters` under `inputs`): not state. */
+  readonly counters: Readonly<IslandCounters & HeldStepCounters & PairWorkCounters & { readonly inputs: Readonly<InputCounters> }>;
   /**
    * Journal the operations of the steps: with it set, `AdvanceReport.ops` holds every `split` and `destroy`
    * a step executed and, in the authoritative mode, an `outcome` for every member that had a threshold
