@@ -6,13 +6,17 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 
 ## STATE OF BUILDER 5 (round terrain-sea 5, from 2026-12-15 11:14Z; read first, the first lines are always true)
 
-- NOW (11:30Z): commit 40a0d6a6 (measures only, no picture changes: the impacts in the ocean's debug state, measuring
-  views `impact` 13 and `wall` 14, tests/browser/ocean/splashdown.spec.ts = the crown spec's scene with the ocean's
-  measures, second-site.spec group `wallmask`); page loaded on the tree first (job b5-c1, gpu-shared, worktree: no
-  error). QUEUED, one after the other, class gpu-shared: d1 = `bash out/scratch/second-site/b5/d1.sh 40a0d6a6 before`
-  (the splash named: lab | sunset | noon; logs/b5-d1-splash-before.log; pictures out/screens/second-site/b5-splash-
-  before/), then w1 = `bash out/scratch/second-site/b5/w1.sh 40a0d6a6` (Madrakah's run-up mask at 100 m / 600 m / 2 km;
-  logs/b5-w1-wallmask.log; out/screens/second-site/b5-wall-40a0d6a6/).
+- NOW (12:18Z): commits 40a0d6a6 (measures, no picture changes), 80d8a2bd (item 1's first cure), 775f4d58 (item 2's
+  cure + item 1's second form). QUEUED, one after the other, class gpu-shared: d3 = `bash out/scratch/second-site/b5/
+  d1.sh 775f4d58 after2` (the splash, sunset / noon / lab; logs/b5-d3-splash-after2.log; pictures out/screens/second-
+  site/b5-splash-after2/; sheets `python -I out/scratch/second-site/b5/sheets.py splash out/screens/second-site/b5-
+  splash-before out/screens/second-site/b5-splash-after2 out/screens/second-site/b5-splash`), then f2 = `bash out/
+  scratch/second-site/b5/f2.sh 775f4d58` (the foam group, the Ka Lae and Madrakah 10 s sequences, the wall mask;
+  logs/b5-f2-foam-after.log; out/screens/second-site/b5-foam-775f4d58/; sheets by the lead's command with before =
+  out/screens/second-site/b4-foam-5964fe17, and `sheets.py wall` for the mask). NEXT: request terrain-render-17's job r1
+  (`bash out/scratch/second-site/b5/r1.sh <HEAD>`, gpu-shared; spec tests/browser/terrain/idle.diag.spec.ts, not yet
+  committed), then item 3's q1 (gpu-quiet). RULE SLIP: at 11:35Z I ran the ocean unit tests (class cpu, 4 s) while my
+  gpu-shared job d1 was queued - two heavy commands of one agent at once.
 - ITEM 1 (a) NAMED - job b5-d1 (gpu-shared, pages of 40a0d6a6 = the ocean as builder 4 left it + measures; 3 of 3
   passed, 6.4 min; logs/b5-d1-splash-before.log; pictures out/screens/second-site/b5-splash-before/): THE TWO SCENES
   ANSWER DIFFERENT IMPACTS WITH THE SAME RULE. The integrated splash: R0 = 3.79 m (vessels.ts `hullRadius`: the sphere
