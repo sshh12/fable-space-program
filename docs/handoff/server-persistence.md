@@ -1,7 +1,27 @@
 # server-persistence: hand-off (RUNNING STATE; builder 22 of several; a successor continues from the list below, then section 6)
 
 **STATE OF BUILDER 22 (2026-12-15 from 17:15Z machine time; builder 21's lines below stand where these do not say otherwise).
-THE NEWEST LINE, 19:51Z: THE MEND IS COMMITTED, fe3325a9 (proven before on the overlay: typecheck 0, review2 + boundaries 103
+THE NEWEST LINE, 19:56Z: ON 46aac77a (holds the mend): THE STORE SUITE 18 OF 18 (findings 9-12's cases; finding 10: the
+first batch of a new period durable in 3.4 ms under a reader's ACCESS SHARE with the partitions made ahead, the twin still
+waiting at 1.5 s). REQUEST -27's STACK CASE RED, NOT ON THE WINDOW: its one pilot's spawn was not answered within 20 s
+("timed out ... waiting for the answer to the spawn of LADDER", b22/run-suite-time-S2.log) - not traced; the kill suite's
+flights on the same commit are seated; five pilots from pads (the first alone on a fresh stack, the same shape) flies after the
+kill suite and will say whether a lone launch is seated. Request -27 stays OPEN: its unit case is green (tests/unit/net/
+timeWindow.test.ts, in 63d9e61b), its stack case is not. RUNNING: the kill suite 0-59 on 46aac77a (0-19 flying), then five,
+then the image (b22/chainS.sh S2).
+REVIEW 2's THIRTEEN FINDINGS AT THIS LINE: 1 cured 6c5962ef (builder 21; hostile sweep, 2,913 messages 0 fatal; the session
+layer's kinds swept in 63d9e61b: 322 messages, 0 thrown) | 2 the runbook's variables 63d9e61b (`gameVariables`, unit case);
+THE IMAGE NOT YET BUILT (deploy/Dockerfile and its ignore file in the tree, uncommitted: the image's job is the chain's last) |
+3 cured 3f2d6b4e (builder 21) | 4 cured b4caf638 (builder 21) | 5 cured 63d9e61b (unit cases; a real child process for the
+handlers) | 6 the job follows the plan 63d9e61b (unit case); A LOBBY DUMPED, RESTORED AND STARTED: NOT REACHED (needs the image:
+the host has no pg_dump) | 7 cured b4caf638 (builder 21) | 8 cured 06f40355 (builder 21; its own rate window needs a rules
+field) | 9 PART: the gateway's windows, the shard's maps (unit cases), the journal's retention (store suite) in 63d9e61b;
+`vessel_removed`, `session_input`, `account` NOT REACHED (a tombstone horizon is the universe's rule: its review 3 F11) | 10
+cured 63d9e61b (store suite with its twin) | 11 cured 63d9e61b (unit case at the gateway; store suite: the spare's timeout and
+queue bound) | 12 cured 63d9e61b + fe3325a9 (store suite; request -23 part 1 answered by it, request not yet closed) | 13 the
+address (builder 21), the census (builder 21), the planning thread's bound (63d9e61b, unit case); names' word list, control
+frames' bucket, the token in the clear NOT REACHED.
+THE 19:51Z LINE: THE MEND IS COMMITTED, fe3325a9 (proven before on the overlay: typecheck 0, review2 + boundaries 103
 of 103); HEAD's game starts again from it. RUNNING: `bash out/scratch/server-persistence/b22/chainS.sh S2` (the store suite,
 request -27's stack case, the kill suite 0-59, five pilots from pads, the image) on its export.
 THE 19:47Z LINE: A FAULT OF MINE ON HEAD SINCE 63d9e61b (19:11Z): IT ADDED SCHEMA MIGRATION 4 (the journal chunk's
