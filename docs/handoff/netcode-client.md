@@ -62,6 +62,20 @@ STATE (the newest line is the truth; times `date -u`):
   attach is given 233 to 116 ms before the dock (first `i2@112588905000`, 7 ticks after the dock at ..904993; Ann's 0), 0 on
   the stated stream at every offset - to the lead with its first tick; whether the code before the cure does the same is
   the red run's (queued: `chain-green2.out`).
+- 08:40Z RED BEFORE THE CURE (the two cases laid over 87f85248 without it, `b18/logs/red-{stated,compact}.log`), EACH STREAM:
+  seatSweep's undock sweep - THE SESSION THROWS from `peek` (`departureOfOwn` reading `.id` of an unset vessel: review 2's
+  finding 1 as the reviewer had it); its hard-dock sweep - no throw, but no seat state named; resyncDeadline - need 3 (the
+  third inside a second) answered only 19.8 s later by the island the link's cut brought, needs 4, 5, 6 and the page stall's
+  not before it either: DEAF, review 2's finding 3 as written. THE COMPACT HARD-DOCK LINE (Bob 8 to 10 settled ticks not the
+  server's, attach 233 to 116 ms before the dock) IS THE SAME ON THE CODE BEFORE THE CURE: pre-existing, an OPEN FINDING of
+  this round's new case (first tick `i2@112588905000`, 7 after the dock at ..904993), held in the case at its measured 10 and
+  given to ruling 4's work. The second overlay with the cure: the reds were the case's own `peek` of a session with no island
+  (a snapshot before the first island throws by contract: the case no longer asks one) and pending.test (not laid over);
+  resyncDeadline GREEN (requests at most 2 a second: need 3 held for the window and answered 958 ms after it).
+  CONTACT-DOCKING ANSWERED REQUEST -21 ALREADY (builder 25, in the request): the island HAS ALWAYS reported the sleep and the
+  wake as threshold outcomes ('asleep' / 'awake', the member whole) at the next control tick; it now stamps them at the step's
+  own tick and the predicting island counts the rest timer. "YOUR REPLICA STEPPING ON FOR 750 AND 1,866 STEPS AFTER THE SERVER'S
+  SLEEP IS THE WORD NOT BEING APPLIED (OR UNDONE) ON YOUR SIDE: trace it there" - finding 5 is the client's to trace (ruling 5).
 
 ## BUILDER 17 (2026-12-08): PROTOCOL 11's WIRE HALF - RUNNING STATE, read this first; it overrides every section below where they differ
 
