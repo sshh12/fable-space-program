@@ -136,28 +136,31 @@ describe('a session follows its island out when the island has ended its pilot\'
     f.rg.host.dispose();
   }, 120_000);
 
-  rule('stream.followOut', 'the pilot\'s craft is destroyed and the island goes on with the pilot of the other: her session is handed the island\'s operations through the control tick that follows, a pass later, and then lets go; the other pilot is handed the log as before', async () => {
+  // RESTATED BY universe F24 (2026-12-15; request universe-directory-53) TO THE LAW OF contact-docking's 06b35ea5 (request
+  // contact-docking-23 item C): AN OUTCOME IS TOLD AT THE TICK IT HAPPENS. WHAT THE CASE DEPENDED ON: the one operation of the
+  // island that fell on the control tick after her craft's destroy was the OUTCOME OF THE OTHER CRAFT IN THAT STEP ('beta', of
+  // the family 06b35ea5 moved) - stamped with the control tick (..016) until 06b35ea5, with the destroy's own tick (..015) from
+  // it; nothing else of this flight falls on the control tick. So the case asked for an operation AT the control tick and for
+  // two passes of handing (red on 06b35ea5's and fb907dd0's exports); it did NOT come back green by itself on eea6fa04's and
+  // 7d197a60's gates - those exports hold c8e418f1, F24's first restatement of it. It now holds the law and what follows from it.
+  rule('stream.followOut', 'the pilot\'s craft is destroyed and the island goes on with the pilot of the other: AN OUTCOME IS TOLD AT THE TICK IT HAPPENS - the outcome of the step that destroyed her craft is stamped with that step\'s tick, so her session is handed the island\'s log through the control tick that follows in the pass her craft was found gone, and then lets go; the other pilot is handed the log as before', async () => {
     const f = await meet(300, true, 60);
     expect(f.gone).not.toBeNull();
     expect(f.rg.u.vessels.has('alpha')).toBe(false);
     expect(f.rg.u.vessels.get('beta')?.status).toBe('attended');
     expect(f.closed).toBe(false);
-    // Her vessel was found gone between two control ticks, and the island said something at the one that follows.
+    // Her vessel was found gone between two control ticks.
     const { tick, controlTick } = f.gone!;
     expect(controlTick).toBeGreaterThan(tick);
     const through = f.said.filter((s) => Number(s.split(' ')[0]) <= controlTick);
-    expect(through.some((s) => / destroy alpha$/.test(s))).toBe(true);
-    // RESTATED BY universe F24 (2026-12-15) FOR contact-docking's 06b35ea5 (request contact-docking-23 item C: the outcomes of a
-    // step told AT ITS TICK): the outcome of the other craft in the step that destroyed hers was stamped with the control tick
-    // that follows (..016 here), and is stamped with the destroy's own tick from 06b35ea5 (..015; red here on c3f3338b's
-    // export, green on 0b2e11a2's). Either way it is the island's word after her craft is gone, and she is handed it.
-    expect(through.some((s) => / outcome beta$/.test(s)), 'the outcome of the step that destroyed her craft, in what she is handed').toBe(true);
-    // HANDED: the island's log through that control tick, entry for entry; then she is in no island.
+    expect(through).toContain(`${tick} destroy alpha`);
+    // THE LAW: the outcome of the step that destroyed her craft is told at that step's tick, not at the control tick after it.
+    expect(f.said, 'an outcome is told at the tick it happens').toContain(`${tick} outcome beta`);
+    expect(f.said.filter((s) => / outcome beta$/.test(s) && Number(s.split(' ')[0]) > tick && Number(s.split(' ')[0]) <= controlTick), 'and not again at the control tick').toEqual([]);
+    // HANDED: the island's log through that control tick, entry for entry, IN THE PASS HER CRAFT WAS FOUND GONE (nothing of this
+    // flight waits for the control tick any more); then she is in no island.
     expect(f.handed.get('ann')).toEqual(through);
-    // (From the pass her craft was found gone, and never past the pass of the control tick that follows: two passes while the
-    // step's outcome waited for that control tick, one since 06b35ea5 tells it at its own tick - F24's restatement above.)
-    expect(f.passesAfter[0]).toBe(f.gone!.pass);
-    expect(f.passesAfter.every((p) => p === f.gone!.pass || p === f.gone!.pass + 1), `handed in passes ${JSON.stringify(f.passesAfter)}`).toBe(true);
+    expect(f.passesAfter).toEqual([f.gone!.pass]);
     expect(f.entersAfter).toBe(0);
     // The pilot who has a vessel is handed the island's log, whole and in order, as before.
     expect(f.handed.get('bob')).toEqual(f.said);
