@@ -6,6 +6,34 @@ deleted. Builder 1 of the package, 2026-12-02.
 
 ## LEAVE ROUND (2026-12-08, a short round of two items: requests session-switch-14 and session-switch-13) - THE NEWEST LINE IS THE TRUTH
 
+STATE, step 6 - THE LAST ITEM AND THE LEAD'S RED ROW (2026-12-15, after the spend limit's stop of 2026-12-08; context:
+about 420k tokens used of 1M): BUILT AND COMMITTED (3decd762 the resting rule, 344d6180 the fakes' case), THE GATES ON
+THE EXPORTS RUNNING (logs out/scratch/session-switch/leave-round/m3-mission-3decd762.log, u4-*.log, b3-browser.log).
+- A PAD IS OCCUPIED BY WHAT RESTS ON IT, NOT BY ITS HISTORY (the lead's ruling on miss 2; src/session/local.ts
+  `restingInKeepOut`, `recover`): a craft of hers (a row of kind ship or assembly with a craft of hers) AT REST (the
+  row `landed`: held - the directory's own word) INSIDE A PAD'S KEEP-OUT (the range's measure: great-circle distance on
+  the body's sphere against the pad's `keepOutRadius`), standing on no pad of its own, makes the pad read 'occupied'
+  naming it; a launch to that pad RECOVERS it first at the commit point (removed without debris, `vesselRemoved`
+  'recovered', `padReleased` 'safed', a feed line), so nothing of hers is under the new craft; a launch to another pad
+  leaves it resting, a ship of hers. NOT COUNTED IN A LocalSession: debris at rest (a launch's clamps - a wreck row -
+  and a stage fallen back), which the shared directory counts and makes safe; Practice leaves a launch's clamps on the
+  pad as before (the new craft of the cases stands whole among them for 5 s).
+- THE MENU (src/shell/pads.ts `ownCraftOnPad`, `launchOverOwnCraft`; screens.ts): on the page's own universe the pad
+  board says "<name> is on it" for an occupied pad, and the briefing says "<name> is on this pad. Launching here sends it
+  back to the hangar first, and it leaves My Ships."
+- CASES: tests/unit/session/padRest.test.ts (a craft past its clearance at rest 60 m from its own pad; the same by a pad
+  it never launched from) - BROUGHT TO REST BY THE DEBUG PLACEMENT after a real climb past the clearance: the heavy
+  stack cannot fly itself down (engines cut: it falls tail first and breaks up; engines lit: its least thrust lifts it
+  once its tank is light - far2-a.log, far3-a.log); a scenario start of the capsule landed at Ka Lae is refused ("the
+  vessel broke up while being set down"), not read further. tests/unit/shell/padOccupant.test.ts. landedShip.test.ts
+  (the Moon lander) green unchanged.
+- THE LEAD'S RED ROW (fakes/fakeSession, docs/handoff/fleet-pads.md line 14): VERDICT - THE TEST EXPECTED THE OLD RULE,
+  THE SESSION IS RIGHT. Its REAL half took lunar-direct's craft on its pad, detached and held it in view; by the leave
+  rule it goes back to the hangar. Restated in 344d6180 (the rule's sentence in the case's name; the real half in orbit,
+  `qa-leo`, keeps "watched, not seated"; the pad craft held to the rule). The folder is shared test equipment
+  (presentation-sweep, shell-menu, flight-hud-multiplayer). One token of that edit was made with sed, against the brief's
+  rule of the Edit tool (a miss of mine; the file holds only my edit).
+
 STATE, step 5 - THE SECOND LIST'S END (context: about 345k tokens used of 1M; the tree clean in this round's paths):
 EVERY ITEM DONE AND FLOWN. THE BROWSER JOB (one, class gpu-shared, PAGES OF 54fcde69, which hold ebb55d17 and a87f7493;
 no file of src/session or src/shell unserved; log out/scratch/session-switch/leave-round/b2-browser.log): 5 PASSED in
