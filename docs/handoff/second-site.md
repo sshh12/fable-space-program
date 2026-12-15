@@ -12,7 +12,27 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   REFERENCES ALONG THE SURF since builder 5's last two commits (4a744df7, bcd720b2) and are not re-recorded until the
   pool behind Ka Lae's shore rocks (a flat white patch with a hard outline, foam-kalae-noon-coast-100m.png lower right)
   is cured: those three reading different is the sea's, known - do not hunt it.
-- NOW (16:11Z): THE FOAM's TERM SWITCHES COMMITTED, 1f14cb18 at 16:10:32Z (OCEAN_PROFILE_SKIP whitecaps .. surfCrest, 0 = as
+- NOW (16:23Z): JOB b6-t2 RUNNING (gpu-shared, queued 16:22Z, logs/b6-t2-terms.log: `bash out/scratch/second-site/b6/
+  t2.sh 1f14cb18` - the splash's terms again, the far view at noon +0.83 / +1 s and the game's chase +10 s). The pool's
+  cure WRITTEN, NOT COMMITTED (surfaceWgsl.ts oceanSurfSheltered; page check and pictures owed).
+- FINDING 1 - THE "SHEET" PICTURES ARE TWELVE DAYS OLD: out/screens/mission/17-splashdown-splash-plus-{0.2s,1s,3s,10s}-
+  chase.png are dated 2026-12-03 (the URL path's run of that day); TODAY's flight through the menu (pages of 32e4dea3)
+  wrote out/screens/mission-menu/17-splashdown-*. In today's flight the game's chase camera at its default framing frames
+  the capsule AND ITS CANOPIES from about 100 m at +0.2 / +1 / +3 s (src/camera/chaseSubject.ts: the canopies drop out of
+  the subject only once the craft is 'splashed') - the splash a small ring at the capsule, NO SHEET; at +10 s the camera
+  is near the capsule: a ragged white ring at the hull's foot and pale patches of lace with outlines round it. The same
+  in my game arm (qa-drogues, job t1: the chase rig at 122.2 m at +0.2 / +0.5 / +0.83 s, the capsule a speck). So the
+  game's near view of the impact is +10 s; +0.2 to +3 s the player sees it from about 100 m.
+- FINDING 2 - THE POOL (job t1, pages of 1f14cb18; sheet out/screens/second-site/b6-terms/pool-terms-1f14cb18.png, crops
+  pool-crops-1f14cb18.png): THE SURF'S, NOT THE WHITECAPS', WAKE's OR LAP's - on with `surf` alone, gone with `surf` off.
+  INSIDE THE SURF: THE FLAT OPAQUE WHITE IS THE WASH AGAINST ROCK (white wherever the wash is on: all, surf alone, wash
+  alone, crest off); with the wash off a FLAT PALE FILM of the same outline remains (crest alone = wash off: the crest's
+  breaking over the pool's shallow water, or the bores / running edge). The enclosure test (ground 0.25-0.75 m over the
+  sea 12 or 30 m away every way round) saw a way out of this pool. CURE (written): oceanSurfSheltered - rock 0.6 m over
+  the sea within 4 / 10 / 25 m BOTH up and down the bed's slope is a pool or a narrow gap, which no swell reaches:
+  nothing of the surf there (crest, bores, wash, and now the running edge and swash too). Adds up to six depth-copy loads
+  where the surf is and the enclosure test says open: its cost owed, gpu-quiet, off | on | off | on.
+- AT 16:11Z: THE FOAM's TERM SWITCHES COMMITTED, 1f14cb18 at 16:10:32Z (OCEAN_PROFILE_SKIP whitecaps .. surfCrest, 0 = as
   shipped; tests/browser/ocean/foamTerms.ts; splashdown.spec arms chase-low (qa-drogues) / chase-day (qa-entry-day) =
   THE GAME's chase camera at its default framing, held by its picture stops; second-site.spec group foamterms). Job
   b6-c1 (page load on the tree, worktree, gpu-shared, 16:07:30-16:10:18Z): no error. RUNNING: job b6-t1 (gpu-shared,
