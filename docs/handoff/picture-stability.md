@@ -2,7 +2,18 @@
 
 ## ROUND 8 (builder of round 8, 2026-12-15; the lead's list: item 1 request core-20 (the blink meter's period) and B11's records re-read, item 2 request core-21 (rule 10 inside a planet's shadow), item 3 request atmosphere-clouds-16 and core-19's second half (both sides, by the lead's leave), item 4 the night lift-off told (after vfx-17))
 
-STATE (the newest line is the truth): step 1 (13:58Z) - ITEM 1 DONE: REQUEST core-20 RESOLVED (51aa7810; its dated section
+STATE (the newest line is the truth): step 2 (14:05Z) - ITEM 2's CODE COMMITTED (3728e918): RULE 10 BY THE SUN AT THE
+SURFACE - `MeterInput.sunUnoccluded` (the star at the camera's distance, no body and no air in the way; the renderer states
+it in a frame with a told surface only) is the told surface's sun, and with no sun at all (0 lux) there is no rule; the
+giants send nothing new. On the request's three hints alone (unit exposureLitHint.test.ts, 5 of 5): EV 5.52 / 5.63 /
+4.71 (37 / 15 / 6 radii; the unlit face, a fortieth of a white card, metered by its mean, 0.18-0.20 pre-exposed); the lit
+face from the shadow held at 8.63 as in the sun. RENDER-CORE's UNIT SUITE (class cpu, 14:01-14:02Z, logs/unit.log): on
+51aa7810's export 346 of 346, on 3728e918's 347 of 347. NEXT GPU JOB, NOT YET QUEUED (the lead's lead-record-10b-1 holds
+the gpu slot since 13:55Z; mine wait for the recording): j2, the proof on the giants' lab -
+`node tools/dev/heavy.mjs --class=gpu-shared --label=ps8-j2-rings -- bash out/scratch/picture-stability-8/j2-rings.sh >
+out/scratch/picture-stability-8/logs/j2-rings.log 2>&1` (spec ringsShadowMeter.spec.ts: F5's three views, settled EV,
+pixels at 255). MEANWHILE: item 3 (the key 'atmosphere.shellScatter', the core's default and binding, the atmosphere's pass).
+Step 1 (13:58Z) - ITEM 1 DONE: REQUEST core-20 RESOLVED (51aa7810; its dated section
 written): THE BLINK METER's PERIOD IS A PERIOD (blinkMeter.ts `blinkPeriod`: the trend out by a centred 9-frame mean, the
 detrended autocorrelation at lags 1-48, each peak scored by its comb over its multiples, NONE under 0.2, the period the
 shortest peak within three quarters of the highest comb; r at lags 1 and 2, the highest peak and the frame counter's phase
