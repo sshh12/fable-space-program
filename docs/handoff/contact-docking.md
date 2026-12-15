@@ -8,6 +8,13 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-15 11:36Z, builder 26, RUNNING (section 31; context: about 830k tokens used): **ITEM B COMMITTED: eea6fa04 - A CONTACT
+  WAKES A SLEEPER (31.4); THE GOLDEN FLIGHT UNMOVED by it (flown over fb907dd0 before the commit, and on eea6fa04's export: 38 of
+  39, :526 the tile line) - so no switch.** Red before on fb907dd0's export (the sleeper never wakes; the second lander breaks on
+  it). RUNNING: B's gate (`b26/gate-eea6fa04.log`). REVIEW 4 (the lead's two asks, 31.5): N4 - THE HELM's ACCOUNT TAKEN OUT OF
+  THE VESSEL's STATE (its byte kept, written as none), built in the tree with its case (helmEdges), its commit after B's gate; the
+  dock of two assemblies each born of a split - ab122ae1 (tests only), green. heldSteps: fb907dd0.
+
 - 2026-12-15 11:08Z, builder 26, RUNNING (section 31; context: about 740k tokens used): **heldSteps COMMITTED AND PROVEN:
   fb907dd0** (`Island.counters.heldSteps`; golden flight 38 of 39, :526 the tile line; gate 2,711 passed, 2 red - follow-out by
   C's law, request universe-directory-53, and wreckStream's known case; input-route green on it: request -52's case restated).
@@ -5341,3 +5348,52 @@ COMMITTED: fb907dd0. PROVEN ON ITS EXPORT: THE GOLDEN FLIGHT 38 of 39, :524 and 
 (`b26/mission-fb907dd0.log`). THE GATE (`b26/gate-fb907dd0.log`): 2,711 passed, 2 red - follow-out.test.ts:150 (C's, request
 universe-directory-53) and wreckStream's known link case; input-route.test.ts is GREEN on this export (restated by the universe:
 request -52's case), and the transport proxy and headSnapshot passed.
+
+### 31.4 Item B: A CONTACT WAKES A SLEEPER (eea6fa04; no byte layout changes; the golden flight unmoved, so no switch)
+
+| what | where |
+|---|---|
+| `wakeByContact`: for every pair the pass puts in the contact regime (`pairGroups`, before any pair is solved), a member ASLEEP against an AWAKE one wakes at that tick when (1 + restitution) x the pair's fastest closing within the tick x the awake member's share of the two masses > `SLEEP_SPEED`; hold, anchor and rest count cleared; its `awake` told at its tick (`toldAtTick`, the member whole); a clamped member never; nascent and soft-capture pairs not looked at | src/sim/island/island.ts |
+| `PairPass.closing(a, b)` (`fastestClosing`, `closingAt`): of every pair of the two vessels' pieces within a tick's reach, the speed its two points close along its own normal, the fastest of those that can touch within the tick - computed only for a sleeper and an awake member (its distance queries are pair work) | src/sim/contact/pass.ts |
+WHY THAT MEASURE (found by its probe, `b26/wakeProbe.txt`): my first draft read the closing at the pair `regime`'s advance stops
+at - the FIRST pair of pieces within reach (two legs side by side: 0.0000 m/s) while the struck pair met at 1.96 m/s; the sleeper
+then woke a second late, by something else. Not committed.
+THE GOLDEN FLIGHT BEFORE THE COMMIT (the lead: if B moves it, stop at the commit before it): flown with B's two files laid over
+fb907dd0's export (`b26/overlay.mjs`, `b26/mission-fb907dd0+B.log`): 38 of 39, :524 and :525 green - unmoved; on eea6fa04's own
+export likewise (`b26/mission-eea6fa04.log`). The rule is on; there is no switch.
+THE CASE: tests/unit/docking/contactWakes.test.ts (3; restTold's scenes): the lander asleep on the Moon, a second coming down at
+2 m/s - 3.5 m off ON ITS LEGS: woken at the tick of the contact (..693, the tick the pair entered the contact regime), told by
+`awake` of that tick, the replica's holds and modes the server's at every tick; 5 m off, ITS LEGS STRIKING THE FIRST's (six
+collisions): woken at that tick and told, asleep again, and NOT woken while the second, still awake, leans on it (806 ticks of it
+asleep against the awake second); 12 m off: never woken. RESTATED: restTold.test.ts's landers at 5 m (builder 25 recorded what the
+island did: the first slept on through the strike) - woken, told, asleep again, then the second.
+RED BEFORE ON fb907dd0's EXPORT (`b26/contactWakes-before-fb907dd0.log`): 3 - at 3.5 m the sleeper never wakes while the second
+breaks on it (50 collisions, 7 joints, 2 parts destroyed: hitting scenery), at 5 m never, restTold's 5 m likewise; 12 m green.
+
+### 31.5 Review 4 (docs/qa/v2/contact-docking.review-4.md, READY): its N4, and its "not checked" dock of assemblies
+
+N4, A DEAD FIELD - `vessel.helm.accountId`: I TOOK IT OUT OF THE VESSEL's STATE; ITS BYTE STAYS IN THE VESSEL CODEC's LAYOUT,
+WRITTEN AS NONE, UNTIL THE CODEC's NEXT VERSION. WHY NOT SET IT: (1) who is at the helm is already the island's state -
+`IslandMember.pilot`, in the island's bytes - and a second record of one fact is the stale copy the review found (only the `helm`
+input wrote it; builder 23's `helmRecord` kept a stated one from going stale and left a null one null); (2) SET for a seated pilot
+it would put 'local' into the mission craft's codec body - the golden flight's state hash is of those bodies (vessel codec
+`stateHash`) - a re-record that is the project owner's; (3) ITS ONE READER, src/sim/vessel/facade.ts:143 (`toVesselSnapshot` ->
+`VesselSnapshot.helm.accountId`, the lead's contract), is read by nothing in the product (src/core/fakes and tests only), the
+local view states null as it always did, and the wire's helm is stated by the universe from the island's pilot
+(src/universe/messages.ts:1156). The snapshot now states null with a comment saying whose the fact is. WHY THE BYTE STAYS: with
+it written as none, every vessel whose record was null - all the island makes, the golden flight's - has the bytes and the hash it
+had; a reader drops what a writer of before stated. CHANGED: src/sim/vessel/types.ts (the type), codec.ts (written as none, read
+and dropped), state.ts (the state copy's slot), assemble.ts, split.ts, facade.ts; src/sim/island/island.ts (`helmRecord` and its
+seven calls gone, the `helm` input and `giveHelm`/`reseat`/the control point keep where the helm is flown from), docking.ts.
+CASE: helmEdges.test.ts "REVIEW 4's N4": a helm handed by the `helm` input (the field's one writer) leaves the vessel's bytes those
+of the same vessel whose helm nobody handed, the island's `pilot` the account; and `helmRecordTrue` restated (the vessel's helm
+holds where it is flown from and nothing else). RESTATED: sim-island stateCopy.test.ts (its every-leaf mutation drops the field),
+sim-vessel codec.test.ts (the assembly's helm without an account). Its commit follows B's gate.
+THE DOCK OF TWO ASSEMBLIES EACH BORN OF A SPLIT (the review's section 7, "not checked"; the lead asked for it in q-asm's form):
+tests/unit/docking/assembliesOfSplits.test.ts (ab122ae1, tests only) - two stations each with two piloted ferries hard-docked, one
+ferry undocking from each (two assemblies of a station and a ferry, born of a split), the two handed by value into an island of
+their own with their stations' forward ports meeting, capture and hard dock (one vessel of four craft: THE BASE ASSEMBLY KEEPS ITS
+ID, the absorbed one's is borne by nobody), then Ann undocks her ferry from it. At each and two seconds on q-asm's law holds
+(every vessel id and craft id once, an assembly id exactly for a vessel of more than one craft, every pilot in the vessel that holds
+her capsule, the helm's pilot seated in its member, idGuard 0), the island decoded from its bytes is the same bytes, and the
+island-level replica holds the same members and agrees at a control tick. GREEN on the tree; nothing to cure.
