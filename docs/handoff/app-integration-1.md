@@ -6,6 +6,16 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-15 ~11:10Z, BUILDER 7. ITEM 2 FLOWN GREEN (tests/browser/app/glideRetarget.spec.ts, gpu-shared, PAGES OF
+  a2ffa945, which hold 6859323b; log b7-a2-glide.log): the craft changed on the same pad a third of the way into a glide
+  (Pelican -> Kestrel LF): the eye's steps 2.5 to 7.3 m before and after, no jump over the bound (3 x the neighbours');
+  the craft and its pad changed mid-glide (Pelican on LC-3 -> Albatross on LC-1): the camera's 16.8 km step taken under
+  the held cover (11 frames held, one cross-fade), no jump in any frame seen; pictures glide-retarget-1..4 (the third:
+  the held frame of the Pelican mid-glide with "ARRIVING MERIDIAN / ALBATROSS 99 %"). ITEM 4: request terrain-render-17
+  (the terrain alone busy on ascent-cloud-deck's page: 73.5 / 35.2 / 34.3 s to idle; the gate's 180 s once exceeded).
+  RUN q6 VOID: its page (fa570d9e) failed to initialise - planet-render's 3143301a ('patch' a WGSL keyword in
+  giants.deck), fixed in af2427cd; the final quiet run again as q7 (queued).
+
 - 2026-12-15 ~10:30Z, BUILDER 7. DONE: ITEM 3 (request -43 resolved: menu.spec's parked-ship test green on 8debd191,
   leaveBoard on d09f203b: LC-4 free at once, "9 of 9 pads free" = the store); REQUEST -42 (flown: the turntable sheet
   out/screens/app-integration-1/b7-turntable-s1-sheet/sheet-01.png, each craft on its class's pad); REQUEST -44 (flown:
