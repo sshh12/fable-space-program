@@ -65,6 +65,15 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   0.5 ms had passed (a dense chunk overshot by milliseconds: about 2 ms a frame on average on this page); since it the
   walk of a chunk's candidates stops at the frame's 0.5 ms deadline, so the same work takes four times the frames. IN MY
   PATHS: the cure is mine (after item 1; it shares its bound with item 2's line).
+- THE LEAD's q1 (the ceiling's 0.07 ms, 16:30:35-16:34:48Z, exit 0, 3 of 3 passed; logs/lead5-q1-attrib.log; gpu-quiet,
+  quoted: "heavy: gpu-quiet STARTS BESIDE cpu[2] (held for more than 45 min: taken as hung), the machine's load 21.8 %
+  over the last polls - NOT CALM after 2 min at the head of the line (the load is not the gate's jobs)"; builder 5's
+  question: of builder 2's 0.715 and builder 4's 0.788, which is the ocean, which the pages, which the measure?). Near
+  pass p50, splashdown | coast 60 m (ceilings 0.73 | 0.94): A today's pages (62cca1c4) with the ocean of 31a3927b
+  0.718 | 0.932; B the same pages with the ocean of 254be65b 0.770 | 1.018; C 31a3927b itself 0.704 | 0.921. SO: THE
+  0.07 ms IS THE OCEAN's OWN - B - A = +0.052 | +0.086 ms, builder 2's near-shore foam's first form (907af177 + its fix
+  07c7074e, the commits between them); the pages under the ocean A - C = +0.014 | +0.011; the measure C against g3's
+  0.715 within 0.011. (Today's ocean is not in these arms: its own pair is builder 4's k1c / 5964fe17 line.)
 - THE LEAD's b1 (B20's pair, request terrain-render-12; ended by 16:10Z, exit 0, 3 of 3 passed; logs/lead5-b1-b20.log;
   builder 5's question: is B20's speckle - dark speckled blotches with dithered edges in the lee of the ridges on
   lunar-orbit-low-sun, gone with the terrain's casting off - the caster's bias?): NO. Looked at (crops of the three pages
