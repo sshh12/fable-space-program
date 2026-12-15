@@ -2,8 +2,33 @@
 
 ## ROUND STATE (round of 2026-12-15, after the mission critic's faults 1 and 6; the lead's list: item 1 the windows, item 2 the panel)
 
-- NOW (2026-12-15 17:37Z): C2 COMMITTED (0ef42855); its unit suite on its export: 29 files, 379 tests passed. Run B
-  (every moment, the judge's sheet) and the image gate on its pages are queued in the GPU's line, in that order.
+- NOW (2026-12-15 18:10Z): C2 COMMITTED (0ef42855), its unit suite on its export 29 files, 379 passed; RUN B FLOWN
+  on its pages (pages of 5acdf7e3, 9 passed in 6.7 min; out/screens/cockpit/windows/runB-c2/: sheet-two-exposures.png
+  THE JUDGE's SHEET, chase | the game's one exposure | the two exposures with stand-ins, eight moments; sheet-layers.png).
+  The image gate on C2's pages is in the GPU's line. SAVED FOR C3 (not committed): request cockpit-25 met by the
+  panel's own light (run B: the attitude display's p99 134 cd/m^2 against the face's 3.3 - C2's cap on the cabin's
+  MEAN light does not bind where the console stands in the cabin's shade), the coating 0.3 -> 0.15 (the floods'
+  images still blobs at the lunar window), the night's stated stand-in (below).
+- CORE-22 IS BEING BUILT (the lead, 18:0xZ: round picture-stability 9's first item); its answer before building is in
+  the request (18:05Z): as written, the material id's twin in the contract, the deferred pass gives a MATERIAL_INTERIOR
+  pixel its RT5 alone whatever the switch (the cockpit's views move by that when it writes the id), the outside's
+  prior is the frame's (a window onto black space in the sun: sunny 16; in the shadow: the dark floor). Nothing of it
+  costs the cockpit anything; no answer owed. The lab switch and the stand-ins stay until its commit is named there.
+- RUN B, WHAT THE JUDGE's SHEET SHOWS (median luma of the panes' centres, of 255; game | after):
+  - ORBIT, the mission's attitude (qa-leo): 123 / 142 | 12 / 12 - the veil is gone; the panes are black space with a
+    faint image of the cabin (coating 0.3). The Earth is in the side windows there, not in these.
+  - ORBIT WITH THE EARTH IN THE WINDOWS: 179 / 141 | 83 / 62 (the chase view's exposure alone gives 90 / 66): the Earth
+    as the chase view shows it; the cabin at EV 3.12 where the one exposure keyed it to 4.63.
+  - ORBIT ROLLED 135 (the limb across the left pane): 234 / 118 | 179 / 75.
+  - ORBIT BY NIGHT: the chase frame meters EV 10.75 and is black (the core's meter, not looked into: core-22's answer
+    gives the outside the dark floor there); run B's after used it, so no star shows - C3's spec states -6.
+  - THE PAD: the open port's sky and the tower 196 | 90 (the chase view's EV 14.58 alone: 97); the covered pane dark.
+  - THE MOON from the seat: the forward panes face the black sky (10 | 10); from the side window: the ground 220 | 109
+    (alone at the chase EV 13.04: 123), the well in the capsule's shade dark as from outside; the floods' images bright.
+  - THE ENTRY: the outside alone is AN EVEN PINK FILL (the vfx sheath as seen from inside the cabin: the lavender panes
+    of 14-entry-...-cockpit are the sheath's own, not the glass's) - 167 / 171 | 53 / 54 at the chase view's EV 14.58,
+    a flat plum: the streaming wake is the vfx lane's (its round 3's law), the exposure only makes it darker.
+  - THE PANEL reads in every after picture (displays, lit caps, the new switch rows).
 - ITEM 1's DIAGNOSIS IS FLOWN (run A, pages of c040b72d which hold C1; below). C1's unit
   suite on its export: 29 files, 379 tests passed. C2 (the lamps dimmed to the white card with a floor,
   the panes' coating 0.3, the panel hardware of 2(d), windows.spec's cockpit-25 figures): typecheck OK; the package's
@@ -271,6 +296,8 @@ Crew view: in the interior camera only, tunnel vision above 6 g and structure-bo
 | **No assembly in the hull, in what lies on it or in another assembly** (request cockpit-lead-1): hull and floor analytically, blankets / frames / close-outs as skins, solids against solids, 3 mm; mounts end at the wall | nothing found (it found 123 pairs before round 3) | `penetration.test.ts` (`penetration.ts`) |
 | **The cabin in the game** (`src/app`, the player's cockpit rig, nothing toggled, metered exposure): the frame's median above 22 of 255, under a quarter black, under a fifth clipped | 5 views | `tests/browser/cockpit/app.spec.ts` (`out/screens/cockpit/app-*.png`) |
 | expectNoErrors | cockpit lab specs; world spec: cockpit loaded, active, no cockpit problem or error | all |
+| What a window shows, layer by layer; the two exposures with stand-ins (request core-22) | pictures and numbers per moment (section 14.1) | `windows.spec.ts` (`out/screens/cockpit/windows/`) |
+| MFD 3's resource column: no text over text or over a bar | every vehicle of the library, every run of its stage groups | `tests/unit/cockpit/mfdLayout.test.ts` |
 
 Perf of round 1 below; this round's numbers are in section 8. `scene=leo` from the commander's seat, 2560 x 1440, attribution mode, 7 ms GPU ballast, RTX 5090. Five
 runs on 2026-11-11 while the other four GPU slots of the gate were taken by other agents' browser jobs
