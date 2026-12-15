@@ -315,6 +315,8 @@ export interface OfferInfo {
   /** Waiting records with one of these keys become useless (removed). */
   obsoletes?: readonly string[] | null;
   islandEnter?: boolean;
+  /** An `islandEnter` that answers the client's own `resync`: charged in full, outside the enters' free allowance (review 2's finding 8). */
+  enterCharged?: boolean;
   /** An island delta with a vessel in the exact contact form. */
   contact?: boolean;
   /** An island operation: what it is in the queue (`operationRole` of the message). */
@@ -592,7 +594,7 @@ export class DownstreamBudget {
         }
       }
     }
-    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false, frameOf: info.frame && info.island !== undefined ? info.island : null, reserve: false, rank: info.rank ?? 0, round: 0, state: false, member: null, opIsland: info.op ? info.island ?? null : null, opTick: info.op ? info.tick ?? null : null, own: cls === 1 && info.op !== null && info.op !== undefined && info.own === true, names: null, seq: ++this.offers, capHeld: false, carried: cls === 1 && info.op !== null && info.op !== undefined && info.op.outcomeOf === null && info.carried === true, asRecord: false };
+    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter && !info.enterCharged ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false, frameOf: info.frame && info.island !== undefined ? info.island : null, reserve: false, rank: info.rank ?? 0, round: 0, state: false, member: null, opIsland: info.op ? info.island ?? null : null, opTick: info.op ? info.tick ?? null : null, own: cls === 1 && info.op !== null && info.op !== undefined && info.own === true, names: null, seq: ++this.offers, capHeld: false, carried: cls === 1 && info.op !== null && info.op !== undefined && info.op.outcomeOf === null && info.carried === true, asRecord: false };
     // AN ISLAND SENT WHOLE AT A TICK MAKES ITS OLDER OUTCOMES DEAD WEIGHT (the lead's word of 2026-12-03, from the
     // client's line: nine islands were sent again in a run, and each whole member that still waited from before
     // was paid for nothing and arrived after the island it no longer belonged to): the outcomes of that island

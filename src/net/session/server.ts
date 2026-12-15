@@ -218,6 +218,8 @@ export class ServerSession {
   private readonly outcomesOffered = new Map<string, { island: number; slot: number }>();
   /** The vessels the host called debris (`setDebris`): their outcomes take their turn after every other member's. */
   private readonly debris = new Set<string>();
+  /** A `resync` was forwarded and the `islandEnter` that answers it is not offered yet: that enter is paid in full (`OfferInfo.enterCharged`). */
+  private resyncAnswerDue = false;
   /** Outcomes the host named the ends of followings before they were offered (`setClosing`): `island:vesselId@tick`. */
   private readonly closing = new Set<string>();
   /** Vessels a `split` made, `island:vesselId`, with the split's stamp: the first outcome of each within a control tick of it is a record (`noteOperation`). */
@@ -604,9 +606,12 @@ export class ServerSession {
         return;
       }
       case 'resync':
-        // Answered by the `islandEnter` of the session's next frame: as dear as an attach, and counted with it.
+        // Answered by the `islandEnter` of the session's next frame: as dear as an attach, and counted with it. THE ENTER
+        // THAT ANSWERS IT IS PAID IN FULL from the session's budget (review 2's finding 8: the enter's free allowance made
+        // a client that asks again twice a second 15.6 kB/s of an island of one craft that the budget never charged).
         if (!this.account.windows.seat.admit(this.now)) return this.noteDrop('seat', 1, []);
         this.resyncs[m.reason]++;
+        this.resyncAnswerDue = true;
         this.out({ kind: 'forward', message: m });
         return;
       case 'command':
@@ -944,7 +949,10 @@ export class ServerSession {
     const stateOutcome = m.type === 'islandOp' && m.body.op === 'outcome' && isStateOutcome(m.body.member);
     // (A CARRIED INPUT, protocol 10's `input` operation: a control record of the operations' lane, never held for the cap: budget.ts.)
     const carried = m.type === 'islandOp' && m.body.op === 'input';
-    this.budget.offer(record, budgetClassOf(m), key, this.now, { obsoletes: obsoletedKeys(m), islandEnter: m.type === 'islandEnter', contact: m.type === 'islandDelta' && m.vessels.some((v) => v.contact !== null), op, island, frame, controlFrame, nearOrigin: m.type === 'nearOrigin', rank, stateOutcome, ...(own ? { own: true } : {}), ...(carried ? { carried: true } : {}), ...(asRecord === true && !stateOutcome ? { record: true } : {}), ...(m.type === 'islandOp' || m.type === 'islandEnter' ? { tick: m.tick } : {}) });
+    // (The enter that answers a `resync` the client asked: no free allowance - its bytes are the session's like any.)
+    const enterCharged = m.type === 'islandEnter' && this.resyncAnswerDue;
+    if (enterCharged) this.resyncAnswerDue = false;
+    this.budget.offer(record, budgetClassOf(m), key, this.now, { obsoletes: obsoletedKeys(m), islandEnter: m.type === 'islandEnter', ...(enterCharged ? { enterCharged: true } : {}), contact: m.type === 'islandDelta' && m.vessels.some((v) => v.contact !== null), op, island, frame, controlFrame, nearOrigin: m.type === 'nearOrigin', rank, stateOutcome, ...(own ? { own: true } : {}), ...(carried ? { carried: true } : {}), ...(asRecord === true && !stateOutcome ? { record: true } : {}), ...(m.type === 'islandOp' || m.type === 'islandEnter' ? { tick: m.tick } : {}) });
   }
 
   /** Release what the budget allows now (`closing`: everything, the socket is about to close). */
