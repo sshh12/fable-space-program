@@ -34,6 +34,14 @@
   item 1 moved it): the ruled line 14 px (<= 50: MET - the 830-km mip floor smoothed it), the stains 2.18, the clouds'
   spread 0.66: NOT MET. F9 (not built): G/R 0.676, bands 0.898. F11 (not built): the lit line broken on one ansa at 0.1
   deg (0.79 / 0.05 of columns), the unlit face at 0.1 and 0.05, the light 0.14 / 0.26 per halving.
+- **THE IMAGE GATE at the end (compare only; pages of 33a9aa2f, which hold every commit of mine; gpu-shared, 22.2 min -
+  over the 20-minute rule by 2.2; out/screens/planet-render/r3/gate/, log out/scratch/planet-render/r3/gate.log):** 27
+  of 33 clean; 6 differ on every load: parachute-descent 234 px (up to 30 levels), splashdown 2,642 px (51),
+  shoreline 20 px (3), ocean-climb-2m 126 px (6), ocean-climb-200m 340,667 px (124), sweep-cockpit-leo 921,408 px (90).
+  None of them can be mine by any code path: the giants feature draws only where a giant is a frame body (none in these
+  views), the contract and loader changes add checks and the giants' data only; six commits of others under
+  src/render/{ocean,vfx,core,cockpit,vehicle} landed between the lead's recording (58524713) and these pages. NOT
+  PROVEN by an A/B of my commits (not flown).
 - **NEXT, in order:** (1) the lead's ruling on item 2 (below: the light or the print, or a deck law); (2) item 1's cost
   (the 32^3 volume, the octaves from three pixels, the coarse octaves shared by the phases) and one more look at its
   structure (vortices; the contrast is the pastel's until item 2); (3) F5 inside the shadow (the hint's sun); (4) Uranus'
