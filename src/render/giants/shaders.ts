@@ -139,18 +139,18 @@ fn deckDetail(lon: f32, lat: f32, footprint: f32, amp: f32) -> vec3f {
   var xc = x * 0.25 + deck.detail2.zxy;
   // Weather comes in patches: the finer octaves' amplitude rises and falls over the coarser one's cells (0.3 to 1.7,
   // mean 1), so that the eye finds clusters of eddies and calm between them, not an even grain.
-  var patch = 1.0;
+  var clump = 1.0;
   for (var k = 0u; k < 2u; k++) {
     let fade = saturate(log2(sc / footprint) - 1.0);
     if (fade > 0.0) {
       let n = (textureSampleLevel(noiseVol, noiseSampler, fract(xc * ${(1 / NOISE_CELLS).toFixed(6)}), 0.0) - 0.5) * 8.0;
       warp += (fade * deck.detail.w * 0.5 * sc) * n.yz;
-      if (k == 1u) { patch = mix(1.0, 0.3 + 1.4 * smoothstep(-0.8, 0.8, n.x), fade); }
+      if (k == 1u) { clump = mix(1.0, 0.3 + 1.4 * smoothstep(-0.8, 0.8, n.x), fade); }
     }
     xc = DETAIL_TURN * xc * 2.0;
     sc *= 0.5;
   }
-  a *= patch;
+  a *= clump;
   for (var k = 0u; k < ${DETAIL_MAX_OCTAVES}u; k++) {
     let fade = saturate(log2(s / footprint) - 1.0);
     if (fade <= 0.0) { break; }
