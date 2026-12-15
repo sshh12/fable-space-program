@@ -6,6 +6,24 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 22 (2026-12-15): THE ENTRY THAT DOES NOT COMPLETE, FINDING 11, THE COMPARISON's REMAINING KINDS - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 17:33Z ITEM 1 TRACED (probes `b22/probes/i1gone.test.ts`, `i1chute.test.ts` on 5f13c42f's export, stated; logs
+  `b22/logs/probe-i1*-5f13c42f.log`): HER CAPSULE IS GONE ON THE SERVER TOO - its main chute opened at ..505323 (7.35 km, 130 m/s)
+  outside its envelope and FAILED that tick; the drogues had been cut by the mains' stage at ..505263; the capsule hit the ground
+  at ..513922 (touchdown, partDestroyed, explosion, crewLost, vesselRemoved) and her replica was told by that tick's `destroy`.
+  THE FIRST WRONG TICK IS ..505263, A STAGE NOBODY MEANT: under the stall her drogue stage could not be shown before the server
+  (`mayPredict` false: the margin), so for a round trip and more the stage panel still offered stage 8 and the scripted pilot
+  pressed again at every control tick - FIFTEEN stage commands in 0.6 s (c905-c919, stamps ..505181 to ..505253, `ownPending`);
+  the server fired the drogues at the first, the next thirteen fell in the 0.5 s lockout, the fifteenth (applied late at
+  ..505263) fired THE MAINS. At rtt300 without stalls the one press was shown at once (`ownInput`) and nothing else was pressed;
+  acf72049 completed because its stall fell elsewhere - the fault was latent. THE CURE, in the working tree (netSession.ts
+  `wayOf`, `lockedWhileOnItsWay`, `NetStats.structuralFolded`; replica.ts `waitsToShow`): A STRUCTURAL COMMAND ON ITS WAY IS NOT
+  GIVEN AGAIN - a stage, abort or legs pressed while the same command is on its way and not shown is answered as that one and not
+  sent, and the snapshot's stage stack (and the helm craft's) reads locked out while a stage is on its way. THE CASE
+  tests/unit/client/stageOnItsWay.test.ts (the capsule at qa-drogues' state with its drogues still to fire, rtt300, the margin
+  taken by an up stall, a down stall with the first press; the mission pilot's rule and a player who hammers). SLIP: one `sed -i`
+  on that new, uncommitted case file (two bounds); the Edit tool from here on. RUNNING (`b22/chain1.sh 5f13c42f`, out
+  `b22/chain1.out`): typecheck of the package's paths on the working tree CLEAN (17:33Z); the case's red laid over 5f13c42f; the
+  cure's overlay each stream; the entry at rtt300-stalls on the cure's overlay, each stream.
 - 17:20Z AT THE START: HEAD 7d6ee01c (the lead's STATUS; builder 21's last code commit 9c50ac16, its STATE 95e2b471; since then
   the server's dbb12ed3 - a launch is `spawnQueued` before its seat on the shard: the rig flies it from my first commit on - and
   the universe's 2b8f2b1c, documents). `git status --short` of src/client, labs/net, tests/net/client, tests/unit/client, this
