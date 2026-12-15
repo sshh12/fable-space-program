@@ -1,5 +1,43 @@
 # picture-stability: the picture strobes on single frames, the exposure at sunrise and at entry - hand-off, a RUNNING STATE
 
+## ROUND 6 (builder of round 6, 2026-12-15; the lead's list: the curve's second form for the lead's eyes, the giants' requests core-17, -15, -19, -18, a sheet of the night launch at three exposures, RENDER_API 13's list of the meter's rules)
+
+STATE (the newest line is the truth): step 1 (09:51Z) - ITEM 1 BUILT AS LOOK 7 (ec482f84), NOT FLOWN YET; look 4 stays
+the game's. FOR THE LEAD'S EYES (filled as they are flown; nothing below is a picture yet):
+- the hue and saturation table: out/screens/picture-stability-6/ramps/hue-table.txt (looks 3 | 4 | 7, 14 colours at
+  m = 0.5, 0.8, 1, 2, 4, 8, 16; sRGB, OKLab hue, saturation C/L) - MADE (CPU twin of ec482f84); the splashdown's colours
+  fitted to round 5's pixels: ramps/canopy-fit.txt.
+- the scenes, look 3 | 4 | 7 on one held frame each (j1, queued after the unit suite): out/screens/picture-stability-6/
+  j1-scenes/ (the canopies and the clouds at the sunset splashdown; the day and the night entry at 16 m; the plume by day
+  and by night, chase and ground; the meridian's orange second stage in the day chase view - NO BLUE HULL PART EXISTS:
+  no vehicle definition has a blue skin).
+- the cabin's ADI (sweep-cockpit-leo) and pad-sunset, and THE COUNT OF CHECKPOINTS THE CURVE ALONE WOULD MOVE (look 7
+  against look 4 on one load; each against today's references, compare only): j2a/j2b, curveSheets.spec.ts, after j1.
+THE LAW CHECKED AGAINST THE SHADER, ONE CONTRADICTION, AND WHAT I BUILT FOR IT: (a) says "while the brightest channel is at
+or under 1, one factor on all three channels: the shoulder's value at the brightest channel over that channel". In this
+pass the brightest channel the curve sees is on AgX's INSET primaries, and after it come AgX's punchy saturation (1.15)
+and its outset, which push a saturated colour's brightest DISPLAY channel to white long before its inset channel reaches
+1: pure red and blue are at 255 at the knee itself, an orange 1 : 0.42 : 0.14 at m = 0.84, the sunset canopy's orange
+(fitted: 1.765 : 0.300 : 0.035 pre-exposed, m = 1.51) at the knee. So the grey's factor on all three channels would CLIP
+these colours (and the clip turns the hue up to 8 deg toward yellow: look 3's twist again). LOOK 7 PUTS THE GREY'S OWN
+SHOULDER ON THE COLOUR'S BRIGHTEST DISPLAY CHANNEL (from its value at the knee, with the line's slope, to 1 at infinity):
+one factor on all three channels, the proportions exact, never out of the gamut; for a grey it IS look 4's factor (every
+grey within 0.05 of a level of look 4's; the white card at 0.93 where it stands). The cost, for the lead to see: a colour
+already at the gamut's edge at the knee cannot brighten without giving up saturation, so between the knee and 1 it holds
+its colour (the canopy's orange 255,105,41 from m 0.7 to 1) and brightens only on the path to white. (b) from 1 over 5
+stops (smoothstep: 0.10 one stop over, 0.90 four over, all at five); (c) the mix in OKLab toward the white, the display
+taking chroma at the same lightness and hue where the mix leaves its gamut. On the twin: OKLab hue drift from the knee
+0.0 deg for every colour (look 4: red 10.5, blue 15.9, the plasma's orange 5.3); the canopy's orange 255,113,56 (look 3
+255,148,76, look 4 255,165,140), its yellow 253,173,99 (255,228,129 | 255,203,163), the golden cloud 248,187,131
+(255,224,159 | 251,205,167). THE HUE OF THOSE STRIPES UNDER THE KNEE IS OKLab 41-42 deg (red-orange) and 62 deg (amber):
+look 3's "orange and yellow" was its twist toward yellow; a hue-true curve shows them red-orange and amber, saturated.
+Unit: tests/unit/render-core/tonemapSecond.test.ts (9: look 3 under the knee to the bit, greys look 4's, (a) one factor
+and in gamut, (b) saturation flat to 1 then falling, white at 5 stops, (c) hue within 0.5 deg, monotone, C1 at the knee
+and at 1, the shader's text). Scripts: out/scratch/picture-stability-6/ (proto.ts, proto2.ts: the candidates weighed;
+hueTable.ts; j1-scenes.sh). NOW: render-core's unit suite on ec482f84's export (cpu, waiting for a slot), then j1 (gpu).
+Step 0 (09:28Z) - read the rules, round 5, round 4's item 1, RENDER_API 13, STATUS 1-16; looked at round 5's canopies,
+clouds and the ADI crop: as the lead says (look 4's orange salmon, the yellow peach, the clouds peach-pink and flat).
+
 ## ROUND 5 (builder of round 5, 2026-12-15; the lead's list: the cabin by day, the aim by night on, the readback's cadence, the sunset splashdown)
 
 STATE (the newest line is the truth): step 9 (09:26Z) - THE ROUND'S LIST IS FLOWN; NOTHING OF MINE IS QUEUED OR
