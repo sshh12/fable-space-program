@@ -2,7 +2,31 @@
 
 ## ROUND 7 (builder of round 7, 2026-12-15; the lead's list: item 1 the curve's family 10a-10d for the lead's eyes, item 2 requests core-18 then core-19, item 3 the meter's rule for an emitter that lights the scene)
 
-STATE (the newest line is the truth): step 4 (13:22Z) - THE UNIT SUITE AND HALF a OF THE GATE FLOWN; j2b QUEUED (13:21Z,
+STATE (the newest line is the truth): step 5 (13:39Z) - LOOK 11, THE FAMILY's MEMBER 10b, IS THE GAME's DISPLAY CURVE IN
+COMMIT 354ae770 (the lead's choice of 2026-12-15) - THE LEAD RE-RECORDS THE IMAGE GATE ON ITS PAGES (I record nothing).
+Look 11's shader text and twin are byte-identical to 01538cd6's, which j1 compiled and flew; looks 10a, 10c, 10d and 7-9
+are deleted; look 4 and look 3 on a measurement page only; RENDER_API 13.1 restated to 10b's law. 10b's ONE FAULT, ACCEPTED
+BY THE LEAD, NOT CURED: the sunset clouds are flatter than look 3's - an apricot-gold mass where look 3 has gold with relief,
+the cost of holding four stops over white in three tenths of the display's range. WHAT hueKeep 0.6 COSTS (the twin): a
+flame's orange (the plasma's 1 : 0.42 : 0.14, OKLab 56 deg at the knee) turns toward yellow by 17, 13 and 10 deg at 2, 4 and
+8 x white (73, 69, 66; look 3 92, 74, 69); a sky blue (263 deg) turns toward cyan by 11, 6 and 5 deg (252, 257, 258).
+j2b FLOWN (gpu-shared, 13:25-13:33Z, 12 + 1 passed, 4 failed: the four HUD checkpoints' "nothing under the knee", the HUD's
+translucent panels as since round 4 - sweep-hud-leo 451, sweep-separation-debris 1,027, sweep-app-pad 1,021,
+sweep-app-cockpit 1 px under 10a). THE COUNT, ALL 33 (the curve alone): EACH MEMBER MOVES 30 OF 33 (unmoved
+lunar-terminator-20000km, translunar-moon, sweep-map-translunar), 10b among them. LOOK 4 AGAINST THE REFERENCES, half b: as
+round 6's gate on the sea views and the cabin (parachute-descent 234, splashdown 2,642, ocean-climb-2m 126, -200m 340,667,
+sweep-cockpit-leo 921,408); new since round 6 and NOT MINE: shoreline 10,457 (the coast's wash, the ocean), reentry-peak-
+heating 2,769 (box x 113-753, y 189-547: the sheath; vfx's volume march, a793cf81), sweep-separation-debris 2,126 (box
+410-810, 269-479), sweep-app-pad 384 (the coastline band); 0 px on the others - the ringshine and rule 11 move no Earth or
+Moon pixel (every leo, lunar and translunar view 0 px). Saturn's night side on the commit (ringshine.spec.ts, pages of
+ec378594): out/screens/picture-stability-7/ringshine/saturn-night-15r-az{150,180}-el20-{off,on,diff}.png - the night
+hemisphere glows golden-brown in the rings' light, brightest in the low latitudes over the lit face, the globe reads as a
+globe; the difference as I/F p99 4.1e-3 / max 5.8e-3 (az 150) and 2.8e-3 / 3.2e-3 (az 180, inside the shadow); the chunk
+far_atmosphere compiled, no error. A FINDING (not built): inside the planet's shadow the meter's sun at the camera is 0 lux
+(az 180: E_sun 0, EV 0.82, the rings white) - the renderer passes the sun after the air, and atmosphereTransmittanceAlong
+gives 0 where the solid body is in the way, so rule 10's "unoccluded sun" is not unoccluded there and does not hold the
+rings. QUEUED: j3 (gpu, item 3's before | after, since 13:33Z), then the unit suite on 4c53c9f9's and 354ae770's exports.
+Step 4 (13:22Z) - THE UNIT SUITE AND HALF a OF THE GATE FLOWN; j2b QUEUED (13:21Z,
 then j3). RENDER-CORE's UNIT SUITE (class cpu, 13:05-13:07Z, logs/unit.log): on 01538cd6's export 350 of 350; ON 4f2f8e4b's
 EXPORT 353 OF 356 - A MISS OF MINE: two tests that pin the lighting shader's text (lightingForms.test.ts: the direct BRDF's
 call sites per form; ringsResource.test.ts: the line after binding 8) went red with the ringshine's call and binding 9;
