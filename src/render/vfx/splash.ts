@@ -183,7 +183,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) ins
   let flight = max(C.bound.z, 1e-3);
   let steps = max(10.0, floor(C.look.w * vfx.time.w + 0.5));
   let dt = (R.t1 - R.t0) / steps;
-  let jitter = blueNoise(vec2u(in.pos.xy)).g;
+  let jitter = vfxBlueNoise(vec2u(in.pos.xy)).g;
   let sunL = vec3f(dot(frame.sunDir.xyz, f.X), dot(frame.sunDir.xyz, f.Y), dot(frame.sunDir.xyz, f.Z));
   let fp = 2.0 * frame.cameraUp.w * vfx.half.w;
   // Fine spray is lit by the law of spray (sprayLight.ts): its drops throw the sun's light forward, so the mist glows
@@ -333,7 +333,7 @@ fn sheetGeom(C: Crown, p: vec3f, lod: f32) -> SheetGeom {
   const STEPS = 36.0;
   let dt = (t1 - t0) / STEPS;
   // (A whole step of jitter: where the ray grazes the sheet the steps would otherwise show as ribs.)
-  let start = t0 + dt * (blueNoise(vec2u(in.pos.xy)).g - 0.5);
+  let start = t0 + dt * (vfxBlueNoise(vec2u(in.pos.xy)).g - 0.5);
   var prev = sheetGeom(C, ro + rd * start, start * fp / foot);
   var L = vec3f(0.0);
   var T = 1.0;

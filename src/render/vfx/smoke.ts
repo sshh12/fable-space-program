@@ -56,7 +56,7 @@ struct SmokeU {
   lightColor: vec4f,  // rgb = plume light intensity (cd), w = strength of the cloud's shadow on the ground 0..1
   smokeAlbedo: vec4f, // rgb, w = erosion amount
   steamAlbedo: vec4f, // rgb, w = erosion noise scale (1/m)
-  misc: vec4f,        // x = 1: clear the grid, y = time (s), z = view depth of the far end of the cloud (m)
+  misc: vec4f,        // x = 1: clear the grid, y = time (s), z = view depth of the far end of the cloud (m), w = the clock of the march's and the outline's noise (s; y, or standing still under the measure's switch 'boil', stability.ts)
   glow: vec4f,        // rgb = colour x luminance of gas fresh from the plume (cd/m^2)
   cloud: vec4f,       // a cylinder that holds the cloud: xy = centre (east, north), z = radius (m), w = height (m)
   jetTop: vec4f,      // xyz = where the jets leave the vehicle, site frame, w = radius of the jet there (m)
@@ -361,14 +361,14 @@ struct MarchOut {
   let w1 = sign(s1) * log(1.0 + abs(s1) / d0);
   let steps = max(12.0, floor(su.grid.w * vfx.time.w + 0.5));
   let dw = (w1 - w0) / steps;
-  let jitter = blueNoise(vec2u(pix)).g;
+  let jitter = vfxBlueNoise(vec2u(pix)).g;
   let probe = vfxProbes[${PROBE_PAD}];
   let sunE = probe.sun.rgb;
   let amb = vfxProbeAmbient(${PROBE_PAD}u);
   let cosT = dot(dW, frame.sunDir.xyz);
   let g = 0.5;
   let phase = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * cosT, 1.5);
-  let time = su.misc.y;
+  let time = su.misc.w;
   let exposure = frame.exposure.x;
   let scale = su.steamAlbedo.w;
   let scroll = vec3f(-su.flow2.z * time, -3.0 * time, -su.flow2.w * time);
@@ -626,7 +626,7 @@ struct CombineOut {
     let dWorld = ray / length(ray);
     let o3 = su.origin.xyz;
     let ps = -vec3f(dot(o3, su.axisE.xyz), dot(o3, su.axisU.xyz), dot(o3, su.axisN.xyz)) + vec3f(dot(dWorld, su.axisE.xyz), dot(dWorld, su.axisU.xyz), dot(dWorld, su.axisN.xyz)) * dist;
-    let time = su.misc.y;
+    let time = su.misc.w;
     let k = su.steamAlbedo.w * 6.3;
     let q = (ps + vec3f(-su.flow2.z * time, -3.0 * time, -su.flow2.w * time)) * k;
     let n = vfxNoiseLod(q, 2.0 * frame.cameraUp.w * vfx.half.w * dist * k);
@@ -705,8 +705,6 @@ export class SmokeSystem implements VolumeCombiner {
   private isActive = false;
   private needsClear = true;
   private stepped = false;
-  /** Advection steps taken: the light volume is refreshed on every second one. */
-  private stepIndex = 0;
   /** Cells the cloud has reached since the grid was cleared (multiples of 8; only these are simulated). */
   private box: CellBox | null = null;
   /** Screen rectangle of the cloud in pixels of the quarter-resolution targets (null: not on screen). */
@@ -829,9 +827,10 @@ export class SmokeSystem implements VolumeCombiner {
 
   /**
    * Choose the site, measure the sources and upload the uniforms (prepare). Returns the pad centre relative
-   * to the camera while the volume is active (for the pad light probe), else null.
+   * to the camera while the volume is active (for the pad light probe), else null. `noiseTime`: the clock of the
+   * march's and the outline's noise (the effect clock in the game; standing still under the measure's switch 'boil').
    */
-  update(frame: FrameContext, clusters: PlacedCluster[], effectTime: number, dt: number): Vec3 | null {
+  update(frame: FrameContext, clusters: PlacedCluster[], effectTime: number, dt: number, noiseTime = effectTime): Vec3 | null {
     const S = this.data.padSmoke;
     const defs = this.ctx.defs;
     const snap = frame.snapshot;
@@ -972,7 +971,7 @@ export class SmokeSystem implements VolumeCombiner {
     u.set([light?.intensity[0] ?? 0, light?.intensity[1] ?? 0, light?.intensity[2] ?? 0, S.groundShadow], 48);
     u.set([...S.smoke.albedo, S.erosion], 52);
     u.set([...S.steam.albedo, S.erosionScale], 56);
-    u.set([this.needsClear ? 1 : 0, effectTime, 1e7, 0], 60);
+    u.set([this.needsClear ? 1 : 0, effectTime, 1e7, noiseTime], 60);
     u.set([S.glow.color[0] * S.glow.luminance, S.glow.color[1] * S.glow.luminance, S.glow.color[2] * S.glow.luminance, 0], 64);
     // The cloud front runs out with the wall jet (r ~ sqrt(2 U0 r0 t)), rises on its heat and drifts with the wind.
     const age = effectTime - this.firstSource;
@@ -1066,7 +1065,6 @@ export class SmokeSystem implements VolumeCombiner {
   compute(frame: FrameContext, encoder: GPUCommandEncoder): void {
     if (!this.isActive || !this.stepped || !this.box) return;
     const clearing = this.needsClear;
-    if (clearing) this.stepIndex = 0;
     this.needsClear = false;
     const pass = encoder.beginComputePass({ label: 'vfx.smoke', timestampWrites: this.ctx.perf.gpuPass('vfx.smoke.sim') as GPUComputePassTimestampWrites | undefined });
     pass.setBindGroup(0, frame.frameBindGroup);
@@ -1080,12 +1078,13 @@ export class SmokeSystem implements VolumeCombiner {
       pass.dispatchWorkgroups(groups(b.lo[0], b.hi[0], 1), groups(b.lo[1], b.hi[1], 1), groups(b.lo[2], b.hi[2], 1));
       this.cur = 1 - this.cur;
     }
-    // The light volume (transmittances and occupancy) changes slowly: every second step is enough.
-    if ((this.stepIndex++ & 1) === 0) {
-      pass.setPipeline(this.lightPipeline.get());
-      pass.setBindGroup(2, this.lightGroups[this.cur]!);
-      pass.dispatchWorkgroups(groups(b.lo[0], b.hi[0], 2), groups(b.lo[1], b.hi[1], 2), groups(b.lo[2], b.hi[2], 2));
-    }
+    // The light volume (transmittances and occupancy) of the density this step made, at EVERY step: what is drawn on a
+    // frame does not depend on whether the frame's number is even or odd (round 2026-12-15, item 3, B11). It was made
+    // every second step, and on the steps between the cloud was shaded by the light of the density before it - a
+    // picture that alternated with the frames at night, where the flame's light is the cloud's whole light.
+    pass.setPipeline(this.lightPipeline.get());
+    pass.setBindGroup(2, this.lightGroups[this.cur]!);
+    pass.dispatchWorkgroups(groups(b.lo[0], b.hi[0], 2), groups(b.lo[1], b.hi[1], 2), groups(b.lo[2], b.hi[2], 2));
     pass.end();
   }
 

@@ -124,7 +124,7 @@ fn fireballField(I: FireballInst, q: vec3f) -> f32 {
   if (ray.t1 <= ray.t0) { return volumeNone(); }
   let steps = max(8.0, floor(I.color.w * vfx.time.w + 0.5));
   let dt = (ray.t1 - ray.t0) / steps;
-  let jitter = blueNoise(vec2u(in.pos.xy)).a;
+  let jitter = vfxBlueNoise(vec2u(in.pos.xy)).a;
   let heat = I.state.x;
   let smokeAmount = I.state.y;
   let probe = vfxProbes[0];

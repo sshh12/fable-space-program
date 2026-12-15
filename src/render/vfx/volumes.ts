@@ -11,6 +11,7 @@ import { RENDER_FORMATS, type FrameContext, type RenderContext } from '@/core/co
 import type { Vec3 } from '@/core/math';
 import { addFullscreenPipeline, type ManagedTarget, type Tracked } from '@/render/core';
 import type { VfxCommon } from './common';
+import { STABILITY_SHADER_BITS } from './stability';
 
 /**
  * A luminous thing the exposure meter should know about (CoreApi.addEmissiveHint): an ellipse with half-axes
@@ -121,7 +122,8 @@ fn volumeUpsample(uv: vec2f, fullDepth: f32, zCap: f32) -> vec4f {
     let z = min(viewZFromDepth(textureLoad(sceneDepthHalfTex, ip, 0).r), zCap);
     let diff = min(abs(z - zFull) / max(min(z, zFull), 1e-3), 1000.0);
     let bil = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1);
-    let w = (bil + 0.01) / (1.0 + diff * 200.0) * step(diff, 0.25);
+    // (The measure's switch 'updepth', stability.ts: plain bilinear, no depth read.)
+    let w = select((bil + 0.01) / (1.0 + diff * 200.0) * step(diff, 0.25), bil, (u32(vfx.misc.w) & ${STABILITY_SHADER_BITS.updepth}u) != 0u);
     let v = textureLoad(volumeTex, ip, 0);
     sum += v * w;
     wsum += w;

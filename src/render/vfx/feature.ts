@@ -30,6 +30,7 @@ import { SceneClock } from './scene';
 import { SmokeSystem } from './smoke';
 import { FoamRenderer } from './splash';
 import { SPRAY_VIEWS, type SprayView } from './sprayLight';
+import { stabilityShaderBits, stabilitySwitchesOf, type StabilitySwitch } from './stability';
 import { TrailSystem } from './trail';
 import { VFX_CABIN_REACH, VolumePass, type EmitterHint, type VolumeItem } from './volumes';
 
@@ -77,6 +78,8 @@ export interface VfxDebug {
    * picture-stability 4, item 5).
    */
   setVolumeDenoise(on: boolean): void;
+  /** The measure's switches of B11 this page was opened with (stability.ts: `vfxoff=` with `coredebug=1`); none in the game. */
+  stabilitySwitches(): string[];
   /**
    * The spray's measuring view from the next frame on (sprayLight.ts; request vfx-14): 'none' the picture; 'whiteCard'
    * the lit white reference (a white Lambertian card square to the sun in this light), 'radiance' the crown's own
@@ -234,6 +237,10 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
   let lightMemory = true;
   /** The spray's measuring view (VfxDebug.setSprayView; 'none' = the picture). */
   let sprayView: SprayView = 'none';
+  /** The measure's switches of B11 (stability.ts), from the page's address on a page with the measurement handle; none in the game. */
+  const off: ReadonlySet<StabilitySwitch> = stabilitySwitchesOf(globalThis.location?.search ?? '');
+  /** The clock of the pad cloud's noise (the effect clock; standing still under the switch 'boil'). */
+  let smokeNoiseTime = 0;
   let dom: DomainFrame | null = null;
   /** Velocity of the effect domain's origin relative to the eye, ROOT axes, m per simulated second (null: not yet measured in this domain). */
   let domainVelocity: Vec3 | null = null;
@@ -454,6 +461,7 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
       common = new VfxCommon(c, { skipAtmosphere: options.debugSkipAtmosphere === true });
       plumes = new PlumeRenderer(c, common);
       volumes = new VolumePass(c, common);
+      volumes.denoised = !off.has('denoise');
       particles = new ParticleSystem(c, common, data.particles.pool, data.particles.maxSpawnPerFrame);
       director = new EffectDirector(c.defs, data);
       smoke = new SmokeSystem(c, common, data);
@@ -494,7 +502,8 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
       const frameDt = newScene ? 0 : Math.max(0, snap.ut - frame.prevSnapshot.ut);
       const simDt = Math.min(0.1, frameDt);
       effectTime += simDt;
-      if (frame.animate) noiseTime += simDt;
+      if (frame.animate && !off.has('boil')) noiseTime += simDt;
+      if (!off.has('boil')) smokeNoiseTime = effectTime;
       const candidates: LightCandidate[] = [];
 
       // ---- plume clusters of every vessel with something burning - A PLUME IS DRAWN ONLY WHILE THE SIMULATION APPLIES
@@ -517,7 +526,7 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
       shutdowns.end();
       stats.railsHeld = held;
       plumes.update(placed, noiseTime, frame);
-      common.setProbe(PROBE_PAD, smoke.update(frame, placed, effectTime, simDt));
+      common.setProbe(PROBE_PAD, smoke.update(frame, placed, effectTime, simDt, smokeNoiseTime));
       plasma.update(frame, effectTime, noiseTime);
       // (The sheath's lights in the plasma's own order: two a body, the front and the wake.)
       plasma.lights.forEach((l, i) => candidates.push({ ...l, key: `plasma${i}` }));
@@ -655,9 +664,12 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
       const places = Math.max(0, Math.min(data.lights.maxLights, MAX_LIGHTS - frame.lights.length));
       const eligible = candidates.filter((c) => c.power >= data.lights.minIntensity);
       const chosen = lightMemory ? lightChoice.choose(eligible, places, simDt) : [...eligible].sort((a, b) => b.power - a.power).slice(0, places);
-      for (const c of chosen) {
-        frame.lights.push(c.light);
-        myLights.push(c.light);
+      // (The measure's switch 'lights', stability.ts: chosen as ever, handed to the frame none.)
+      if (!off.has('lights')) {
+        for (const c of chosen) {
+          frame.lights.push(c.light);
+          myLights.push(c.light);
+        }
       }
 
       // ---- globals
@@ -676,6 +688,7 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
       g[G.misc + 1] = depthUsable ? 1 : 0;
       // (The eye in a cabin: no volume on the cabin's own surfaces; volumes.ts VFX_CABIN_REACH, round picture-stability 4.)
       g[G.misc + 2] = frame.camera.kind === 'interior' ? VFX_CABIN_REACH : 0;
+      g[G.misc + 3] = stabilityShaderBits(off);
       // The spray's measuring view (0 = the picture) and its drops' asymmetry (sprayLight.ts; request vfx-14).
       g[G.spray] = SPRAY_VIEWS[sprayView];
       g[G.spray + 1] = data.splash.crown.sprayAsymmetry;
@@ -788,6 +801,7 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
       setVolumeDenoise: (on) => {
         volumes.denoised = on;
       },
+      stabilitySwitches: () => [...off],
       setSprayView: (view) => {
         if (!(view in SPRAY_VIEWS)) throw new Error(`vfx: no spray view "${view}" (${Object.keys(SPRAY_VIEWS).join(', ')})`);
         sprayView = view;

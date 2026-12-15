@@ -425,7 +425,7 @@ struct FOut {
   let w0 = sign(s0) * log(1.0 + abs(s0) / d0);
   let w1 = sign(s1) * log(1.0 + abs(s1) / d0);
   let steps = max(8.0, floor(inst.noise.w * vfx.time.w + 0.5));
-  let jitter = blueNoise(vec2u(in.pos.xy)).r;
+  let jitter = vfxBlueNoise(vec2u(in.pos.xy)).r;
   let sun = vfxProbes[u32(inst.light.x)].sun.rgb * (1.0 / (4.0 * PI));
   let ambient = vfxProbeAmbient(u32(inst.light.x)) * (1.0 / (4.0 * PI));
   let scroll = vec3f(inst.noise.z, 0.0, 0.0);

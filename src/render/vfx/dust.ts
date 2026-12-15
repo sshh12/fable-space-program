@@ -91,7 +91,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) ins
   let d0 = max(0.5 * r0, 0.3 * dc);
   let w0 = sign(R.t0 - tc) * log(1.0 + abs(R.t0 - tc) / d0);
   let w1 = sign(R.t1 - tc) * log(1.0 + abs(R.t1 - tc) / d0);
-  let jitter = blueNoise(vec2u(in.pos.xy)).r;
+  let jitter = vfxBlueNoise(vec2u(in.pos.xy)).r;
   let probe = vfxProbes[0];
   let dW = normalize(ray);
   let cosT = dot(dW, frame.sunDir.xyz);

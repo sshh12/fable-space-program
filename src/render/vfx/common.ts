@@ -16,8 +16,9 @@
  */
 import type { FrameContext, RenderContext } from '@/core/contracts/render';
 import type { Vec3 } from '@/core/math';
-import { coreOf, PipelineSet, type CoreApi, type SceneBindings, type Tracked } from '@/render/core';
+import { BLUE_NOISE_SIZE, coreOf, PipelineSet, type CoreApi, type SceneBindings, type Tracked } from '@/render/core';
 import { createNoiseTextures, NOISE_MIPS, NOISE_SIZE, type NoiseTextures } from './noise';
+import { STABILITY_SHADER_BITS } from './stability';
 
 export const VFX_GLOBAL_FLOATS = 64;
 export const VFX_PROBES = 8;
@@ -60,7 +61,7 @@ struct VfxGlobals {
   domPrevZ: vec4f,
   sunDom: vec4f,        // xyz = unit direction to the sun in domain axes
   windDom: vec4f,       // xyz = velocity of the air in domain axes (m/s)
-  misc: vec4f,          // x = count of frames in which simulated time advanced (staggered work), y = 1 when the scene depth copy holds a usable previous frame, z = the cabin's reach in an interior view (m; 0 = an exterior view: volumes.ts VFX_CABIN_REACH)
+  misc: vec4f,          // x = count of frames in which simulated time advanced (staggered work), y = 1 when the scene depth copy holds a usable previous frame, z = the cabin's reach in an interior view (m; 0 = an exterior view: volumes.ts VFX_CABIN_REACH), w = the measure's switches the shaders read (stability.ts STABILITY_SHADER_BITS; 0 = the game)
   domVel: vec4f,        // xyz = velocity of the domain origin relative to the eye (ROOT axes, m per simulated second; held while the clock stands still)
   spray: vec4f,         // x = the spray's measuring view (sprayLight.ts: 0 the picture, 1 the white card, 2 the spray's radiance, 3 its coverage), y = asymmetry g of the fine spray's drops (plumes.json splash.crown.sprayAsymmetry)
 }
@@ -194,6 +195,12 @@ fn vfxNoise(p: vec3f) -> vec4f { return textureSampleLevel(vfxNoiseTex, linearRe
 fn vfxNoiseLod(p: vec3f, footprint: f32) -> vec4f { return textureSampleLevel(vfxNoiseTex, linearRepeat, p, clamp(log2(max(footprint * ${NOISE_SIZE}.0, 1e-6)), 0.0, ${NOISE_MIPS - 1}.0)); }
 /// Divergence-free vector noise with unit rms magnitude.
 fn vfxCurl(p: vec3f) -> vec3f { return textureSampleLevel(vfxCurlTex, linearRepeat, p, 0.0).xyz; }
+/// The core's blue noise at a pixel (turned to another place of its tile every frame), or - the measure's switch 'noise'
+/// (stability.ts) - the tile at a fixed place.
+fn vfxBlueNoise(pixel: vec2u) -> vec4f {
+  if ((u32(vfx.misc.w) & ${STABILITY_SHADER_BITS.noise}u) != 0u) { return textureLoad(blueNoiseTex, pixel % vec2u(${BLUE_NOISE_SIZE}u), 0); }
+  return blueNoise(pixel);
+}
 fn vfxDomainToRel(p: vec3f) -> vec3f { return vfx.domOrigin.xyz + vfx.domX.xyz * p.x + vfx.domY.xyz * p.y + vfx.domZ.xyz * p.z; }
 fn vfxDomainToRelPrev(p: vec3f) -> vec3f { return vfx.domPrevOrigin.xyz + vfx.domPrevX.xyz * p.x + vfx.domPrevY.xyz * p.y + vfx.domPrevZ.xyz * p.z; }
 fn vfxDomainDir(v: vec3f) -> vec3f { return vfx.domX.xyz * v.x + vfx.domY.xyz * v.y + vfx.domZ.xyz * v.z; }

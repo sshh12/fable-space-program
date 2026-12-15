@@ -277,7 +277,7 @@ fn plasmaBody(I: PlasmaInst, p: vec3f) -> BodyAt {
   let w0 = sign(s0) * log(1.0 + abs(s0) / d0);
   let w1 = sign(s1) * log(1.0 + abs(s1) / d0);
   let steps = max(10.0, floor(I.windZ.w * vfx.time.w + 0.5));
-  let jitter = blueNoise(vec2u(in.pos.xy)).b;
+  let jitter = vfxBlueNoise(vec2u(in.pos.xy)).b;
   let seed = vec3f(I.params.z, I.params.z * 1.7, I.params.z * 0.3);
   let hot = vec3f(luminance(I.color.rgb)) * vec3f(1.3, 1.22, 1.12);
   let fp = 2.0 * frame.cameraUp.w * vfx.half.w;      // footprint of a pixel per metre of distance

@@ -17,6 +17,7 @@ import { lensShiftOf, type Tracked } from '@/render/core';
 import type { VfxCommon } from './common';
 import type { DomainRebase } from './domain';
 import { SPRAY_LIGHT_WGSL } from './sprayLight';
+import { STABILITY_SHADER_BITS } from './stability';
 
 export const PARTICLE_KIND = { dust: 0, ice: 1, gas: 2, spark: 3, chip: 4, droplet: 5, mist: 6 } as const;
 export type ParticleKind = keyof typeof PARTICLE_KIND;
@@ -308,11 +309,13 @@ fn glow(T: f32) -> vec3f {
   let V = -rel / dist;
   let probe = vfxProbes[0];
   var lit = p.aux.x;
-  if (kind != KIND_SPARK && ((id.x + u32(vfx.misc.x)) & 3u) == 0u) {
+  // (The measure's switch 'stagger', stability.ts: a tap on every step, smoothed over the same time.)
+  let everyStep = (u32(vfx.misc.w) & ${STABILITY_SHADER_BITS.stagger}u) != 0u;
+  if (kind != KIND_SPARK && (everyStep || ((id.x + u32(vfx.misc.x)) & 3u) == 0u)) {
     // One jittered shadow tap every fourth step, smoothed over about a quarter of a second: a particle at
     // the edge of a shadow fades across it and does not flicker with the jitter.
     let s = sampleSunShadow(rel, frame.sunDir.xyz, vec2u(id.x & 63u, (id.x >> 6u) & 63u));
-    lit = mix(lit, s, 0.22);
+    lit = mix(lit, s, select(0.22, 0.0603, everyStep));
   }
   p.aux.x = lit;
   let fade = smoothstep(0.0, 0.06 * p.life + 0.01, p.age) * (1.0 - smoothstep(0.65 * p.life, p.life, p.age));

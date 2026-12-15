@@ -2,8 +2,56 @@
 
 ## STATE OF ROUND 2 (2026-12-15; read first, the first lines are always true)
 
-- (11:21Z) BEGUN: read; item 1 (B11) list (a) under way from the records already on disk, no GPU job yet.
-  UNCOMMITTED of mine: src/render/vfx/smoke.ts (the previous builder's light volume at every step).
+- (11:28Z) ITEM 1: THE "PERIOD 2" OF THE RECORDS IS THE BLINK METER's, NOT THE PICTURE's (measured on the records on
+  disk: out/scratch/vfx/b11-analyse.cjs). The meter's `period` (tests/browser/render-core/blinkMeter.ts 523-535)
+  searches lags 2..48 only, on log(1 + blink px) per frame WITHOUT its trend taken out; the night lift-off's series has
+  a slow trend (many blinks at the ignition and from 300 m up, few between), so EVERY small lag reads r 0.96-0.97 (raw
+  acf lags 1..4, lead-b1 base: 0.965 0.971 0.971 0.967) and the first lag searched, 2, wins in every record of every
+  round. With a 9-frame running mean taken out: lag 1 -0.35..-0.46 (the blink's own definition), LAG 2 -0.10..+0.06.
+  WHAT THE BLINKS DO FOLLOW IS THE TAA JITTER's 8-FRAME CYCLE: the part of the detrended series the frame counter mod 8
+  explains is 0.15-0.30 in every record with the jitter on (lead-b1 base 0.25/0.19 at T16/T32; round 4 j5 0.21/0.16;
+  volume filter off 0.30/0.25) and 0.004/0.006 (chance) with it frozen; mod 2 explains 0.001-0.06. WHERE: in the
+  first 100 frames (the ignition, the meter's EV ramp 6.9 -> 13.5) the 16 px+ events lie on the SEA in front of the
+  pad (the flame's light glittering in the waves: the ocean's specular of the effects' lights, which are smooth frame
+  to frame - read from the records' light lists) and the jitter makes them: round 4 base 896 events of 16 px+ at T32 in
+  those 100 frames, jitter frozen about 50 - that is the "jitter frozen halves it"; FROM FRAME 100 ON the counts are
+  the same with and without the jitter (T32 82.0 | 77.8 a 100 frames) but in the base the effects' own events at the
+  pad (a flat orange band along the ground beside the cloud for one frame, a flash at the plume's foot:
+  out/screens/vfx-b11/base/e-plume-night-top2-f190-*.png, top1-f908-*.png) fall on four of the eight jitter phases
+  (135 of the 156 frames whose largest T32 event of 16 px+ lies in the pad's band: lead-b1 base; with the jitter
+  frozen 31 such frames, spread over all eight). The arms job is being built (switches src/render/vfx/stability.ts, `vfxoff=` with coredebug=1).
+  UNCOMMITTED of mine: the switches, src/render/vfx/smoke.ts (the light volume at every step) - a WIP object
+  e45b7adb loaded on one page (class gpu, queued) before they are committed.
+- ITEM 1, LIST (a): EVERYTHING IN THE EFFECTS, AND IN WHAT THEY READ, THAT CHANGES WITH THE FRAME WHILE THE SCENE DOES
+  NOT (grep of the package for the frame's index, `& 1`, `% 2`, ping-pong, staggers, seeds, the jitter, the noise):
+  OWN - (1) smoke.ts: the cloud's light volume (its transmittances AND the occupancy the march reads) made on every
+  second advection step (`stepIndex & 1`): the previous builder's cure, the light at every step, is in the arms' commit
+  (lead-b1: 1,130.7 -> 982.4 and 138.4 -> 97.1). (2) particles.ts: a particle's sun-shadow tap one step in four
+  (`(id + steps) & 3`, a phase per particle, smoothed 0.22 a tap): switch `stagger`. (3) director.ts: the ice shed at
+  the ignition comes from ONE cryogenic tank a frame, round-robin by the frame counter (`tanks[frameCounter % n]`: with
+  two tanks, one on even frames and the other on odd ones) - a parity of what is emitted: no switch, to be cured by the
+  law (every tank every frame, its share kept). (4) director.ts: the seeds of each frame's new particles (dust, ice,
+  ablation) are new every frame - new particles, not a re-seed of living ones: not a parity. (5) plumes.ts: odd
+  nozzle seeds swap two noise channels - per nozzle, not per frame. (6) the flames' flicker (1 + 0.07 sin + 0.04 sin at
+  5-18 Hz of the noise clock) and (7) the noise clock (the boiling of plumes, sheath, dust; the cloud's march and
+  outline noise; smoke.ts now takes it as `su.misc.w`): smooth in time; switch `boil`. (8) the cloud's density
+  ping-pong (`cur = 1 - cur` a step): the march reads the newest state - a held result, not a stagger. (9) the volume
+  pass's half-resolution targets are cleared and drawn afresh every frame: NO TEMPORAL FILTER of their own -
+  `setVolumeDenoise` is a SPATIAL 3 x 3 filter weighted by the half-resolution scene depth (volumes.ts DENOISE_WGSL):
+  switch `denoise`. (10) trail.ts thins the older half of a trail to every other node when it is over its budget: an
+  event, not a parity. (11) the frame's lights: chosen with a memory, their intensities smooth frame to frame (the
+  records' light lists): switch `lights` (separates what the effects draw from what their light makes of the sea and the
+  towers). READ FROM THE FRAME - (12) the TAA jitter (the core's: Halton(2,3), eight samples, x changing sign every
+  frame): every march's ray passes through the jittered sample (chunksFrame viewRay), every ray is cut by the
+  half-resolution scene depth (the core's min/max of the JITTERED depth), and that depth weights the composite's
+  upsample, the cloud's combine and the filter: the core's switch `jitter`. (13) the blue noise (the core's
+  FrameUniforms.noiseOffset, turned every frame): every march's start offset: switch `noise`. (14) MINE, ON THE JITTERED
+  DEPTHS - the composite's upsample (a hard `step(diff, 0.25)` per tap, a fall-back to the nearest tap when no tap
+  passes, a zCap that is on or off by `m.g > 1e-3`): switch `updepth` (plain bilinear); (15) the cloud's combine
+  (per tap the nearer of two cuts, an outline steepened where sMax - sMin over the taps is large): no switch of its own
+  (inside the jitter's arms). (16) the meter's readback every third frame (the core's, b523853d): a period of 3.
+  NOT THE EFFECTS': the sea's glitter of a point light (the ocean's specular, its glints under the jitter), the TAA's
+  variance clip that lets a one-frame glint through (the core's: post/postProcess.ts says so at its line 29).
 
 ## STATE OF THE ROUND (2026-12-15; read first, the first lines are always true)
 
