@@ -6,6 +6,22 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 19 (2026-12-15): THE COMPARISON's LAW (ruling 4, request netcode-client-16), WHAT THE ISLAND NOW TELLS, FINDING 2 ON THE ISLAND's COMMIT - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 11:26Z COMMITTED 529bd4a1: RULING 4, THE COMPARISON's LAW (tests/net/client/harness/compare.ts; its header is the law), with
+  request -16's "not settled", the kinds `outcomeReplaced` and `outcomeDue`, every kind's ceiling per flight (`holdComparison`),
+  and the cases hardFall, lostOps, relaunch, edges5a; `PredictingReplica.appliedAt` / `entryTick` (reads); `seatInput` reads
+  `Island.queued()`. THE OPEN FINDINGS IT SURFACED ARE HELD AT THEIR MEASURE IN THE CASES AND NAMED (not explained): `OPEN_DOCK`
+  (F2 contact velocity beyond the island's tolerance, F5 a seat's reference after the hard dock, F7 the tick of Ann's own undock
+  stamp: the replica's ring holds the parted pair and her five commands applied where the server's record holds the pair mated -
+  1 tick a flight, first `i2@112588898392` harness / `i1@112588898564` rig: by the old comparison a `queued` tick, skipped),
+  edges5a (F3 181, F4 94), hardFall compact (F2 in the pile, at most 10), reconnect's stall (1) and unreadable's three forms (1
+  each: what differs is printed from this commit on). THE LAST OVERLAY (stated, `b19/logs/ov-unit-stated-d400f835.log`, the
+  comparison as committed but the open holds): RELAUNCH - FINDING 5 CURED ON HEAD: the touchdown, the stand of 10 s, 4 s of
+  full throttle and 8 of coast, 30,916 settled ticks compared, NOTHING UNEXPLAINED at any stage, `cannotRail` 0 at each; the
+  server's island put her craft to sleep at ..181998 and woke it at ..183840. hardFall stated 0 unexplained at 20, 22, 26 m
+  (`outcomeReplaced` 71, 20, 0). The compact stream of that overlay was not flown (the gate's line: two quiet jobs and a stack
+  stood in it for over an hour; I stopped my own waiting chain). F1's "82.3 m": "meridian-lunar" (Ann's own lander) in the frame
+  of ..037064, 2,322 ms after its outcome of ..036792 was reported and never delivered - as measured, not yet understood.
+  PROOF RUNNING: `bash out/scratch/netcode-client/b19/lines.sh 529bd4a1 unit` (the unit suite each stream on its export).
 - FINDINGS OF THE TIGHTENED COMPARISON, TO THE LEAD FIRST (10:06Z; the overlay of this round's files on d400f835, which holds
   contact's 0b2e11a2; `b19/logs/ov-{unit,rig}-*-d400f835.log`; NOT YET ON A COMMIT of mine; not explained away):
   (F1) THE BUDGET HOLDS WHOLE OUTCOMES BACK FOR SECONDS ON A LINK AT BURST 0 (hardFall.test, the pile of contact-docking-19,
