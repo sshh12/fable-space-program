@@ -20,6 +20,50 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F23 (2026-12-15): THE WORK BOUND's WEIGHTS BY THE LEAD's ANSWER IN lead-26 (THREE FITS, THE MEDIANS), B TURNED ON (THE PENDING CHANGE A DECISION AT ONCE WITHDRAWS), SEED 1696, REQUEST -45, THE RESTORE LANE. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **ITEM 2 = 8b1bf1a3 (B TURNED ON IN THE RIG; PROOFS ON ITS EXPORT UNDER WAY: `bash out/scratch/universe-directory/f23/chain.sh
+  B2 8b1bf1a3 universe mission gate`, f23/B2-*.log). WHAT A CLIENT NOW SEES: NOTHING YET ON THE SERVER - its directory states
+  `shared` only by request server-persistence-24 part 2 (not stated: the server's builder's, released below when the proofs
+  hold). ON A DIRECTORY THAT STATES IT (every rig directory whose hosts are shared, from this commit): a clock word with
+  `pending: { tick, upMs, rate }` at a decision of rate at or below the physics warp, the `rate` input queued at `pending.tick`
+  and carried with `ahead` > 0, and NO `rate` INPUT AT THE DECISION's TICK any more (switch `rate.leadQuiet`: it restated the
+  rate in force); a withdrawn change's input followed by inputs OF ITS STAMP restating the rate of each later plan's schedule
+  there until the stamp passes (switch `rate.withdrawn`).**
+  THE TRACE OF F22's HELD FINDING (canonical-cut's 'RATE 1,000, THEN 50' with every rig directory shared; probe
+  f23/p-rate.test.ts on 7b00c84f's export, p-rate.s37b.out.txt): THE PRODUCT WAS RIGHT, THE RIG's REPLICA WAS NOT. The 1,000
+  was not decided at once (it was pending a lead and took effect at ..768 - F22's word in lead-26 was a guess). The 50 asked
+  at the 6th pass is pending at ..761768 (0.4 s of up-time at 1,000x = 48,000 ticks), its `rate` input queued while the
+  island stood at ..712000 (`ahead` 49,768); the pass of 37 strides ran the island to ..766600, past the stamp; Bob's
+  replica (tests/universe/replica.ts) placed the carried input by the server's tick AT ITS TAKE - as an operation of its
+  stamp - not by its route, so its island's queue lacked it at the 12 landings ..716000 to ..760000 where the server's held
+  it (the queue is in the replicated hash; equal again from ..761768). FIRST WRONG ROW: Bob's replica at ..716000. CURE: the
+  rig's replica queues a carried input with `ahead` > 0 where the server's island stood when it queued it (`tick - ahead`),
+  as the client does (protocol 11). TWIN: the case with the old replica red at ..716000 (f23/cc-twin-replica-files.log),
+  green with it. THE LANDINGS LINE then broke on B itself (1 stride: 372 rails landings > 371.25: the decision restated the
+  rate in force at its own tick, one more landing off the grid): cured in the planner, switch `rate.leadQuiet` (twin: the
+  case, now a `rule`).
+  THE LEAD's LAW (src/universe/clockPlan.ts `planClock`, its comment): A DECISION THAT TAKES EFFECT AT ONCE WHILE ANOTHER IS
+  PENDING WITHDRAWS IT - the word says no pending change and the new rate from now (`reanchor` drops it), and the withdrawn
+  change's queued input DOES NOT ACT AT ITS STAMP: SUPERSEDED, NOT REMOVED (an island has no input that takes a queued one
+  back, and a replica holds the first already), by an input of its stamp restating THE RATE THE NEW SCHEDULE HAS THERE - the
+  pending change's rate if the plan has one at or before the stamp, else the rate the plan runs at - AND AGAIN BY EVERY
+  LATER PLAN BEFORE THE STAMP THAT CHANGES THAT RATE (`IslandRec.rateAt`, new: the ticks ahead at which the planner queued a
+  rate input in the island and what its queue leaves there; written with the record). ABOVE THE PHYSICS WARP no island of
+  the clock is stepped: `cruise` hands the clock's attended vessels to the directory at the decision's tick and dissolves
+  every island they leave empty - the queued input is gone with its island, nothing acts at its stamp, and back at or below
+  the physics warp an island is opened at the rate in force with nothing queued (an island holding only unattended vessels
+  stays, on rails at the clock's rate, and is superseded as above). A FAULT OF F22's RULE FOUND BY THE NEW CASE (switch
+  `rate.withdrawn`, twin red): 4x pending, her flying island behind (U18 plans at once, the 4x superseded by the dilated
+  pace 0.625), then holding its clock (at once, 4x) - and at the stamp the 0.625 was set again on a clock at 4: superseded
+  once by the plan that withdrew it, never restated. The same reached an island U18 moves onto a clock of its own with its
+  old clock's change queued. CASES tests/universe/rate-lead.test.ts (two new): withdrawn at once by U18 - the word, the
+  inputs of the stamp (4x first, the last a dilated pace), the island at its clock's rate at every pass end and in the step
+  that leaves the stamp; above the physics warp - 4x pending, 10x at once: 10x from now, nothing pending, no island on her
+  clock, hers gone; back at 2x an island at 2, nothing pending, her replica the island at every pass end. On the overlay of
+  d553d44e: rate-lead, canonical-cut and mutation 17 of 17, twins included. NOT TRACED: a clock's restore from a store
+  written BEFORE 8b1bf1a3 with a change pending (no `rateAt` in its islands' documents: a withdrawal after such a restore
+  supersedes nothing) - no server states `shared` yet, so no such store exists.
+  A RULE SLIP OF MINE: one edit of tests/universe/rate-lead.test.ts (two import lines and the removal of two dead lines) was
+  made by a `node -e` script writing the file, not by the Edit tool; checked by reading it back, typechecked, flown.
 - **ITEM 1: THE THREE RUNS DO NOT HOLD THE LINES - NOTHING OF THE WEIGHTS IS COMMITTED; THE THREE TABLES ARE THE LEAD's
   (below). The defaults stay F20's (b0f14cee: 4.6 / 1.8 / 0 / 19.3 / 0 / 0, `workPerContactPair` on `contactPairs`); f22/c2-fit.diff
   is not applied; -44's restated lines, step-work.test.ts and p-host on the weights wait for the lead's word.**
