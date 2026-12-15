@@ -345,7 +345,9 @@ const QUIET_LOAD_MAX = Number(process.env.HEAVY_QUIET_LOAD_MAX ?? 0.08);
  * nothing but hung jobs in its way for HUNG_CALM_WAIT_MS starts beside them whatever the load is, and its line says
  * the load and that the machine was not calm - to be quoted with every number of that job, as before.
  */
-const HUNG_CALM_WAIT_MS = Number(process.env.HEAVY_HUNG_CALM_WAIT_MIN ?? 6) * 60_000;
+// (Two minutes, not the first form's six: every quiet job that reaches the head beside a hung one costs the whole
+// line this wait with the machine idle, and a load that is not the gate's jobs does not fall by waiting longer.)
+const HUNG_CALM_WAIT_MS = Number(process.env.HEAVY_HUNG_CALM_WAIT_MIN ?? 2) * 60_000;
 function quietBlockers() {
   let hard = null;
   const soft = [];
