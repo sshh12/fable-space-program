@@ -185,3 +185,18 @@ counted FROM THE LET-GO FORM's OFFER (an upper bound: the letting go comes later
 (Bob's budget), 1 superseded in 333 ms, 1 of the station (t-dock-tandem-2) never superseded by a whole form before the flight
 ended - its picture all the same 0.0000 m. The stated stream lets none go (it has no state forms).
 THE RECORDS (point 1, builder 21's line): 0 late, 0 never, 0 replaced on every flight (b22/m-63d9e61b.lines, the RECORDS lines).
+
+## The lead's decision on line (a) (2026-12-15, 20:25Z): the own craft's latest position is paid as a record is
+
+Builder 22's figures: (b), (c), (d) MET (what is drawn within 0.0033 m at the dock and 0.049 m at the pile; the nearest
+served first; every form let go superseded). (a) NOT MET: on the compact stream the own craft's position, or a newer one of
+it, left in the take after its offer in 111 of 124 and 102 of 105 at the dock and in 49 of 76 at the pile (the longest 633
+ms); it is latest-wins and waits at the loan's cap once the loan is spent.
+
+DECIDED: THE OWN CRAFT's LATEST POSITION IS PAID AS A RECORD IS - bucket, reserve, loan, and FORCED PAST THE LOAN's CAP -
+and stays LATEST-WINS AMONG ITS OWN (a newer position of the own craft replaces an older one that has not left; nothing
+of another member ever replaces it or goes before it). It is the one craft whose pilot is steering by what she sees: she
+does not wait at a cap for it. Line (a) is then met as written: on both streams, at the dock and at the pile with the
+burst and the reserve spent, the own craft's position or a newer one of it leaves in the take after its offer, every time;
+say what it costs the other members' positions in the pile's busiest second (the oldest position drawn of a member within
+30 m, before and after), and (b) to (d) again on the same flights.
