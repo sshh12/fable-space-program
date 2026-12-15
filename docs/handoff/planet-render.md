@@ -1,5 +1,47 @@
 # planet-render: hand-off
 
+## ROUND 5 STATE (2026-12-15; the lead's rulings for round 5, docs/requests/planet-render-3.md)
+
+- **NOW (always true; 14:58Z): JOB "before" WAITS FOR THE GPU** (gpu-shared, behind the lead's recording
+  lead-record-10b-3; queued 14:42Z): ruling B's sheet again (the brightest zone read on the meridian under the Sun,
+  0e874cfd/21ab7304) and ruling A's disc case on round 4's code, the pages HEAD's at its start; log
+  out/scratch/planet-render/r5/before.log, out/screens/planet-render/r5/before/. Command:
+  `R_TAG=before node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/giants/acceptance.spec.ts --project=functional -g "B jupiter and saturn|A jupiter: a belt"`.
+  THE CODE OF A, C AND D IS WRITTEN AND NOT COMMITTED (it must not be in that job's snapshot; src/render/giants
+  weather.ts, shaders.ts, feature.ts, detail.ts, photometry.ts, mapWorker.ts, mapStats.ts; the four render/*.deck.json;
+  the loader's largestKm line and the contract's doc lines of `detail` under lead-27's leave; the unit tests): the
+  giants', the bodies' and the definitions' unit suites 256 of 256 on the tree. NEXT: when "before" has printed its
+  header, one page on the tree (`HARNESS_SERVE=worktree`, the shader's compile) then the commit, then the after-run on
+  its commit (A's disc at 20 / 8 / 4 radii, F1 Jupiter's near views with the sun 30 deg up and overhead, R2's own
+  colour, the approach), then the sheets. Last code commit of the giants: ef0c5437 (round 4's).
+- **ITEM 1, RULING B's SHEET - FLOWN** (run b-sheet: pages of b60bd85c = round 4's giants; gpu-shared, waited 5 min;
+  pictures out/screens/planet-render/r5/b-sheet/B-*.png; the sheet is made from the re-run "before"). Pre-exposed values
+  (the HDR target before the display curve, largest channel; the knee is 0.7), at the meter's settled EV and a third,
+  two thirds and one stop less light: JUPITER PHASE 0, EV 10.40 / 10.73 / 11.07 / 11.40 - brightest zone 0.808 / 0.645 /
+  0.511 / 0.404, limb at mu 0.4 0.349 / 0.277 / 0.218 / 0.174; JUPITER PHASE 60, EV 10.40 / 10.73 / 11.06 / 11.40 - the
+  lit limb at mu 0.4 (mu0 1.00: the sub-solar point) 0.780 / 0.619 / 0.491 / 0.390 (its "zone" was read on the central
+  meridian, mu0 0.5: 0.387 / 0.307 / 0.244 / 0.193 - re-read on the sub-solar meridian in "before"); SATURN PHASE 30
+  (2017-05-01, the Sun 26.7 deg over the rings), EV 8.65 / 8.98 / 9.31 / 9.65 - brightest zone 0.602 / 0.476 / 0.378 /
+  0.301, lit limb at mu 0.4 0.468 / 0.374 / 0.298 / 0.235. THE LIMB IN LIGHT (the line that replaces PIA02873's),
+  Jupiter at phase 0 on the HDR target: I/F at mu 0.8 / 0.6 / 0.4 over the centre's 0.768 / 0.556 / 0.395 (green), best
+  Minnaert k in 0.95-1.05: 1.050, worst deviation 8.8 % (R 9.1 %, B 6.4 % at k 1.025) - MET, at the range's edge (the
+  bins' own k 1.19 / 1.15 / 1.07: the disc darkens to its limb a little more than k = 1).
+- **RULING A's CHECK - THE WIND TABLE AGAINST THE MAP's EDGES** (out/scratch/planet-render/r5/edges.py, edges.json):
+  the tables' latitudes - Jupiter planetographic, Saturn planetographic, Uranus planetocentric, Neptune planetographic;
+  the maps all planetocentric. Converted to planetocentric, JUPITER's 15 jets within 35 deg lie 0.1 to 1.4 deg from the
+  map's band edges, median 0.8, one 3.8 (-27.7); read as planetographic rows the map would be 2.8 off in the median: THE
+  TABLE AND THE MAP AGREE (to the table's own degree). Saturn median 2.7 (1.1 to 4.8, 8.2 at -34 in the zonal fill),
+  Uranus 0.9 and 2.2, Neptune 2.6 and 4.8. So the scallops were the strength: on round 4's 2-deg rows, smoothed +-3 deg,
+  the shear's dip at a jet was one row wide and smoothed to about 0.8 of its flanks - not least at the edges - and the
+  octaves' gradient there was 9 (share 0.9 x 16 per unit at the noise's peaks): folded.
+- **RULE SLIP (14:5xZ):** the four render/*.deck.json's `share` changed from 0.016 to 0.015 by `sed -i` (the brief
+  forbids it for tracked files); the diff checked at once: that one value in each, nothing else; every later edit by
+  the Edit tool.
+- **READ AND SEEN:** the rulings (planet-render-3, -2, -1), round 4's STATE, the three sheets the lead named
+  (r4/r2-b/sheets/sbs-jupiter-disc.png: the scalloped belt edges pole to pole; sbs-jupiter-low-sun30.png: fluid at
+  7,150 and 3,000 km, polygons with straight sides at 1,000 km, stripes with stair steps at 300 km;
+  r4/r2-a/sheets/sbs-jupiter-close.png: pastel, calm at 7,150 km), STATUS lines 1-14.
+
 ## ROUND 4 STATE (2026-12-15; the lead's rulings for round 4, docs/requests/planet-render-2.md)
 
 - **NOW (always true; 13:56Z): THE ROUND STOPS HERE, MY CONTEXT SPENT; everything committed (last code commit
