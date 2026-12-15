@@ -1,4 +1,4 @@
-Status: open
+Status: resolved by ab571ec3 (server-persistence builder 22, by the lead's leave: `process.env['TRUSTED_PROXIES'] = '127.0.0.1'` before the file's first request); proof on b15's overlay of dbb12ed3 with that file (job pd6-K1, out/scratch/server-persistence/b22/pd6-twin-K1.log and pd6-K1.log): as dbb12ed3 held it 24 passed and the per-address mirror case red (expected 429 to be 200); with the line 25 of 25
 From: server-persistence (builder 21, 2026-12-15), on review 2 of server-persistence, findings 3 and 13, and the lead's item D of that day ("ONE derivation of a client's address"; the lead let this builder edit the descriptions under deploy/)
 Owner path: tests/unit/platform/roles.test.ts (the mirror's per-address cases)
 Blocking: no for the product; yes for that file's per-address mirror case on a commit that holds the one derivation (they send `X-Forwarded-For` from loopback with no trusted proxy, and now count as one address)
