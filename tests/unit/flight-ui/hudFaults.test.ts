@@ -30,13 +30,17 @@ const DEG = Math.PI / 180;
 const PACIFIC: SurfaceTarget = { id: 'zone-pacific', name: 'Central Pacific', bodyId: 'earth', kind: 'recovery', latitude: 0, longitude: -150 * DEG, radius: 2_000_000 };
 const ATLANTIC: SurfaceTarget = { id: 'zone-atlantic', name: 'Central Atlantic', bodyId: 'earth', kind: 'recovery', latitude: 0, longitude: -30 * DEG, radius: 2_000_000 };
 
-/** The entry scene inside the air, coming down unpowered, with the given landing-target readout. */
+/**
+ * The entry scene inside the air, coming down with the RCS holding the lift vector (its thrust in the read-out: the
+ * browser's first entry showed the hold idle because a version of the rule asked for no thrust), with the given
+ * landing-target readout.
+ */
 function entering(lt: LandingTargetReadout, ut: number, altitudeAsl = 60_000): SimSnapshot {
   return {
     ...entry,
     ut,
     surfaceTargets: [PACIFIC, ATLANTIC],
-    readouts: { ...entry.readouts, altitudeAsl, verticalSpeed: -250, thrust: 0, throttle: 0, heatFlux: 2.5e6, landingTarget: lt },
+    readouts: { ...entry.readouts, altitudeAsl, verticalSpeed: -250, thrust: 880, throttle: 0, heatFlux: 2.5e6, landingTarget: lt },
   };
 }
 const impactAt = (target: SurfaceTarget, miss: number, ut: number): LandingTargetReadout => ({

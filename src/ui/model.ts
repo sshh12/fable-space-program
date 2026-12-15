@@ -414,8 +414,10 @@ export function landingScope(v: LandingTargetView): LandingScope {
  * meets the ground again and the readout comes back. Neither that marker nor the target chosen from it says where a
  * craft coming down through the air comes down (request sim: an atmospheric prediction).
  *
- * THE RULE: while the craft comes down through its body's atmosphere (inside the simulated top, not on the ground, no
- * thrust; `comingDownThroughAir`) a readout whose prediction is an atmosphere entry, or none, is not news: the panel
+ * THE RULE: while the craft comes down through its body's atmosphere (inside the simulated top, not on the ground,
+ * descending or entering; `comingDownThroughAir` - thrust or none: the RCS that holds the lift vector through an entry
+ * is thrust, and an entry marker is no landing prediction under power either) a readout whose prediction is an
+ * atmosphere entry, or none, is not news: the panel
  * keeps the LAST GOOD readout's target - its distance, bearing, down-range and cross-range recomputed from where the
  * craft is now, along its ground track now - and the last good prediction, with its age (`age`, simulation seconds).
  * Every other readout is good and is shown as it is. A prediction that jumps is never shown as another ocean.
@@ -423,7 +425,7 @@ export function landingScope(v: LandingTargetView): LandingScope {
 export function comingDownThroughAir(s: SimSnapshot, defs: DefLibrary): boolean {
   const v = activeVesselOf(s);
   if (!v || isLanded(v) || !inAtmosphere(s, defs)) return false;
-  return s.readouts.thrust <= 0 && (s.readouts.verticalSpeed < 0 || isEntering(s, defs));
+  return s.readouts.verticalSpeed < 0 || isEntering(s, defs);
 }
 
 export class LandingTargetHold {
