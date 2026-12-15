@@ -8,6 +8,15 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-15 08:03Z, builder 25, RUNNING (section 30; context: about 290k tokens used): **ITEM 1 WHOLE AND PROVEN ON 857877c1's
+  EXPORT - REQUEST contact-docking-20 RESOLVED.** The golden flight 38 of 39 (596,915 steps, d534fd6218d2189d; :526 the tile
+  line). THE GATE (`b25/gate-857877c1.log`): 2,664 passed, 5 red, 7 skipped - the known three (transport's proxy, wreckStream's
+  link case, headSnapshot) and two of the rate change's lead (net/protocol11 "expected 0.4 to be 0.25", client/pending's 48
+  ticks): RED ON 8debd191's EXPORT TOO (`parent-8debd191-two.log`; universe-directory's 87f85248), not this change's;
+  tests/universe 0 red; the server's stepBound green. THE REVIEWER'S EDGES A on it (`edgesA-857877c1.log`): "hashes 0 of 471
+  differ" (263 on e8d0ce16), equal 471 of 471. ITEM 2 IN THE TREE, NOT COMMITTED (30.4 describes it): the rest counted on both
+  sides, the sleep and the wake told at their tick; restTold.test.ts 5 of 5 on the tree. Next: its red before on 3ca61051's
+  export, the package's suites on the tree, then its commit and its proofs.
 - 2026-12-15 07:55Z, builder 25, RUNNING (section 30; context: about 215k tokens used): **ITEM 1 BUILT AND COMMITTED: 857877c1,
   ISLAND CODEC 9 - THE SEAT's TICK OF AN OUTAGE LEFT THE ISLAND (30.1); the socket's two timers change no state (nothing
   depended on the tick: no line read it).** Item 0 8debd191 (island-v8b.bin: a latch open). The case outageNotState.test.ts RED
@@ -4946,6 +4955,17 @@ server held) / every input: THE SERVER'S ISLAND TO THE BYTE at every tick (the r
 RESTATED: sim-island island.test (the dead-man timers' levers; no tick in her seat), inputCarrier (version 9; its `timer` case is
 pilot-b's graceEnd - a socket lost is no state change any more, and a replica not given it is NOT different), docking
 islandBytes (version 9). The server's decodeSweep reads island-v8b with the rest (4 passed on the tree).
+PROVEN ON 857877c1's EXPORT: THE GOLDEN FLIGHT 38 of 39, :524 and :525 green (596,915 steps, d534fd6218d2189d), :526 the tile
+line (`mission-857877c1.log`; the flight's hash is of its vessels: no seat is in it). THE GATE (`gate-857877c1.log`; docking,
+sim-island, sim-vessel, session, tests/universe, unit/server, unit/net, unit/client, guard-pins): 2,664 passed, 5 red, 7 skipped -
+the known three (transport's stand-alone proxy, wreckStream's link case, headSnapshot) and net/protocol11's rules fields ("expected
+0.4 to be 0.25") and client/pending.test (the change 48 ticks after the decision, the case counts 30): THE RATE CHANGE's LEAD,
+0.25 -> 0.4 s (universe-directory's 87f85248), RED ON 8debd191's EXPORT TOO (`parent-8debd191-two.log`) - not this step's;
+tests/universe 0 red; the server's stepBound green (restated by the universe's builder). THE REVIEWER'S FLIGHT (review 2's
+edgesStrict over review 1's edges.ts A, `E_ONLY=A STRICT_ITEMS=1`; `edgesA-857877c1.log`): "hashes 0 of 471 differ" (263 of 471
+on e8d0ce16); the strict layer equal at 471 of 471 compared ticks, no island item differing. (Its 3 ticks the harness skips as
+`queued` differ by the server's queue, as on e8d0ce16: ruling 4's, the client's.) The client's builder 18 needs to fly nothing
+for this item; the client's own case for it is theirs (ruling 5).
 
 ### 30.2 Item 2, request contact-docking-21: WAY (b) FOR THE SLEEP - DECIDED BEFORE BUILDING, AND WHY
 
@@ -5023,3 +5043,23 @@ THE ISLAND (src/sim/island):
   as a fixed value in the replicated form).
 THE FAMILY (decided at a tick, told at the next control tick, the member differing 0 to 3 ticks): `splashed`, `crewLost`,
 `chuteFailed`, a leg's collapse - and, until this item, `asleep` and `awake`.
+
+### 30.4 Item 2 built: THE SLEEP AND THE WAKE TOLD AT THEIR TICK, THE REST COUNTED ON BOTH SIDES (no byte layout changed)
+
+| what | where |
+|---|---|
+| the rest count by the server's rule on both sides; the sleep at its limit only `!predict` (the authoritative arithmetic unchanged: the golden flight cannot move by it) | src/sim/dynamics/integrator.ts, the sleep block |
+| the wake: unchanged, a rule on both sides (its comment says why) | integrator.ts, the head of `stepVessel` |
+| a member whose step put it to sleep or woke it (`holdChanged`, marked in `postStep` from `thresholdOutcomes`) has its `outcome` written at the end of THAT step, whole, with every kind it had since the last control tick, and leaves the control tick's list; the control tick's writing is the same method (`writeOutcome`, the loop's body moved out unchanged) | src/sim/island/island.ts `step`, `writeOutcome`, `postStep` |
+| `ThresholdOutcome`'s and `outcomePending`'s comments: when each kind is told | src/sim/island/api.ts |
+RESTATED: tests/unit/docking/followedEnds.test.ts - builder 24's excuse of the rest count GOES (every leaf of a member held to
+the bit; the case's comment says why).
+THE CASE: tests/unit/docking/restTold.test.ts (5) - the server and the island-level replica at every tick: the hold and the mode
+of every member the replica's AT EVERY TICK; every member held to the bit the replica's to the bit AT EVERY CONTROL TICK, THE
+REST COUNT INCLUDED, every followed one of the same parts and legs; every sleep and every wake of a step told by an `outcome`
+stamped with that step's tick (a wake by a stage command is the command's, applied by both). THE REVIEW'S RELAUNCH (a touchdown
+at 1 m/s on the Moon, ten seconds' stand, four of full throttle, eight of coast; and lifted off by the stage command): THE
+REPLICA IS THE SERVER'S ISLAND TO THE BYTE AT EVERY TICK (2,640 of 2,640). A craft on its pad, clamped ten seconds, then the
+throttle and the stage command. A lander asleep when a second touches down 12 m off (beside it) and 5 m off (its legs against
+the first's: followed, and put to sleep in that contact) - the first never woken (nothing wakes a held craft by a contact), the
+second asleep in turn, both on both sides at the same tick.
