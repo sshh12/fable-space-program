@@ -2,7 +2,16 @@
 
 ## ROUND 9 (builder of round 9, 2026-12-15; the lead's list: item 1 request core-22 (an interior view has two exposures), item 2 request core-23 as ruled (the giants' deck tells its lit surface; rule 10's seat at sunny 16 + 0.767), item 3 rule 11 (b) (every exterior emitter dimmed), item 4 the critic's deep-space exposures and the stars (review-1 items 15, 9), item 5 the atmosphere suite's one red)
 
-STATE (the newest line is the truth): step 2 (19:11Z) - THE CODE IS COMMITTED: f76e4219 (core: items 1-4 - core-22 behind
+STATE (the newest line is the truth): step 3 (19:22Z) - ITEM 2 MET ON THE SHEET's LINE (j2, gpu-shared, 19:19-19:21Z, pages
+of 5c3332ad holding f76e4219 + 309c7168; logs/j2-giants.log; out/screens/planet-render/picture-stability-9/seat/): settled EV
+Jupiter phase 0 11.065, phase 60 11.062, Saturn 9.314 against the sheet's third column 11.065 / 11.062 / 9.313; the
+brightest zones 0.518 / 0.474 / 0.420 against 0.510 / 0.473 / 0.419. The rings from inside the shadow 4.610 / 4.959 / 4.101
+(before 4.595 / 4.961 / 4.101: unmoved); the rings' lit face (F5, along the A ring) 8.645 -> 9.312. Two soft reds in j2,
+both as before: F5's "at most 8.5" for the along-A views (8.645 before, 9.312 now: the giants' line) and the one limb pixel
+at 255 at 37 radii (round 8's). Request core-23's dated section written (59d79dd4). Looked at: B-saturn-p30-0 (cream, banded,
+the rings' structure, nothing in the shoulder). QUEUED (19:21Z): j7 (gpu-shared: item 2's sheet, the deep-space arms with
+rule 12 on and off, the ghost A/B).
+Step 2 (19:11Z) - THE CODE IS COMMITTED: f76e4219 (core: items 1-4 - core-22 behind
 its switch, OFF; rule 10's seat TOLD_SEAT_EV 0.767 setting the target, `LitHint.geometry`; rule 11 (b); RULE 12, a hull in
 its own shadow with nothing in the sun's beam opens the exposure, stage `meterShadowOpens` ON) and 309c7168 (planet-render,
 by the lead's leave: the deck's hint). UNIT ON THE EXPORTS (class cpu, 19:10-19:11Z, logs/unit.log): f76e4219 render-core
