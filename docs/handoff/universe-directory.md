@@ -20,6 +20,30 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built). SECTIO
 ## F27 (2026-12-15): THE RESTORE LANE's TWO SEEDS OF 58e5730c FIRST; F8 IN THE TREE; THEN REVIEW 3's REST (-51 PATH 1, F4's ISLAND LANE, F11), F12's ENGINES, lead-26's TWO MEASURES, F13 (b). A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 18:55Z, ITEM 1 TRACED, ITS CURE IN THE TREE (NOT COMMITTED; ITS PRE-COMMIT JOBS NEXT).** (a) WHICH SWITCHES: seed 977 on
+  58e5730c's code (f27/sw977.out; probe tree f27/tree-37f4c637-o-probe, one gated job): as committed DIFFERS; all 22 off passes;
+  EACH ONE OFF ALONE differs except `hold.aboard` off, which PASSES; EACH ONE ON ALONE (21 off) passes except `hold.aboard` on,
+  which DIFFERS. THE SET IS ONE SWITCH: `hold.aboard` (F7: the reservation of a ship whose pilot holds aboard is refused). (b) THE
+  FIRST WRONG ROW's CAUSE, by every call each run made of each island with its hash after it (f27/ops977.txt, ops547.txt, the
+  probe `FUZZ_ISLAND_OPS` in the probe tree's fuzz-islands.test.ts; f27/opsdiff.mjs, replaydiff.mjs): the stranger's island i5
+  beside the held ship admits a copy of it, is refused its reservation, removes it and admits it again AT EVERY LOOK (every 4
+  ticks: a `denied` reservation row and a remove a look, seq 975 to 1,122 in 977 - see (d)); the copy is armed at its add. A
+  checkpoint written right after such an add (977: tick ..976; 547: ..160) decodes to the island that wrote it, hash for hash
+  (aa63876e...; 09eccea6...); THE ISLAND THAT NEVER STOPPED THEN MADE ONE RAILS ADVANCE (977: asked ..996, cut ..984, landed
+  ..980, its Armed tier's bound), which `host.rails` judged IMPLIED BY THE RULE - it reads the Armed tier AFTER the advance, when
+  the copy had left it - and did not write. THE REPLAY, brought to the next row's tick ..980 by the rule (`fillByRule`), asks the
+  island for exactly ..980, short of the cut: an authoritative island under the cut does not land at a target short of its
+  grid - it stood, and was STEPPED four ticks one by one (advanceTo 976->976, step, ...): the restored island's velocities one
+  ulp apart from then on. A LATENT RESTORE FAULT OF src/universe (F19's `implied` rule) that F26's refusal makes frequent. (c) THE
+  CURE (in the tree: src/universe/host.ts `rails`, an Armed member AT THE ADVANCE's START also makes the landing a row; switch
+  `journal.armedBefore`; case fuzz-islands.test.ts "seeds 547 and 977 on hosts of a shared universe"): on the probe tree with the
+  cure, 977 and 547 go on as the ones that never stopped (0 differ), the switch off both differ (f27/job3.out). RUNNING: the
+  restore lane 501-1,000 on the probe tree with the cure (a pre-check; the proof is the commit's export). (d) A COST OF F7's CURE,
+  FOUND WITH IT, NOT CURED: the admit-deny-remove cycle runs every look for as long as she holds beside another island - a
+  `denied` reservation write and two journal rows every 4 ticks; its cure (no copy of a held ship is admitted while she holds, or
+  the denial stands until she leaves hold) is in my list after item 2. F8's hunks SET ASIDE meanwhile (the lead's leave):
+  f27/F26-F8-tree.diff (pads.ts, ruleSwitch.ts) and f27/F26-review3-queue.test.ts; src/universe/pads.ts and ruleSwitch.ts
+  restored with `git checkout --`, tests/universe/review3-queue.test.ts moved out; fuzz-islands.test.ts keeps F26's comma list.**
 - **2026-12-15 18:15Z, BEGUN (HEAD 5ab84dd8; the code is 58e5730c's - no commit in src/universe, tests/universe or src/sim since).
   58e5730c IS NOT FULLY PROVEN: its restore lane with shared hosts differs in seeds 547 and 977 (F26's STATE below). IN THE TREE,
   NOT MINE TO LOSE: F26's F8 (src/universe/pads.ts, ruleSwitch.ts `queue.visibleStep`, tests/universe/review3-queue.test.ts) and
