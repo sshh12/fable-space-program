@@ -73,6 +73,24 @@ export const OCEAN_PROFILE_SKIP = {
   directSun: 1024,
   everything: 2048,
   vertexSeabed: 4096,
+  // THE FOAM's TERMS, one by one (round terrain-sea 6: the splashdown's sheet and blobs found by switching each term
+  // of the coverage off, and on alone, on one commit's pages - never by reading frames). Each leaves out what that term
+  // adds to the foam's density, its thick white and its film: the whitecaps of the foam map with the statistical
+  // coverage beyond them; the surf (and the wash against rock); the wake texture (the ring a hull churns); an impact's
+  // patch, the rebound's rim (its thick line), the lace the rim throws, the churn at the hull's foot; the lap at a hull;
+  // and the aerated water under an impact (not coverage: the pale water the foam's holes show).
+  whitecaps: 8192,
+  surf: 16384,
+  wake: 32768,
+  impactPatch: 65536,
+  impactRim: 131072,
+  impactRimLace: 262144,
+  impactFoot: 524288,
+  hullLap: 1048576,
+  aerated: 2097152,
+  // The surf's own terms (with `surf` all of them): the wash against a rock face, the crest that breaks over the shallows.
+  surfWash: 4194304,
+  surfCrest: 8388608,
 } as const;
 /** Seed of the foam lace texture (one texture for every body). */
 const LACE_SEED = 7;
@@ -119,7 +137,10 @@ export interface OceanDebug {
   setRefractionScale(scale: number): void;
   /** Scale the values written to the TAA reactive mask (1 = the data, 0 = none). Debug hook for the stability check. */
   setReactiveScale(scale: number): void;
-  /** Switch terms of the near pass off (a sum of OCEAN_PROFILE_SKIP values; 0 = the pass as shipped). For perf runs. */
+  /**
+   * Switch terms of the near pass off (a sum of OCEAN_PROFILE_SKIP values; 0 = the pass as shipped). For perf runs, and
+   * for finding which term of the foam draws what (the foam's terms: tests/browser/ocean/splashdown.spec.ts, terms).
+   */
   setProfileSkip(mask: number): void;
   /** Threshold of the whitecaps' breaking criterion (sigmas) instead of the data's foamSigma; null = the data. For the calibration sweep of foam.spec. */
   setFoamSigma(sigma: number | null): void;

@@ -14,6 +14,20 @@
  *  - `lab`: the ocean lab's splash (tests/browser/ocean/splash.spec.ts: the float of the `splash` preset, a 'splash'
  *    event at 7.8 m/s) at the same moments, the impact logged: what the lab's water is answering, beside the
  *    integrated splash.
+ *  - `chase-low`, `chase-day` (round terrain-sea 6; the lead: THE JUDGE IS THE GAME's CHASE CAMERA AT ITS DEFAULT
+ *    FRAMING - the crown spec's view from 16 m is the far view beside it): THE GAME ITSELF (`/`, the test pilot, the
+ *    chase view, no HUD) on qa-drogues (the capsule under its drogues 7 km over the recovery zone, the sun low at dawn)
+ *    and on qa-entry-day (the capsule before its entry, by day; the game has no sun switch: this is its splash under a
+ *    high sun), down to the water; the game's own picture stops hold the flight at +0.2, +0.5, +0.83, +1, +3 and +10 s
+ *    after the active vessel's 'splash' (simulation time), the chase rig's framing checked to be the default, the
+ *    picture taken, the impact logged with the sun's height, and the white-card measure at each (the effects stay
+ *    drawn in the game: a pixel of water behind the crown's spray reads the spray too - the far view's measure, with
+ *    the effects off, is the clean one).
+ *
+ * SPLASHDOWN_TERMS=1 (round terrain-sea 6): at +0.83 and +1 s (and in the game also at +3 s) the held frame is drawn
+ * again with each term of the foam's coverage ALONE and each term OFF (foamTerms.ts: the ocean's profile switches), the
+ * effects switched off where the page can (the integration lab), into <dir>/terms/<arm>-<moment>-<config>.png: which
+ * term draws what, on one commit's pages.
  *
  * Pictures: out/screens/ocean/splashdown/<SPLASHDOWN_TAG, else AT_COMMIT, else 'head'>/; measures as `[splashdown]`
  * lines and measure-<arm>.json there.
@@ -24,6 +38,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { assertDiscreteGpu, expect, openPage, saveScreenshot, test, waitIdle } from '../harness';
+import { IMPACT_TERMS, termConfigs, type FoamTerm } from './foamTerms';
 
 const arms = (process.env.SPLASHDOWN ?? '').split(',').filter(Boolean);
 const TAG = process.env.SPLASHDOWN_TAG ?? process.env.AT_COMMIT ?? 'head';
@@ -34,12 +49,56 @@ const NOON: [number, number] = [170, 58];
 const STRIP = Array.from({ length: 12 }, (_, i) => (i + 1) / 12);
 const MEASURED = [0.2, 0.5, 0.8, 1, 3, 6];
 const TIMES = [...new Set([...STRIP, ...MEASURED, 10].map((t) => Number(t.toFixed(4))))].sort((a, b) => a - b);
+/** The game's chase camera: the moments after the splash its picture stops hold (simulation seconds). */
+const CHASE_TIMES = [0.2, 0.5, 0.8333, 1, 3, 10];
+const CHASE: Record<string, string> = { 'chase-low': 'qa-drogues', 'chase-day': 'qa-entry-day' };
+/** SPLASHDOWN_TERMS=1: the moments whose held frame is drawn again term by term (the far view; the game adds +3 s). */
+const TERMS = process.env.SPLASHDOWN_TERMS === '1';
+const TERM_TIMES = [0.8333, 1];
 
 test.skip(arms.length === 0, 'set SPLASHDOWN=lab,sunset,noon');
 
 type Loose = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const label = (t: number): string => `${t.toFixed(3)}s`;
+
+/**
+ * The held frame drawn again with each foam term alone and each term off (foamTerms.ts), the effects off where the page
+ * can switch them (the integration lab); the mask back to 0 and the effects on after.
+ */
+async function flyTerms(page: Page, name: string, terms: readonly FoamTerm[]): Promise<void> {
+  const vfxOff = await page.evaluate(() => {
+    const w = window as Loose;
+    if (!w.__integration) return false;
+    w.__integration.setEnabled('vfx', false);
+    return true;
+  });
+  for (const c of termConfigs(terms)) {
+    await page.evaluate((m) => {
+      const w = window as Loose;
+      (w.__integration?.handles['ocean.createOceanFeature'] ?? w.__features?.ocean).debug.setProfileSkip(m);
+    }, c.mask);
+    await renderHeld(page, `terms ${c.tag}`);
+    await saveScreenshot(page, `${DIR}/terms`, `${name}-${c.tag}`);
+  }
+  await page.evaluate(() => {
+    const w = window as Loose;
+    (w.__integration?.handles['ocean.createOceanFeature'] ?? w.__features?.ocean).debug.setProfileSkip(0);
+    w.__integration?.setEnabled('vfx', true);
+  });
+  await renderHeld(page, 'terms: all on again');
+  console.log(`[splashdown] ${TAG} terms ${name}: ${termConfigs(terms).length} configurations${vfxOff ? ', the effects off' : ', the effects drawn (the game)'}: ${DIR}/terms/${name}-*.png`);
+}
+
+/** A frame-exact capture of the held frame (the temporal sequences restarted: no history of the switch before). */
+async function renderHeld(page: Page, what: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    await page.waitForFunction(() => window.__test!.isIdle(), undefined, { timeout: 120_000 });
+    const held = await page.evaluate(() => window.__test!.renderExact!(16));
+    if (held.idle) return;
+    if (attempt >= 4) throw new Error(`renderHeld: streaming did not stay idle (${what})`);
+  }
+}
 
 /** Fly the capsule down as the mission pilot does until the predicate holds (the crown spec's). */
 async function descend(page: Page, until: string, timeoutMs: number): Promise<void> {
@@ -104,7 +163,7 @@ async function capsulePlace(page: Page): Promise<{ bodyId: string; latDeg: numbe
     const sun = norm([b.sunDir.x, b.sunDir.y, b.sunDir.z]);
     const sunAz = (Math.atan2(dot(sun, east), dot(sun, north)) * 180) / Math.PI;
     const sunEl = (Math.asin(Math.max(-1, Math.min(1, dot(sun, up)))) * 180) / Math.PI;
-    const radius = w.__integration.app.defs?.bodies?.[v.bodyId]?.radius ?? 6371000;
+    const radius = w.__integration?.app.defs?.bodies?.[v.bodyId]?.radius ?? 6371000;
     return { bodyId: v.bodyId, latDeg: (snap.readouts.latitude * 180) / Math.PI, lonDeg: (snap.readouts.longitude * 180) / Math.PI, alt: len(rel) - snap.readouts.altitudeRadar - radius, sunAz, sunEl };
   });
 }
@@ -153,23 +212,28 @@ interface ImpactMeasure {
 }
 
 async function impactMeasure(page: Page, t: number): Promise<ImpactMeasure | null> {
+  // (The integration lab's handles, or the game's under coredebug=1: its features by id and the core's renderer.)
   const has = await page.evaluate(() => {
-    const o = (window as Loose).__integration.handles['ocean.createOceanFeature'];
-    return typeof o?.debug?.state === 'function' && Array.isArray(o.debug.state().impacts);
+    const w = window as Loose;
+    const o = w.__integration?.handles['ocean.createOceanFeature'] ?? w.__features?.ocean;
+    return typeof o?.debug?.state === 'function' && Array.isArray(o.debug.state().impacts) && Boolean(w.__lab?.renderer ?? w.__core?.renderer);
   });
   if (!has) return null;
   const ev = await page.evaluate(() => {
     const w = window as Loose;
-    const r = w.__lab.renderer;
+    const r = w.__lab?.renderer ?? w.__core.renderer;
     const e = r.exposureInfo().ev100;
     r.setExposureOverride(e);
-    w.__integration.setEnabled('vfx', false);
-    w.__integration.handles['ocean.createOceanFeature'].debug.setTemporalReset(false);
+    w.__integration?.setEnabled('vfx', false);
+    (w.__integration?.handles['ocean.createOceanFeature'] ?? w.__features.ocean).debug.setTemporalReset(false);
     w.__test.setDeterministic(true);
     return e as number;
   });
   for (const view of ['none', 'whiteCard', 'foamRadiance', 'impact']) {
-    await page.evaluate((v) => (window as Loose).__integration.handles['ocean.createOceanFeature'].debug.setDebugView(v), view);
+    await page.evaluate((v) => {
+      const w = window as Loose;
+      (w.__integration?.handles['ocean.createOceanFeature'] ?? w.__features.ocean).debug.setDebugView(v);
+    }, view);
     for (let attempt = 1; ; attempt++) {
       await page.waitForFunction(() => window.__test!.isIdle(), undefined, { timeout: 120_000 });
       const held = await page.evaluate(() => window.__test!.renderExact!(32));
@@ -178,16 +242,17 @@ async function impactMeasure(page: Page, t: number): Promise<ImpactMeasure | nul
     }
     await page.evaluate(async (v) => {
       const w = window as Loose;
-      (w.__sdGrab ??= {})[v] = (await w.__lab.renderer.readHdrPixels('hdr')).data;
+      (w.__sdGrab ??= {})[v] = (await (w.__lab?.renderer ?? w.__core.renderer).readHdrPixels('hdr')).data;
     }, view);
   }
   await page.evaluate(() => {
     const w = window as Loose;
-    w.__integration.handles['ocean.createOceanFeature'].debug.setDebugView('none');
+    const o = w.__integration?.handles['ocean.createOceanFeature'] ?? w.__features.ocean;
+    o.debug.setDebugView('none');
     w.__test.setDeterministic(false);
-    w.__integration.handles['ocean.createOceanFeature'].debug.setTemporalReset(true);
-    w.__integration.setEnabled('vfx', true);
-    w.__lab.renderer.setExposureOverride(null);
+    o.debug.setTemporalReset(true);
+    w.__integration?.setEnabled('vfx', true);
+    (w.__lab?.renderer ?? w.__core.renderer).setExposureOverride(null);
   });
   const m = await page.evaluate(() => {
     const w = window as Loose;
@@ -260,7 +325,7 @@ async function logState(page: Page, arm: string, t: number, ut0: number, file: s
     const w = window as Loose;
     const snap = w.__test.state();
     const v = snap.vessels.find((x: Loose) => x.id === snap.activeVesselId);
-    const o = w.__integration.handles['ocean.createOceanFeature'];
+    const o = w.__integration?.handles['ocean.createOceanFeature'] ?? w.__features.ocean;
     return {
       age: snap.ut - u,
       radar: snap.readouts.altitudeRadar as number,
@@ -317,6 +382,10 @@ async function integratedArm(page: Page, arm: 'sunset' | 'noon'): Promise<void> 
     await waitIdle(page, 8);
     const shot = await saveScreenshot(page, DIR, `${arm}-${label(t)}`);
     await logState(page, arm, t, ut0, shot.file);
+    if (TERMS && TERM_TIMES.some((m) => Math.abs(m - t) < 1e-3)) {
+      await flyTerms(page, `${arm}-${label(t)}`, IMPACT_TERMS);
+      await waitIdle(page, 8);
+    }
     if (MEASURED.some((m) => Math.abs(m - t) < 1e-6)) {
       const m = await impactMeasure(page, t);
       if (m) {
@@ -330,6 +399,58 @@ async function integratedArm(page: Page, arm: 'sunset' | 'noon'): Promise<void> 
   if (measures.length > 0) fs.writeFileSync(path.join(process.cwd(), 'out', 'screens', DIR, `measure-${arm}.json`), JSON.stringify(measures, null, 2));
   const errors = await page.evaluate(() => (window as Loose).__test.errors as string[]);
   expect(errors).toEqual([]);
+}
+
+/**
+ * THE GAME's CHASE CAMERA (round terrain-sea 6): the game on `scenario`, flown down by its test pilot in the chase view
+ * at the rig's default framing, held by the game's picture stops at CHASE_TIMES after the active vessel's splash.
+ */
+async function chaseArm(page: Page, arm: string): Promise<void> {
+  const scenario = CHASE[arm]!;
+  await openPage(page, `/?scenario=${scenario}&pilot=1&view=chase&scale=1&governor=off&mute=1&capture=0&hud=0&pilotlabel=0&coredebug=1`, { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await page.evaluate((times) => window.__app!.setPictureStops(times.map((t) => ({ id: `splash+${t}s`, trigger: { event: 'splash' as const, active: true }, seconds: t }))), CHASE_TIMES);
+  const t0 = Date.now();
+  const measures: ImpactMeasure[] = [];
+  for (const t of CHASE_TIMES) {
+    const id = `splash+${t}s`;
+    await page.waitForFunction((want) => window.__app!.pictureStop()?.id === want, id, { timeout: 16 * 60_000, polling: 250 });
+    await waitIdle(page, 8);
+    const held = await page.evaluate(() => {
+      const w = window as Loose;
+      const hit = w.__app.pictureStop();
+      return { age: (hit.ut - hit.triggerUt) as number, framing: w.__app.chaseFraming() as { auto: boolean; pitch: number; zoom: number; distance: number }, camera: w.__test.camera(), situation: w.__app.brief().situation as string };
+    });
+    expect.soft(held.framing.auto && Math.abs(held.framing.pitch) < 1e-9 && Math.abs(held.framing.zoom - 1) < 1e-9, `${arm} +${t} s: the chase rig's default framing (${JSON.stringify(held.framing)})`).toBe(true);
+    const shot = await saveScreenshot(page, DIR, `${arm}-${label(t)}`);
+    const at = await capsulePlace(page);
+    const ut = await page.evaluate(() => (window as Loose).__app.pictureStop().triggerUt as number);
+    await logState(page, arm, t, ut, shot.file);
+    console.log(`[splashdown] ${TAG} ${arm} +${label(t)}: held ${held.age.toFixed(3)} s after the splash (${((Date.now() - t0) / 1000).toFixed(0)} s of wall time into the flight); the sun at azimuth ${at.sunAz.toFixed(1)} deg, ${at.sunEl.toFixed(2)} deg up; the chase rig at ${held.framing.distance.toFixed(1)} m, default framing ${held.framing.auto}`);
+    if (TERMS && [...TERM_TIMES, 3].some((m) => Math.abs(m - t) < 1e-3)) {
+      await flyTerms(page, `${arm}-${label(t)}`, IMPACT_TERMS);
+      await waitIdle(page, 8);
+    }
+    const m = await impactMeasure(page, t);
+    if (m) {
+      measures.push(m);
+      console.log(`[splashdown] ${TAG} ${arm} measure +${t} s: ${JSON.stringify(m)}`);
+      expect.soft(m.layerMax, `${arm} +${t} s: the impact's foam never brighter than the white card`).toBeLessThanOrEqual(1.0001);
+    } else console.log(`[splashdown] ${TAG} ${arm} +${t} s: no impact view on these pages: pictured only`);
+    await waitIdle(page, 8);
+    await page.evaluate(() => window.__app!.resumeFromPictureStop());
+  }
+  if (measures.length > 0) fs.writeFileSync(path.join(process.cwd(), 'out', 'screens', DIR, `measure-${arm}.json`), JSON.stringify(measures, null, 2));
+  const errors = await page.evaluate(() => window.__test!.errors);
+  expect(errors).toEqual([]);
+}
+
+for (const arm of Object.keys(CHASE)) {
+  test(`splashdown: the game's chase camera at its default framing, ${CHASE[arm]} (${arm})`, async ({ page }) => {
+    test.skip(!arms.includes(arm), `SPLASHDOWN has no "${arm}"`);
+    test.setTimeout(19 * 60_000);
+    await chaseArm(page, arm);
+  });
 }
 
 test('splashdown: the integrated splash at sunset (sunset)', async ({ page }) => {

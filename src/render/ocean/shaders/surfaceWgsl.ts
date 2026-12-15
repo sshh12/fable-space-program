@@ -986,7 +986,9 @@ struct FsOut {
   var mapped = 0.0;    // how far the whitecaps are those of the foam map (the rest: the statistical coverage)
   var wcFilm = 0.0;    // the whitecaps' share of the surface covered that is not their roller: lace, a film of bubbles
   let foamOn = (prof & 2u) == 0u;
-  if (detail > 0.0 && foamOn) {
+  // (The foam's terms one by one, OCEAN_PROFILE_SKIP whitecaps .. aerated: the splashdown's terms spec.)
+  let whitecapsOn = (prof & 8192u) == 0u;
+  if (detail > 0.0 && foamOn && whitecapsOn) {
     var wc = vec3f(0.0);
     // Finest level first: a finer level overrides the coarser ones by its weight, so once one covers the pixel
     // fully the coarser are not read.
@@ -1084,7 +1086,7 @@ struct FsOut {
     }
     wall = (1.0 - smoothstep(0.3 * OCEAN_WALL_BAND_M, OCEAN_WALL_BAND_M, max(wallX - 0.5 * fpMaj, 0.0))) * min(1.0, OCEAN_WALL_BAND_M / max(fpMaj, 1e-3));
   }
-  let surfHere = (seaDepth < oceanU.surf.x || wall > 0.0) && detail > 0.0 && foamOn;
+  let surfHere = (seaDepth < oceanU.surf.x || wall > 0.0) && detail > 0.0 && foamOn && (prof & 16384u) == 0u;
   if (surfHere) {
     let film = seaDepth + in.height;
     let dyn = max(film, 0.0);
@@ -1158,8 +1160,11 @@ struct FsOut {
     // faint film there, job b5-f2 - and from far its thick band fades to its MEAN, the band's share of the footprint,
     // not to the lace's.)
     let surge = smoothstep(-0.2, 0.3, in.height);
-    let stretchWall = wall * (0.35 + 0.65 * stretch);
-    let fresh = rise * (1.0 - smoothstep(0.1, 0.6, ages.x)) * mix(1.0, 1.0 - smoothstep(0.3, OCEAN_WALL_THICK_M, wallX), wallOnly);
+    // (The surf's terms one by one: the wash against rock, the crest that breaks - OCEAN_PROFILE_SKIP surfWash, surfCrest.)
+    let washOn = select(1.0, 0.0, (prof & 4194304u) != 0u);
+    let crestOn = select(1.0, 0.0, (prof & 8388608u) != 0u);
+    let stretchWall = washOn * wall * (0.35 + 0.65 * stretch);
+    let fresh = crestOn * rise * (1.0 - smoothstep(0.1, 0.6, ages.x)) * mix(1.0, 1.0 - smoothstep(0.3, OCEAN_WALL_THICK_M, wallX), wallOnly);
     // (At Madrakah's cliff foot the water is 1 to 4 m deep and its waves are low there: the surge alone made the line
     // faint from 600 m and 2 km - job b5-f3: the white stands at every wave, the surge lifting it.)
     let wallThick = stretchWall * (0.35 + 0.65 * surge) * mix(1.0 - smoothstep(0.3, OCEAN_WALL_THICK_M, wallX), min(1.0, 2.0 * OCEAN_WALL_THICK_M / max(fpMaj, 1e-3)), smoothstep(1.5, 5.0, fpTex));
@@ -1170,7 +1175,7 @@ struct FsOut {
     // Where the surf is: the shallows, and the band at a steep face in stretches along it (not a line of even white).
     let reach = max(shallow, stretchWall);
     washFoam = OCEAN_SURF_DENSITY * stretchWall * (0.65 + 0.35 * surge) * carried * exposed * detail;
-    let crestBroken = OCEAN_SURF_DENSITY * hard * reach * mix(OCEAN_SURF_HELD, 1.0, young) * exp(-ages.y / OCEAN_SURF_LIFE_S) * (1.0 - smoothstep(2.4, 3.0, ages.y)) * carried * exposed;
+    let crestBroken = crestOn * OCEAN_SURF_DENSITY * hard * reach * mix(OCEAN_SURF_HELD, 1.0, young) * exp(-ages.y / OCEAN_SURF_LIFE_S) * (1.0 - smoothstep(2.4, 3.0, ages.y)) * carried * exposed;
     let broken = max(crestBroken, washFoam);
     let bored = bore * carried * exposed;
     // The foam drifts shoreward with the water, along the swell: its lace is that of the place it was made, moved by
@@ -1197,8 +1202,8 @@ struct FsOut {
     surfBreaker = max(max(max(fresh * carried * freshSeen, wallThick * carried) * exposed, front * exposed), 0.8 * lipRun * lipSeen) * detail;
     density = 1.0 - (1.0 - density) * (1.0 - surfFoam);
   }
-  if ((oceanU.counts.w & 1u) != 0u && foamOn) {
-    let wuv = (in.planeF - oceanU.wake.xy) * oceanU.wake.w + 0.5;
+  if ((oceanU.counts.w & 1u) != 0u && foamOn && (prof & 32768u) == 0u) {
+    let wuv =(in.planeF - oceanU.wake.xy) * oceanU.wake.w + 0.5;
     let edge = saturate(min(min(wuv.x, wuv.y), min(1.0 - wuv.x, 1.0 - wuv.y)) * 12.0);
     let w = textureSampleLevel(oceanWake, linearClamp, wuv, 0.0).r * edge * detail;
     // Churned water is fresh, thick foam only where the hull keeps working it (the densest part of the ring); what
@@ -1248,15 +1253,15 @@ struct FsOut {
     // body: first flown, rim and lace one band, a flat white ring with a hard edge at +0.8 s - job b5-d2; the lace a band
     // about the crest, a white collar over the ring's water at +0.83 s - job b5-d3.)
     let rimOn = smoothstep(0.55, 0.75, t);
-    let rim = rimOn * (1.0 - smoothstep(1.0, 1.4, t)) * exp(-sq((ringX - 0.6) / 0.3));
-    let rimLace = rimOn * (1.0 - smoothstep(1.2, 2.0, t)) * exp(-sq((ringX - 1.2) / 0.6)) * (1.0 - 0.85 * ring);
+    let rim = select(1.0, 0.0, (prof & 131072u) != 0u) * rimOn * (1.0 - smoothstep(1.0, 1.4, t)) * exp(-sq((ringX - 0.6) / 0.3));
+    let rimLace = select(1.0, 0.0, (prof & 262144u) != 0u) * rimOn * (1.0 - smoothstep(1.2, 2.0, t)) * exp(-sq((ringX - 1.2) / 0.6)) * (1.0 - 0.85 * ring);
     // The churn at the hull's foot: from its side to a third of R out, in the first seconds.
     let rh = rr / im.x;
-    let foot = smoothstep(0.85, 1.0, rh) * (1.0 - smoothstep(1.1, 1.45, rh)) * (1.0 - smoothstep(1.2, 2.5, t));
+    let foot = select(1.0, 0.0, (prof & 524288u) != 0u) * smoothstep(0.85, 1.0, rh) * (1.0 - smoothstep(1.1, 1.45, rh)) * (1.0 - smoothstep(1.2, 2.5, t));
     // (The rim and the lace it throws are a FILM of bubbles, their white at most 0.4 of thick: drawn thick, they were
     // white blobs with hard edges and dark holes in front of the ring at +0.8 and +1 s - job b5-d4, the lead's verdict.)
     let band = im.y * max(foot, 0.4 * rim) * detail;
-    let laid = smoothstep(OCEAN_IMPACT_LAID.x, OCEAN_IMPACT_LAID.y, t) * exp(-max(t - OCEAN_IMPACT_LAID.y, 0.0) / OCEAN_IMPACT_THIN_S) * (1.0 - smoothstep(0.75 * life, life, t));
+    let laid = select(1.0, 0.0, (prof & 65536u) != 0u) * smoothstep(OCEAN_IMPACT_LAID.x, OCEAN_IMPACT_LAID.y, t) * exp(-max(t - OCEAN_IMPACT_LAID.y, 0.0) / OCEAN_IMPACT_THIN_S) * (1.0 - smoothstep(0.75 * life, life, t));
     // (The patch mostly a film of bubbles over the aerated water, its thick white the lace's cores at about half their
     // opacity: at +1 s an opaque white with holes of dark water in it - job b5-d3; its holes open outwards, where its
     // density falls, and show the aerated water's pale green.)
@@ -1265,7 +1270,7 @@ struct FsOut {
     density = 1.0 - (1.0 - density) * (1.0 - dens);
     splashOld = max(splashOld, dens * (1.0 - band) * max(max(OCEAN_IMPACT_FILMY, smoothstep(0.0, 0.25, rimLace + rim)), max(smoothstep(0.5, 0.9, d), smoothstep(2.5, 7.0, t))));
     impactFoam = max(impactFoam, dens);
-    aerated = max(aerated, im.y * smoothstep(0.1, 0.6, t) * (1.0 - smoothstep(0.35, 1.0, d)) * exp(-max(t - 1.0, 0.0) / 5.0) * (1.0 - 0.85 * ring) * detail);
+    aerated = max(aerated, select(1.0, 0.0, (prof & 2097152u) != 0u) * im.y * smoothstep(0.1, 0.6, t) * (1.0 - smoothstep(0.35, 1.0, d)) * exp(-max(t - 1.0, 0.0) / 5.0) * (1.0 - 0.85 * ring) * detail);
   }
   // (Before the lap and the dissolve below: how far the foam here is an impact's old foam, or the surf's - whose thick
   // part, its fresh band, comes in by surfBreaker - and how far it is the surf's, which brdf_water lights as a layer
@@ -1274,8 +1279,8 @@ struct FsOut {
   let surfShare = saturate((surfFoam + impactFoam) / max(density, 1e-4));
   // The lap at a hull: where the water lies thin over something that floats in it (the eye ray meets the hull
   // within decimetres of the surface), the water works against it and froths: a ragged white ring at the waterline.
-  if (objectPix && detail > 0.0 && foamOn) {
-    let thin = length(positionFromDepth(uv, dOpaque)) - dist;
+  if (objectPix && detail > 0.0 && foamOn && (prof & 1048576u) == 0u) {
+    let thin =length(positionFromDepth(uv, dOpaque)) - dist;
     let lap = (1.0 - smoothstep(0.05, 0.55, thin)) * detail;
     breaker = max(breaker, 0.8 * (1.0 - smoothstep(0.02, 0.16, thin)) * detail);
     density = 1.0 - (1.0 - density) * (1.0 - 0.9 * lap);
@@ -1323,7 +1328,7 @@ struct FsOut {
     let fl = length(foamSlope);
     if (fl > 0.9) { foamSlope *= 0.9 / fl; }
   }
-  let statistical = oceanU.shore.w * (1.0 - mapped);
+  let statistical = select(0.0, oceanU.shore.w * (1.0 - mapped), whitecapsOn);
   s.metallic = 1.0 - (1.0 - foamOpaque) * (1.0 - statistical);
   // (1 = the forward pass's resolved foam; above 1 by the surf's share of it: brdf_water's waterFoamCos.)
   s.clearcoatRoughness = 1.0 + surfShare;

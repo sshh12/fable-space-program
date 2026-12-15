@@ -21,6 +21,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { IntegrationLab } from '../../../labs/integration/main';
 import { captureDeterministic, expect, openPage, pngStats, test, waitIdle } from '../harness';
+import { COAST_TERMS, termConfigs } from '../ocean/foamTerms';
 
 const only = (process.env.SECOND_SITE ?? '').split(',').filter((v) => v.length > 0 && v !== '1');
 const wants = (group: string): boolean => only.length === 0 || only.includes(group);
@@ -310,7 +311,7 @@ test('the second site: Madrakah and Ka Lae from the same cameras, the shelf sea 
       await shot(page, `probe-${s.id}-${c.name}`);
     }
   }
-  if (wants('foam') || wants('foamdiag') || wants('foamseq') || wants('wallmask')) {
+  if (wants('foam') || wants('foamdiag') || wants('foamseq') || wants('wallmask') || wants('foamterms')) {
     // Request ocean-24: the near-shore water at both sites from 100 m, 600 m and 2 km (a camera along the coast and a
     // little out to sea, looking at the shoreline the shore camera's march finds), and the two views of the request
     // (Madrakah's row from 2 km, Ka Lae's row from 600 m), each at noon, in a low sun over the sea and in a low sun
@@ -395,6 +396,20 @@ test('the second site: Madrakah and Ka Lae from the same cameras, the shelf sea 
             await ocean('none', 0);
           }
         }
+      }
+      // THE FOAM's TERMS ONE BY ONE (round terrain-sea 6, the lead: a flat white patch with a hard outline fills an enclosed
+      // pool behind Ka Lae's shore rocks from 100 m at noon - which term fills it): `foamterms` - Ka Lae's coast from 100 m
+      // at noon, each term of the coverage alone and each off (tests/browser/ocean/foamTerms.ts), the held page drawn again
+      // after each switch.
+      if (wants('foamterms') && s === KALAE) {
+        await place(page, s, coast[0]!, NOON);
+        await oceanDrawing(page);
+        for (const cfg of termConfigs(COAST_TERMS)) {
+          await ocean('none', cfg.mask);
+          await waitIdle(page, 30, 120_000);
+          await shot(page, `terms-${s.id}-noon-${coast[0]!.name}-${cfg.tag}`);
+        }
+        await ocean('none', 0);
       }
       // WHERE THE RUN-UP RULE FIRES (round terrain-sea 5, the lead: Madrakah's cliff foot shows no surf from 600 m or 2 km
       // and thin closed outlines from 100 m): `wallmask` - at Madrakah's three coast cameras, at noon and with the low sun
