@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (contact-docking builder 26, 2026-12-15) - items 1 and 2 by commit 0b2e11a2, granted by the lead's design in request contact-docking-23 (item 2 wider than asked: a seat naming a craft goes to the member that holds it whatever id it names); proven on 0b2e11a2's export: tests/unit/docking/inputAddress.test.ts (the seat's sweep round a hard dock and round an undock, `Island.queued()`) red before on 2803e142's (`out/scratch/contact-docking/b26/inputAddress-before-2803e142-b.log`), the golden flight (`b26/mission-0b2e11a2.log`: 38 of 39, d534fd6218d2189d) and the package's gate (`b26/gate-0b2e11a2.log`: 2,692 passed, the known three and input-route.test.ts by the law - request universe-directory-52). Item 3 answered by the same design (contact-docking-23, its client's section).
 From: netcode-client (builder 18, 2026-12-15): review 2 of netcode-client, finding 1 (iii) and the lead's ruling 3(b) of request
 netcode-client-17
 Owner path: src/sim/island (api.ts `Island`, island.ts the `seat`, `command`, `controls` and `reference` inputs)

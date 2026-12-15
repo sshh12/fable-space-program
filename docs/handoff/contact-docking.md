@@ -8,6 +8,14 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-15 09:44Z, builder 26, RUNNING (section 31; context: about 620k tokens used): **ITEM 1 COMMITTED AND PROVEN: 0b2e11a2 -
+  THE CLIENT FLIES ITS TWO-PILOT LINES ON 0b2e11a2 (its section in request -23).** Golden flight on its export 38 of 39 (596,915
+  steps, d534fd6218d2189d; :526 the tile line). THE GATE 2,692 passed, 4 red: the known three and ONE OF tests/universe BY THE
+  LAW ITSELF - input-route.test.ts:260 expects Ann's levers naming Bob's ship to be refused; under the design they are hers
+  (accepted, in her seat). THE LINE "tests/universe 0 red" DOES NOT HOLD ON 0b2e11a2 until the universe restates that case:
+  REQUEST universe-directory-52 (not my path). Red before on 2803e142's export: 31.1. Request contact-docking-22 RESOLVED. NEXT:
+  commit C (built, 31.2), its proofs; then `heldSteps` (the lead's addition); then B.
+
 - 2026-12-15 09:19Z, builder 26, RUNNING (section 31; context: about 560k tokens used): **THE LEAD's ADDITION TAKEN: `heldSteps`
   (a counter of the held members' steps beside `freeSteps`, not state) IS NEXT AFTER C, ITS OWN COMMIT, THEN B.** Item 1's sweeps
   red before on 2803e142 too (Bob seated nowhere from the first offset whose stamp passes the change; the leaver red by the counter
@@ -5247,4 +5255,35 @@ Bob's commands across the hard dock refused at their stamp on both sides (the is
 switches on "a~station~112588900501" are {lit: true, sas: true, ...}, he said {lit: false, sas: false, ...}" from the first tick
 after the dock; at n = 0 refused when given ('No vessel | No vessel'). TWO WORDS - THE REVIEW's OWN SYMPTOM: the server accepts
 what the replica refuses ("refused when given (accepted | No vessel)") and the island is not the server's to the byte from then
-(3,142 ticks of 4,842 at n = 0, period 3).
+(3,142 ticks of 4,842 at n = 0, period 3). THE SEAT's SWEEPS (`b26/inputAddress-before-2803e142-b.log`, the copy reading the absent
+counters as nought): red by the seat itself - from offset -8 (the first whose stamp passes the change while it names the id of
+before) Bob is seated nowhere, on the server and the replica ('No vessel'). THE LEAVER: red by the counter alone (the parent counts
+nothing; the refusal itself was so before).
+PROVEN ON 0b2e11a2's EXPORT: THE GOLDEN FLIGHT 38 of 39, :524 and :525 green (596,915 steps, d534fd6218d2189d), :526 the tile line
+(`b26/mission-0b2e11a2.log`: a LocalSession's pilot has a seat and names the vessel her seat is in, so nothing of her flight is
+addressed otherwise). THE GATE (`b26/gate-0b2e11a2.log`; docking, sim-island, sim-vessel, session, tests/universe, unit/server,
+unit/net, unit/client, guard-pins): 2,692 passed, 4 red, 7 skipped - the known three (transport's stand-alone proxy, wreckStream's
+link case, headSnapshot) and ONE OF tests/universe BY THE LAW ITSELF: input-route.test.ts:260, where Ann seated at alpha's helm is
+given levers naming Bob's beta and the case expects the island to refuse them - under the design they are hers, latched in her
+seat (accepted). NOT MINE TO RESTATE (the universe's path): REQUEST universe-directory-52 says how. So "tests/universe 0 red" does
+NOT hold on 0b2e11a2 until that case is restated. (net/protocol11 and client/pending, red on builder 25's commits, are green here:
+restated by their owners.)
+
+### 31.2 Item C: THE FAMILY TOLD AT ITS TICK (built on item 1; its commit follows item 1's proofs)
+
+| what | where |
+|---|---|
+| `TOLD_AT_TICK` (`splashed`, `crewLost`, `chuteFailed`, `asleep`, `awake`) and `legCollapsed` (a `jointBroken` of a part with legs, still the vessel's): a step that decides one puts the member in `toldAtTick` (builder 25's `holdChanged`, renamed), whose `outcome` is written at the end of that step - the same means as the sleep's | src/sim/island/island.ts `postStep`, `step` |
+| `ThresholdOutcome`'s and `outcomePending`'s words: when each kind is told | src/sim/island/api.ts |
+WHAT STAYS WITH THE CONTROL TICK: `partDestroyed` and a `jointBroken` that divides the vessel (their `destroy` and `split` are at
+their tick; the members they leave whole at the control tick, as before), `touchdown` and `splash` (events: no state). The
+authoritative island's behaviour does not change (what it writes, and when) - the golden flight cannot move by it.
+THE CASE: tests/unit/docking/familyTold.test.ts (5; restTold's form): a server and the island-level replica, `stepBoth`; AT EVERY
+TICK the replica's island the server's TO THE BYTE (replicated bytes and hash), and every decision of the family - read off the
+member's own state after the step - told by an `outcome` stamped with that tick naming the kind. A splashdown at 2 m/s (decided
+..578); a canopy opened outside its envelope (the capsule at 250 m/s 3 km over the sea, its pilot's stage commands: ..025 and
+..169); a leg's collapse (the scenario lander meeting the Moon at 3 m/s: ..996 and ..997; at 3.5 m/s: ..991); a crew lost to the
+g dose (the capsule set down from 3 m, the dose put 0.01 over its limit by value on both sides - the scenes give no g over the
+dose's threshold that does not destroy the part, `b26/familyProbe.txt` - decided at the first step, ..974). RED ON ITEM 1's CODE
+(the tree before C): all five, each kind told 2 or 3 ticks late (..580, ..028 and ..172, ..000, ..992, ..976) and the replica's
+island not the server's between. GREEN WITH C; restTold, followedEnds, restOutcomes, stateOutcome, lostWord green on the tree.
