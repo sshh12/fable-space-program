@@ -20,6 +20,36 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F26 (2026-12-15): INDEPENDENT REVIEW 3 (docs/qa/v2/universe-directory.review-3.md, NOT READY, thirteen findings) BY THE LEAD's RULINGS, REQUEST -55. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 18:04Z, AT F26's STOP (context spent). THE CODE IS 58e5730c AND IT IS NOT FULLY PROVEN: THE RESTORE LANE WITH SHARED
+  HOSTS DIFFERS IN 2 SEQUENCES (501-750: seed 547, killed before every 10th operation, first at operation 10, batch 2683 - a mirror
+  row of s2 one ulp apart in a velocity component, island i5's hash differs; 751-1,000: seed 977, every 8th, operation 16, batch
+  3302; f26/C1-sr501-*, C1-sr751-*). F25's 80270d6b had 0 in both. The other lines ON ITS EXPORT HOLD: tests/universe 1,005 passed,
+  0 red; the golden flight 38 of 39 at d534fd6218d2189d, 596,915 steps; the island gate with shared hosts 1-1,000, 0 failed.
+  TRACED SO FAR (f26/bisect547.out, all547.out): seed 547 differs with each ONE of F26's switches off (none alone removes it);
+  seed 977 PASSES WITH ALL 22 OFF AT ONCE (so it is a path F26's rules open, one cure or several together); seed 547 with all off
+  fails otherwise (hold.aboard off brings back finding 7, which the restated invariant sees). NOT KNOWN: whether a cure is not
+  deterministic across a restore, or a latent restore fault on a path F26's answers now take. THE NEXT JOBS, IN ORDER: (1) seed 977
+  with each switch off alone (bisect547.sh with FUZZ_ISLAND_FROM=977), then the first wrong row's story (the journal of island i5 /
+  its replay at the kill: what was given live that the replay gives otherwise); cure; prove that commit on its export (`chain.sh`);
+  (2) F8, IN THE TREE, NOT COMMITTED (src/universe/pads.ts, ruleSwitch.ts `queue.visibleStep`, tests/universe/review3-queue.test.ts;
+  typecheck OK on HEAD + those files, f26/F8-typecheck.log): the last spawn at 200 waiting 0.81 ms, at 800 3.58 ms, one pad freed
+  at 800 4.67 ms (review: 8.2, 116.7 and 47.2 ms; under load, provisional); a head's withdrawal tells 169 of 299 (299 before) -
+  needs its full suite and commit; (3) -51 path 1; F4's island lane with dock, undock, pads; F11's tombstones and removed ids;
+  F13 (b); lead-26's two measures. tests/universe/fuzz-islands.test.ts in the tree: `FUZZ_RULE_OFF` takes a comma list (a trace
+  tool; uncommitted). F12's TABLE (f26/p12.out.txt, the probe on 58e5730c's export): below in this section.
+- **F12, WHO COMMANDS WHAT IN A DOCKED ASSEMBLY OF TWO PILOTS (the mated pair of dockSession.ts: Ann's ferry, Bob's Atoll core;
+  Ann seated first; nothing built).** LEVERS: the helm's only (Bob's accepted at the wire, refused by the island where he is not at
+  the helm; "Not at the helm" is not in the receipt: the throttle row reads island true) - and the helm's levers fly THE WHOLE
+  VESSEL. ENGINES AND PROPELLANT: NOT SHOWN BY THE PROBE - in the pair as assembled no engine was lit (the one stage fired enables
+  the thruster quads only): 0 propellant used under full throttle by either helm; the island reads no `lendEngines` /
+  `lendPropellant` (rg "policy\.(helm|lend)" src: codec, state, facade only), and the wire's `lendPolicy`, `transfer`,
+  `crossfeed` are answered "has no mechanics on this server yet". RCS, SAS, FINE CONTROL: the helm's only; at the helm Bob turns on
+  Ann's quads (attitude lent, as promised - by default, for everybody). PORTS: armPort of one's own craft only ("Not a port of your
+  craft" both ways); UNDOCK: either pilot at a port of his side of the link (Bob undocked the pair). STAGE, LEGS, LIGHTS: the craft
+  her seat sits in. THE HELM: the first seated; taken only when its holder hands it over (Bob's own `helm` refused, Ann's hand-over
+  taken); `helmRequestTimeout` (30 s) READ BY NOTHING - after 40 s without input from Bob at the helm it stayed his; the wire's
+  `requestHelm`, `grantHelm`, `releaseHelm` are refused by the server; src/shell/leaveOutcome.ts:115 tells the player "the helm
+  passes ... after 30 s without input", which no code does.
 - **2026-12-15 17:37Z, 58e5730c's PROOFS ON ITS EXPORT SO FAR (`chain.sh C1 58e5730c p12`, class cpu, one job at a time):
   tests/universe 1,005 PASSED, 3 SKIPPED, 0 RED (f26/C1-u-summary.log, 17:15Z); THE GOLDEN FLIGHT 38 OF 39, d534fd6218d2189d AT
   596,915 STEPS, the one red the tile lines (C1-m-summary.log, 17:18Z); THE ISLAND GATE WITH SHARED HOSTS AND DIRECTORIES 1-1,000:
