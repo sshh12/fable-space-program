@@ -1,5 +1,22 @@
 # server-persistence: hand-off (RUNNING STATE; builder 20 of several; a successor continues from the list below, then section 6)
 
+**BUILDER 20's STATE LINE, 12:10Z (the newest; the 10:05Z line below stands where this does not say otherwise): FOR THE
+CLIENT's BUILDER 19 - `shared: true` IS COMMITTED AT 5836f1e9 (request -24 part 2): ON THE PRODUCT's SHARD A CHANGE OF
+RATE AT OR BELOW THE PHYSICS WARP NOW TAKES EFFECT 0.4 s OF UP-TIME AFTER IT IS DECIDED - the clock's word says
+`pending: { tick, upMs, rate }` ahead, each island's `rate` input is queued at `pending.tick` and carried with `ahead` > 0,
+no `rate` input at the decision's own tick; a decision that takes effect at once (above the physics warp, a jump, a
+clock that stands, U18's pace) withdraws it (the word: nothing pending, the new rate from now). ITS PROOFS ARE QUEUED
+(`b20/chain2.sh`: the unit suite, the flight logs bound on / off / two threads and before, the two-pilot rate flight in
+the stack, the kill suite 0-59). ITEM 1: THE KILL SUITE WITH THE EXACT TWIN (fa570d9e) - seeds 0-19 on 16b93d18 20 of 20,
+seeds 20-39 on 62a65150 20 of 20 (twin at the restore's tick and journal place in 6 and 4 points, all the same; no read
+at the restore's tick at another place - `tickOnly` 0 - so the reading of seed 5 is neither confirmed nor refuted);
+seeds 40-59 on 7bf04878 flying; seed 5 again on a2ffa945 green (twin same). THE LEAD's QUESTION ON REVIEW 4's N2 (asked
+at 11:1xZ, before item 3): read from the code, its case 8add94dd (`tests/unit/server/killAnyBatch.test.ts`, opt-in)
+queued in the chain. NEW: request -25 (the client's builder 19: a whole outcome held seconds on a spent burst) - taken
+into item 3; request universe-directory-45's dated section for this package is written (F24, d793d042): item 4's shard
+side is in the working tree (server/shard/core.ts `warmPadGround`, the spawn no longer waits in the shard;
+tests/unit/server/padSurface.test.ts restated), NOT COMMITTED (it needs `warmsPads: true` with it, after item 2's proofs).**
+
 **BUILDER 20's STATE LINE (kept true at every commit; the newest line is the truth): 10:05Z. ITEM 1 FLYING. THE KILL SUITE,
 SEEDS 0-19 ON d4545ae2 (no server change since 0f7237d8, my start): 19 OF 20, SEED 5 (a claim) RED AT CHECK 1c - "the restore
 is not the island that was killed": at the restore's tick the dying process's read said 63fdb00f.., the restore 95fedd09..;
