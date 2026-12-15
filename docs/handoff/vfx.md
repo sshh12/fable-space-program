@@ -2,6 +2,23 @@
 
 ## STATE OF ROUND 2 (2026-12-15; read first, the first lines are always true)
 
+- (13:16Z) ITEM 1's CURE COMMITTED (a793cf81) AND PROVEN (job vfx-r2-b11-proof, class gpu-shared, 13:08-13:15Z, log
+  out/scratch/vfx/logs/r2-b11-proof.log, records out/screens/vfx-b11-r2/{before,after}-{game,own}/): the core's
+  e-plume-night on pages of a793cf81 (AFTER) and of a793cf81 with src/render/vfx as in 2c7ce9e4 (BEFORE, commit object
+  e9701457 by out/scratch/vfx/at.mjs's swap), before, after, before, after. Events of 16 px+ a 100 frames, T16 | T32:
+    WHAT THE EFFECTS DRAW (their lights not handed to the frame): BEFORE 44.6 | 28.9 -> AFTER 24.2 | 12.4 (-46 % | -57 %);
+      the jitter's phase share 0.13 | 0.13 -> 0.10 | 0.11; mod 2 0.06 | 0.04 -> 0.03 | 0.03; detrended lag 2 -0.10 | -0.12
+      -> -0.08 | -0.01: no period of two frames before or after.
+    THE GAME AS IT IS (lights on): BEFORE 982.5 | 114.1, AFTER 1,088.9 | 128.7 - the sea's glitter of the flame's light
+      (95 % of it; request ocean-26) is not the effects' drawing and the cure does not touch it; the arms' spread of that
+      part is +-10 % (base 968.9 | 102.2 on 2c7ce9e4, WIP 1 base 1,015.3 | 114.4).
+  WHAT IS LEFT OF THE EFFECTS' OWN: the flame's foot at the ground line, a bright sliver beside the trench on some
+  phases of the jitter (out/screens/vfx-b11-r2/after-own/e-plume-night-top1-f903-391px-prev-blink-next.png): a
+  sub-pixel strip of the brightest thing in the frame just over the ground's lip, which the temporal resolve keeps from
+  one frame only. NOW: the cost pair queued (vfx-r2-cost, class gpu-quiet: `node tools/dev/heavy.mjs --class=gpu-quiet
+  --label=vfx-r2-cost -- bash out/scratch/vfx/p2.sh a793cf81 85178894 lift-off`, the perf spec's three lift-off scenes,
+  before = the round's start 85178894's effects); then the look (b11look.spec.ts, class gpu).
+
 - (12:30Z) THE ARMS ARE FLOWN (jobs vfx-r2-b11a 12:07-12:17Z and vfx-r2-b11b 12:18-12:28Z, class gpu-shared, pages of
   2c7ce9e4, the core's e-plume-night, 1,200 frames, a fresh page an arm; logs out/scratch/vfx/logs/r2-b11a.log,
   r2-b11b.log; records out/screens/vfx-b11-r2/<arm>/; the period by out/scratch/vfx/b11-analyse.cjs). Events of 16 px
