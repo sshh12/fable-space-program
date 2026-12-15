@@ -1,7 +1,19 @@
 # server-persistence: hand-off (RUNNING STATE; builder 22 of several; a successor continues from the list below, then section 6)
 
 **STATE OF BUILDER 22 (2026-12-15 from 17:15Z machine time; builder 21's lines below stand where these do not say otherwise).
-THE NEWEST LINE, 19:56Z: ON 46aac77a (holds the mend): THE STORE SUITE 18 OF 18 (findings 9-12's cases; finding 10: the
+THE NEWEST LINE, 20:12Z: THE KILL SUITE ON 46aac77a, SEEDS 0-19: 13 OF 20 - EVERY RESERVATION POINT (1, 4, 7, 10, 13, 16, 19)
+"booked in the store and the resumed session's seat is none" (the resent spawn answered "A launch request of this session is
+already waiting"); the ascents and claims all held (loss max 175 ms). MY TEST's CHECK, NOT THE PRODUCT (read): the kill lands
+0-500 ms after the spawn, inside the booking's warm-up (some 0.8-1.2 s), so most reservation points are now BOOKED; the restored
+directory seats a booking only once its restored host has loaded the site's ground and warmed the pad again, which comes AFTER a
+client that is back in ~5 s reads its welcome (seed 40, away 45 s, was seated by then). Before 63d9e61b these same points passed
+only because a booking counted as "absent". THE CHECK RESTATED IN THE TREE, NOT COMMITTED: a booked reservation must be WHOLE
+in the store within 30 s of the client's return (tests/net/server/kill.test.ts, `bookedSeatedMs`). Its proof queued: `bash
+out/scratch/server-persistence/b22/chainU.sh B1 killb` (seeds 1, 4, 7, 40 from the overlay) after five pilots and the image
+(both flying, b22/runs.log). The kill ranges 20-59 on 46aac77a: NOT FLOWN (stopped while waiting: the same check). REQUEST -27's
+STACK CASE (a lone first spawn not seated in 20 s) may be the same wait (a fresh site's ground, then the warm-up): the five-pilot
+run's first launch will say.
+THE 19:56Z LINE: ON 46aac77a (holds the mend): THE STORE SUITE 18 OF 18 (findings 9-12's cases; finding 10: the
 first batch of a new period durable in 3.4 ms under a reader's ACCESS SHARE with the partitions made ahead, the twin still
 waiting at 1.5 s). REQUEST -27's STACK CASE RED, NOT ON THE WINDOW: its one pilot's spawn was not answered within 20 s
 ("timed out ... waiting for the answer to the spawn of LADDER", b22/run-suite-time-S2.log) - not traced; the kill suite's
