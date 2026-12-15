@@ -2,10 +2,44 @@
 
 ## ROUND STATE (round of 2026-12-15, after the mission critic's faults 1 and 6; the lead's list: item 1 the windows, item 2 the panel)
 
-- THE DISK IS FULL (2026-12-15 16:54Z, `df`: C: 258 MB free at 16:52Z, 1.2 GB at 16:54Z; rule 13d asks 25 GB). C1's
-  unit suite on its export FAILED TO START: at-head's `tar` wrote "No space left on device" (my partial export,
-  out/scratch/at-head/ccbf497ebcf4, 9.7 MB, is at-head's to collect). Not mine to hunt; the lead is told here.
-- NOW (2026-12-15 16:54Z): request core-22 WRITTEN AND COMMITTED (373b4c3f): an interior view has two exposures, the
+- NOW (2026-12-15 17:10Z): ITEM 1's DIAGNOSIS IS FLOWN (run A, pages of c040b72d which hold C1; below). Next: C2
+  (the lamps dimmed to the white card with a floor, the panes' coating 0.3, the panel hardware of 2(d)) - its shader
+  check on the working tree, its commit, its unit suite, then run B (every moment, the judge's sheet) and the image
+  gate on its pages. C1's unit suite on its export STILL OWED (see the disk below).
+- WHAT A WINDOW DREW, AND WHY (tests/browser/cockpit/windows.spec.ts, run A, 4 passed in 3.5 min; sheet
+  out/screens/cockpit/windows/runA-c1/sheet-layers.png - per moment: as the game draws it | the outside alone (no
+  window glass) | the panes' reflection of the cabin alone | the panes' dust and scratches in the sun alone | the
+  outside at the chase view's EV; the numbers in runA-c1/<moment>.json; the median luma of a 41 px patch at each
+  pane's centre, of 255):
+  - THE MISSION's PARKING ORBIT (06-earth-orbit-cockpit; the real simulation at qa-leo, the seat at the rig's 20 deg):
+    THE FORWARD PANES LOOK INTO BLACK SPACE - the outside alone is 0 / 0 at both panes, and 0 at the chase view's EV
+    15.14 too (the Earth is under the craft, in the side windows). The milky grey (127 / 146) is the PANES' OWN LIGHT:
+    THE DUST FILM SCATTERING THE SUN (90 / 105 alone: the haze and the white "hairs" the critic saw) and THE PANES'
+    REFLECTION OF THE SUNLIT CABIN (19 / 19 alone, bare glass), both drawn at the CABIN's exposure, EV 5.41, ten
+    stops over the outside's: a film that the sun lights at 130 klux is a veil at a cabin's exposure and nothing at
+    a daylight one. No frost layer, no low-resolution copy: the outside in a pane is the frame's own pixels.
+  - EARTH ORBIT WITH THE EARTH IN THE WINDOWS (FakeSim lowOrbit rolled 180): the world IS there (outside alone 198 /
+    158), pushed under white by the core's far gain (0.004) against a cabin keyed 2.25 EV low (EV 4.66); at the
+    chase view's EV 15.18 the same pixels are 90 / 66 - the chase view's Earth.
+  - ON THE MOON from the seat: the forward windows look up at the black sky (the capsule stands upright): the "dark
+    smears" of 10-lunar-touchdown-cockpit are the panes' reflection of the cabin; the ground is seen only from the
+    head at a side window (moon-window: 220 at EV 9.21 with the far gain 0.34; 123 at the chase view's EV 13.04).
+  - The entry's lavender panes: run B.
+- THE TWO EXPOSURES WITH STAND-INS (runA-c1/sheet-two-exposures.png, chase | before | after; "after" = the frame
+  pinned at the chase view's EV, the cabin at the EV the core's interior meter gives it with the windows shut, by
+  `setCabinExposure`): the orbit's panes 127 / 146 -> 34 / 34 (the film is at the outside's exposure now; what is
+  left is the cabin's reflection, bare glass: C2 coats the panes); the Earth in the windows 179 / 141 -> 92 / 75 (the
+  chase view's 90 / 66 with the glass's reflection over it); the cabin no longer keyed 2.25 EV low for the window
+  (EV 4.66 -> 3.11 with the Earth in view; 5.41 -> 5.41 in the game's attitude); at the lunar window the ground at
+  the chase exposure and the well in the capsule's shade dark, as from outside; the floods' images in the pane bright
+  (bare glass, C2's coating). PROVEN WITH STAND-INS: the law's picture (the outside at the chase view's EV of the whole
+  chase frame, the cabin by the core's interior rules on the cabin alone). WAITS FOR core-22: the outside metered
+  from what the windows show (not the chase frame), both exposures adapting in the game, MATERIAL_INTERIOR in the
+  meter, and the game itself (the cockpit's gain is 1 there until the core states `cabinExposure`).
+- THE DISK WAS FULL (16:52Z, `df`: C: 258 MB free; 20 GB at 16:56Z; rule 13d asks 25 GB): C1's unit suite on its
+  export could not start (at-head's `tar`: "No space left on device"); its broken export (mine, no links inside) is
+  removed. Not mine to hunt; the lead is told here.
+- C1 (16:52Z): request core-22 WRITTEN AND COMMITTED (373b4c3f): an interior view has two exposures, the
   frame's for the outside, `FrameContext.cabinExposure` for MATERIAL_INTERIOR pixels. COMMIT C1 (ccbf497e): the
   cockpit's side behind lab switches (the cabin uniform's `expo` slot, `setGlassLayers`, `setCabinExposure`,
   `setWindowsShut`; section 14), the window diagnostic tests/browser/cockpit/windows.spec.ts, item 2(a) the lit
@@ -14,12 +48,10 @@
   column as boxes (src/ui/mfd/mfdPainter.ts `layoutResources`, tests/unit/cockpit/mfdLayout.test.ts) and 2(c) the
   orbit page's body shaded coarse from its first paint. The shaders were loaded on this tree before the commit
   (views.spec closeup-mfd and leo-sun-patch-console, HARNESS_SERVE=worktree, 2 passed: a check, not evidence).
-  SAVED, NOT COMMITTED: kestrel.json's new panel hardware (2(d)). Nothing flown on a commit yet.
-- NEXT: the unit suite on C1's export, then
-  `WINDOWS_MOMENTS=orbit-game,orbit-day,moon,moon-window node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/cockpit/windows.spec.ts --project=functional --workers=1`.
-- What the mission's window drew (read from the pictures before any run; to be proven by the layers): 06-earth-orbit-
-  cockpit's panes look into black space; the milky grey is the panes' REFLECTION of an over-exposed sunlit cabin (the
-  quilting's stripes are in it, soft as the 128^2 cabin probe), with the dust film's scratches lit by the sun on top.
+  SAVED, NOT COMMITTED: kestrel.json's new panel hardware (2(d)), the lamps' dimming to the white card, the coating.
+- NEXT: `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs --commit=ccbf497e -- npx vitest run tests/unit/cockpit src/core/defs tools/dev/boundaries.test.ts tests/unit/flight-ui`;
+  C2's check and commit; `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/cockpit/windows.spec.ts --project=functional --workers=1` (every moment);
+  `BASELINE_ACTUAL_DIR=out/screens/cockpit/gate node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/shell/baselines.record.spec.ts --project=functional`.
 
 Package `cockpit`: the Kestrel capsule's interior as scene geometry in the deferred renderer, its three MFDs,
 the physical attitude indicator, the window glass, the cabin light and the crew-view effects.
@@ -1153,5 +1185,35 @@ The round's running state is the ROUND STATE at the head of this file; this sect
   glows, its painted lettering stays dark (it was lit lettering at 1.0 on a lit field at 0.3: both clipped).
 - Request cockpit-25: a display's white never over a white card (0.9) in the cabin's light (the ambient pass:
   brightness = clamp(min(sqrt(E / displayFullAmbient), 0.9 E / pi / displayLuminance), displayMinBrightness, 1));
-  the lamps' caps and the readouts' segments are dimmed with the displays (the control's `prevOffset.w` = 1); the
-  floods are not.
+  a lamp's cap and a readout's segments (the control's `prevOffset.w` = 1; the floods are not) are dimmed to the
+  same white card - what they show (a cap: its plate, LEGEND_PLATE of the stated luminance) never over 0.9 E / pi
+  with E the cabin's mean illuminance (`cabinAmb[0].y`), never under `INSTRUMENT_DIM_FLOOR` 0.25 of the stated
+  luminance (C1 dimmed them by the displays' brightness, whose floor is 0.06: a lit lamp read as unlit).
+- The window panes' coating (`windows.coating` in the layout, 0.3: a single-layer anti-reflection coat): what the
+  panes mirror of the lit cabin is that share of bare glass's Fresnel reflection (expo.z).
+- Panel hardware where the critic saw blank plates (kestrel.json; section 14.3).
+- MFD 3 (src/ui/mfd/mfdPainter.ts, by the lead's item 2(b)): `layoutResources` lays the systems page's resource
+  column out as boxes that never overlap (every bar when all fit at the page's text size, else one line per stage
+  group with its main supply, the groups that do not fit counted); `fitText` shortens with an ellipsis, never
+  squeezes; `resourceShortName` drops a closing parenthesis; the tank gauges' labels keep to their slot.
+  tests/unit/cockpit/mfdLayout.test.ts holds every vehicle of the library with every run of its stage groups.
+- The orbit page's body (2(c)): a coarse shaded graphic (`COARSE_DISC_RADIUS` 28 px: its lit side, its terminator,
+  its colours from the albedo map or the body's mean colour) from the first paint until the full one is shaded.
+
+### 14.3 What fills the blank plates (2(d)), and why it belongs there
+- Over MFD 1, beside the attitude indicator (left section, u 0.172): the attitude indicator's own switches - FDAI
+  SCL (5 / 50 deg scale), FDAI SRC (CMC / GDC: which platform drives the ball), ATT SET (IMU / GDC), RATE (HI / LO:
+  the rate needles' scale), ORDEAL (the orbital-rate drive). Apollo's main display console had this group beside
+  each FDAI; inert (fixed positions).
+- Over MFD 3, beside the right master alarm (right section, u 0.172): the caution-and-warning and audio group -
+  LAMP TEST (momentary), C&W PWR, C&W MODE (NORM / ACK), TONE (ON / MUTE), ICOM, MIC (VOX / PTT): the controls of
+  the alarm and the lamps the crew answers, next to the master alarm they silence; inert.
+- On the upper panel left of the annunciator (u 0.255): the docking group, PROBE (EXTD / RETR) and LATCH (LOCK /
+  REL), guarded: an Apollo-like command module docks nose-first, and its docking controls sat on the centre panel
+  under the crew's eyes; inert.
+- On the upper panel right of the annunciator: the earth landing system's manual deploy switches, DROGUE and MAIN,
+  guarded, WORKING (bound to the drogues' and the mains' deployment, as the lamps DROGUES and MAINS beside them):
+  the backup a crew throws when the sequencer fails, beside the lamps that tell it.
+- Beside MFD 2, in the centre section's strips (x +-0.205, u +-0.06): four rotary selectors - EVENT TMR (UP /
+  HOLD / DN, for the event timer under MFD 2), MFD 2 BRT (its brightness), AUDIO VOL, ANNUN (the annunciator's
+  DIM / BRT); inert.
