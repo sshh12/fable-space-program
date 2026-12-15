@@ -1,7 +1,19 @@
 # server-persistence: hand-off (RUNNING STATE; builder 21 of several; a successor continues from the list below, then section 6)
 
 **STATE OF BUILDER 21 (2026-12-15 from 15:25Z machine time; builder 20's lines below stand where these do not say
-otherwise). THE NEWEST LINE, 16:0xZ: THE LIST IS REORDERED BY THE LEAD (review 2 of the package, docs/qa/v2/server-persistence.
+otherwise). THE NEWEST LINE, 16:09Z: A TO D WRITTEN IN THE WORKING TREE, NOT PROVEN, NOT COMMITTED (the gate's one slot of
+mine is the kill suite's until it ends): A - server/shard/validate.ts (`own`, `refusalOf`: every message of a session
+validated whole before it is carried out, refused with a reason to its sender and counted, `ShardCore.refuseClient`); every
+library lookup by a client's name through `own` (core.ts padGround, awaitGround, padDisc, materialise, spawn; directory.ts
+padSites, census); the case tests/unit/server/hostileSweep.test.ts (the product's isolate, every message kind, every field,
+the hostile values). B and C(7) - gateway.ts: a resume takes nothing over and its token is nobody's until the shard's
+`opened` ok (`Conn.claimed`, `takeOverFor`, `accountOfToken`); case tests/unit/server/resumeTakeover.test.ts. C(8) - the enter
+that answers a client's `resync` is charged in full (`OfferInfo.enterCharged`); case tests/unit/net/resyncCharged.test.ts.
+D - `TRUSTED_PROXIES` refused-when-absent in production, the value `edge`, ONE derivation (server/address.ts
+`requestAddress`, used by the game role and deploy/roles/http.ts), the runbook sets `edge` on game and shell; case in
+tests/unit/server/address.test.ts (six players behind one edge). THE KILL SUITE on f4b026a0 (holds f9cb3138): 0-19 20 OF 20;
+20-39 flying.
+THE 16:0xZ LINE: THE LIST IS REORDERED BY THE LEAD (review 2 of the package, docs/qa/v2/server-persistence.
 review-2.md, NOT READY): A finding 1 (one message ends the process), B finding 4, C findings 7 and 8, D finding 3, E my items 1
 and 2 then the review's 5, 6, 9 to 13, F finding 2 (the image). ITEM 2 IS HALF-MADE AND OUT OF THE CODE: its shard side is
 saved as out/scratch/server-persistence/b21/item2-wip.diff (builder 20's hunks of core.ts and directory.ts applied by hand,
