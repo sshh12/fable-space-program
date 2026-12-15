@@ -265,6 +265,8 @@ export interface ReplicaStats {
    * her before the stamp, `gone` let go unjudged (an island sent again; the ring's span); those judged to differ are `ownDiffers`.
    */
   ownDropped: { marked: number; out: number; left: number; gone: number };
+  /** Own commands an island the server sent held in its queue before their answer came (`enter`): the island's, not queued again. */
+  ownHeldAtEnter: number;
 }
 
 /**
@@ -345,6 +347,18 @@ export interface DroppedJudged {
   id: string;
   end: 'out' | 'left' | 'differs' | 'gone';
   executed: boolean;
+}
+
+/** Two values of a command, field by field whatever the order of their keys (an own command against the island's queued copy of it, `enter`). */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a).filter((k) => (a as Record<string, unknown>)[k] !== undefined);
+  const kb = Object.keys(b).filter((k) => (b as Record<string, unknown>)[k] !== undefined);
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) if (!sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
+  return true;
 }
 
 /** The first tick whose state holds an own input in the island's queue: the tick it was given at, or the one the run gave it the queue ahead at (`queueAhead`). */
@@ -630,7 +644,7 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0, landings: { rails: 0, offCut: 0, left: 0, replays: 0, ringRails: 0, guarded: 0 } }, ticksHeld: 0, inputs: { heard: 0, applied: 0, refused: 0, queued: 0, placedBack: 0, placedShort: 0, refusals: [] }, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, rateWords: { told: 0, agreed: 0, unmatched: 0, contradicted: 0, above: 0, restated: 0 }, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0, ownDiffers: { count: 0, words: [] }, ownDropped: { marked: 0, out: 0, left: 0, gone: 0 } };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0, landings: { rails: 0, offCut: 0, left: 0, replays: 0, ringRails: 0, guarded: 0 } }, ticksHeld: 0, inputs: { heard: 0, applied: 0, refused: 0, queued: 0, placedBack: 0, placedShort: 0, refusals: [] }, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, rateWords: { told: 0, agreed: 0, unmatched: 0, contradicted: 0, above: 0, restated: 0 }, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0, ownDiffers: { count: 0, words: [] }, ownDropped: { marked: 0, out: 0, left: 0, gone: 0 }, ownHeldAtEnter: 0 };
   /** What became of the server's second words on own commands since the last `takeDropped`. */
   private droppedJudged: DroppedJudged[] = [];
   /** The island's input counters of the island objects the replica let go (`islandInputs`). */
@@ -1337,9 +1351,33 @@ export class PredictingReplica {
     // (A command the server said it never applied, not judged yet, is in neither: the island sent is the server's word on it.)
     this.letGoMarked(this.own.filter((e) => e.confirmed));
     this.own = this.own.filter((e) => !e.confirmed);
+    // AN OWN COMMAND THE ISLAND SENT HOLDS IN ITS QUEUE IS THE SERVER's, ANSWERED OR NOT (builder 21). The product's shard WRITES,
+    // THEN TELLS: a command's answer waits for the batch that holds it to be durable (server/shard/core.ts `Told`), while the
+    // island goes at once - so an island can hold in its queue a command whose answer comes after it. Queued again, it was applied
+    // twice at its stamp (the rig's undock every 5 of tests/unit/client/commandAddress.test.ts: her lights toggle stamped
+    // ..898797, the server's copy - its seq 54 - in the queue of the island the resync brought at ..898789 and the replica's own
+    // - seq 55 - beside it; her lights the other way from `i1@112588898798` to the flight's end, 1,144 settled ticks, each
+    // stream). It is the island's now: not queued again, and its answer, when it comes, finds nothing to move. Matched by stamp
+    // and command, each queued input once (`ReplicaStats.ownHeldAtEnter`).
+    const held = island.queued().filter((q) => q.kind === 'command' && q.accountId === this.accountId);
+    if (held.length > 0) {
+      const taken = new Set<IslandInput>();
+      this.own = this.own.filter((e) => {
+        if (e.input.kind !== 'command') return true;
+        const command = e.input.command;
+        const q = held.find((x) => !taken.has(x) && x.kind === 'command' && x.tick === e.stamp && sameValue(x.command, command));
+        if (!q) return true;
+        taken.add(q);
+        this.stats.ownHeldAtEnter++;
+        return false;
+      });
+    }
     for (const e of this.own) {
       // (Nothing of this replica is older than the island it was sent: an answer to one of these marks no tick before it.)
       e.queuedAt = Math.max(e.queuedAt, message.tick);
+      // (Nothing of the island it replaces is in the island sent: an own input the run gave the old island's queue ahead of the tick
+      // it was given at, `queueAhead`, is given to this one again - as a restore lets it be, `restore`.)
+      e.inQueue = null;
       if (e.pending) continue;
       if (e.late !== null) e.late = Math.max(e.late, message.tick);
       else if (e.stamp <= message.tick) e.late = message.tick;

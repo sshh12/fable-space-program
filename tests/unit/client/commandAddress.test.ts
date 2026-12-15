@@ -42,15 +42,19 @@ const COMPACT = contactSettings().compact;
 const PERIODS = [3, 5, 7, 11] as const;
 /** The paths of a member's switches (and what they drive) in the comparison's words: an unexplained tick naming one is finding 2's. */
 const SWITCHES = /lightsOn|fineControl|rcsEnabled|sas\.enabled|modules\[\]\.on\b|firing|throttleActual/;
+/** The pilot's switches themselves (of the four presses and a module's own switch): finding 2's wherever they differ. */
+const PILOT_SWITCHES = /lightsOn|fineControl|rcsEnabled|sas\.enabled|modules\[\]\.on\b/;
 
 /**
  * Every kind's ceiling for a pilot's flight. ON THE HARNESS each is THE MOST READ ON THE WORKING TREE OF BUILDER 20 (not yet a
  * proof; `b20/logs/case-wt-{stated,compact}.log`) WITH A MARGIN, said so: the dock - queued 2,518, atOperation 74, inContact 326,
- * outcomeReplaced 313 (stated; 0 compact); her undock - queued 361 and no other kind. ON THE RIG (every tick hashed) NOT MEASURED:
- * five times the harness's, to be restated from the rig's first proof.
+ * outcomeReplaced 313 (stated; 0 compact); her undock - queued 361 and no other kind. ON THE RIG (every tick hashed) five times
+ * the harness's, and THE DOCK's `outcomeDue` (which the harness never meets: it hashes the control ticks and its frames' ticks,
+ * the rig every tick) the most read on the rig on 4a998369's export (builder 21, `b20/logs/rig-{stated,compact}-4a998369.log`):
+ * 166 stated (Ann, every 3; 36 to 166 a pilot), 0 compact - with half again.
  */
 const SCALE = ON_RIG ? 5 : 1;
-const DOCK: KindCounts = { queued: 3000 * SCALE, atOperation: 120 * SCALE, atEnter: 0, inContact: 450 * SCALE, afterMerge: 0, outcomeReplaced: 400 * SCALE, outcomeDue: 0 };
+const DOCK: KindCounts = { queued: 3000 * SCALE, atOperation: 120 * SCALE, atEnter: 0, inContact: 450 * SCALE, afterMerge: 0, outcomeReplaced: 400 * SCALE, outcomeDue: ON_RIG ? 250 : 0 };
 const UNDOCK: KindCounts = { queued: 500 * SCALE, atOperation: 20 * SCALE, atEnter: 0, inContact: 0, afterMerge: 0, outcomeReplaced: 0, outcomeDue: 0 };
 /**
  * OPEN FINDINGS, NAMED AND HELD AT THEIR MEASURE (NOT explained here - the hand-off's STATE has them with their first ticks): the
@@ -100,12 +104,22 @@ function press(every: number, pressed: Pressed): (s: SimSnapshot, commands: Play
   };
 }
 
-/** Each unexplained tick of a bot that names a switch, kept (the first few) and counted. */
-function watchSwitches(bot: Bot): { ticks: number; first: string[] } {
-  const w = { ticks: 0, first: [] as string[] };
+/**
+ * Each unexplained tick of a bot that names a switch, kept (the first few) and counted - EXCEPT where what differs is only what a
+ * switch DRIVES (a thruster's firing, an engine's throttle) OF A MEMBER THE SERVER HELD IN CONTACT BEYOND ITS POSE's TOLERANCE:
+ * that member's SAS answers the other pose (F2, open and held in `OPEN_DOCK`), and no switch of it differs. Those are counted
+ * apart (`f2Driven`; the rig hashes every tick and met one a dock flight, `i1@112588904211`, the harness none) and said.
+ */
+function watchSwitches(bot: Bot): { ticks: number; first: string[]; f2Driven: number } {
+  const w = { ticks: 0, first: [] as string[], f2Driven: 0 };
   bot.detailAll = true;
   bot.onUnexplained = (key, words) => {
-    if (!words.some((x) => SWITCHES.test(x))) return;
+    const named = words.filter((x) => SWITCHES.test(x));
+    if (named.length === 0) return;
+    if (named.every((x) => x.includes('(in contact) beyond its tolerance') && !PILOT_SWITCHES.test(x))) {
+      w.f2Driven++;
+      return;
+    }
     w.ticks++;
     if (w.first.length < 3) w.first.push(`${key}: ${words.join('; ').slice(0, 400)}`);
   };
@@ -145,10 +159,10 @@ function holdPilot(world: DockWorld, bot: Bot, ceilings: KindCounts, open: OpenF
   expect(end.mine, words).toBe(end.server);
 }
 
-function lineOf(bot: Bot, sw: { ticks: number; first: string[] }, pressed: Pressed | null): string {
+function lineOf(bot: Bot, sw: { ticks: number; first: string[]; f2Driven: number }, pressed: Pressed | null): string {
   const st = bot.stats;
   const end = bot.session.peek();
-  return `${bot.accountId.toUpperCase()}${pressed ? ` pressed ${pressed.given} (refused at the press ${JSON.stringify(pressed.refused)})` : ''}: resyncs ${st.resyncsAsked} ${JSON.stringify(st.resyncReasons.map((x) => x.slice(0, 160)))}, reversals ${st.reversals} ${JSON.stringify(st.reversalKeys)}, commands dropped ${st.commandsDropped}, own inputs ${JSON.stringify({ ...st.ownInputs, differWords: st.ownInputs.differWords.slice(0, 2) })}, carried inputs ${JSON.stringify({ ...bot.session.replica.stats.inputs, refusals: bot.session.replica.stats.inputs.refusals.length })}; ticks naming a switch ${sw.ticks} ${JSON.stringify(sw.first)}; her vessel at the end "${end.activeVesselId}"; hashes ${comparisonLine(bot)}`;
+  return `${bot.accountId.toUpperCase()}${pressed ? ` pressed ${pressed.given} (refused at the press ${JSON.stringify(pressed.refused)})` : ''}: resyncs ${st.resyncsAsked} ${JSON.stringify(st.resyncReasons.map((x) => x.slice(0, 160)))}, reversals ${st.reversals} ${JSON.stringify(st.reversalKeys)}, commands dropped ${st.commandsDropped}, own inputs ${JSON.stringify({ ...st.ownInputs, differWords: st.ownInputs.differWords.slice(0, 2) })}, carried inputs ${JSON.stringify({ ...bot.session.replica.stats.inputs, refusals: bot.session.replica.stats.inputs.refusals.length })}, own commands an island sent held in its queue before their answer ${bot.session.replica.stats.ownHeldAtEnter}; ticks naming a switch ${sw.ticks} ${JSON.stringify(sw.first)} (and ${sw.f2Driven} where only what a switch drives differs, of a member in contact beyond its pose: F2's); her vessel at the end "${end.activeVesselId}"; hashes ${comparisonLine(bot)}`;
 }
 
 describe(`a pilot's command addressed to her seat through the two-pilot dock and through her own undock, behind 150 ms, on the ${ON_RIG ? 'rig' : 'harness'} (${COMPACT ? 'compact' : 'stated'})`, () => {
