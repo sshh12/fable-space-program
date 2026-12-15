@@ -6,9 +6,21 @@ deleted. Builder 1 of the package, 2026-12-02.
 
 ## LEAVE ROUND (2026-12-08, a short round of two items: requests session-switch-14 and session-switch-13) - THE NEWEST LINE IS THE TRUTH
 
+STATE, step 7 - THE ROUND'S END (context: about 440k tokens used of 1M; the tree clean in this round's paths): EVERY
+ITEM DONE, GATED AND FLOWN.
+- THE GOLDEN FLIGHT ON THE EXPORT OF 3decd762 (log m3-mission-3decd762.log): 38 of 39, the one red at
+  tests/mission/full-mission.test.ts:526 (the tile sets' identity) after lines 524 and 525 passed: d534fd6218d2189d at
+  596,915 steps, unmoved.
+- THE SUITES ON THE EXPORT OF 344d6180 (session, app, shell, boundaries, and tests/unit/fakes; log u4-344d6180.log): 89
+  files, 681 passed, 1 skipped, 1 failed - tests/unit/fakes/deprecated.test.ts (rule "vehicles": src/app/menu.ts:496
+  and :1268, labs/shell/main.ts:219), RED ON THE PARENT'S EXPORT 5a8d22a1 TOO (log u5-deprecated-parent.log): the app's
+  and the shell lab's, under presentation-sweep's rule; not this package's. The four suites themselves: 0 red.
+- THE BROWSER JOB (one, gpu-shared, PAGES OF dbcb1b06, which hold 3decd762 and 344d6180; no file of src/session or
+  src/shell unserved; log b3-browser.log): 5 PASSED in 3.5 min - menu.spec.ts 4 of 4, leaveBoard.spec.ts 1 of 1 (the
+  board after the leave looked at: "9 of 9 pads free"). NEITHER SPEC SHOWS A PAD OCCUPIED BY A CRAFT OF HERS: the
+  board's "<name> is on it" and the briefing's line are held by tests/unit/shell/padOccupant.test.ts, not flown.
 STATE, step 6 - THE LAST ITEM AND THE LEAD'S RED ROW (2026-12-15, after the spend limit's stop of 2026-12-08; context:
-about 420k tokens used of 1M): BUILT AND COMMITTED (3decd762 the resting rule, 344d6180 the fakes' case), THE GATES ON
-THE EXPORTS RUNNING (logs out/scratch/session-switch/leave-round/m3-mission-3decd762.log, u4-*.log, b3-browser.log).
+about 420k tokens used of 1M): BUILT AND COMMITTED (3decd762 the resting rule, 344d6180 the fakes' case).
 - A PAD IS OCCUPIED BY WHAT RESTS ON IT, NOT BY ITS HISTORY (the lead's ruling on miss 2; src/session/local.ts
   `restingInKeepOut`, `recover`): a craft of hers (a row of kind ship or assembly with a craft of hers) AT REST (the
   row `landed`: held - the directory's own word) INSIDE A PAD'S KEEP-OUT (the range's measure: great-circle distance on
