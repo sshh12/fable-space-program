@@ -44,6 +44,13 @@
   angle to the sun as a phase does), i.e. up to 3.5 white cards before the ambient, and that ambient counts the sky
   twice (`vfxProbeAmbient` = sky x 0.5 + env, and env.sh9 already holds the sky); the sheet's optical depth 3.2 across
   makes it opaque at every grazing view, its tears are smoothsteps of 0.07 on noise (hard outlines). Being written.
+- ITEM 3 (the lead's message of 06:15Z; AFTER items 1 and 2, only if the context carries): B11, the night lift-off
+  blinks with a period of two frames (docs/handoff/picture-stability.md ROUND 4 item 5: 149.8 events of 16 px+ a 100
+  frames; jitter frozen 75.5; the volume filter off 82.7). READ SO FAR: the three places it names select on something
+  else than the frame's parity - smoke.ts 165 and 221 test `su.misc.x` (the smoke's own uniform), plumes.ts 330
+  `nz.misc.x` (a nozzle's own flag, swapping noise channels per nozzle); the work staggered on the frames in which the
+  clock advanced is particles.ts 311 (one sun-shadow tap a particle every fourth step, smoothed) and whatever else reads
+  `vfx.misc.x`: to be traced, then measured with the core's spec (stagger off), cured, measured again as a pair.
 - PICTURES FOR THE LEAD: none yet.
 
 Visual effects as one `RenderFeature`: engine plumes (ray-marched analytic jets with shock cells), exhaust
