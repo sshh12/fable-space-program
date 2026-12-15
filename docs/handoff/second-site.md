@@ -6,12 +6,21 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 
 ## STATE OF BUILDER 4 (round terrain-sea 4, from 2026-12-15 05:15Z; read first, the first lines are always true)
 
-- NOW (05:35Z): ITEM 1 - job b4-k1 QUEUED (class gpu-quiet, waiting behind another builder's gpu-quiet run): the
-  ocean's budget test alone on pages of dd5e7a3a with src/render/ocean as in 254be65b (before) | dd5e7a3a (after: every
-  ocean commit of builder 3, the probe out), `bash out/scratch/second-site/b4/k1.sh dd5e7a3a`, log
-  `out/scratch/second-site/logs/b4-k1-budget.log`. WHY j8 RAN THE WRONG SPEC (found reading at.mjs): it runs Playwright
-  through a shell that joins the arguments unquoted, so `-g "GPU budget"` was `-g GPU` plus a file filter `budget` (and
-  j7's `-g "ocean GPU budget"` ran the profile too); k1 greps `ocean.GPU.budget`.
+- NOW (05:50Z): ITEM 1 NOT MET, the term being found - job b4-k1b QUEUED (gpu-quiet; `b4/k1b.sh`, log
+  `logs/b4-k1b-terms.log`): the near scenes alone (OCEAN_BUDGET_NEAR=1, 29904296) on four pages, one change each: A
+  254be65b's ocean, B dd5e7a3a, C = B without the debug views whiteCard / foamRadiance / surfAge (variant 44606d7f), D = C
+  with waterBrdf.ts as in 254be65b (variant 053addc1).
+- ITEM 1, JOB b4-k1 (class gpu-quiet, ran alone 05:37-05:43Z; pages of dd5e7a3a that differ by src/render/ocean alone;
+  `logs/b4-k1-budget.log`): THE CEILING IS NOT MET, AND NOT BY THE ROUND ALONE. Near pass p50 | p99, ms:
+  | | splashdown (ceiling 0.73) | coast 60 m (ceiling 0.94) | whole ocean splash / coast p50 |
+  |---|---|---|---|
+  | 254be65b's ocean | 0.788 \| 1.019 | 1.020 \| 1.306 | 0.881 / 1.113 |
+  | the round's (dd5e7a3a: probe out) | **1.016** \| 1.257 | **1.355** \| 1.637 | 1.110 / 1.447 |
+  The probe's removal cured nothing (j7 under load: 0.761 -> 1.016; quiet now 0.788 -> 1.016): the round's foam without
+  the probe costs +0.23 ms at the splashdown (+29 %), +0.34 above the coast; and 254be65b's ocean ITSELF is over the
+  ceiling on today's tree (builder 2's g3 read 0.715 on 2d62ea15, under load): +0.07 ms came from outside the ocean or
+  from the machine, not attributed. WHY j8 RAN THE WRONG SPEC: at.mjs runs Playwright through a shell that joins the
+  arguments unquoted, so `-g "GPU budget"` was `-g GPU` plus a file filter `budget`; k1 greps `ocean.GPU.budget`.
 - ITEM 2 READY: k2 (splash pair at +0.2/+1/+3/+6/+10 s, B20 on dd5e7a3a; class gpu) and k3 (exact + pops; gpu-shared) =
   builder 3's j6 split under 20 min (`out/scratch/second-site/b4/k2.sh`, `k3.sh`); splash.spec takes +6 s (e2e98f7f).
 - ITEM 3 WRITTEN, NOT COMMITTED (waits for the ocean unit suite, which may not run beside a gpu-quiet job): src/render/
