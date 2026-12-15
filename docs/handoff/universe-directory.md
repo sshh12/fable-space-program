@@ -20,6 +20,11 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F24 (2026-12-15): REQUEST -51 (ONE ANSWER TO "WHERE IS BOB"), THE WORK BOUND's WEIGHTS BY THE LEAD's SECOND ANSWER IN lead-26 (WHEN `heldSteps` IS COMMITTED), REQUEST -45 WAY (a), C5's RESULTS. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 11:50Z: D2 COMPLETE - EVERY LINE HOLDS ON c8e418f1's EXPORT: tests/universe 943 passed, 0 red; the golden flight
+  38 of 39, d534fd6218d2189d at 596,915 steps; the island gate with shared hosts and directories 1-1,000 0 failed; ITEM 4 - THE
+  RESTORE LANE WITH SHARED HOSTS 501-750 (1,503 kills and restores) AND 751-1,000 (1,499): 0 SEQUENCES DIFFER (f24/D2-sr*). REQUEST
+  -50 RESOLVED by them. RUNNING NOW, one after another (`bash out/scratch/universe-directory/f24/next.sh`, f24/next.log): ITEM 2's
+  three fits (f24/fit-1..3.log, gpu-quiet), then D3 on 9c586d49 (N1's commit).**
 - **2026-12-15 11:25Z: D2 ON c8e418f1: THE GOLDEN FLIGHT 38 OF 39, d534fd6218d2189d AT 596,915 STEPS, the one red the tile
   lines (f24/D2-m-summary.log, 11:05:45Z); THE ISLAND GATE WITH SHARED HOSTS AND DIRECTORIES 1-1,000: 0 FAILED (D2-sh, 11:17Z;
   U5 pairs 139, setRate asked 1,579); the restore lane 501-1,000 running. REQUESTS -51 AND -45 MARKED RESOLVED by those proofs

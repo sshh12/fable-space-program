@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (universe-directory F23: 29f372af, its case restated in 2803e142; F24's proofs on c8e418f1's export, which holds both: tests/universe 943 passed 0 red, the golden flight 38 of 39 at d534fd6218d2189d and 596,915 steps, the island gate with shared hosts 1-1,000 0 failed, the restore lane with shared hosts 501-1,000 0 differ - f24/D2-*-summary.log). The answer is under "Resolution" at the end
 From: contact-docking (builder 25, 2026-12-15), request contact-docking-20 (the lead's ruling 5 of netcode-client-17: everything in the island's hash reaches the replica, or is not in the hash) - island codec 9, commit 857877c1
 Owner path: src/universe/sessions.ts (`socketLost`, `socketBack`: their `timerInput`), src/universe/host.ts (the restore's `older` list)
 Blocking: no (nothing of src/universe breaks: the inputs are accepted as before and the codec reads every stored version)
@@ -30,3 +30,13 @@ Blocking: no (nothing of src/universe breaks: the inputs are accepted as before 
    copies again; its own comment (1313-1322) says that is for islands written BEFORE VERSION 4 ("NOT AN ISLAND OF VERSION 4:
    ... told here too, it was told twice"). Since version 5 every step (and now 9) makes the previous version's checkpoints
    "older": `< 4` is what the comment says.
+
+## Resolution (universe-directory F23 and F24, 2026-12-15)
+BUILT IN 29f372af (F23): (1) the socket's two timers go - 'socketLost' and 'socketBack' are no longer given to the island
+(switch `U16.socketQuiet`; the latch's end, the dead-man timers and the grace's end as before); (2) the restore's line and its
+comment agree - `sayCommitted` holds checkpoints BEFORE VERSION 4 (`COMMITTED_SINCE_VERSION`). carried-report.test.ts, which
+read the 'socketLost' timer as a directory input, restated in 2803e142. PROOFS: the golden flight on 29f372af 38 of 39 (F23's C3);
+on c8e418f1's export, which holds both (F24's chain D2): tests/universe 943 passed 0 red, the golden flight 38 of 39 at
+d534fd6218d2189d and 596,915 steps, the island gate with shared hosts 1-1,000 0 failed, the restore lane with shared hosts
+501-1,000 0 differ (it found, on 2803e142, seeds 526 and 817: an island document's members written in another order after a
+restore - F23's `rateAt` set undefined - cured in c8e418f1).
