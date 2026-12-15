@@ -29,7 +29,14 @@ export const LACE_FINE = 9;
  */
 export const LACE_TILES = 97;
 
-export const SURFACE_PIPELINE_WGSL = (sceneBindings: string): string => /* wgsl */ `
+/**
+ * `measure`: the pass with the three debug views of the foam's measure (whiteCard, foamRadiance, surfAge; round
+ * second-site 3). THEY ARE NOT IN THE PASS THAT IS DRAWN (round terrain-sea 4, job b4-k1b): their code in the shader,
+ * drawn or not, made the near pass of every pixel 0.23 ms dearer at the splashdown (0.34 above the coast) - compiled
+ * out, the round's pass cost what it cost before the round; taken where their inputs were at hand instead (job b4-k1c)
+ * it cost as much again. The feature makes the measuring pipeline only when one of them is asked for (oceanFeature).
+ */
+export const SURFACE_PIPELINE_WGSL = (sceneBindings: string, measure = false): string => /* wgsl */ `
 #include "frame"
 #include "gbuffer"
 #include "brdf"
@@ -1234,15 +1241,17 @@ struct FsOut {
     s.param = mix(round(enc * 255.0) / 255.0, enc, detail);
   }
 
-  // THE DEBUG VIEWS OF THE FOAM'S MEASURE (whiteCard, foamRadiance, surfAge) ARE TAKEN WHERE THEIR INPUTS ARE AT HAND,
-  // into one value (dbgEarly): read in the switch at the end, their inputs kept registers alive through the whole
-  // shading of every pixel, with no debug view drawn - they were the round's +0.23 ms of the near pass at the
-  // splashdown (+0.34 above the coast; job b4-k1b, round terrain-sea 4: compiled out, the pass was as before the round).
   let view = (oceanU.counts.w >> 8u) & 15u;
+${
+  measure
+    ? /* wgsl */ `
+  // THE DEBUG VIEWS OF THE FOAM'S MEASURE (whiteCard, foamRadiance, surfAge), the measuring pipeline's alone.
   var dbgEarly = vec3f(0.0);
   // The foam, on the display's scale (0.6 = 1): its coverage of the pixel (all foam), the surf's share of the surface,
   // the surf foam's mean age (0..3 s). (Its fresh band: the foamMap view's red.)
-  if (view == 12u) { dbgEarly = vec3f(waterFoamCoverage(s), surfFoam, surfAge / 3.0) * (0.6 / max(frame.exposure.x, 1e-30)); }
+  if (view == 12u) { dbgEarly = vec3f(waterFoamCoverage(s), surfFoam, surfAge / 3.0) * (0.6 / max(frame.exposure.x, 1e-30)); }`
+    : ''
+}
 
   // ---- lighting: the deferred pass's terms, through the same brdf_water
   let r = b.center.w + s.altitude;
@@ -1304,19 +1313,23 @@ struct FsOut {
   waterCloudIn = vec4f(0.0, 0.0, 0.0, 1.0);
   if ((prof & 256u) == 0u) { waterCloudIn = waterCloudFromGrid(textureSampleLevel(oceanCloudGrid, linearClamp, uv, 0.0), sunAboveCloud, muS, skyHorizontal); }
   amb.skyIrradiance = (skyHorizontal * mix(0.35, 1.0, cl.x) + cloudBase) * (0.5 + 0.5 * dot(s.n, s.up));
+${
+  measure
+    ? /* wgsl */ `
   // THE LIT WHITE REFERENCE of this pixel (cd/m^2): a white Lambertian card square to the sun, in the sun (no shadow),
   // under this pixel's air, cloud and sky - the brightest any diffuse white can be in this light.
   if (view == 10u) { dbgEarly = (sunAboveCloud * cl.x + skyHorizontal * mix(0.35, 1.0, cl.x) + cloudBase + frame.sunIlluminance.rgb * frame.misc.x) / PI; }
   // The foam layer's own radiance: what this pixel would show wholly covered by its foam (its albedo, its normal, its sun
-  // with the shadow, its sky), the water's terms left out. (brdf_water's foam terms with a coverage of 1, written out: a
-  // second inlined copy of the whole ambient term in this pass would weigh on every pixel's registers.)
+  // with the shadow, its sky), the water's terms left out (brdf_water's foam terms with a coverage of 1, written out).
   if (view == 11u) {
     var foamOnly = s;
     foamOnly.clearcoatRoughness = max(foamOnly.clearcoatRoughness, 1.0);
     var nF = normalize(waterPoint(s).n + s.up);
     if (foamOnly.clearcoatRoughness > 0.5) { nF = s.t; }
     dbgEarly = waterFoamAlbedo(foamOnly) / PI * (waterFoamCos(foamOnly, nF, sunDir) * sunEff + amb.skyIrradiance);
-  }
+  }`
+    : ''
+}
   if ((prof & 512u) == 0u) { lit += brdfWaterAmbient(s, amb); }
   if (seeBottom) { bottomFar += waterBodyAmbient(s, amb).bottom; }
   var receiver = MAX_BODIES;
@@ -1551,8 +1564,7 @@ struct FsOut {
       case 8u: { d = vec3f(conf, min(seaDepth, 10.0) * 0.1, hitDepth * 0.1) * 2000.0; }
       // Surf inputs, on the display's scale: depth of the bed below sea level (0..3 m), the swell's height (-1.5..1.5 m), the film of water over the bed (0..1 m).
       case 9u: { d = vec3f(saturate(seaDepth / 3.0), saturate(swHeight / 3.0 + 0.5), saturate(seaDepth + in.height)) * (0.6 / max(frame.exposure.x, 1e-30)); }
-      // whiteCard, foamRadiance, surfAge: taken where their inputs were at hand (dbgEarly).
-      case 10u, 11u, 12u: { d = dbgEarly; }
+${measure ? '      // whiteCard, foamRadiance, surfAge: the measuring pipeline\'s (dbgEarly).\n      case 10u, 11u, 12u: { d = dbgEarly; }' : ''}
       default: { d = lit; }
     }
     lit = d;

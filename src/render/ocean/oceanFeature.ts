@@ -287,6 +287,10 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
   let pipeline: Tracked<GPURenderPipeline>;
   /** The descriptor of `ocean.surface` around its module (the build's, and `debug.surfaceProbe`'s). */
   let surfaceDescriptor: (module: GPUShaderModule) => GPURenderPipelineDescriptor;
+  let surfaceMade = false;
+  /** The pipeline of the foam's measure (debug views whiteCard, foamRadiance, surfAge), made when first asked for. */
+  let measurePipeline: Tracked<GPURenderPipeline> | null = null;
+  let measureReady = false;
   let reactiveScene: SceneBindings;
   let reactiveSceneLayout: GPUBindGroupLayout;
   let reactiveSceneGroup: GPUBindGroup | null = null;
@@ -524,6 +528,20 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
     },
     setDebugView(view) {
       debugView = OCEAN_DEBUG_VIEWS[view];
+      // The foam's measure (whiteCard, foamRadiance, surfAge) is drawn by a pipeline of its own, made the first time one
+      // of its views is asked for (SURFACE_PIPELINE_WGSL `measure`: not in the pass that is drawn); the feature is busy
+      // (isIdle) until it exists.
+      if (debugView >= OCEAN_DEBUG_VIEWS.whiteCard && measurePipeline === null && surfaceMade) {
+        const lib = coreOf(ctx).shaders;
+        const describe = surfaceDescriptor;
+        const sceneWgsl = scene.wgsl;
+        const item = lib.tracked(() => ctx.device.createRenderPipeline(describe(lib.createModule('ocean.surfaceMeasure', SURFACE_PIPELINE_WGSL(sceneWgsl, true)))));
+        measurePipeline = item;
+        lib.warm([item]).then(
+          () => (measureReady = true),
+          (e: unknown) => coreOf(ctx).reportError(`ocean: the measuring pipeline could not be built: ${e instanceof Error ? e.message : String(e)}`),
+        );
+      }
     },
     setTimeOffset(seconds) {
       if (!Number.isFinite(seconds)) throw new Error(`ocean: setTimeOffset(${seconds}): a finite number of seconds`);
@@ -938,6 +956,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
         depthStencil: { format: RENDER_FORMATS.depth, depthWriteEnabled: true, depthCompare: 'greater-equal' },
       });
       pipeline = pipes.add((moduleOf) => device.createRenderPipeline(surfaceDescriptor(moduleOf('ocean.surface', SURFACE_PIPELINE_WGSL(scene.wgsl)))));
+      surfaceMade = true;
       // Reactive mask of the temporal resolve (shaders/reactiveWgsl.ts), drawn in preTransparent.
       reactiveScene = core.createSceneBindings(1, 0, ['sceneDepth', 'sceneDepthOpaque']);
       reactiveSceneLayout = device.createBindGroupLayout({ label: 'ocean.reactiveScene', entries: reactiveScene.layoutEntries });
@@ -1339,7 +1358,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
         sceneVersion = v;
         sceneGroup = device.createBindGroup({ label: 'ocean.scene', layout: sceneLayout, entries: scene.entries() });
       }
-      pass.setPipeline(pipeline.get());
+      pass.setPipeline((debugView >= OCEAN_DEBUG_VIEWS.whiteCard && measureReady ? measurePipeline! : pipeline).get());
       pass.setBindGroup(1, sceneGroup);
       pass.setBindGroup(2, oceanGroup(ensureFft(a.body), ensureFoam(a.body)));
       pass.setVertexBuffer(0, gridBuffer);
@@ -1393,7 +1412,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
 
     // (Busy until the near sea is in, as it was until its pipelines existed when the start began them: whoever waits
     // for idle - the harness before a capture, the app before it reveals a view - sees the sea whole.)
-    isIdle: () => !rebuilding && nearSettled() && coreOf(ctx).shaders.pendingCompilations() === 0,
+    isIdle: () => !rebuilding && nearSettled() && coreOf(ctx).shaders.pendingCompilations() === 0 && !(debugView >= OCEAN_DEBUG_VIEWS.whiteCard && !measureReady),
 
     dispose() {
       disposed = true;
