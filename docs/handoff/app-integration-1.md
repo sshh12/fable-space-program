@@ -8,7 +8,7 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ### STATE OF BUILDER 8 (the lead's list of 2026-12-15: the camera's and the HUD's faults of mission-pictures review 1; this round builder 8 also holds the package flight-ui - src/camera, src/ui, src/input, labs/flight-ui, tests/*/flight-ui - by the lead's leave, for the items of that list)
 
-- 2026-12-15 17:27Z, BUILDER 8: THE MISSION's FIRST PART THROUGH THE MENU ON THE LAW's PAGES - GREEN BUT FOR THE
+- 2026-12-15 17:25Z (first written as 17:27Z before the clock was read: a rule slip, corrected), BUILDER 8: THE MISSION's FIRST PART THROUGH THE MENU ON THE LAW's PAGES - GREEN BUT FOR THE
   KNOWN LINE (`MISSION_VIA=menu MISSION_UNTIL=STAGE_SEP_1`, class gpu, PAGES OF 5f13c42f, which hold dcf46772,
   ad459b17, 5e23bcb4; log out/scratch/app-integration-1/logs/b8-g1-mission-sep1-28d63941.log; record
   out/mission/browser-mission-menu-until-stage-sep-1.json): LIFTOFF, MAX_Q, STAGE_SEP_1 in order (0.7, 1.2, 1.7 min),
