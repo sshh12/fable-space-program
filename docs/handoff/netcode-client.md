@@ -6,6 +6,10 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 21 (2026-12-15): THE THREE REDS, FINDING 2 RED-THEN-GREEN ON A COMMIT, F9, EVERY LINE AGAIN, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 17:05Z 9c50ac16 PROVEN ON ITS EXPORT (`b20/proof.sh 9c50ac16 unit rig`; `b21/chain5.sh`): THE UNIT SUITE 49 FILES, 406 PASSED, 2
+  SKIPPED, 0 RED, EACH STREAM; THE RIG's FOUR FILES 15 PASSED EACH STREAM (commandAddress with `DROPPED_OPEN` 0 among them);
+  forkRate ON THE RIG GREEN EACH STREAM ({agreed 1, entered 1, unmatched 0}, nothing asked). REQUEST netcode-client-19 RESOLVED
+  (its file says so). RUNNING: the entry flights each stream, then item 4's probes.
 - 16:47Z COMMITTED 9c50ac16 (the ended stream judged before the run; request netcode-client-19; commandAddress holds the server's
   word true). ITS OVERLAY ON b8fd821c (not a proof; `b21/logs/ov-{fork-red-rig,cure2-rig,cure2-h}-*.log`,
   `entry-stated-ov-cure2.jsonl`): REQUEST -19's CASE forkRate.test.ts - THE TWIN RED over c0ff4a8c on the rig: the words

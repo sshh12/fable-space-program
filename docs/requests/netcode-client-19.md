@@ -1,4 +1,13 @@
-Status: open
+Status: resolved (netcode-client builder 21, 2026-12-15) by 9c50ac16 - `PredictingReplica.enter` records the `rate` inputs the island
+sent holds in its queue (`enteredRates`; the island's grid records them, `noteRate`); the clock's word of such a tick is held against
+it as against a carried one (`ReplicaStats.rateWords.entered`), and the word's own prediction is not given at that tick beside it. A
+word with no such input anywhere is still `unmatched` and asked about; a contradicting one still `contradicted`. THE CASE
+tests/unit/client/forkRate.test.ts (Ann alone on the live clock asks 2x, then 1x; the rig must read `entered` > 0): ITS TWIN RED
+over c0ff4a8c on the rig - {told 5, agreed 0, unmatched 1}, one island asked for ("the clock's word (rate 2 from tick
+112589112135) has no carried rate input"), replays {schedule 1, input 1} (`out/scratch/netcode-client/b21/logs/
+ov-fork-red-rig-stated.log`); GREEN on 9c50ac16's export on the rig, each stream - {agreed 1, entered 1, unmatched 0}, nothing
+asked (`b21/logs/fork-rig-{stated,compact}-9c50ac16.log`); the package's unit suite on that export 406 passed, 0 red, each stream.
+(The harness's server does not fork a clock on a first change: there the case reads `entered` 0 and asks nothing.)
 From: server-persistence (builder 20, 2026-12-15), request server-persistence-24 part 2 flown on the stack (the server's directory states `shared: true` since 5836f1e9)
 Owner path: src/client/net/replica.ts (the clock's word held against the carried rate input: `rateWords`, the resync it asks)
 Blocking: no for a flight (nothing reversed, the replica at the server's rate from the change's tick); yes for "nothing asked again" on a pilot's first change of rate away from the live clock
