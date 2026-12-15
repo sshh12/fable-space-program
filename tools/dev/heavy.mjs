@@ -337,6 +337,15 @@ function longHolder(cls) {
  */
 const HUNG_HOLD_MS = Number(process.env.HEAVY_HUNG_HOLD_MIN ?? 45) * 60_000;
 const QUIET_LOAD_MAX = Number(process.env.HEAVY_QUIET_LOAD_MAX ?? 0.08);
+/**
+ * AND IT DOES NOT HOLD THE WHOLE LINE BACK FOR EVER WAITING FOR A CALM THAT DOES NOT COME (2026-12-15: a probe spun on
+ * one core for hours, its owner was refused its stopping, and with the virus scanner on a second core the machine's
+ * load stood at 8 to 18 % of 32 cores - never under QUIET_LOAD_MAX: two quiet waiters held ten tickets of every class
+ * for forty minutes with two cpu slots and every GPU slot free). A quiet waiter that has stood at the head with
+ * nothing but hung jobs in its way for HUNG_CALM_WAIT_MS starts beside them whatever the load is, and its line says
+ * the load and that the machine was not calm - to be quoted with every number of that job, as before.
+ */
+const HUNG_CALM_WAIT_MS = Number(process.env.HEAVY_HUNG_CALM_WAIT_MIN ?? 6) * 60_000;
 function quietBlockers() {
   let hard = null;
   const soft = [];
@@ -445,6 +454,7 @@ let lock = null;
 let lastNote = 0;
 let calmPolls = 0;
 let lastLoad = null;
+let softSince = null;
 for (;;) {
   const freeGb = os.freemem() / GB;
   const waitedMin = (Date.now() - t0) / 60_000;
@@ -468,11 +478,16 @@ for (;;) {
   // What excludes this waiter now. For the quiet class: nothing hard, and either nothing at all or only jobs
   // taken as hung while the machine has been calm for three polls (see quietBlockers).
   let beside = [];
+  let waitedOut = false;
   const clear = () => {
     if (cls !== QUIET) return excludedBy(cls) === null;
     const b = quietBlockers();
     beside = b.soft;
-    return b.hard === null && (b.soft.length === 0 || calmPolls >= 3);
+    // How long this waiter has stood with nothing hard in its way and only hung jobs beside it (HUNG_CALM_WAIT_MS).
+    if (b.hard !== null || b.soft.length === 0) softSince = null;
+    else softSince ??= Date.now();
+    waitedOut = softSince !== null && calmPolls < 3 && Date.now() - softSince > HUNG_CALM_WAIT_MS;
+    return b.hard === null && (b.soft.length === 0 || calmPolls >= 3 || waitedOut);
   };
   if (cls === QUIET) {
     lastLoad = machineLoad();
@@ -486,7 +501,8 @@ for (;;) {
       // a ticket). Whoever sees both gives its slot back and waits on, ticket kept.
       if (clear()) {
         if (beside.length > 0) {
-          const line = `heavy: gpu-quiet STARTS BESIDE ${beside.join(', ')} (held for more than ${Math.round(HUNG_HOLD_MS / 60_000)} min: taken as hung), the machine's load ${((lastLoad ?? 0) * 100).toFixed(1)} % over the last polls. QUOTE THIS LINE WITH EVERY NUMBER OF THIS JOB.`;
+          const calm = waitedOut ? ` - NOT CALM after ${Math.round(HUNG_CALM_WAIT_MS / 60_000)} min at the head of the line (the load is not the gate's jobs)` : '';
+          const line = `heavy: gpu-quiet STARTS BESIDE ${beside.join(', ')} (held for more than ${Math.round(HUNG_HOLD_MS / 60_000)} min: taken as hung), the machine's load ${((lastLoad ?? 0) * 100).toFixed(1)} % over the last polls${calm}. QUOTE THIS LINE WITH EVERY NUMBER OF THIS JOB.`;
           console.log(line);
           console.error(line);
         }
