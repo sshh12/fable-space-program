@@ -101,3 +101,50 @@ inner wall (the G-buffer's clear record there) so that today's interior meter me
 stand-in for evCabin. The frame's EV100 is pinned at the chase view's (`setExposureOverride`): the stand-in for
 evOutside. When this request lands, the cockpit takes `frame.cabinExposure` in place of the stand-in, writes
 MATERIAL_INTERIOR, and the lab switch goes.
+
+## The core's answer BEFORE building (round picture-stability 9, 2026-12-15, 18:05Z)
+
+Built as written, points 1 to 6, with these differences - each is what the code allows or needs; nothing of the
+request is dropped:
+
+- (1) THE SWITCH also by the env of a run's page server, `VITE_CORE_TWO=1`, as the other switches of the core (a run
+  of a whole suite with it). Off by default.
+- (2) THE ID's TS TWIN is the contract's, as every id's: `MATERIAL_ID.interior = 6` in src/core/contracts/render.ts
+  (with its `MATERIAL_PARAM` line: "unused (the cabin's light is complete in RT5)"), `MATERIAL_INTERIOR` in the
+  `gbuffer` chunk. `FrameContext.cabinExposure` and `cabinEv100` are required members of the contract, as written. The
+  deferred pass gives such a pixel its RT5 and nothing else WHETHER THE SWITCH IS ON OR OFF (it is what the id
+  means), and its sunlit share 0. So the moment the cockpit writes the id, what its black MATERIAL_STANDARD record
+  still took from the lighting is gone (the sun's Fresnel at grazing incidence and the probe's `dfg.y` reflection, both
+  small): the cockpit's three gate views move by that, its own writing, even with the switch off.
+- (3)/(5) THE OUTSIDE's SAMPLE COUNT: the meter's buffer gets one word, THE CABIN's SAMPLES, every one of them (those
+  under the luminance floor too: a black display face is cabin, not outside); the outside's samples are the sampled
+  pixels less those. While the switch is on the pass sorts by the material id in EVERY view (an exterior view holds no
+  such pixel, and the near histogram is read by the interior rules alone): an exterior view is metered to the bit as
+  before. The cabin's samples add no sunlit share.
+- (3) THE OUTSIDE's HINTS: a hint marked `inside` counts there as an exterior hint WITH ITS COVERAGE OVER THE OUTSIDE's
+  SAMPLES (its share of the frame x sampled / outside samples, at most 1), as the shares are counted; an unmarked hint is
+  still not the interior view's (its provider does not know the windows). A told sunlit surface (`addLitHint`: the
+  rings in a window) the same way. Rule 3's hold is kept on the outside's hints.
+- (3) "SOMETHING LIT IS IN VIEW" for the outside is the frame's, as today: a sunlit vessel in the frustum counts, the one
+  the eye sits in too. So a window onto black space with the craft in the sun has the chase view's own prior (sunny 16:
+  black space shown black, the pane's sunlit film at the daylight exposure); in the Earth's shadow the dark floor.
+- (3) THE CABIN's SHARES (the bright areas' 1 % to 8 %) are counted against the frame's samples, as today; the cabin's
+  rules read nothing of the outside (no far histogram, no sky, no `inside` hint), so cockpit-7's stop-down, cockpit-16's
+  key and the far gain have nothing to act on; `minEv100` is not the cabin's.
+- (6) THE HISTORY's CLASS: the resolve writes each output pixel's class into the history's alpha (1 the outside, 0 the
+  cabin: the material id at the output pixel's centre sample), and every tap of the history is rescaled by ITS OWN
+  class's ratio (bilinear between the two at the window's edge): a pixel that was cabin and is window now is rescaled by
+  the cabin's ratio for what it held, then clipped against this frame's neighbourhood as at any edge. The bloom's own
+  history holds both and is rescaled by the frame's ratio (with both exposures still, both ratios are 1). Nothing reads
+  the resolved alpha (the tonemap and the bloom take rgb).
+- (4)/(6) A CUT CUTS BOTH: the cabin's exposure is the frame's in every view that is not interior (and with the switch
+  off), so a cut into the cockpit starts it where the chase view's stood and the cut's law takes it to the cabin's target,
+  as the one exposure went. `renderExact` meters and holds both; `setCabinExposureOverride(ev | null)` on the renderer.
+  `exposureInfo()` adds `cabinEv100`, `cabinTargetEv100`, `outsideShare` and `twoExposures`; `meterInput()` carries
+  `cabinSamples` (with it, `meterExposure` replays both meterings).
+- THE COST: still ONE readback a frame (four bytes more); the pass loads RT2 once a sample (a sixteenth of the pixels)
+  while the switch is on. Measured in class gpu-quiet, off | on | off | on, in the hand-off when flown.
+
+WHAT THE COCKPIT DOES WHEN THIS IS IN: writes `MATERIAL_INTERIOR` for every G-buffer pixel it draws, its light in RT5
+at `frame.cabinExposure` (its gain `frame.cabinExposure / frame.exposure`), and draws what it adds over the outside in
+`drawTransparent` (the panes' film) at `frame.exposure`. With the switch off the two are equal and its gain is 1.

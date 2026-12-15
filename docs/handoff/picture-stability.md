@@ -1,5 +1,12 @@
 # picture-stability: the picture strobes on single frames, the exposure at sunrise and at entry - hand-off, a RUNNING STATE
 
+## ROUND 9 (builder of round 9, 2026-12-15; the lead's list: item 1 request core-22 (an interior view has two exposures), item 2 request core-23 as ruled (the giants' deck tells its lit surface; rule 10's seat at sunny 16 + 0.767), item 3 rule 11 (b) (every exterior emitter dimmed), item 4 the critic's deep-space exposures and the stars (review-1 items 15, 9), item 5 the atmosphere suite's one red)
+
+STATE (the newest line is the truth): step 0 (17:59Z) - READ: the rules, round 8 whole, round 7's head, RENDER_API 6, 8, 9
+and 13, the requests core-22, core-23 (with the lead's ruling), vfx-17, the critic's items 1, 2, 9, 15, STATUS 1-14. NOTHING
+OF MINE IS QUEUED OR UNCOMMITTED; src/render/core is clean in the tree. NEXT: item 1 - read the meter, the far gain, the
+renderer's interior path and the resolve; then core-22's dated section (what the code allows) BEFORE building.
+
 ## ROUND 8 (builder of round 8, 2026-12-15; the lead's list: item 1 request core-20 (the blink meter's period) and B11's records re-read, item 2 request core-21 (rule 10 inside a planet's shadow), item 3 request atmosphere-clouds-16 and core-19's second half (both sides, by the lead's leave), item 4 the night lift-off told (after vfx-17))
 
 STATE (the newest line is the truth): step 12 (17:56Z) - THE ROUND ENDS HERE. NOTHING OF MINE IS QUEUED OR UNCOMMITTED.
