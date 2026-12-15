@@ -1,7 +1,20 @@
 # server-persistence: hand-off (RUNNING STATE; builder 22 of several; a successor continues from the list below, then section 6)
 
 **STATE OF BUILDER 22 (2026-12-15 from 17:15Z machine time; builder 21's lines below stand where these do not say otherwise).
-THE NEWEST LINE, 20:15Z: THE WORKING TREE IS CLEAN OF MY HUNKS. HELD IN SCRATCH, NOT COMMITTED (each waits for its proof):
+THE NEWEST LINE, 20:22Z, AT MY STOP: NOTHING OF MINE RUNS - the queued five, image and seeds STOPPED BY ME by their ids before
+they started (13 min waiting for the stack slot behind two gpu-quiet tickets; rule 9: no background process of mine left).
+THE TREE IS CLEAN OF MY HUNKS. THE DISK 408 GB free. HEAD's unit suite as I found it but better: the same 3 wreckStream reds
+(the client's to restate), the platform's three files on the shared temp fixture (red on plain HEAD too). THE NEXT JOBS, IN
+ORDER, each one at a time with 15 GB free: (1) the mended kill check: copy out/scratch/server-persistence/b22/held/kill.test.ts
+to tests/net/server/kill.test.ts, `bash out/scratch/server-persistence/b22/chainU.sh B1 killb` (seeds 1, 4, 7, 40 from the
+overlay), commit it if green, then the kill suite 0-59 on that commit (`for r in 0-20 20-40 40-60; do bash out/scratch/
+server-persistence/b22/runs.sh K4 kill-range-$r; done`); (2) five pilots from pads (`bash out/scratch/server-persistence/b22/
+runs.sh K4 five`); (3) request -27's stack case (above) - why a lone first launch is not seated in 20 s; (4) the image:
+`IMAGE_OVERLAY="deploy/Dockerfile deploy/Dockerfile.dockerignore" bash out/scratch/server-persistence/b22/image.sh $(git
+rev-parse --short=8 HEAD)` (reads b22/held/; builds, starts `game` with the runbook's variables against a Postgres container,
+asks /healthz and /readyz, removes everything; it needs the WSL VM capped at 6 GB) and the commit of the two held files if
+`game` is ready; (5) finding 6's dump-restore-start case in the image; finding 9's tables; finding 13's rest.
+THE 20:15Z LINE: THE WORKING TREE IS CLEAN OF MY HUNKS. HELD IN SCRATCH, NOT COMMITTED (each waits for its proof):
 item 5's deploy/Dockerfile and deploy/Dockerfile.dockerignore (b22/held/, b22/item5-docker.diff) and the kill test's mended
 BOOKED check (b22/held/kill.test.ts, b22/killcheck.diff). QUEUED, one after the other, all reading the held copies: five pilots
 from pads on HEAD (b22/runs.sh S3 five: waiting for the stack slot behind a gpu-quiet ticket), then `IMAGE_OVERLAY="deploy/

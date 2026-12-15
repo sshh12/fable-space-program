@@ -36,3 +36,18 @@ The review's probe F1 against the product's two session layers: six presses up t
 whole ladder 1x to its top a key every 0.3 s - every key taken; eight raises back to a rate already reached in one window, each
 followed by a stop - the stops all taken, the raises past the limit refused by the directory's answer. The directory's own case:
 tests/universe/review3-time.test.ts ("THE LADDER KEY BY KEY, THEN STOP AND HOLD", twins `limits.slowFree`, `limits.climb`).
+
+## 2026-12-15, server-persistence builder 22: BUILT in 63d9e61b; the unit case green, the stack case not yet
+
+src/net/session/limits.ts `TimeWindow` (your three classes from what a session sees: a `setRate` at or below the last rate it
+sent is free; above it a climb, one walk per window; the counted kinds counted; a raise of a bound member of a shared clock let
+through as a climb for the directory to count), used by the server's session (`AccountLimits.time`; `windows.time` is its
+counted part, so a refusal still says when to try again) and the client's (`pace.time`). THE UNIT CASE tests/unit/net/
+timeWindow.test.ts, green on the overlay before the commit: seven presses up the ladder in 3.5 s, then STOP and HOLD - all
+taken (the old window, its twin, refused the stop and the hold); the whole ladder a key every 0.3 s - every key; eight raises
+back to a reached rate, each followed by a stop - every stop taken, the walk and the limit's six taken, the eighth refused;
+through the server's session seven presses and a stop - none dropped. tests/unit/net/session.test.ts's flood restated to a
+counted kind. THE STACK CASE tests/net/server/timeWindow.test.ts (in 63d9e61b) WAS RED ON 46aac77a ON ITS SPAWN, NOT ON THE
+WINDOW: the one pilot's launch was not answered within 20 s (a booked launch seated only after the site's ground and the
+pad's warm-up; not traced). Open until that case is green: `STACK_NAME=fsp-server-persistence NET=1 npm run stack -- --fresh
+--rules=default -- node tools/dev/at-head.mjs -- npx vitest run tests/net/server/timeWindow.test.ts`.
