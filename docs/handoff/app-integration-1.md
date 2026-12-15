@@ -6,6 +6,22 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-15 ~07:40Z, BUILDER 7. RUN q5 (THE HERO after request -42; "THE PAGE: the build of commit 74ccbd6ba87a";
+  gpu-quiet in the stack, the candidate boot pack, not deployed, 50 Mbit/s; log b7-q5-hero-quiet.log): cold the
+  Pathfinder 2.89 / 0.83 / 0.87 s, the lunar stack 2.10 / 3.68 / 2.19 s; warm 0.02 to 1.02 s and once 7.08 s (the
+  lunar stack's second warm visit: the terrain's 8 tile reads in flight stood 6 s at level 7, 430 queued); every
+  arrival one cover and one cross-fade, no keys offered while waiting. The ground asked ahead by an LOD observer did
+  nothing (level 3 at the pad when the screen opened, as without it: culled by the hub camera's horizon) and is
+  taken out (141ea3cd). REQUEST app-integration-42 BUILT (5ac785f8: the display craft on a pad of its class; the
+  turntable sheet is in batch s1). REQUEST app-integration-44 BUILT (d09f203b: the chase rig given the HUD's free
+  area); its chase pictures queue behind batch s1 (b7-after.sh: flightView.spec "chase view", class gpu; the
+  pictures before kept in out/screens/app-integration-1/b7-chase-before/). ITEM 2's FIRST FLIGHT (batch s1,
+  b7-s1-glide.log, pages of 344d6180) FAILED AND TAUGHT: a craft of another class changed mid-glide goes to another
+  pad now (-42), whose stage arrives under the cover (the camera's 3,327 km step to it is taken under the held
+  frame); on "Choose a pad" the stage is the site, so a pad's focus changes no target. The spec was reworked (7b3e83b4)
+  and is queued again. Batch s1 (leave board, the parked ship, the turntable sheet, the gate's ascent-cloud-deck x3)
+  waits for gpu-shared slots. Context: about a third left.
+
 - 2026-12-15 ~06:10Z, BUILDER 7: RUNS q3 AND q4 (gpu-quiet in the stack, the candidate boot pack, not deployed, 50
   Mbit/s, packcache=1). q3, THE HERO ("THE PAGE: the build of commit 9979c2439455": every offered craft asked behind
   the first frame, no ground asked ahead yet; log b7-q3-hero-quiet.log): cold the Pathfinder 3.48 / 3.37 / 0.72 s,
