@@ -6,6 +6,14 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 20 (2026-12-15): THE PACKAGE's LINES UNDER THE COMPARISON's LAW ON A COMMIT, FINDING 2 ON THE ISLAND's COMMIT, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 13:05Z ITEM 1, THE 18 SOLO FLIGHTS UNDER THE LAW ON acf72049's EXPORT (`b19/logs/flights-*-acf72049.log`; old | new: builder
+  18's 0 unexplained of 419,991 under the old comparison on 9979c243). EVERY FLIGHT COMPLETED, 0 resyncs, 0 corrections beyond
+  tolerance; UNEXPLAINED - THE ASCENT, each stream: 1 tick in 3 of 6 (rtt0 `i2@112588899112`, rtt150 `i2@112588968892`, rtt300
+  `i2@112588899224`), "meridian-lunar" `crafts[].nextStage 0 | 1`, `stageLockout`, `pending` - her stage command already in the
+  replica's state of its own stamp; THE ENTRY, each stream: 1 tick in 4 of 6 (rtt50, rtt300, both stalls), all `i5@112670428568`,
+  `seats<>.controls.roll 0 | -1`; THE TOUCHDOWN, stated: 1 tick at rtt300, `i5@112624119000`, `seats<>.controls.yaw`. ALL OF F8's
+  KIND (an own input given off the cut, applied at once at its stamp: cured in fca6bf4b, whose flights are flown after this
+  chain). Compared per flight: ascent 33,774-33,803, entry 33,653-65,536, touchdown 15,687-29,955 settled ticks.
 - 12:01Z COMMITTED fca6bf4b (src/client, the harness's Bot, the case, request universe-directory-54): RULING 3(a) - the client
   resolves no own input's craft (above); RULING 3(c) - `NetStats.ownInputs` {rebound, refusedAtStamp, differs, differWords};
   F8 CURED - replica.ts `queueAhead` (an own input given off the cut is given to the island's queue BEFORE the rails advance that
