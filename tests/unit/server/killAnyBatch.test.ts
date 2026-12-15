@@ -1,6 +1,7 @@
 /**
  * THE LEAD's QUESTION OF 2026-12-15 (review 4 of contact-docking, N2: "can the product's shard die between a report the
- * directory has absorbed and that report's journal write?"), ANSWERED BY THE SHARD'S OWN ORDER AND HELD HERE IN A WRECK.
+ * directory has absorbed and that report's journal write?"), ANSWERED BY THE SHARD'S OWN ORDER AND HELD HERE IN ONE
+ * ISOLATE ACROSS A FLIGHT's BIRTHS (not a wreck: see THE SCENE).
  *
  * THE ORDER (each step a line of the product; docs/handoff/server-persistence.md, builder 20's STATE, has the reading):
  *   - a host's report is absorbed by the directory in the same call that steps its island (`UniverseHost` `absorb`), and
@@ -22,16 +23,17 @@
  *   (`setBack`, the rows born after the batch rolled back and told `rolledBack`). A store a pass behind a directory that
  *   was NOT told its host is gone - review 4's hand-made state - is not one the product makes.
  *
- * THE SCENE: Ann's ferry parked on a circular orbit of 400 km; two full stacks of the ferry's vehicle, nobody's, seeded
- * a second before their orbits cross 120 m ahead of her (inclinations 20 and 20.15 degrees: some 20 m/s apart, met at
- * the node), so they collide in her island and break - pieces born, parts destroyed.
- *   ONE ISOLATE: THE STORE CUT AT EVERY BATCH, from five batches before the first piece is born to the end of the
- *   wreck's three seconds: every state a kill at any point of a pass can leave (the batches are durable in order and
- *   whole). From each, a shard is made, Ann resumes, and it flies two seconds: NO THROW, NO BIRTH REFUSED, nothing
- *   restored inexactly, every vessel of an island a row of the directory.
- *   THE ISLANDS IN A WORKER: the worker killed WITH A PASS UNDER WAY at points through the same wreck (`Rig.kill`
- *   `midPass`: the directory lives, the universe is told), the flight flown on two seconds: NO THROW, NO BIRTH
- *   REFUSED (the universe's log of one), the directory following the islands back.
+ * THE SCENE: Ann's ferry (its launch stage fired) seeded on a circular orbit of 400 km, seated, STAGING three times half
+ * a second apart - each separation a piece born in her island and told the directory. NOT A WRECK: builder 20 tried two
+ * first (two stacks seeded to cross: the seeds' relative motion was nil; a stack entered at the host by value closing at
+ * 15 and 30 m/s: it passed through her ferry with no contact - not traced, a question for the island's owner), and
+ * the worker shape cannot be given a scene by value (its host is behind the thread).
+ *   ONE ISOLATE: THE STORE CUT AT EVERY BATCH, from five batches before the first piece is born to `WRECK_S` seconds
+ *   after: every state a kill at any point of a pass can leave (the batches are durable in order and whole). From
+ *   each, a shard is made, Ann resumes, and it flies two seconds: NO THROW, NO BIRTH REFUSED, nothing restored
+ *   inexactly, every vessel of an island a row of the directory.
+ *   THE ISLANDS IN A WORKER (the hostGone path) are not flown here: tests/unit/server/split.test.ts kills a worker
+ *   with a pass under way in an ascent, and the universe's restore lane with shared hosts kills hosts in process.
  */
 import { describe, expect, it } from 'vitest';
 import type { UniverseHost } from '@/universe/host';
@@ -41,13 +43,12 @@ import type { SessionInput } from '../../../server/db/store';
 import { makeRig, type Rig } from './rig';
 
 const VEHICLE = 'solstice-kestrel';
-const NODE_NU = -0.0649;
-/** Ann's ferry 120 m behind the crossing point along her track (400 km: 6,771 km, 1 degree is some 118 km). */
-const ANN_NU = NODE_NU - 0.12 / 118;
+const NODE_NU = 60;
+/** The ferry's launch stage fired (its launch clamps hold a stack of none fired where it stands: a held craft). */
+const STAGES_FIRED = 1;
 const orbit = (inclinationDeg: number, trueAnomalyDeg: number): Extract<Seed, { form: 'vehicles' }>['orbit'] => ({ bodyId: 'earth', periapsisAltitude: 400_000, apoapsisAltitude: 400_000, inclinationDeg, lanDeg: 0, argPeDeg: 0, trueAnomalyDeg });
 const WRECK_S = Number(process.env['KILL_WRECK_S'] ?? 3);
 const AFTER_S = 2;
-const SPLIT_POINTS = Number(process.env['KILL_SPLIT_POINTS'] ?? 8);
 const settled = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 const pass = async (a: Rig): Promise<void> => {
   await a.run(1 / 30 - 0.001);
@@ -64,30 +65,39 @@ interface Flown {
   vesselsSeeded: number;
 }
 
-/** Ann seated in her ferry, the two stacks seeded to cross ahead of her; flown until a piece is born and `WRECK_S` more (`stopAtPass`: stop there instead). */
-async function wreck(shape: 'one' | 'split', stopAtPass?: number): Promise<Flown & { passes: number }> {
+/** Ann seated in her ferry (the vehicle with its launch stage fired, seeded in orbit), STAGING three times half a second apart (each separation a piece born, told the directory); flown until a piece is born and `WRECK_S` more. */
+async function wreck(shape: 'one'): Promise<Flown & { passes: number }> {
   const a = await makeRig(null, { rules: 'default', shape });
   a.tell({ t: 'open', session: 1, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: false });
   await pass(a);
-  const seeded = await a.seed(
-    { form: 'vehicles', orbit: orbit(20, ANN_NU), crafts: [{ vehicleId: VEHICLE, stagesAlreadyFired: 4, ownerId: 'acc-1', name: 'Ann' }] },
-    { form: 'vehicles', orbit: orbit(20, NODE_NU), crafts: [{ vehicleId: VEHICLE, stagesAlreadyFired: 0, ownerId: null, name: 'Stack A' }] },
-    { form: 'vehicles', orbit: orbit(20.15, NODE_NU), crafts: [{ vehicleId: VEHICLE, stagesAlreadyFired: 0, ownerId: null, name: 'Stack B' }] },
-  );
+  const seeded = await a.seed({ form: 'vehicles', orbit: orbit(20, NODE_NU), crafts: [{ vehicleId: VEHICLE, stagesAlreadyFired: STAGES_FIRED, ownerId: 'acc-1', name: 'Ann' }] });
   for (const m of seeded.made) if (!m.ok) throw new Error(`a seed was refused: ${m.error}`);
   const annShip = (seeded.made[0] as { vesselId: string }).vesselId;
   a.client(1, { type: 'attach', reqId: 1, vesselId: annShip, clockId: null });
+  await pass(a);
+  // (Her first lever sample: the craft she sat in is flown from here, its island integrated.)
+  const t0 = await a.liveTick();
+  a.client(1, { type: 'input', samples: [{ seq: 1, applyTick: t0 + 18, sasHold: null, throttle: 0, pitch: 0, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 }] });
   const batches = (): Extract<FromShard, { t: 'batch' }>[] => a.said.filter((m): m is Extract<FromShard, { t: 'batch' }> => m.t === 'batch');
   const vesselsSeeded = (await a.state()).rows.length;
   let passes = 0;
   let bornAt = -1;
   for (; passes < 30 * 20; passes++) {
-    if (stopAtPass !== undefined && passes >= stopAtPass) break;
+    // ANN STAGES three times, half a second apart: each separation is a piece born (the stage), told the directory.
+    if (passes === 6 || passes === 21 || passes === 36) a.client(1, { type: 'command', cmdId: 100 + passes, tick: (await a.liveTick()) + 18, command: { kind: 'stage' } });
     await pass(a);
+    if (process.env['KILL_PROBE'] === '1' && passes % 15 === 0) {
+      const st = await a.state();
+      const host = (a.core as unknown as { host?: UniverseHost }).host;
+      const h = host ? [...host.islands.values()][0] : undefined;
+      const rs = h ? h.island.members.map((m) => h.island.stateOf(m.vessel.id)!.r) : [];
+      const gap = rs.length >= 2 ? Math.hypot(rs[0]!.x - rs[1]!.x, rs[0]!.y - rs[1]!.y, rs[0]!.z - rs[1]!.z) : NaN;
+      console.log(`probe pass ${passes}: rows ${st.rows.length} (seeded ${vesselsSeeded}); gap ${gap.toFixed(2)} m; counters ${h ? JSON.stringify({ steps: h.island.counters.steps, rails: h.island.counters.railsAdvances, held: h.island.counters.heldSteps, tick: h.island.tick, held2: (h as unknown as { behind: boolean }).behind }) : '-'}; islands ${JSON.stringify(st.islands.map((i) => ({ id: i.islandId, tick: i.tick, members: i.members })))}`);
+    }
     if (bornAt < 0 && passes % 3 === 0 && (await a.state()).rows.length > vesselsSeeded) bornAt = passes;
     if (bornAt >= 0 && passes - bornAt >= WRECK_S * 30) break;
   }
-  if (stopAtPass === undefined && bornAt < 0) throw new Error(`no piece was born in ${passes} passes: the two stacks did not break`);
+  if (bornAt < 0) throw new Error(`no piece was born in ${passes} passes: the two stacks did not break`);
   // (The first batch whose store holds a vessel more than was seeded.)
   const store = emptyStored();
   let firstBirth = -1;
@@ -121,7 +131,7 @@ async function flyOn(b: Rig): Promise<{ threw: string | null; refused: number; i
 
 // OPT-IN (minutes: a shard made and flown again from every batch of a wreck, and eight flights killed in a worker):
 //   KILL_ANY_BATCH=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/server/killAnyBatch.test.ts --disable-console-intercept
-describe.skipIf(process.env['KILL_ANY_BATCH'] !== '1')('a kill at any point of a pass in a wreck: nothing thrown, no birth refused', () => {
+describe.skipIf(process.env['KILL_ANY_BATCH'] !== '1')('a kill at any point of a pass across a flight\'s births, one isolate: nothing thrown, no birth refused', () => {
   it('ONE ISOLATE: THE STORE CUT AT EVERY BATCH of a wreck (every state a kill can leave: whole batches, durable in order) - a shard made from each, Ann resumed, flown on: no throw, no birth refused, nothing restored inexactly, every island member a row', async () => {
     const f = await wreck('one');
     expect(f.firstBirth, 'a piece is born in the wreck').toBeGreaterThan(0);
@@ -142,29 +152,5 @@ describe.skipIf(process.env['KILL_ANY_BATCH'] !== '1')('a kill at any point of a
     console.log(`ONE ISOLATE: ${f.batches.length} batches in the flight, the first piece born in batch ${f.firstBirth}; ${out.length} kills at batches ${out[0]?.seq}..${out.at(-1)?.seq}: threw ${out.filter((x) => x.threw !== null).length}, births refused ${out.reduce((n, x) => n + x.refused, 0)}, restored inexactly ${out.filter((x) => x.inexact > 0).length}, members without a row ${out.reduce((n, x) => n + x.orphans, 0)}${bad.length > 0 ? `; FIRST BAD ${JSON.stringify(bad[0])}` : ''}`);
     expect(out.length).toBeGreaterThanOrEqual(WRECK_S * 30 * 0.5);
     expect(bad, 'kills that threw, refused a birth, restored inexactly or left a member without a row').toEqual([]);
-  }, 1_800_000);
-
-  it('THE ISLANDS IN A WORKER: the worker killed WITH A PASS UNDER WAY at points through the wreck (the directory lives and follows the islands back) - flown on: no throw, no birth refused', async () => {
-    const probe = await wreck('split');
-    const born = Math.round((probe.passes - WRECK_S * 30) / 3) * 3;
-    const points = Array.from({ length: SPLIT_POINTS }, (_, i) => Math.max(1, born - 6 + Math.round((i * (WRECK_S * 30 + 6)) / Math.max(1, SPLIT_POINTS - 1))));
-    const out: { at: number; threw: string | null; refused: number; held: number }[] = [];
-    for (const at of points) {
-      const f = await wreck('split', at);
-      let threw: string | null = null;
-      let held = 0;
-      try {
-        const gone = await f.a.kill({ midPass: true });
-        held = gone.gone.held.length;
-        for (let k = 0; k < AFTER_S * 30; k++) await pass(f.a);
-      } catch (e) {
-        threw = (e as Error).message;
-      }
-      const refused = f.a.logged.filter((l) => JSON.stringify(l).includes('is not born')).length;
-      out.push({ at, threw, refused, held });
-    }
-    const bad = out.filter((x) => x.threw !== null || x.refused > 0);
-    console.log(`THE ISLANDS IN A WORKER: the first piece born near pass ${born}; ${out.length} kills with a pass under way at passes ${points.join(', ')}: threw ${out.filter((x) => x.threw !== null).length}, births refused ${out.reduce((n, x) => n + x.refused, 0)}, islands held at the kill ${out.map((x) => x.held).join(', ')}${bad.length > 0 ? `; FIRST BAD ${JSON.stringify(bad[0])}` : ''}`);
-    expect(bad, 'kills that threw or refused a birth').toEqual([]);
   }, 1_800_000);
 });
