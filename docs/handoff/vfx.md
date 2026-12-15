@@ -2,6 +2,26 @@
 
 ## ROUND 3 STATE (2026-12-15; read first, the first lines are always true)
 
+- (18:33Z) ITEM 1's JUDGE, AFTER ARM, FLOWN (vfx-r3-judge1-after, class gpu-shared, 18:04-18:20Z, log
+  out/scratch/vfx/logs/r3-judge1-after.log; PAGES OF 8c5bfa98; pictures out/screens/vfx/r3/8c5bfa98/, sheet
+  out/scratch/vfx/r3-j1-after-sheet.png). THE MISSION's OWN DESCENT in the game's chase camera (qa-powered-descent, the
+  mission pilot, the mission's picture stops; the sun 12.4 deg up - the mission's landing hour): 30 m (58.2 kN, 29 %): the
+  first radial streaks, the ground barely veiled; 10 m (47.8 kN): a bright radial veil, the lander's shadow lying on it,
+  the far ground clear; 3 m (41.9 kN) and CONTACT: the ground about the feet hidden under a bright streaming sheet, the
+  shadow on it, a band brightening toward the horizon; CONTACT + 1 s (cut 0.55 s before): NO SHEET, the ground clear.
+  1,850-2,230 grains alive. THE STRIP (twelve consecutive frames of 1/60 s, the lab's FakeSim lander at 10 m, 15 %, the
+  camera 60 m off and 25 deg down; strip-10m.png, -crop.png): a radial streaked veil under the lander, the ground's
+  pebbles through it, steady from frame to frame (no flicker). THE LIFT-OFF STOPS WERE NOT REACHED: the pilot stays 900 s
+  on the surface at real time, past the part's deadline (5 of 8 stops; the job within 17 min); the spec now has a
+  `liftoff` part of its own (qa-lunar-surface, staged by the test as the pilot stages it). NEXT, queued once the cpu check
+  of item 2 has run (it waits behind a quiet job since 18:21Z): item 2's commit (plasma.ts and its unit case
+  plasmaLaw.test.ts), then ONE GPU JOB `bash out/scratch/vfx/r3-j1b.sh 8c5bfa98 b3df5e47` (item 1's before arm - moon,
+  strip, lift-off - the after arm's lift-off, and lunar.spec), then item 2's judge.
+  THE LIP SLIVER (the lead's 18:00Z word): read, not begun in code - the composite's cut "behind this pixel's surface"
+  (ratio 1.1-1.35) protects ground-hugging volumes and so cannot see a flame foot a few per cent beyond a lip; a step test
+  on the 2 x 2's near and far depths would carve the dust sheet on grazing ground (the 2 x 2's depths differ by row there
+  too). It needs the flame's emission split at the near cut (the smoke's two cuts) and the blink meter's arms: not this
+  round's reach while items 1-2's proofs wait in the GPU line.
 - (18:00Z) THE LEAD's WORD (from the core's round 8): THE SLIVER AT THE GROUND's LIP IS THE EFFECTS' - the night lift-off's
   last own blinks (24.2 | 12.4 events of 16 | 32 px a hundred frames) are 30 | 15 with the temporal resolve's history and
   245 | 144 without it: the resolve already rejects nine in ten, what passes are slivers several pixels tall (the largest
