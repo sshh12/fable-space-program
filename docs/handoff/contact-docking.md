@@ -8,6 +8,16 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-15, builder 24, LAST (section 29; context: about 660k tokens used): **ALL THREE ITEMS DONE.** ITEM 1 (contact-docking-19)
+  ANSWERED - NOT THE ISLAND'S: the island told every word, the session's budget delivered the whole outcomes late; the island's
+  half held by followedEnds.test.ts (52, green on 9e1b56ec's export, not red before - nothing to cure); request netcode-client-16.
+  ITEM 2 (contact-docking-18) RESOLVED, 33ecf8e6: `PairWorkCounters` (pieceMeasures and contactPoints name a pile's step); one
+  set of weights puts the lead's scenes within 0.84 to 1.22 (the table in the request). ITEM 3, 1723e91a: A READ CHANGES NO
+  BYTE - the step adopts the carried block, and what a part set says of itself (shielded, ports, antennas) is made true where it
+  changes; readNoWrite.test.ts red before (3 of 6), green after. THE GOLDEN FLIGHT UNMOVED on both commits that touched src/sim
+  (33ecf8e6, 1723e91a: 38 of 39, 596,915 steps, d534fd6218d2189d, :526 the tile line). The gates: 9e1b56ec 3 red, 33ecf8e6 3
+  red, 1723e91a 4 red - the known three and stepBound (red on its parent too: protocol 11's rules). Not run and open: 29.4.
+  Clean tree of mine.
 - 2026-12-15, builder 24, RUNNING (section 29; context: about 560k tokens used): **ITEM 1 COMMITTED (9e1b56ec) AND PROVEN ON
   ITS EXPORT (the gate: 2,627 passed, 3 red - the known transport proxy, wreckStream link case, headSnapshot). ITEM 2 COMMITTED
   (33ecf8e6: `PairWorkCounters`, pairWork.test.ts, pileCost `PILE_SCENES=work`): THE GOLDEN FLIGHT ON ITS EXPORT UNMOVED (38 of
@@ -4804,3 +4814,59 @@ bump, the lander) are what these weights know least: the free step's weight come
 so the bump and the lander are over-predicted 2.6 and 2.4 times (a bound conservative there), free flight 1.01; the table with
 the fitted costs is in request contact-docking-18's Resolution, for the universe's builder; fitted to all sixteen the same five terms give 0.57 (free
 flight: a station's free step costs three ferries' - the parts a free step integrates are no count) to 1.36 (the wreck of tens).
+PROOFS OF 33ecf8e6: THE GOLDEN FLIGHT ON ITS EXPORT UNMOVED (38 of 39, :524 and :525 green - 596,915 steps, d534fd6218d2189d -
+:526 the tile line; `mission-33ecf8e6.log`); THE GATE ON ITS EXPORT 2,643 passed, 3 red (the parent's three), 7 skipped
+(`gate-33ecf8e6.log`). Why the golden flight could not move: the counts are read after the work and written to the island's own
+counters, which no step reads.
+
+### 29.3 Item 3: A READ CHANGES NO BYTE (1723e91a; no byte layout changed)
+
+WHAT THE BUILD OF A STRUCTURE WROTE INTO THE VESSEL'S BYTES (`rebuildStructure`, reached by every `structureOf` of a vessel
+whose cache was dropped by a change of its part set): (1) THE CARRIED BLOCK (`linkCarried`: a fresh all-free block given to a
+vessel that had none - builder 20's find); and, FOUND BY THIS ITEM'S CASE, (2) each part's `shielded`, (3) every docking port's
+state (`refreshPortStates`), (4) every antenna's `deployed` - all three made true only by the build, so the pieces the staging's
+wreck makes on its pad (`stack~ascent-stage`, `stack~descent-stage`: born of a collision after the step, not stepped in it)
+stayed shielded with the antenna stowed in the bytes until somebody looked (`readProbe.txt`).
+
+THE CURE: (1) the STEP writes the block - `linkCarried` gives a structure built for a vessel without a block a fresh block of
+its own and leaves the vessel as it is; the integrator ADOPTS the structure's block (`adoptCarried`, its first act on the
+structure it takes, before anything writes into it). (2)-(4) are made true WHERE THE PART SET OR THE HOLD CHANGES -
+`settleStored` (structure.ts) at the end of `separateVessel` (every piece; a tree changed in a ring), `jettisonPanels` (the
+panels), `mergeVessels`, `weldDebris`, `dockMerge`, the clamps' release and every hold a division fixes off the clamps
+(staging's `fixHold`, failure's destroy, the island's `releaseHold`), and the assembly - and the build makes the same, so it
+finds them so. A link a ring closes (`addLink`) changes no cache and is left as it was. NOT CHANGED: the layout; what a step
+reads (a step builds the structure first, as before, and finds what it always found); outcome forms (breakupOutcomes, the
+crash in orbit and the seeded stagings are green - a twin and a replica's piece take their block at their first step alike).
+
+THE CASE (tests/unit/docking/readNoWrite.test.ts, 6): each scene flown plain and with every member's structure read
+(`structureOf`, `vesselBaseY`) before every encode, its server and its island-level replica; at every tick the same bytes, island
+hash and replicated hash, and an island decoded from them and read whole encodes to them - a hard fall of the scenario lander,
+lift-off and a staging coming down on its pad, a crash at 10 m/s in orbit, the pile at 20 m, a stack staged nine times in orbit
+(the fairing jettisoned), a dock and an undock. RED BEFORE on 33ecf8e6's src (`readNoWrite-before.log`): 3 of 6 - the staging
+(the server at tick 796, +143 B), the crash (the server at tick 23, +84 B), the pile (the replica at tick 809, +40 B): carried
+blocks a read gave; WITH THE CARRIED CURE ALONE, the staging still red by `shielded` and an antenna (`wt-1.log`,
+`readProbe.txt`); GREEN with both.
+
+RESTATED (each says why in its words): sim-island/sequence.test.ts (a member on rails since its part set was made holds no
+block - what only its own step writes - beside the sun sample and the others), sim-island/stateCopy.test.ts x5 (the copy's size
+is that of the leaves of the vessel it is taken of: the vessel before the flight was never stepped and holds no block),
+sim-vessel/codec.test.ts round trip (a decoded vessel without a block is given none by the build; its bytes unchanged),
+docking/roundTrip.ts's comment.
+
+THE GOLDEN FLIGHT'S STATE HASH INCLUDES THE CARRIED BLOCKS: FLOWN ON 1723e91a's EXPORT - UNMOVED, 38 of 39, :524 and :525 green
+(596,915 steps, d534fd6218d2189d), :526 the tile line (`mission-1723e91a.log`): every vessel the hash covers was stepped after
+its last change of part set, so its block is the step's as it always was.
+THE GATE ON 1723e91a's EXPORT (`gate-1723e91a.log`): 2,655 passed, 4 red, 7 skipped - the parent's three (transport's
+stand-alone proxy, wreckStream's link case, headSnapshot) and tests/unit/server/stepBound.test.ts ("the rules' number in force:
+expected 833 to be 69"), RED ON THE PARENT 913a1662's EXPORT TOO (`stepBound-913a1662.log`): protocol 11's rules step
+(islandWorkPerTick 833, the universe's F22 b0f14cee) against server-persistence's pin, not this item's. No red of this item.
+
+### 29.4 What was not run, and what is open
+- NOT RUN: tests/net (the stack's suites) and the client's pile flown again with the kind netcode-client-16 asks for (that
+  request's owner); the browser; tests/unit/fleet; a second measure of item 2 on a quiet machine or on an export (the table is
+  one run on the tree of 2026-12-15, the machine shared: provisional by PACKAGE_RULES 16 - the counts are exact, the times not);
+  the universe's host read-outs against item 3's case (the case reads every structure on the island; the host reads fewer).
+- OPEN FOR THE LEAD: netcode-client-16 (item 1's cure is the harness's settled tick); the weights of item 2 for protocol 11's
+  rules (two pile terms fit best, one fits the lead's scenes within 0.84 to 1.27 - contact-docking-18's Resolution; the
+  universe's F22 built the bound in cost at b0f14cee); requests contact-docking-15 and -16 still say "open" though builders 21
+  and 23 built them (9fbf205a, 3584bd1b; sections 26 and 28) - their status lines were not touched here.
