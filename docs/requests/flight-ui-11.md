@@ -1,7 +1,8 @@
 Status: open - flight-view round 2 (1cf8d271, 3de762c5; the hand-off's FLIGHT-VIEW block): B19 CURED (the terrain
 notice once the work has been pending 0.25 s, model.ts terrainPendingFor; unit); B34 CURED (the 'Limited to xN' note
-only while the warp stands at its cap; the clock's amber edge still says a cap is there; unit; no gate checkpoint shows
-the note); B18 NOT REPRODUCED on today's tree - the trailer's scenario trailer-entry-dawn is not in data/defs; through
+only while the warp stands at its cap; the clock's amber edge still says a cap is there; unit; IT MOVES FIVE HUD
+CHECKPOINTS OF THE GATE - sweep-hud-leo, sweep-map-translunar, sweep-lunar-orbit, sweep-separation-debris,
+sweep-rails-warp: their clocks carried the note at x1 - the lead re-records or the cure is taken back); B18 NOT REPRODUCED on today's tree - the trailer's scenario trailer-entry-dawn is not in data/defs; through
 the game's own entry (qa-entry, pages of 119428e9) the recovery line read the same zone 60 times over 15 s. Its
 likely cause, read not proven: src/sim/nav/landingTarget.ts computeLandingTargetReadout takes the zone nearest the
 PREDICTED ARRIVAL (the current patches' arrival marker) and, without one, the zone nearest the POINT UNDER THE CRAFT -

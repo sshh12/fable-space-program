@@ -2,19 +2,61 @@
 
 ## FLIGHT-VIEW (round of 2026-12-08; map-view + flight-ui + the chase camera's framing)
 
-ROUND 2 STATE (running; everything below this block up to "ROUND 1" is round 2's):
-- THE CUT (the account's spend limit, 2026-12-08 ~21:52Z; resumed 2026-12-14): half-made then and committed on resuming
-  - hudLines.spec.ts's B18 reading (item 4) and request shell-menu-14's status; the pictures job (gpu-shared) had waited
-  in the gate's line and never started: queued again. Nothing else was mid-change.
-- ITEM 4 (1cf8d271): B19 and B34 cured (unit); B18 and B32 below once read.
-- ITEM 1 BUILT, NOT YET IN THE GAME: the chase rig fits its subject in the free area (fce3649f; src/camera), the HUD
-  states the free area (74f0c864, `HudImpl.freeArea`); src/app/game.ts must pass it - REQUEST app-integration-44 (one
-  line). Unit tests/unit/flight-ui/chaseCanopies.test.ts 22 green. Pictures: not yet flown.
-- ITEM 2 BUILT (74f0c864): burn word by what the burn does; launch panel names a target one can launch to. Unit
-  tests/unit/flight-ui/hudLines.test.ts 9 green. Pictures: not yet flown.
-- ITEM 3: src/core/ui/warmRoots.ts shared, the shell's copy replaced (14f2ec08), the HUD's removed (74f0c864); the warm
-  copies' left column wraps so every box is inside the frame (the 10.5 ms fill's suspected cause: the entry panel's
-  boxes ran off the foot of the copies). hudWarm.spec restated to the line (8.3 ms) - not yet flown.
+ROUND 2 STATE (everything from here to "ROUND 1 STATE" is round 2's, 2026-12-08 and, after the cut, 2026-12-14/15):
+- THE IMAGE GATE MOVES 5 HUD CHECKPOINTS BY THIS ROUND - B34's cure (1cf8d271): at x1 under a warp cap the clock no
+  longer carries the note "Limited to xN: ...", so the left column stands one note higher (the clock's amber edge
+  stays). sweep-hud-leo (31,351 px, mean 1.61, in tolerance 0.02: no), sweep-map-translunar (31,483), sweep-lunar-orbit
+  (31,374), sweep-separation-debris (33,445, exact), sweep-rails-warp (31,475, exact); every differing pixel inside the
+  left column (bbox x 10..193, y 10..266/278 of 1280 x 720). Reference | actual | diff:
+  out/scratch/flight-view/r2/gate-<name>-lcol.png (crop.mjs, region 0,0 220x300, scale 2). TO RE-RECORD BY THE LEAD, or
+  B34's cure to be taken back. Pages of 74ccbd6b, compare only, BASELINE_EXACT_TRIES=1, out/screens/flight-view/
+  r2-baselines; Chrome 158.0.8127.107 -> .108 since the recording. The other 28: 25 the same (parachute-descent,
+  sweep-app-pad - in tolerance, max 33 -, sweep-app-cockpit, sweep-cockpit-leo among them: item 1 moves none, its framing
+  is the old one for a craft with nothing deployed and parachute-descent is the integration lab's own camera); 3 differ
+  NOT BY THIS ROUND, as in round 1 (pad-noon 8,970, pad-sunset 6,188, shoreline 23,936: the surf along Ka Lae's coast).
+- ITEM 1, MISS IN THE GAME: built and proven headless, NOT IN THE GAME until request app-integration-44 (one line in
+  src/app/game.ts: `createChaseRig({ defs, terrain, freeArea: () => hud.freeArea() })`). Without it the game's chase
+  rig frames the subject in the WHOLE picture: the canopies whole (the drawn-canopy bound works: the reefed mains no
+  longer leave the top), but THE CAPSULE STANDS BEHIND THE SPEED READOUT AND THE NAVBALL'S HOUSING
+  (out/screens/flight-view/chase-2-mains-plus-3s.png, chase-3-mains-plus-18s-1280x720.png, pages of 98774e41) - worse
+  than round 1 for the capsule until the line lands. What is built: fce3649f (src/camera: the canopy as drawn from the
+  effects' canopy style; ChaseRigOptions.freeArea; the subject fitted with CHASE_FREE_MARGIN 0.08; the craft alone
+  unchanged to the bit), 74f0c864 (`HudImpl.freeArea`). The HUD's free area measured (hudLines.spec, pages of
+  119428e9): 1280 x 720 x 193.7..1086.3, y 78.8..517.7; 2560 x 1440 x 387.3..2172.7, y 154.6..1035.4; 1280 x 720 at
+  UI scale 1.5 the same as at 1; the same shares at both sizes (x 0.151..0.849, y 0.107/0.109..0.719). Unit
+  chaseCanopies.test 22: every drawn point of the canopies and the capsule inside that rectangle at 2560 x 1440,
+  1280 x 720 and 1280 x 1024 under the drogues reefed and full and the mains streaming, reefed 8 % and 30 %, full. The
+  game's chase pictures at both sizes (flightView.spec: +3 s reefed 8 %, +9 s reefed 30 %, +18 s full) are to be
+  flown again once the line is in.
+- ITEM 2 (74f0c864, d61c1c1f): the burn panel's word by what the burn does (model.ts nodeBurnPhase: Burn in / Burning
+  / Burn done / Overdue; done = thrust off and at most 1 % of the node's planned delta-v left); the launch panel names a
+  target one can launch to (launchPanelView: the body underfoot reads "No target" with "Pick a target in the map:
+  click a body", and none of its launch rows). Pictures (flight-ui lab, pages of 119428e9, looked at):
+  out/screens/flight-view/hud-2a-tli-burn-done.png ("BURN DONE", 0.4 m/s, burn time 0.1 s, THR 0 %), -overdue
+  ("OVERDUE T+ 0:30"), -burning ("BURNING T+ 0:40", THR 100 %), hud-2b-lunar-touchdown-launch.png ("LAUNCH · NO
+  TARGET", the hint, no rows). Before | after: out/scratch/flight-view/r2/item2a-burn-before-after.png (before = the
+  mission's 07-tli-complete-chase: "BURNING T+ 2:56"; the after there is of 98774e41, burn time 0:19 the lab's own
+  decoration, cured in d61c1c1f), item2b-launch-before-after.png (before = 10-lunar-touchdown-chase: "LAUNCH Moon"; the
+  after there still shows the FakeSim's REL. INCLINATION, gone in d61c1c1f). Unit hudLines.test 10.
+- ITEM 3: the line met in three flights of hudWarm.spec (class gpu, pages of 9731ca88): the longest raster flush
+  after the mark WITH THE WARM-UP 3.6 / 3.8 / 2.2 ms (compiles after it 14 / 14 / 9, 1.3 / 1.3 / 0.8 ms in all),
+  without it 17.2 / 16.8 / 15.9 ms. THE 10.5 ms FILL WAS THE ENTRY PANEL'S (a non-AA fill under a rounded clip, at
+  the step "skin near its limit" in every arm without the warm-up, 11 ms): a warm copy showed all the left column's
+  panels in one column, which ran off the foot of the frame where Chrome rasters nothing; the copies' column wraps
+  (74f0c864) and it is gone from all three warmed flights. Those three flights were RED on the spec's other line,
+  warm.outside 3 (boxes partly outside the frame counted); the count now takes only a box with no part in the frame
+  (17f112e3: 0 at 1280 x 720, 2560 x 1440 and scale 1.5, hudLines.spec) - the spec not flown again since. Shared
+  helper: src/core/ui/warmRoots.ts (14f2ec08; unit tests/unit/core/warmRoots.test.ts 3), the shell's copy replaced in
+  the same commit (tests/unit/shell 120 passed), the HUD's removed (74f0c864); request shell-menu-14 resolved,
+  flight-ui-12 resolved on the lab.
+- ITEM 4 (request flight-ui-11): B19 and B34 cured (1cf8d271; unit; B34 moves the gate, above); B18 not reproduced
+  (its scenario is not in this tree; qa-entry read one zone 60 times in 15 s; likely cause stated in the request:
+  src/sim/nav/landingTarget.ts, not this package's); B32 the lead's path (src/core/fakes/menuStores.ts).
+- THE CUT (the account's spend limit, 2026-12-08 ~21:52Z; resumed 2026-12-14): half-made then and committed on
+  resuming (3de762c5) - hudLines.spec's B18 reading and shell-menu-14's status; the pictures job had waited in the
+  gate's line and never started: flown again. Nothing else was mid-change.
+- REFUSED BY THE PERMISSION SYSTEM: one `sed -i` on a test file (a temporary print); not retried; files are edited with
+  the Edit and Write tools only.
 
 ROUND 1 STATE: THE IMAGE GATE (compare only, BASELINE_EXACT_TRIES=1, pages of 63443ec6, out/screens/flight-view/baselines):
 30 of 33 the same; NO map or HUD checkpoint moved (sweep-map-translunar max 0, sweep-hud-leo max 1 in tolerance,
