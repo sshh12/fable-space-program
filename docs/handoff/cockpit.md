@@ -2,8 +2,9 @@
 
 ## ROUND STATE (round of 2026-12-15, after the mission critic's faults 1 and 6; the lead's list: item 1 the windows, item 2 the panel)
 
-- NOW: C3 IS THIS COMMIT (cockpit-25 by the panel's own light, the lit caps' lettering bolder, the coating 0.15, the
-  night's stated stand-in; checked
+- NOW (19:11Z): C3 COMMITTED (712e5a2d), its unit suite on its export 29 files, 380 passed; run B2, the gate on its
+  pages and the cost are in the GPU's line, in that order. C3 (cockpit-25 by the panel's own light, the lit caps'
+  lettering bolder, the coating 0.15, the night's stated stand-in; checked
   before it: typecheck, the package's unit suite on the working tree, its shaders loaded on the working tree). Queued
   after it, in this order: its unit suite on its export, run B2 (every moment on its pages: the judge's final sheet,
   out/screens/cockpit/windows/sheet-two-exposures.png), the image gate on its pages (out/screens/cockpit/gate3), the
