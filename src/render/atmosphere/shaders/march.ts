@@ -434,7 +434,22 @@ ${
 `;
 }
 
-function compositeOutWgsl(mode: 'dual' | 'mul' | 'add'): string {
+/**
+ * The composite's draws: 'dual' = one draw with dual-source blending, 'mul' / 'add' = the two draws of the fallback,
+ * 'scatter' = the shell's in-scatter for the transparents behind it ('atmosphere.shellScatter', request
+ * atmosphere-clouds-16): the same `add` into a target of its own, with a = 1 where the composite changes the pixel (its
+ * transmittance under 1 or its in-scatter over 0: for a camera outside the shell, where the pixel's ray crosses it).
+ */
+export type CompositeMode = 'dual' | 'mul' | 'add' | 'scatter';
+
+function compositeOutWgsl(mode: CompositeMode): string {
+  if (mode === 'scatter') {
+    return /* wgsl */ `struct CompositeOut { @location(0) scatter: vec4f }
+fn pack(add: vec3f, mul: vec3f) -> CompositeOut {
+  let crosses = min(mul.r, min(mul.g, mul.b)) < 1.0 || max(add.r, max(add.g, add.b)) > 0.0;
+  return CompositeOut(vec4f(add, select(0.0, 1.0, crosses)));
+}`;
+  }
   return mode === 'dual'
     ? /* wgsl */ `struct CompositeOut {
   @location(0) @blend_src(0) add: vec4f,
@@ -449,7 +464,7 @@ fn pack(add: vec3f, mul: vec3f) -> CompositeOut { return CompositeOut(vec4f(${mo
  * Composite of the full-resolution tile march: the tile texel of the pixel, as it is. Bindings (group 1):
  * 0 = AtmoU, 1 = add, 2 = mul (tile targets). `mode` as for compositeFsWgsl.
  */
-export function compositeFineFsWgsl(mode: 'dual' | 'mul' | 'add'): string {
+export function compositeFineFsWgsl(mode: CompositeMode): string {
   return /* wgsl */ `${mode === 'dual' ? 'enable dual_source_blending;' : ''}
 #include "frame"
 #include "fullscreen"
@@ -469,9 +484,9 @@ ${compositeOutWgsl(mode)}
 /**
  * Composite fragment shader. Bindings (group 1): 0..3 = addFar, mulFar, addNear, mulNear (half res),
  * 4 = 'scene.depthHalf', 5 = 'scene.depth'. `mode`: 'dual' = one draw with dual-source blending,
- * 'mul' / 'add' = the two draws of the fallback.
+ * 'mul' / 'add' = the two draws of the fallback, 'scatter' = the shell's in-scatter (CompositeMode).
  */
-export function compositeFsWgsl(mode: 'dual' | 'mul' | 'add'): string {
+export function compositeFsWgsl(mode: CompositeMode): string {
   const out = compositeOutWgsl(mode);
   return /* wgsl */ `${mode === 'dual' ? 'enable dual_source_blending;' : ''}
 #include "frame"

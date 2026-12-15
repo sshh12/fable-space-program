@@ -153,6 +153,15 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
   let fine = false;
   let fullScissor: [number, number, number, number] = [0, 0, 0, 0];
 
+  // THE SHELL's IN-SCATTER FOR THE TRANSPARENTS BEHIND IT ('atmosphere.shellScatter', request atmosphere-clouds-16): in a
+  // frame whose camera is outside every shell drawn, the composite's own `add` again, into a render-resolution target of its
+  // own (made the first time it is needed), with a = 1 where the composite changes the pixel; the HDR target is not touched.
+  let scatterTarget: ManagedTarget | null = null;
+  let scatterPipeline: Tracked<GPURenderPipeline>;
+  let scatterFinePipeline: Tracked<GPURenderPipeline>;
+  let neutralScatter: GPUTextureView;
+  let scatterOn = false;
+
   // Neutral stand-ins for the cloud inputs of the atmosphere passes.
   let neutralCloudScreen: GPUTextureView;
   let neutralCloudDepth: GPUTextureView;
@@ -192,6 +201,7 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
     r.publish('atmosphere.aerialPerspective', active ? tables.aerialView : tables.neutralAerial);
     r.publish('atmosphere.aerialTransmittance', active ? tables.aerialTransView : tables.neutralAerialTrans);
     const cloudsOn = active && clouds !== null && cloudBodyIndex >= 0;
+    r.publish('atmosphere.shellScatter', scatterOn && scatterTarget ? scatterTarget.view : neutralScatter);
     r.publish('clouds.screen', cloudsOn ? clouds!.screenView : neutralCloudScreen);
     r.publish('clouds.depth', cloudsOn ? clouds!.depthView : neutralCloudDepth);
     if (clouds) {
@@ -298,6 +308,7 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
       neutralCloudGeom = solid(`${id}.neutral.cloudGeom`, 'rgba32float', new Float32Array([3.0e38, 3.0e38, 3.0e38, 0]));
       neutralShadow = solid(`${id}.neutral.shadow`, 'rgba16float', new Uint16Array([0, 0, 0, 0]));
       neutralCoverage = solid(`${id}.neutral.coverage`, 'r8unorm', new Uint8Array([0, 0, 0, 0]));
+      neutralScatter = solid(`${id}.neutral.shellScatter`, 'rgba16float', new Uint16Array([0, 0, 0, 0]));
 
       marchTargets = ['addFar', 'mulFar', 'addNear', 'mulNear'].map((n) => core.createTarget(`${id}.march.${n}`, HALF_FORMAT, 0.5));
 
@@ -372,6 +383,19 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
           });
         }),
       );
+      // The shell's in-scatter: the composites' text in the mode 'scatter', into its own target, no blending.
+      [scatterPipeline, scatterFinePipeline] = (['', 'Fine'] as const).map((kind) =>
+        pipes.add((moduleOf) => {
+          const module = moduleOf(`${id}.composite${kind}.scatter`, kind === '' ? compositeFsWgsl('scatter') : compositeFineFsWgsl('scatter'));
+          return device.createRenderPipeline({
+            label: `${id}.composite${kind}.scatter`,
+            layout: device.createPipelineLayout({ label: `${id}.composite${kind}`, bindGroupLayouts: [c.frameBindGroupLayout, kind === '' ? compositeLayout : compositeFineLayout] }),
+            vertex: { module, entryPoint: 'fullscreenVs' },
+            fragment: { module, entryPoint: 'fs', targets: [{ format: HALF_FORMAT }] },
+            primitive: { topology: 'triangle-list' },
+          });
+        }),
+      ) as [Tracked<GPURenderPipeline>, Tracked<GPURenderPipeline>];
 
       if (opts.clouds !== false) {
         const hasClouds = Object.values(c.defs.bodies).some((b) => b.render.clouds && b.render.atmosphere);
@@ -399,6 +423,15 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
       // or computed in it; the creation of what is missing is under way, asynchronously.)
       drawable = pipes.ready();
       active = drawable && selection.bodies.length > 0;
+      // (The shell's in-scatter is for a camera outside every shell drawn: over each one's top, in its sphere space.)
+      scatterOn =
+        active &&
+        selection.bodies.every((b) => {
+          const def = bodyDef(frame, b.bodyIndex);
+          const cam = cameraInSphereSpace(frame.bodies[b.bodyIndex]!, def);
+          return (cam ? cam.altitude : b.distance - def.radius) > def.render.atmosphere!.topAltitude;
+        });
+      if (scatterOn && !scatterTarget) scatterTarget = core.createTarget(`${id}.shellScatter`, HALF_FORMAT, 1);
 
       const u = uniforms;
       const b0 = selection.bodies[0];
@@ -468,7 +501,21 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
     },
 
     compositeAtmosphere(frame, encoder, hdrTarget) {
-      if (!active || !tables.transmittanceView) return;
+      // The shell's in-scatter ('atmosphere.shellScatter'): cleared, and drawn where the composite draws (the same text in
+      // the mode 'scatter', the same group, the same rectangle).
+      const scatter = (group: GPUBindGroup | null, pipeline: Tracked<GPURenderPipeline> | null): void => {
+        if (!scatterOn || !scatterTarget) return;
+        const pass = encoder.beginRenderPass({ label: `${id}.shellScatter`, colorAttachments: [{ view: scatterTarget.view, clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }] });
+        if (group && pipeline) {
+          pass.setBindGroup(0, frame.frameBindGroup);
+          pass.setBindGroup(1, group);
+          pass.setScissorRect(...fullScissor);
+          pass.setPipeline(pipeline.get());
+          pass.draw(3);
+        }
+        pass.end();
+      };
+      if (!active || !tables.transmittanceView) return scatter(null, null);
       const [rw, rh] = frame.renderSize;
       const halfW = Math.ceil(rw / 2);
       const halfH = Math.ceil(rh / 2);
@@ -477,7 +524,7 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
       // is left untouched.
       const halfScissor = scissorOf(bounds, halfW, halfH, 2);
       lastScissor = fullScissor;
-      if (halfScissor[2] === 0 || halfScissor[3] === 0 || fullScissor[2] === 0 || fullScissor[3] === 0) return;
+      if (halfScissor[2] === 0 || halfScissor[3] === 0 || fullScissor[2] === 0 || fullScissor[3] === 0) return scatter(null, null);
 
       const cloudsOn = clouds !== null && cloudBodyIndex >= 0;
       if (cloudsOn) clouds!.march(frame, encoder, bounds);
@@ -517,6 +564,7 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
           }
           pass.end();
         }
+        scatter(compositeFineGroup, scatterFinePipeline);
         if (cloudsOn) clouds!.endFrame(frame);
         return;
       }
@@ -548,6 +596,7 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
         }
         pass.end();
       }
+      scatter(compositeGroup, scatterPipeline);
       if (cloudsOn) clouds!.endFrame(frame);
     },
 
@@ -561,6 +610,7 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
       clouds?.dispose();
       for (const t of marchTargets) t.destroy();
       for (const t of fineTargets) t.destroy();
+      scatterTarget?.destroy();
       uniformBuffer.destroy();
     },
 
