@@ -8,6 +8,13 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-15 11:52Z, builder 26, RUNNING (section 31; context: about 880k tokens used): **REQUEST contact-docking-23 RESOLVED: ITEM
+  1 0b2e11a2, ITEM C 06b35ea5, ITEM B eea6fa04, each proven on its export (red before, golden flight 38 of 39 d534fd6218d2189d,
+  gate); heldSteps fb907dd0; REVIEW 4's N4 COMMITTED: 7d197a60 (the helm's account out of the vessel's state, its byte kept as
+  none; red before on eea6fa04's export).** B's gate: 2,721 passed, none red by B (wreckStream x3 and client/docking red on its
+  parent too; measure.test a timing). RUNNING: N4's golden flight on 7d197a60 (`b26/mission-7d197a60.log`), then its gate. The
+  dock of two assemblies born of splits: ab122ae1, green.
+
 - 2026-12-15 11:36Z, builder 26, RUNNING (section 31; context: about 830k tokens used): **ITEM B COMMITTED: eea6fa04 - A CONTACT
   WAKES A SLEEPER (31.4); THE GOLDEN FLIGHT UNMOVED by it (flown over fb907dd0 before the commit, and on eea6fa04's export: 38 of
   39, :526 the tile line) - so no switch.** Red before on fb907dd0's export (the sleeper never wakes; the second lander breaks on
@@ -5369,6 +5376,10 @@ asleep against the awake second); 12 m off: never woken. RESTATED: restTold.test
 island did: the first slept on through the strike) - woken, told, asleep again, then the second.
 RED BEFORE ON fb907dd0's EXPORT (`b26/contactWakes-before-fb907dd0.log`): 3 - at 3.5 m the sleeper never wakes while the second
 breaks on it (50 collisions, 7 joints, 2 parts destroyed: hitting scenery), at 5 m never, restTold's 5 m likewise; 12 m green.
+THE GATE ON eea6fa04's EXPORT (`b26/gate-eea6fa04.log`): 2,721 passed, 5 red - NONE OF B's: wreckStream x3 and client/docking.test
+are red on the export of B's parent 0fab5768 too (`b26/parent-0fab5768-three.log`: they come with the commits since fb907dd0 -
+the client's comparison law 529bd4a1 among them - not with this change), and tests/universe measure.test.ts is a timing (0.204 s
+against 0.2, under load) that passed on the parent's run. follow-out.test.ts is green on this export.
 
 ### 31.5 Review 4 (docs/qa/v2/contact-docking.review-4.md, READY): its N4, and its "not checked" dock of assemblies
 
