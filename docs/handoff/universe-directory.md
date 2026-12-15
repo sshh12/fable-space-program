@@ -20,6 +20,17 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F24 (2026-12-15): REQUEST -51 (ONE ANSWER TO "WHERE IS BOB"), THE WORK BOUND's WEIGHTS BY THE LEAD's SECOND ANSWER IN lead-26 (WHEN `heldSteps` IS COMMITTED), REQUEST -45 WAY (a), C5's RESULTS. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 10:55Z: D2 ON c8e418f1's EXPORT - tests/universe 943 PASSED, 3 SKIPPED, 0 RED (f24/D2-u-summary.log; the run
+  172.5 s, 10:49-10:52Z after the gate's line); the golden flight, the gate 1-1,000 and the restore lane 501-1,000 next in it.
+  C5 ENDED (10:40Z): its restore lane 751-1,000 on 2803e142 also 1 failed, SEED 817 - THE SAME FAULT (island i10's document,
+  'refused' before 'rateAt'), cured in c8e418f1. CONTACT COMMITTED `heldSteps`: fb907dd0 (its STATE: the golden flight and its
+  gate on that export next). ITEM 2 PREPARED, NOT RUN: a snapshot of 9175e4e4 (holds fb907dd0) at f24/fit-tree-9175e4e4 with
+  `tools/sim/pileCostHeld.ts` - contact's tool, its free term counting freeSteps + heldSteps, nothing else changed (contact's
+  file in the tree untouched); `bash out/scratch/universe-directory/f24/fit4.sh` flies the three fits there, each in class
+  gpu-quiet, PILE_TERMS=step,free,pair,pieceMeasures (one pile term), after D2 (one job at a time); `node
+  out/scratch/universe-directory/f24/fit3.mjs f24/fit-1.log f24/fit-2.log f24/fit-3.log` with FIT_TERMS=step,free,pair,
+  pieceMeasures. UNCOMMITTED IN THE TREE (src/universe/host.ts, ruleSwitch.ts; typechecked): `WorkCounts` gains `heldSteps`,
+  weighed by `workPerFreeStep` in `workBetween` (switch `host.work.held`) - for the weights' commit, with the six defaults.**
 - **2026-12-15 10:21Z: THE CODE IS NOW c8e418f1 (d793d042 + two things below). ITS PROOFS RUNNING ON ITS EXPORT, one job at a
   time: `bash out/scratch/universe-directory/f24/chain2.sh D2 c8e418f1` (tests/universe; the golden flight; the gate with shared
   hosts 1-1,000; ITEM 4's restore lane with shared hosts 501-750 and 751-1,000; f24/D2-chain.log, D2-*-summary.log). Requests
