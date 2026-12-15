@@ -19,6 +19,7 @@
  */
 import { describe, expect } from 'vitest';
 import { v3 } from '@/core/math/vec3';
+import { switchRulesOff } from '@/universe/ruleSwitch';
 import { hostRig } from './hostRig';
 import { rule } from './mutation';
 
@@ -42,7 +43,15 @@ async function flight(kill: boolean): Promise<{ carrying: string[]; islandId: st
   // The directory's own input at that tick (U16: the socket is lost) applies the queued command with itself. What
   // the command did is told to nobody yet: the island holds it for the report of its next advance.
   const told = rg.events.length;
-  rg.u.socketLost('ann');
+  // (Any input of the directory's at that tick will do, and this case takes U16's 'socketLost' timer, which changes no
+  // state of the island: since request universe-directory-50 it is given only with `U16.socketQuiet` off - switched off for
+  // this one call.)
+  const restoreQuiet = switchRulesOff(['U16.socketQuiet']);
+  try {
+    rg.u.socketLost('ann');
+  } finally {
+    restoreQuiet();
+  }
   rg.host.settle();
   expect(hosted.island.tick).toBe(at);
   expect(rg.journal(islandId).slice(-3).map((r) => `${r.kind}@${r.tick - at}`)).toEqual(['input@-12', 'advance@0', 'input@0']);
