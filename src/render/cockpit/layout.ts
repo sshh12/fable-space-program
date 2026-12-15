@@ -212,6 +212,11 @@ export interface WindowsDef {
   /** Dust / scratch density 0..1 on the cabin-side pane. */
   dust: number;
   scratches: number;
+  /**
+   * The window panes' reflectance relative to bare glass (their anti-reflection coating, 0..1): what the panes
+   * mirror of the lit cabin is this share of bare glass's Fresnel reflection.
+   */
+  coating: number;
   /** Shade extension 0 (stowed) .. 1 (drawn) per window id. */
   shades: Record<string, number>;
   /**
@@ -457,6 +462,7 @@ export function validateLayout(l: CockpitLayoutDef, mould: CapsuleMouldLineDef, 
   if (!Number.isInteger(Math.log2(t.sunMapSize)) || t.sunMapSize < 256 || t.sunMapSize > 4096) fail('transport.sunMapSize: a power of two in 256..4096');
   if (!Number.isInteger(Math.log2(t.lampMapSize)) || t.lampMapSize < 256 || t.lampMapSize > 2048) fail('transport.lampMapSize: a power of two in 256..2048');
   if (!Number.isInteger(Math.log2(t.probeSize)) || t.probeSize < 32 || t.probeSize > 512) fail('transport.probeSize: a power of two in 32..512');
+  if (!(l.windows.coating > 0 && l.windows.coating <= 1)) fail('windows.coating: the panes\' reflectance relative to bare glass, in (0, 1]');
   const cg = l.windows.coverGlass;
   if (!(cg.reflectance >= 0 && cg.reflectance <= 1) || !(cg.roughness >= 0 && cg.roughness <= 1)) fail('windows.coverGlass: reflectance and roughness in 0..1');
   const [p0, p1] = l.displays.pixelStructure;

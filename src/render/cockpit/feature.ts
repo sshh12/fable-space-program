@@ -1663,8 +1663,8 @@ function writeControls(ctx: RenderContext, gm: GpuModel, states: ControlState[])
     const o = i * CONTROL_FLOATS;
     d.set([c.pivot.x, c.pivot.y, c.pivot.z, 0, s.rot.x, s.rot.y, s.rot.z, s.rot.w, s.offset.x, s.offset.y, s.offset.z, 0], o);
     u[o + 11] = s.mask >>> 0;
-    // (prevOffset.w: 1 = an instrument's light - a lamp's cap, a readout's segments - dimmed with the displays to
-    // the panel's light, request cockpit-25; 0 = a light source of the cabin, the floods.)
+    // (prevOffset.w: 1 = an instrument's light - a lamp's cap, a readout's segments - dimmed to the panel's light,
+    // request cockpit-25; 0 = a light source of the cabin, the floods.)
     d.set([p.rot.x, p.rot.y, p.rot.z, p.rot.w, p.offset.x, p.offset.y, p.offset.z, c.kind === 'lamp' || c.kind === 'digit' ? 1 : 0, s.emit[0], s.emit[1], s.emit[2], s.lit], o + 12);
   });
   gm.prevControls = states;
@@ -1754,7 +1754,7 @@ function writeCabin(gm: GpuModel, f: CabinFrameInput): void {
   at(CABIN.glare, [L.windows.coverGlass.reflectance, L.windows.coverGlass.roughness, L.displays.pixelStructure[1], f.debugView]);
   at(CABIN.ballOcc, gm.ballOcc);
   at(CABIN.glassSun, [T[0], T[1], T[2], n]);
-  at(CABIN.expo, [f.cabinGain, f.glassLayers, 1, 0]);
+  at(CABIN.expo, [f.cabinGain, f.glassLayers, L.windows.coating, 0]);
   at(CABIN.apertures, gm.apertures);
   // A covered window's aperture is shut (half height 0: the shaders skip it).
   f.covered.forEach((c, i) => {

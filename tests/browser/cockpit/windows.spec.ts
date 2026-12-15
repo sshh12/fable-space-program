@@ -49,7 +49,7 @@ const MOMENTS: Moment[] = [
   { name: 'orbit-limb', what: 'Earth orbit by day, rolled 135 degrees (the limb in a forward window)', query: 'scene=lowOrbit&roll=135&vehicle=meridian-lunar', sun: 'console', seat: [0, 20], chase: [30, 12, 40] },
   { name: 'orbit-night', what: 'Earth orbit by night (the sun behind the Earth)', query: 'scene=lowOrbit&roll=180&vehicle=meridian-lunar', sun: 'eclipse', seat: [0, 20], chase: [30, 12, 40] },
   { name: 'pad', what: 'on the pad (the boost cover over every window but the port of one forward window)', query: 'scene=pad&vehicle=meridian-lunar', seat: [0, 20], chase: [30, 8, 60] },
-  { name: 'moon', what: "on the Moon's surface (the sun 12 degrees up), the seat turned to the left side window", query: 'scene=lunarSurface&vehicle=meridian-lunar', seat: [-70, 0], chase: [30, 10, 30] },
+  { name: 'moon', what: "on the Moon's surface (the sun 12 degrees up), from the seat (10-lunar-touchdown-cockpit's view: the forward windows look up)", query: 'scene=lunarSurface&vehicle=meridian-lunar', seat: [0, 20], chase: [30, 10, 30] },
   {
     name: 'moon-window',
     what: "on the Moon's surface: the head at the left side window, looking down its well (the image gate's lunar-surface-cockpit view)",
@@ -360,6 +360,39 @@ for (const m of MOMENTS) {
     );
   });
 }
+
+/**
+ * Request cockpit-25's figures on the checkpoint's own page (sweep-cockpit-leo: the real simulation at qa-leo, the
+ * vehicle's seat, frozen): the attitude indicator's white and the console face beside it, cd/m^2, from the HDR target
+ * (pre-exposed / exposure). The request's "before" (pages of 414353e7): the ADI's p99 118 cd/m^2, the face 3.5.
+ */
+test('cockpit-25: the displays against the panel at sweep-cockpit-leo', async ({ page }) => {
+  test.skip(wanted.length > 0 && !wanted.includes('cockpit-25'), 'not asked for (WINDOWS_MOMENTS)');
+  test.setTimeout(600_000);
+  await openPage(page, '/labs/integration/?sim=real&scenario=qa-leo&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar', { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await page.evaluate(() => window.__integration!.sitInCockpit(0, 0));
+  const image = await captureDeterministic(page, 64);
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, 'cockpit25-sweep-cockpit-leo.png'), image);
+  const boxes: Record<string, [number, number, number, number]> = { adi: [60, 270, 170, 170], face: [360, 170, 100, 330], mfd2: [490, 245, 300, 220], mfd3: [990, 245, 290, 220] };
+  const out = await page.evaluate(async (b) => {
+    const r = window.__lab!.renderer;
+    const e = r.exposureInfo();
+    const res: Record<string, { p50: number; p90: number; p99: number }> = {};
+    for (const [k, [x, y, w, h]] of Object.entries(b)) {
+      const px = await r.readHdrPixels('hdr', { x, y, width: w, height: h });
+      const l: number[] = [];
+      for (let i = 0; i < px.width * px.height; i++) l.push((0.2126 * px.data[4 * i]! + 0.7152 * px.data[4 * i + 1]! + 0.0722 * px.data[4 * i + 2]!) / e.exposure);
+      l.sort((a, c) => a - c);
+      const q = (p: number): number => Math.round(l[Math.min(l.length - 1, Math.floor(p * l.length))]! * 100) / 100;
+      res[k] = { p50: q(0.5), p90: q(0.9), p99: q(0.99) };
+    }
+    return { ev100: e.ev100, boxes: res };
+  }, boxes);
+  console.log(`  cockpit-25 at sweep-cockpit-leo: ev100 ${out.ev100.toFixed(2)}; cd/m2 by box (p50 / p90 / p99): ${Object.entries(out.boxes).map(([k, v]) => `${k} ${v.p50} / ${v.p90} / ${v.p99}`).join('; ')}`);
+  fs.writeFileSync(path.join(OUT, 'cockpit25.json'), JSON.stringify(out, null, 1));
+});
 
 function byWhatOf(moment: string, what: string): string {
   return results[moment]!.find((s) => s.what === what)!.file;

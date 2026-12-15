@@ -322,6 +322,8 @@ const POOL_MIN2 = 0.1;
 /// luminance, and the share of the plate's light its painted lettering blocks.
 const LEGEND_PLATE = 0.3;
 const LEGEND_INK_BLOCK = 0.94;
+/// The least share of its stated luminance an instrument's light is dimmed to (request cockpit-25).
+const INSTRUMENT_DIM_FLOOR = 0.25;
 
 const POLY_WINDOW = 0u;
 const POLY_PATCH = 1u;
@@ -1440,9 +1442,14 @@ fn shade(in: VOut, eye: vec3f, decal: bool, probe: bool) -> Shaded {
     // does to the plate (the mission critic's fault 6: lit lamps whose bright letters on a lit field clipped
     // together into a glowing blank). A lamp without a legend (a lens alone) glows whole.
     let legend = select(1.0, LEGEND_PLATE * (1.0 - LEGEND_INK_BLOCK * ink), isLabel);
-    // An instrument's light (a lamp, a readout; not a flood) is dimmed with the displays, to the panel's light
-    // (request cockpit-25: never over a white card beside it, never under the night floor).
-    let dim = select(1.0, cabinAmbient().brightness, C.prevOffset.w > 0.5);
+    // An instrument's light (a lamp's cap, a readout's segments; not a flood) is dimmed to the panel's light
+    // (request cockpit-25): never over a white card (0.9) in the cabin's mean light, never under
+    // INSTRUMENT_DIM_FLOOR of its stated luminance (a lit lamp stays lit in a dark cabin).
+    var dim = 1.0;
+    if (C.prevOffset.w > 0.5) {
+      let shown = luminance(C.emit.rgb) * select(1.0, LEGEND_PLATE, isLabel);
+      dim = clamp(0.9 * cabinAmb[0].y / PI / max(shown, 1e-3), INSTRUMENT_DIM_FLOOR, 1.0);
+    }
     emissive += C.emit.rgb * lit * legend * dim;
     if (isLabel) {
       // Unlit legend: light grey lettering on the dark lens; lit: the lettering's paint, dark, in the cabin's light.

@@ -137,6 +137,49 @@
         ]
       },
       {
+        "x": -0.48,
+        "u": 0.172,
+        "pitch": 0.042,
+        "switches": [
+          { "label": "FDAI SCL", "binding": "none", "kind": "toggle", "up": "5", "down": "50", "fixed": 0 },
+          { "label": "FDAI SRC", "binding": "none", "kind": "toggle", "up": "CMC", "down": "GDC", "fixed": 0 },
+          { "label": "ATT SET", "binding": "none", "kind": "toggle", "up": "IMU", "down": "GDC", "fixed": 0 },
+          { "label": "RATE", "binding": "none", "kind": "toggle", "up": "HI", "down": "LO", "fixed": 1 },
+          { "label": "ORDEAL", "binding": "none", "kind": "toggle", "up": "ON", "down": "OFF", "fixed": 1 }
+        ]
+      },
+      {
+        "x": 0.3,
+        "u": 0.172,
+        "pitch": 0.042,
+        "switches": [
+          { "label": "LAMP TEST", "binding": "none", "kind": "momentary", "up": "TEST", "down": "OFF", "fixed": 1 },
+          { "label": "C&W PWR", "binding": "none", "kind": "toggle", "up": "ON", "down": "OFF", "fixed": 0 },
+          { "label": "C&W MODE", "binding": "none", "kind": "toggle", "up": "NORM", "down": "ACK", "fixed": 0 },
+          { "label": "TONE", "binding": "none", "kind": "toggle", "up": "ON", "down": "MUTE", "fixed": 0 },
+          { "label": "ICOM", "binding": "none", "kind": "toggle", "up": "ON", "down": "OFF", "fixed": 0 },
+          { "label": "MIC", "binding": "none", "kind": "toggle", "up": "VOX", "down": "PTT", "fixed": 1 }
+        ]
+      },
+      {
+        "x": -0.2,
+        "u": 0.255,
+        "pitch": 0.042,
+        "switches": [
+          { "label": "PROBE", "binding": "none", "kind": "guarded", "up": "EXTD", "down": "RETR", "fixed": 1 },
+          { "label": "LATCH", "binding": "none", "kind": "guarded", "up": "LOCK", "down": "REL", "fixed": 0 }
+        ]
+      },
+      {
+        "x": 0.158,
+        "u": 0.255,
+        "pitch": 0.042,
+        "switches": [
+          { "label": "DROGUE", "binding": "drogueDeployed", "kind": "guarded", "up": "DPLY", "down": "SAFE" },
+          { "label": "MAIN", "binding": "mainDeployed", "kind": "guarded", "up": "DPLY", "down": "SAFE" }
+        ]
+      },
+      {
         "x": 0.42,
         "u": -0.215,
         "pitch": 0.042,
@@ -155,7 +198,11 @@
       { "x": -0.32, "u": -0.29, "radius": 0.011, "selector": { "label": "NAV REF", "binding": "navballMode", "positions": ["SURF", "ORB", "TGT"] } },
       { "x": 0.34, "u": -0.29, "radius": 0.011, "selector": { "label": "SAS MODE", "binding": "sasMode", "positions": ["STB", "PRO", "RET", "NML", "ANT", "ROUT", "RIN", "MNV"] } },
       { "x": 0.5, "u": -0.29, "radius": 0.011, "selector": { "label": "FLOOD DIM", "binding": "none", "positions": ["OFF", "1", "2", "3", "4"], "fixed": 3 } },
-      { "x": 0.64, "u": -0.29, "radius": 0.011, "selector": { "label": "PANEL DIM", "binding": "none", "positions": ["OFF", "1", "2", "3"], "fixed": 2 } }
+      { "x": 0.64, "u": -0.29, "radius": 0.011, "selector": { "label": "PANEL DIM", "binding": "none", "positions": ["OFF", "1", "2", "3"], "fixed": 2 } },
+      { "x": -0.205, "u": 0.06, "radius": 0.011, "selector": { "label": "EVENT TMR", "binding": "none", "positions": ["UP", "HOLD", "DN"], "fixed": 0 } },
+      { "x": -0.205, "u": -0.06, "radius": 0.011, "selector": { "label": "MFD 2 BRT", "binding": "none", "positions": ["1", "2", "3", "4", "5"], "fixed": 3 } },
+      { "x": 0.205, "u": 0.06, "radius": 0.011, "selector": { "label": "AUDIO VOL", "binding": "none", "positions": ["1", "2", "3", "4", "5"], "fixed": 2 } },
+      { "x": 0.205, "u": -0.06, "radius": 0.011, "selector": { "label": "ANNUN", "binding": "none", "positions": ["DIM", "BRT"], "fixed": 1 } }
     ],
     "readouts": [
       { "x": 0.0, "u": -0.215, "digitHeight": 0.017, "readout": { "label": "MISSION ELAPSED", "binding": "met", "digits": 9, "colons": [2, 4, 6], "color": [1.0, 0.24, 0.06], "luminance": 140 } },
@@ -250,6 +297,7 @@
     "ior": 1.47,
     "dust": 0.35,
     "scratches": 0.25,
+    "coating": 0.3,
     "shades": {},
     "coverGlass": { "reflectance": 0.12, "roughness": 0.32 }
   },

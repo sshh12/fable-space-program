@@ -2,10 +2,12 @@
 
 ## ROUND STATE (round of 2026-12-15, after the mission critic's faults 1 and 6; the lead's list: item 1 the windows, item 2 the panel)
 
-- NOW (2026-12-15 17:10Z): ITEM 1's DIAGNOSIS IS FLOWN (run A, pages of c040b72d which hold C1; below). Next: C2
-  (the lamps dimmed to the white card with a floor, the panes' coating 0.3, the panel hardware of 2(d)) - its shader
-  check on the working tree, its commit, its unit suite, then run B (every moment, the judge's sheet) and the image
-  gate on its pages. C1's unit suite on its export STILL OWED (see the disk below).
+- NOW (2026-12-15 17:26Z): ITEM 1's DIAGNOSIS IS FLOWN (run A, pages of c040b72d which hold C1; below). C1's unit
+  suite on its export: 29 files, 379 tests passed. C2 (this commit: the lamps dimmed to the white card with a floor,
+  the panes' coating 0.3, the panel hardware of 2(d), windows.spec's cockpit-25 figures): typecheck OK; the package's
+  unit suite on the working tree before it 17 files, 208 passed (geometry and penetration with the new rows); its
+  shaders loaded on the working tree before it (views.spec, HARNESS_SERVE=worktree). Running after it, in this
+  order: its unit suite on its export, run B (every moment: the judge's sheet), the image gate on its pages.
 - WHAT A WINDOW DREW, AND WHY (tests/browser/cockpit/windows.spec.ts, run A, 4 passed in 3.5 min; sheet
   out/screens/cockpit/windows/runA-c1/sheet-layers.png - per moment: as the game draws it | the outside alone (no
   window glass) | the panes' reflection of the cabin alone | the panes' dust and scratches in the sun alone | the
@@ -49,8 +51,8 @@
   orbit page's body shaded coarse from its first paint. The shaders were loaded on this tree before the commit
   (views.spec closeup-mfd and leo-sun-patch-console, HARNESS_SERVE=worktree, 2 passed: a check, not evidence).
   SAVED, NOT COMMITTED: kestrel.json's new panel hardware (2(d)), the lamps' dimming to the white card, the coating.
-- NEXT: `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs --commit=ccbf497e -- npx vitest run tests/unit/cockpit src/core/defs tools/dev/boundaries.test.ts tests/unit/flight-ui`;
-  C2's check and commit; `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/cockpit/windows.spec.ts --project=functional --workers=1` (every moment);
+- NEXT (after C2): `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs --commit=<C2> -- npx vitest run tests/unit/cockpit src/core/defs tools/dev/boundaries.test.ts tests/unit/flight-ui`;
+  `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/cockpit/windows.spec.ts --project=functional --workers=1` (every moment);
   `BASELINE_ACTUAL_DIR=out/screens/cockpit/gate node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/shell/baselines.record.spec.ts --project=functional`.
 
 Package `cockpit`: the Kestrel capsule's interior as scene geometry in the deferred renderer, its three MFDs,
@@ -98,7 +100,9 @@ await renderer.addFeature(feature);   // init is async: it loads public/assets/c
   takes). The floods always burn: at the layout's `lighting.floodStandby` share of their flux, at full with
   the active vessel's lights command (`floodLevel`).
 - Feature extras (tests, labs): `model(layoutId)`, `occlusion(layoutId)` (the baked occlusion stream),
-  `stats()` (`CockpitFrameStats`: active, layout, vesselId, vesselActive, lod, inside, triangles,
+  `setGlassLayers(mask)`, `setCabinExposure(ev100 | null)` and `setWindowsShut(on)` (section 14.1: the window
+  panes' layers alone, the cabin at its own exposure - request core-22's stand-in -, the windows shut for the meter),
+  `stats()` (`CockpitFrameStats`: active, layout, vesselId, vesselActive, lod, inside, triangles, cabinGain,
   drawnTriangles (after frustum culling), cabin polygons, sunLit, tunnel, vibration, prepare ms), `displays`
   (`MfdDisplays`: stats with paints per display, painted pages, `pacer`), `controlStates()`,
   `setDebugView(n)`, and `setAblation(mask, families)` with the `ABLATE` bits (cost attribution: single terms
