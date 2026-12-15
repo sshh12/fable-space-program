@@ -2,7 +2,10 @@
 
 ## ROUND 8 (builder of round 8, 2026-12-15; the lead's list: item 1 request core-20 (the blink meter's period) and B11's records re-read, item 2 request core-21 (rule 10 inside a planet's shadow), item 3 request atmosphere-clouds-16 and core-19's second half (both sides, by the lead's leave), item 4 the night lift-off told (after vfx-17))
 
-STATE (the newest line is the truth): step 3 (14:17Z) - ITEM 3 BUILT ON BOTH SIDES, NOT YET COMMITTED (a shader change:
+STATE (the newest line is the truth): step 4 (14:47Z) - QUEUED at 14:46Z behind lead-record-10b-3 (in the gpu slot since
+14:45Z, the last stretch): j3pre (gpu-shared, HARNESS_SERVE=worktree, item 3's precheck; log logs/j3pre.log). Item 3 still
+uncommitted until it has loaded its pages. Then j2 + j7 on the commit, j4, the gate (after the lead's manifest commit), j6.
+Step 3 (14:17Z) - ITEM 3 BUILT ON BOTH SIDES, NOT YET COMMITTED (a shader change:
 its precheck page load waits for the GPU, which the lead's recording and vfx-r2-j23 hold; THE WORKING TREE HOLDS IT
 UNCOMMITTED in src/core/contracts/render.ts, src/render/core/{resources,sceneBindings}.ts, shaders/chunksLighting.ts,
 src/render/atmosphere/{feature.ts,shaders/march.ts}, tests/unit/render-core/shellScatter.test.ts,
@@ -45,6 +48,27 @@ rule 10 then takes a sun of 0 lux - every told surface counts as "in the beam" o
 (EV about -30): the rule itself sends the target to EV_MIN, and the exposure falls by dark adaptation (core-21's -3.96,
 -4.67, -5.39 "still falling"). Round 6's unit case modelled the shadow as `sunVisibility` 0 with the sun's lux kept. NEXT:
 item 1 (blinkMeter.ts `summarise`, a unit test, B11's records re-read), then item 2's code and unit case.
+
+### Round 8, what is built (the public API) and how to run it
+
+- ITEM 1 (51aa7810; tests/browser/render-core/blinkMeter.ts): `blinkPeriod(pixels: readonly number[], counter: readonly
+  number[]): BlinkPeriod`; `interface BlinkPeriod { lag; r; comb; peak; r1; r2; phase2; phase8; chance2; chance8; detrend;
+  floor }`; `describePeriod(p): string`; `PERIOD_DETREND_FRAMES` (9), `PERIOD_MAX_LAG` (48), `PERIOD_FLOOR` (0.2),
+  `PERIOD_HARMONIC` (0.75), `PHASE_CYCLES` ([2, 8]); `BlinkSummary.period` is a `BlinkPeriod` (a record's JSON says which
+  reading it holds: the new one has `r2`). Unit tests/unit/render-core/blinkPeriod.test.ts. Re-reading recorded runs:
+  `npx tsx out/scratch/picture-stability-8/reread.ts <capture json>...`.
+- ITEM 2 (3728e918; post/exposure.ts, renderer.ts): `MeterInput.sunUnoccluded?: number` (lux; stated by the renderer in a
+  frame with a told surface); rule 10 takes it (`sunUnoccluded ?? sunIlluminance`) and runs only with a sun over 0 lux.
+  Unit exposureLitHint.test.ts (its fifth case). Spec tests/browser/render-core/ringsShadowMeter.spec.ts
+  (`RINGS_SHADOW_ROUND`).
+- ITEM 3 (contract src/core/contracts/render.ts `'atmosphere.shellScatter'`; core resources.ts default, sceneBindings.ts
+  the last slot of 'transparency' `shellScatterTex`, chunksLighting.ts `shellScatterAt(pixel: vec2f) -> vec4f` in the chunk
+  'transparency'; atmosphere shaders/march.ts `CompositeMode` 'scatter', feature.ts the target, its pass
+  `atmosphere.shellScatter` and the publication). Unit tests/unit/render-core/shellScatter.test.ts. Spec
+  tests/browser/render-core/shellScatter.spec.ts (`SHELL_SCATTER_ROUND`).
+- ITEM 4's measure (b00f5ba2; pictureStability.spec.ts): `atRest(page, timeoutMs)`, used by c7-night-lights.
+- RUN: the jobs' scripts are out/scratch/picture-stability-8/j*.sh (each with its heavy.mjs line in its head); the unit
+  suite on a commit's export: out/scratch/picture-stability-8/unit.sh <sha>...
 
 ## ROUND 7 (builder of round 7, 2026-12-15; the lead's list: item 1 the curve's family 10a-10d for the lead's eyes, item 2 requests core-18 then core-19, item 3 the meter's rule for an emitter that lights the scene)
 
