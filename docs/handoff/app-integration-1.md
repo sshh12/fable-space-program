@@ -8,6 +8,51 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ### STATE OF BUILDER 8 (the lead's list of 2026-12-15: the camera's and the HUD's faults of mission-pictures review 1; this round builder 8 also holds the package flight-ui - src/camera, src/ui, src/input, labs/flight-ui, tests/*/flight-ui - by the lead's leave, for the items of that list)
 
+- 2026-12-15 16:56Z, BUILDER 8: THE DISK WAS FULL. At about 16:52Z C: had 203 MB free (1.9 TB, 100 %; the rule asks
+  25 GB): the export of 5e23bcb4 for its unit check failed half-written ("No space left on device"); at 16:56Z 20 GB
+  were free again (freed by someone else). Measured, junctions not followed: out/scratch/at-head holds 152 exports, 38
+  GB (0.26 GB each; at-head prunes them only after 12 h) - not what filled 1.9 TB, which was not found inside the
+  project in a 100 s scan. My half-written export (no junction in it) was removed by me; the check runs again.
+  NEXT, in order: the export check of 5e23bcb4; then the GPU chain out/scratch/app-integration-1/b8-gpu-chain.sh
+  (the mission through the menu to STAGE_SEP_1, class gpu; chaseLaw.spec arm entry, then arm descent, gpu-shared;
+  the image gate compared, gpu-shared); then the before | after sheet; then item 5.
+
+- 2026-12-15 16:48Z, BUILDER 8: ITEMS 1, 3 AND 4 BUILT AND UNIT-PROVEN, NOT FLOWN (code dcf46772 flight-ui, ad459b17
+  app). THE LAW AS BUILT (src/camera/chaseSubject.ts `chaseExtent`, `chaseFit`; chaseRig.ts): a chase rig GIVEN the
+  page's free area (the game; the flight-ui lab) fits the craft's BOX (its parts' envelope cylinders in its own axes)
+  WITH WHAT IT IS DOING into the HUD's free rectangle (CHASE_FREE_MARGIN 8 % inside each edge), the view axis at the
+  rectangle's centre (lens shift), the look point moved in the picture's plane to centre the whole; the fit is exact
+  under perspective (points; spheres moved out by r sqrt(1+k^2)); eased in view coordinates by the subject's spring
+  (about 1.5 s); the player's zoom a factor on it, her turn the angles; a rig without the option frames as before to
+  the bit (labs, calibration, every unit case of src/camera). WHAT IT FRAMES, MOMENT BY MOMENT: ON THE PAD the stack
+  and, under its foot, the mount and the pad (the ground term: radar 19.1 m is within 3 craft sizes); AT LIFT-OFF the
+  same plus the first 12 exit diameters of every burning nozzle's flame (times sqrt(throttle), widening 10 deg), so
+  the flame and the trench stand above the navball; AT MAX-Q the stack and its flame's first lengths; AT A STAGING the
+  craft that is left (its box, its flame once it lights), reached from the old framing in the spring's 1.5 s - the
+  spent stage falls through the frame; IN ORBIT AND COASTS the craft's box alone in the free area; IN A BURN its box
+  and the plume's first lengths; THE LUNAR DESCENT (30, 10, 3 m) the lander, its flame (at 15 % throttle 0.39 of the
+  12 diameters) and the ground under it (whole below 3 sizes, eased in from 6); IN AN ENTRY the entry's view (item 3)
+  with the capsule and the first 3 sizes of its trail; UNDER THE CHUTES the capsule and each canopy cluster as drawn
+  (its lines inside the hull of both); AFLOAT the capsule alone (the canopies drop out of the subject at `splashed`).
+  AT THE INSTANT OF A DEPLOYMENT (the milestone's own frame) the canopies are not in frame yet: the framing eases in
+  from that frame (no cut), whole within about 1.5 s - the pictures at +3 s and +8 s are the judge. ITEM 3: what the
+  app knows is `aero.plasmaIntensity` (the effects' own driver of the sheath: smoothstep of the heat flux from 50 kW/m2
+  to 1 MW/m2), beside the HUD's heat flux, q and Mach; from 0.02 to 0.12 of it (about 100 to 300 kW/m2) the default
+  view eases (2.5 s, smooth) to 65 deg off the air-relative velocity, ahead of the capsule and to the sun's side,
+  20 deg up: the shield's glow and the trail's start in frame, never in the wake; back to the orbit's default after.
+  ITEM 4: (a) cause and cure in commit dcf46772's message (B18: the sim picks the zone nearest the vacuum conic's first
+  arrival - lift up inside the air that is the re-entry after a skip 10 Mm on; the HUD holds the last good target,
+  its ranges recomputed live, the prediction with its age; request sim-orbits-4); (b) nowrap, the plate grows; (c)
+  the sim's radar is the lowest contact probe over terrain or sea - its lowest point, not its origin; on the pad the
+  terrain lacks the 18 m mount: now 0 on the clamps, the mount's top remembered and taken off after the release,
+  faded across the pad's flat radius; (d) the pilot's own warp requests kept the note up (it stood whenever the warp
+  was at the cap); now it answers a change or a refused request and goes after 5 s or with its reason. ITEM 2: request
+  fleet-data-11. THE COCKPIT's PAGES read what the HUD reads (5e23bcb4) without a change to src/ui/mfd/mfdPainter.ts,
+  which holds another builder's uncommitted work (not touched): the radar's memory of the mount and the held target
+  are the model's, written by the HUD every frame. UNIT ON THE EXPORT OF ad459b17: 467 of 467 (src/camera, src/ui,
+  src/app, src/input, tests/unit/{flight-ui,camera,app}, boundaries); on the working tree 8 cases of other suites were
+  red from another builder's uncommitted src/universe (`TPS is not defined`), none on the export.
+
 - 2026-12-15 16:21Z, BUILDER 8, STARTED (nothing built, nothing running). FIRST FINDING, BEFORE ANY CODE: THE CRITIC
   WAS GIVEN THE PICTURES OF 2026-12-03, NOT TODAY's FLIGHT. `out/screens/mission/00-` to `17-` were written on
   2026-12-03 04:42-05:27 PST (the URL flight of that day; its record out/mission/browser-mission.json, 05:28 PST);
