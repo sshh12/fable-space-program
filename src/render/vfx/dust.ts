@@ -24,11 +24,36 @@ const INST_FLOATS = 16;
 export interface DustSheetSpawn {
   /** Foot of the jet on the ground, domain coordinates. */
   pos: Vec3;
-  /** Radius of the scoured spot under the jet (no dust inside it), m. */
+  /** Radius of the scoured spot under the jet (the haze there is thinner, never absent), m. */
   innerRadius: number;
-  /** 0..1: how hard the jet works the ground (thrust and height). */
-  strength: number;
+  /** Optical depth of the sheet seen from above at the edge of the scoured spot (how hard the jet works the ground: director.ts `dustWork`). */
+  depth: number;
   seed: number;
+}
+
+/**
+ * The vertical optical depth of a sheet at `r` metres from the foot of the jet (round 3 of 2026-12-15): `depth` at the
+ * edge of the scoured spot `r0`, thinning outwards as the grains spread over a growing ring (r0 / r) and leave the sheet
+ * (e^(-(r - r0) / fall)); inside the spot it is the edge's. The same law as the shader's.
+ */
+export function dustSheetDepthAt(depth: number, r0: number, fall: number, r: number): number {
+  const rr = Math.max(r, r0);
+  return (depth * r0 * Math.exp(-(rr - r0) / fall)) / rr;
+}
+
+/** How far out a sheet is drawn: where its depth falls to `minDepth`, within [2 r0, maxReach] (its reach grows as the jet comes down and works the ground harder). */
+export function dustSheetReach(depth: number, r0: number, fall: number, minDepth: number, maxReach: number): number {
+  const lo0 = Math.min(2 * r0, maxReach);
+  if (dustSheetDepthAt(depth, r0, fall, maxReach) >= minDepth) return maxReach;
+  if (dustSheetDepthAt(depth, r0, fall, lo0) <= minDepth) return lo0;
+  let lo = lo0;
+  let hi = maxReach;
+  for (let i = 0; i < 40; i++) {
+    const mid = 0.5 * (lo + hi);
+    if (dustSheetDepthAt(depth, r0, fall, mid) > minDepth) lo = mid;
+    else hi = mid;
+  }
+  return 0.5 * (lo + hi);
 }
 
 const WGSL = /* wgsl */ `
@@ -38,7 +63,7 @@ struct DustSheet {
   centre: vec4f,   // xyz = foot of the jet on the ground, domain coordinates, w = inner radius (m)
   shape: vec4f,    // x = outer radius (m), y = tan of the highest elevation of the grains (the top of the sheet), z = optical depth of the sheet seen from above at the inner radius, w = scroll of the streaks (m)
   look: vec4f,     // rgb = albedo, w = seed
-  misc: vec4f,     // x = march stretches, y = height of the proxy (m), zw unused
+  misc: vec4f,     // x = march stretches, y = height of the proxy (m), z = the distance the grains leave the sheet over (m), w unused
 }
 @group(2) @binding(0) var<storage, read> dustSheets: array<DustSheet, ${MAX_DUST_SHEETS}>;
 
@@ -95,8 +120,12 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) ins
   let probe = vfxProbes[0];
   let dW = normalize(ray);
   let cosT = dot(dW, frame.sunDir.xyz);
-  let g = 0.55;
-  let phase = mix(1.0, (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * cosT, 1.5), 0.45);
+  // Lunar grains throw the light forward AND back (round 3 of 2026-12-15): a forward lobe and a backward one (two
+  // Henyey-Greenstein lobes, g 0.55 and -0.45). The Apollo crews saw the sheet looking down-sun, the sun behind them;
+  // with a forward lobe alone it was a fifth as bright there and vanished against the ground.
+  let gf = 0.55;
+  let gb = -0.45;
+  let phase = 0.55 * (1.0 - gf * gf) / pow(1.0 + gf * gf - 2.0 * gf * cosT, 1.5) + 0.45 * (1.0 - gb * gb) / pow(1.0 + gb * gb - 2.0 * gb * cosT, 1.5);
   let amb = vfxProbeAmbient(0u);
   let seed = S.look.w;
   let fp = 2.0 * frame.cameraUp.w * vfx.half.w;
@@ -133,14 +162,16 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) ins
     // radius and stream outwards. Under the jet the ground is scoured and the haze is thinner, never absent.
     let ang = p.xz / max(r, 1e-3);
     let lod = max(tm * fp, 0.3 * dt) / r0;
-    let s1 = vfxNoiseLod(vec3f(ang * 5.3, 0.22 * (r - S.shape.w) / r0 + seed), lod * 0.5);
-    let s2 = vfxNoiseLod(vec3f(ang * 19.0, 0.7 * (r - 1.6 * S.shape.w) / r0 + seed * 3.1), lod * 1.8);
+    // (Round 3 of 2026-12-15, by the films: many fine streaks, long along the radius - the coarse spokes of five and
+    // nineteen to the turn read as a sunburst painted round the foot.)
+    let s1 = vfxNoiseLod(vec3f(ang * 9.0, 0.12 * (r - S.shape.w) / r0 + seed), lod * 0.9);
+    let s2 = vfxNoiseLod(vec3f(ang * 43.0, 0.3 * (r - 1.6 * S.shape.w) / r0 + seed * 3.1), lod * 4.0);
     let streak = (0.3 + 1.4 * s1.g) * (0.55 + 0.9 * s2.b);
-    // (Seen from above the sheet is translucent: the ground, its rocks and the lander's shadow show through it.
-    // It thins quickly with distance: the grains spread over a growing ring and fly apart, 1 / r^1.5 near the
-    // foot and faster than 1 / r^3 beyond ten radii of the scoured spot.)
+    // (How much dust stands over the ground here - dustSheetDepthAt: the edge's depth, thinning as the grains spread over
+    // a growing ring and leave the sheet; under the jet the ground is scoured and the haze half as thick. From 30 m the
+    // ground shows through it, rocks and the lander's shadow on it; in the last metres it hides the ground about the feet.)
     let rr = max(r, r0);
-    let amount = S.shape.z * mix(0.5, 1.0, smoothstep(0.3 * r0, 1.25 * r0, r)) * pow(r0 / rr, 1.5) / (1.0 + sq(rr / (10.0 * r0))) * (1.0 - smoothstep(0.55 * rMax, rMax, r));
+    let amount = S.shape.z * mix(0.5, 1.0, smoothstep(0.3 * r0, 1.25 * r0, r)) * (r0 / rr) * exp(-(rr - r0) / S.misc.z) * (1.0 - smoothstep(0.8 * rMax, rMax, r));
     let tau = amount * streak * column;
     let stepT = exp(-tau);
     let rel = f.origin + f.X * p.x + f.Y * p.y + f.Z * p.z;
@@ -157,10 +188,9 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) ins
     T *= stepT;
   }
   if (T > 0.9995) { return volumeNone(); }
-  // No line of sight is veiled by more than about half: the sheet softens the ground, it never hides it.
-  let cover = 1.0 - T;
-  let keep = min(1.0, 0.5 / cover);
-  return volumeOut(uv, L * keep, 1.0 - cover * keep, clamp(tsum / max(wsum, 1e-20), R.t0, R.t1));
+  // (What the sheet's depth says it hides, it hides: in the last metres of a descent the ground about the feet is under a
+  // bright streaming veil, as on Apollo's films. Round 3 of 2026-12-15; it was held to half a veil at most.)
+  return volumeOut(uv, L, T, clamp(tsum / max(wsum, 1e-20), R.t0, R.t1));
 }
 `;
 
@@ -193,15 +223,15 @@ export class DustSheetRenderer {
     // The top of the sheet: the highest elevation the grains leave the foot of the jet at.
     const tanE = Math.tan((P.elevationDeg[1] * Math.PI) / 180);
     [...sheets]
-      .sort((a, b) => b.strength - a.strength)
+      .sort((a, b) => b.depth - a.depth)
       .slice(0, MAX_DUST_SHEETS)
       .forEach((s, i) => {
-        const outer = Math.max(P.sheetMinReach, P.sheetReachRadii * s.innerRadius);
+        const outer = dustSheetReach(s.depth, s.innerRadius, P.sheetFall, P.sheetMinDepth, P.sheetMaxReach);
         const o = i * INST_FLOATS;
         D.set([s.pos.x, s.pos.y, s.pos.z, s.innerRadius], o);
-        D.set([outer, tanE, P.sheetDepth * Math.pow(s.strength, 1.6), (noiseTime * P.sheetSpeed) % (400 * s.innerRadius)], o + 4);
+        D.set([outer, tanE, s.depth, (noiseTime * P.sheetSpeed) % (400 * s.innerRadius)], o + 4);
         D.set([P.albedo[0], P.albedo[1], P.albedo[2], (s.seed % 211) / 211], o + 8);
-        D.set([P.sheetSteps, Math.max(2, outer * tanE + 1), 0, 0], o + 12);
+        D.set([P.sheetSteps, Math.max(2, outer * tanE + 1), P.sheetFall, 0], o + 12);
         this.distances.push(v3.len(v3.add(originRel, quat.rotate(dom.q, s.pos))));
       });
     if (this.distances.length > 0) this.device.queue.writeBuffer(this.buffer, 0, D, 0, this.distances.length * INST_FLOATS);

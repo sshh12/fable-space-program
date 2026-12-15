@@ -78,6 +78,16 @@ const hashSeed = (...parts: (number | string)[]): number => {
   return h >>> 0;
 };
 
+/**
+ * How hard a jet works loose ground (round 3 of 2026-12-15, by the Apollo descent films): `pressure` = the jet's
+ * pressure on the ground (its thrust over 2 pi h^2, Pa), `onset` = the pressure the grains begin to fly at. Nothing
+ * under the onset; then the square root of how far over it (the eroded mass rises steeply as the jet comes down: a
+ * fifth of a unit at 30 m, a few units at 10 m and more than ten in the last metres for a lander's engine).
+ */
+export function dustWork(pressure: number, onset: number): number {
+  return pressure > onset ? Math.sqrt(pressure / onset) - 1 : 0;
+}
+
 /** Lowest point of a vessel's part envelopes along `upVes` (vessel frame): dot(up, p) of that point (<= 0 below the origin). */
 export function lowestPoint(defs: DefLibrary, vessel: VesselSnapshot, upVes: Vec3): number {
   let low = Infinity;
@@ -108,6 +118,8 @@ export class EffectDirector {
   private hiddenBefore = new Set<string>();
   readonly flashes: Flash[] = [];
   private frameCounter = 0;
+  /** Air density at the domain's origin relative to sea level, of the update under way (0 = vacuum). */
+  private air = 0;
 
   constructor(
     private readonly defs: DefLibrary,
@@ -135,6 +147,7 @@ export class EffectDirector {
     const surface = dom.state.kind === 'surface';
     const bodyDef = this.defs.bodies[dom.state.bodyId]!;
     this.frameCounter++;
+    this.air = air;
 
     const vesselDom = (v: VesselSnapshot): { pos: Vec3; vel: Vec3; q: typeof v.q } | null => {
       const pose = frame.vesselPose(v.id);
@@ -190,22 +203,23 @@ export class EffectDirector {
         const height = v3.dot(up, origin) - out.ground;
         if (cosDown < 0.25 || height <= 0) continue;
         let reMax = 0;
-        let throttle = 0;
-        for (const nz of c.nozzles) {
-          reMax = Math.max(reMax, nz.exitRadius);
-          throttle += nz.throttle / c.nozzles.length;
-        }
+        for (const nz of c.nozzles) reMax = Math.max(reMax, nz.exitRadius);
         const reEff = reMax * Math.sqrt(c.nozzles.length);
         const h = height / cosDown;
-        const reach = P.dust.maxHeightRe * reEff;
-        const f = throttle > 0.01 ? Math.max(0, 1 - h / reach) ** 2 : 0;
-        if (f <= 0) continue;
-        const work = f * c.look.ground.dust * Math.min(1.5, Math.sqrt(c.thrust / 5e4));
+        // HOW HARD THE JET WORKS THE GROUND (data.ts `particles.dust`): its thrust now (the simulation's, through the
+        // spool-up and the cut: the dust ends when the jet does) spread over 2 pi h^2 where it meets the ground, against
+        // the pressure the grains begin to fly at. The jet is no narrower than its own nozzles.
+        const hEff = Math.max(h, 2 * reEff);
+        const pressure = (c.thrust * cosDown) / (2 * Math.PI * hEff * hEff);
+        const work = c.look.ground.dust * dustWork(pressure, P.dust.onsetPressure);
+        if (work <= 0) continue;
         const hit = v3.addScaled(origin, axis, h);
         // Without air the grains fly ballistic: a sheet along the ground. In air the same grains billow (the particles do that).
         const thin = Math.max(0, 1 - air / 0.02);
-        if (thin > 0) out.dustSheets.push({ pos: hit, innerRadius: 0.35 * h + 1.5 * reEff, strength: Math.min(1, work) * thin, seed: hashSeed('sheet', c.key) });
-        const n = this.take(`dust|${c.key}`, P.dust.rate * work * frame.qualityScale, dt);
+        const depth = Math.min(P.dust.sheetMaxDepth, P.dust.sheetDepthPerWork * work);
+        if (thin > 0) out.dustSheets.push({ pos: hit, innerRadius: 0.35 * h + 1.5 * reEff, depth: depth * thin, seed: hashSeed('sheet', c.key) });
+        const f = Math.min(1, work / P.dust.rateMaxWork);
+        const n = this.take(`dust|${c.key}`, P.dust.rate * Math.min(work, P.dust.rateMaxWork) * frame.qualityScale, dt);
         if (n <= 0) continue;
         out.emitters.push({
           kind: 'dust',
@@ -456,6 +470,53 @@ export class EffectDirector {
             count: Math.round(P.ice.stagingCount * scale),
             seed: seed + 2,
           });
+          // A LIFT-OFF FROM AIRLESS GROUND (data.ts `particles.foil`; the Apollo 15 to 17 lift-off films): the stage that
+          // leaves fires into the one it leaves standing on the ground, and the blast flings the foil of the deck - gold
+          // and silver scraps, mirrors in the sun - and the dust about the stage's feet flat outward.
+          const F = P.foil;
+          const height = out.ground !== null ? v3.dot(dom.up, centre) - out.ground : Infinity;
+          if (dom.state.kind === 'surface' && this.air < 0.02 && height > 0 && height < F.maxHeight) {
+            const scrap = (color: Vec3Tuple, count: number, k: number): void => {
+              out.emitters.push({
+                kind: 'chip',
+                shape: 'ring',
+                pos: centre,
+                axis: dom.up,
+                radius,
+                vel: vd.vel,
+                speed: F.speed,
+                speedExponent: 1.5,
+                // From flat out to some thirty degrees up: the deck turns the blast outward.
+                polar: [Math.PI / 2 - 0.55, Math.PI / 2 + 0.04],
+                life: F.life,
+                size: F.size,
+                color,
+                opacity: 1,
+                aux: F.glint,
+                count,
+                seed: seed + k,
+              });
+            };
+            scrap(F.gold, Math.round(0.55 * F.count), 3);
+            scrap(F.silver, Math.round(0.45 * F.count), 4);
+            out.emitters.push({
+              kind: 'dust',
+              shape: 'ring',
+              pos: v3.addScaled(centre, dom.up, 0.05 - height),
+              axis: dom.up,
+              radius: 1.5 * radius,
+              vel: v3.zero(),
+              speed: [P.dust.speed[0], 0.6 * P.dust.speed[1]],
+              speedExponent: 2.4,
+              polar: [Math.PI / 2 - P.dust.elevationDeg[1] * DEG * 2, Math.PI / 2 - P.dust.elevationDeg[0] * DEG],
+              life: P.dust.life,
+              size: P.dust.size,
+              color: P.dust.albedo,
+              opacity: P.dust.opacity,
+              count: F.dustCount,
+              seed: seed + 5,
+            });
+          }
         }
         this.flashes.push({ pos: centre, start: effectTime, time: S.flashTime, intensity: S.flashIntensity * scale, color: S.flashColor, range: 120 });
         break;

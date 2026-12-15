@@ -77,7 +77,10 @@ export interface EmitterDesc {
   growth?: number;
   color: Vec3Tuple;
   opacity: number;
-  /** Per-kind extra (sparks: initial temperature range, K). */
+  /**
+   * Per-kind extra: sparks - their initial temperature range, K; chips - the strength of their glint in the sun
+   * (default, 0: a dull chip of a vehicle, 0.12; a scrap of foil is a mirror, ten and more).
+   */
   aux?: [number, number];
   count: number;
   seed: number;
@@ -337,10 +340,12 @@ fn glow(T: f32) -> vec3f {
     if (kind == KIND_ICE || kind == KIND_CHIP) {
       // Tumbling facets flash in the sun.
       let glint = pow(saturate(sin(p.seed * 91.0 + p.age * (9.0 + 30.0 * p.seed))), 24.0);
-      // (A chip of a vehicle is dull, painted or charred: a faint glint now and then, not a star.)
+      // (A chip of a vehicle is dull, painted or charred: a faint glint now and then, not a star - unless its kind extra
+      // says it is a scrap of foil, a mirror: the burst of a lunar lift-off sparkles in the sun.)
       // (A facet of ice that catches the sun is a mirror: far brighter than a white surface, which is why a
       // shower of frost is seen from hundreds of metres as glitter although no flake fills a pixel.)
-      lum += probe.sun.rgb * (lit * glint * select(0.12, 12.0, kind == KIND_ICE));
+      let chipGlint = select(0.12, p.aux.y, p.aux.y > 0.0);
+      lum += probe.sun.rgb * (lit * glint * select(chipGlint, 12.0, kind == KIND_ICE));
     }
     if (kind == KIND_DROPLET) {
       // A drop is clear water (request vfx-14, the law of spray: sprayLight.ts): it throws the sun's light forward,

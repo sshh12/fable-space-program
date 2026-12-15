@@ -193,8 +193,16 @@ export interface VfxData {
     pool: number;
     maxSpawnPerFrame: number;
     dust: {
-      maxHeightRe: number;
+      /**
+       * HOW HARD A JET WORKS THE GROUND (round 3 of 2026-12-15, by the Apollo descent films): the jet's pressure on the
+       * ground, its thrust over 2 pi h^2 at the height h it meets the ground (Pa), against `onsetPressure`, the pressure
+       * at which the loose grains begin to fly (Apollo's lunar module, some 13 kN at the end of its descent, began to
+       * raise dust from about 30 m: 2.3 Pa). The work is sqrt(q / onset) - 1 (none under the onset).
+       */
+      onsetPressure: number;
+      /** Grains thrown a second per unit of the work (the particles: the brightest of the grains), at most `rateMaxWork` units. */
       rate: number;
+      rateMaxWork: number;
       speed: Range;
       elevationDeg: Range;
       life: Range;
@@ -202,13 +210,18 @@ export interface VfxData {
       albedo: Vec3Tuple;
       opacity: number;
       /**
-       * The sheet of dust between the grains (vacuum only): optical depth seen from above at the edge of the
-       * scoured spot at full strength, its reach (at least so many metres, and so many inner radii), the speed its streaks stream
-       * outwards at (m/s) and the stretches marched per ray.
+       * The sheet of dust between the grains (vacuum only): its optical depth seen from above at the edge of the scoured
+       * spot is `sheetDepthPerWork` x the work, at most `sheetMaxDepth` (by 10 m the ground is seen through a streaming
+       * veil, in the last metres it is hidden); outwards it thins as the grains spread over a growing ring (1 / r) and
+       * leave the sheet (e^(-r / sheetFall), m); it is drawn as far as its depth is over `sheetMinDepth`, at most
+       * `sheetMaxReach` m - so its reach grows as the jet comes down. The speed its streaks stream outwards at (m/s)
+       * and the stretches marched per ray.
        */
-      sheetDepth: number;
-      sheetMinReach: number;
-      sheetReachRadii: number;
+      sheetDepthPerWork: number;
+      sheetMaxDepth: number;
+      sheetFall: number;
+      sheetMinDepth: number;
+      sheetMaxReach: number;
       sheetSpeed: number;
       sheetSteps: number;
     };
@@ -216,6 +229,13 @@ export interface VfxData {
     gas: { count: number; speed: Range; size: Range; life: Range; color: Vec3Tuple; opacity: number };
     sparks: { count: number; speed: Range; size: Range; life: Range; temperature: Range };
     debris: { count: number; speed: Range; size: Range; life: Range; albedo: Vec3Tuple };
+    /**
+     * A LIFT-OFF FROM AIRLESS GROUND (round 3 of 2026-12-15, the Apollo 15 to 17 lift-off films): where a stage separates
+     * within `maxHeight` metres of the ground with no air about it, the stage that leaves fires into the one it leaves,
+     * and the blast flings the foil of its deck (gold and silver scraps, mirrors in the sun: `glint`) and the dust about
+     * it flat outward. `count` scraps, `dustCount` grains.
+     */
+    foil: { count: number; dustCount: number; maxHeight: number; speed: Range; size: Range; life: Range; gold: Vec3Tuple; silver: Vec3Tuple; glint: Range };
     spray: { count: number; mistCount: number; size: Range; mistSize: Range; life: Range; albedo: Vec3Tuple; opacity: number };
     ablation: { rate: number; speed: Range; size: Range; life: Range; temperature: Range };
   };
@@ -234,12 +254,24 @@ export interface VfxData {
      * dim, coloured stream behind a white-hot head, not a second head.
      */
     wakeGain: number;
+    /**
+     * THE GAS SATURATES (round 3 of 2026-12-15, the lead's law: an emitting volume is never brighter seen from inside than
+     * its brightest part seen from outside): the optical depth, in its own lines, of each part of the gas (the shock
+     * layer, the skirt, the wake's core) straight across its HOTTEST gas - the part's source brightness is what that gas
+     * shows across as a thin glow over this depth (plasma.ts `plasmaSources`), its depth goes with its emission, and its
+     * radiance along any longer path (the layer's limb, the skirt's ring, the wake seen from inside it) saturates at that
+     * source. `lineShare`: the share of the visible band its lines take, so what lies behind the gas (the capsule seen
+     * through its own wake) is hidden as e^(-lineShare x the depth in the lines).
+     */
+    opticalDepth: number;
+    lineShare: number;
     /** Speed at which the streaks of the wake stream away, m/s (what the eye can follow; the gas is far faster). */
     streakSpeed: number;
     colorSpeeds: Vec3Tuple;
     colors: [Vec3Tuple, Vec3Tuple, Vec3Tuple];
     flicker: { lowHz: number; highHz: number; amount: number };
-    light: { efficacy: number; range: number };
+    /** The layer's light (efficacy: cd per cd/m^2 of the layer and m^2 of the shield) and the sheath's along the flanks (its share of that). */
+    light: { efficacy: number; range: number; sheath: number };
     /** The trail of a reentry: the hot glow at the head (cd/m^2, e-folding time s), the faint persistent train behind it, radius in body radii, smoke. */
     trail: { luminance: number; lifetime: number; radiusScale: number; smoke: number; trainLuminance: number; trainLifetime: number };
     steps: number;
@@ -417,11 +449,29 @@ const ROOT: Schema = {
   particles: {
     pool: 'i',
     maxSpawnPerFrame: 'i',
-    dust: { maxHeightRe: 'p', rate: 'n', speed: 'r', elevationDeg: 'r', life: 'r', size: 'r', albedo: 'c', opacity: 'u', sheetDepth: 'n', sheetMinReach: 'p', sheetReachRadii: 'p', sheetSpeed: 'n', sheetSteps: 'i' },
+    dust: {
+      onsetPressure: 'p',
+      rate: 'n',
+      rateMaxWork: 'p',
+      speed: 'r',
+      elevationDeg: 'r',
+      life: 'r',
+      size: 'r',
+      albedo: 'c',
+      opacity: 'u',
+      sheetDepthPerWork: 'n',
+      sheetMaxDepth: 'p',
+      sheetFall: 'p',
+      sheetMinDepth: 'p',
+      sheetMaxReach: 'p',
+      sheetSpeed: 'n',
+      sheetSteps: 'i',
+    },
     ice: { liftoffCount: 'n', stagingCount: 'n', sheddingRate: 'n', sheddingTime: 'p', size: 'r', life: 'r', speed: 'r', albedo: 'c' },
     gas: { count: 'n', speed: 'r', size: 'r', life: 'r', color: 'c', opacity: 'u' },
     sparks: { count: 'n', speed: 'r', size: 'r', life: 'r', temperature: 'r' },
     debris: { count: 'n', speed: 'r', size: 'r', life: 'r', albedo: 'c' },
+    foil: { count: 'n', dustCount: 'n', maxHeight: 'p', speed: 'r', size: 'r', life: 'r', gold: 'c', silver: 'c', glint: 'r' },
     spray: { count: 'n', mistCount: 'n', size: 'r', mistSize: 'r', life: 'r', albedo: 'c', opacity: 'u' },
     ablation: { rate: 'n', speed: 'r', size: 'r', life: 'r', temperature: 'r' },
   },
@@ -435,11 +485,13 @@ const ROOT: Schema = {
     minIntensity: 'u',
     wakeLengthRadii: 'p',
     wakeGain: 'u',
+    opticalDepth: 'p',
+    lineShare: 'u',
     streakSpeed: 'n',
     colorSpeeds: 'n3',
     colors: 'cs',
     flicker: { lowHz: 'p', highHz: 'p', amount: 'u' },
-    light: { efficacy: 'n', range: 'p' },
+    light: { efficacy: 'n', range: 'p', sheath: 'n' },
     trail: { luminance: 'n', lifetime: 'p', radiusScale: 'p', smoke: 'n', trainLuminance: 'n', trainLifetime: 'p' },
     steps: 'i',
   },
