@@ -6,17 +6,22 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 
 ## STATE OF BUILDER 5 (round terrain-sea 5, from 2026-12-15 11:14Z; read first, the first lines are always true)
 
-- ITEMS 1 AND 2 STAND AT 4a744df7 (13:42Z; the ocean's last code commit). Item 1: the dome, the sheet and the patch's
-  size ACCEPTED by the lead on 85184745; 4a744df7 cures the one fault left (the rim's white blobs at +0.8 / +1 s: the rim
-  and its lace a film) - job d5 FLYING (`bash out/scratch/second-site/b5/d1.sh 4a744df7 after4`, gpu-shared, logs/b5-d5-
-  splash-after4.log, pictures out/screens/second-site/b5-splash-after4/; the two frames before | after by `python -I
-  out/scratch/second-site/b5/sheets.py splash out/screens/second-site/b5-splash-after3 out/screens/second-site/b5-
-  splash-after4 out/screens/second-site/b5-splash-rim`). Item 2: 4a744df7 strengthens the wash (too faint from 600 m and
-  2 km on 85184745) - NOT YET PICTURED: `bash out/scratch/second-site/b5/f3.sh 4a744df7 after` and `... f3.sh 4a744df7
-  before` (gpu-shared, one after the other), then `python -I out/scratch/second-site/b3/sheets.py pairs out/screens/
-  second-site/b5-foam-<before pages sha8> out/screens/second-site/b5-foam-4a744df7 out/screens/second-site/b5-foam` and
-  `python -I out/scratch/second-site/b5/sheets.py wall out/screens/second-site/b5-foam-4a744df7 out/screens/second-site/
-  b5-wall-4a744df7`. 4a744df7 also holds ITEM 4 (the pool's enclosure test put back, as 19c98964 had it). THEN, one
+- FINAL (context spent): ITEMS 1 AND 2 STAND AT THE COMMIT THAT CARRIES THIS LINE'S WAKE FIX (`git log -1 -- src/render/
+  ocean/vessels.ts`; the ocean's last code commit); NOTHING OF MINE QUEUED OR RUNNING; tree clean in my paths. Item 1:
+  the dome, the sheet and the patch's size ACCEPTED by the lead on 85184745. The one fault left, the white blobs with
+  hard edges in front of the ring at +0.8 / +1 s: 4a744df7 made the rim a film - job b5-d5 (gpu-shared, 3 of 3,
+  out/screens/second-site/b5-splash-rim/rim-before-after.png, 85184745 | 4a744df7 at noon and sunset, +0.83 / +1 s):
+  NOT CURED BY IT, the blobs stand as they were; READ THEN: they lie about 1.7 waterline radii out, where the plunging
+  capsule's WAKE ring was drawn (vessels.ts placed it at `hullRadius`, the 3.79 m sphere) - the wake ring now at the
+  waterline radius, NOT YET FLOWN: `node tools/dev/heavy.mjs --class=gpu-shared -- bash out/scratch/second-site/b5/
+  d1.sh <that commit> after5`, then the two frames: `python -I out/scratch/second-site/b5/sheets.py splash out/screens/
+  second-site/b5-splash-after4 out/screens/second-site/b5-splash-after5 out/screens/second-site/b5-splash-rim5` (rows
+  +0.8 / +1 s). Item 2: 4a744df7 strengthens the wash (too faint from 600 m and 2 km on 85184745) - NOT YET PICTURED:
+  `bash out/scratch/second-site/b5/f3.sh <commit> after` and `... f3.sh <commit> before` (gpu-shared, one after the
+  other), then `python -I out/scratch/second-site/b3/sheets.py pairs out/screens/second-site/b5-foam-<before pages sha8>
+  out/screens/second-site/b5-foam-<commit sha8> out/screens/second-site/b5-foam` and `python -I out/scratch/second-site/
+  b5/sheets.py wall out/screens/second-site/b5-foam-<commit sha8> out/screens/second-site/b5-wall-<commit sha8>`.
+  4a744df7 also holds ITEM 4 (the pool's enclosure test put back, as 19c98964 had it). THEN, one
   gated command each (`bash out/scratch/second-site/b5/chain2.sh <HEAD> 4a744df7 85184745` runs them in order): request
   terrain-render-17's r1 (gpu-shared: ascent-cloud-deck's time to idle and the terrain's own report, three loads on
   cfb93dac~1 | cfb93dac | HEAD), item 3's q1 (gpu-quiet: the near pass with the ocean of 31a3927b | of 254be65b on

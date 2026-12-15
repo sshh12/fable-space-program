@@ -224,10 +224,10 @@ export class OceanVessels {
   }
 
   /** Vessels whose hull is in or close to the water of this body, active vessel first. */
-  private atWater(frame: FrameContext, t: OceanTunables, seaLevel: number, bodyId: string): { v: VesselSnapshot; hull: number; dirFixed: Vec3; posFixed: Vec3; height: number; water: number }[] {
+  private atWater(frame: FrameContext, t: OceanTunables, seaLevel: number, bodyId: string): { v: VesselSnapshot; hull: number; waterline: number; dirFixed: Vec3; posFixed: Vec3; height: number; water: number }[] {
     const body = frame.snapshot.bodies.find((b) => b.id === bodyId);
     if (!body) return [];
-    const out: { v: VesselSnapshot; hull: number; dirFixed: Vec3; posFixed: Vec3; height: number; water: number }[] = [];
+    const out: { v: VesselSnapshot; hull: number; waterline: number; dirFixed: Vec3; posFixed: Vec3; height: number; water: number }[] = [];
     for (const v of frame.snapshot.vessels) {
       if (v.bodyId !== bodyId) continue;
       const posFixed = quat.rotateInv(body.qFixedToRoot, v.r);
@@ -238,7 +238,7 @@ export class OceanVessels {
       const hull = hullRadius(v, this.ctx.defs.parts);
       const reach = hull * t.vesselDampingHullRadii;
       if (height > reach && v.contact.waterSubmersion <= 0 && v.situation !== 'splashed') continue;
-      out.push({ v, hull, dirFixed, posFixed, height, water });
+      out.push({ v, hull, waterline: waterlineRadius(v, this.ctx.defs.parts, v3.normalize(v3.sub(v.rRoot, body.rRoot))), dirFixed, posFixed, height, water });
     }
     // (First the vessel the view follows, `followedVesselId`: the craft the viewer sits in, or the one it watches.)
     out.sort((a, b) => (a.v.id === frame.snapshot.followedVesselId ? -1 : b.v.id === frame.snapshot.followedVesselId ? 1 : a.height - b.height));
@@ -374,7 +374,10 @@ export class OceanVessels {
         const p = chartCoords(chart, w.dirFixed);
         if (!p) continue;
         const [cx, cy] = centre(p.x, p.y);
-        const hull = w.hull / texel;
+        // (At the hull's WATERLINE, round terrain-sea 5: at the sphere about the origin, 3.79 m for a capsule of 2.2 m, the
+        // ring the plunging capsule churned lay 1.7 waterline radii out - the white blobs with hard edges in front of the
+        // splash's ring at +0.8 / +1 s, job b5-d5.)
+        const hull = w.waterline / texel;
         // A floating hull churns a ring of foam at its waterline in proportion to how much of it is wet.
         // Its speed through the water since the frame before: over the sea, and against the water's rise and fall.
         const was = this.moved.get(w.v.id);
