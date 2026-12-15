@@ -2,7 +2,18 @@
 
 ## ROUND 8 (builder of round 8, 2026-12-15; the lead's list: item 1 request core-20 (the blink meter's period) and B11's records re-read, item 2 request core-21 (rule 10 inside a planet's shadow), item 3 request atmosphere-clouds-16 and core-19's second half (both sides, by the lead's leave), item 4 the night lift-off told (after vfx-17))
 
-STATE (the newest line is the truth): step 2 (14:05Z) - ITEM 2's CODE COMMITTED (3728e918): RULE 10 BY THE SUN AT THE
+STATE (the newest line is the truth): step 3 (14:17Z) - ITEM 3 BUILT ON BOTH SIDES, NOT YET COMMITTED (a shader change:
+its precheck page load waits for the GPU, which the lead's recording and vfx-r2-j23 hold; THE WORKING TREE HOLDS IT
+UNCOMMITTED in src/core/contracts/render.ts, src/render/core/{resources,sceneBindings}.ts, shaders/chunksLighting.ts,
+src/render/atmosphere/{feature.ts,shaders/march.ts}, tests/unit/render-core/shellScatter.test.ts,
+tests/browser/render-core/shellScatter.spec.ts, docs/RENDER_API.md 9, the requests core-19 and atmosphere-clouds-16;
+typecheck clean; render-core + atmosphere unit 501 of 501 on the tree, class cpu). ITEM 4 UNBLOCKED: vfx-17 resolved in
+eedb945c; its measure committed (b00f5ba2: c7-night-lights takes each arm AT REST). THE GPU LINE, all waiting for the end
+of lead-record-10b-3 (a watcher runs): j2 (gpu-shared, item 2's proof, out/scratch/picture-stability-8/j2-rings.sh), j3pre
+(gpu-shared, HARNESS_SERVE=worktree, item 3's precheck, j3pre.sh) -> item 3's commit -> j4 (gpu, item 4, j4-night.sh) ->
+the gate compare of all 33 on my commits (gpu-shared, two halves, after the lead's manifest commit) -> the atmosphere's
+functional suite (gpu, two halves) -> shellScatter.spec.ts on the commit.
+Step 2 (14:05Z) - ITEM 2's CODE COMMITTED (3728e918): RULE 10 BY THE SUN AT THE
 SURFACE - `MeterInput.sunUnoccluded` (the star at the camera's distance, no body and no air in the way; the renderer states
 it in a frame with a told surface only) is the told surface's sun, and with no sun at all (0 lux) there is no rule; the
 giants send nothing new. On the request's three hints alone (unit exposureLitHint.test.ts, 5 of 5): EV 5.52 / 5.63 /
