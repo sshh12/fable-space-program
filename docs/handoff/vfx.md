@@ -2,13 +2,16 @@
 
 ## STATE OF THE ROUND (2026-12-15; read first, the first lines are always true)
 
-- NOW (07:55Z): ITEM 1 DONE AND FLOWN, request vfx-15 resolved (below). ITEM 2 COMMITTED (85178894; flown before on
+- NOW (08:45Z): ITEM 1 DONE AND FLOWN, request vfx-15 resolved (below). ITEM 2 COMMITTED (85178894; flown before on
   commit objects of my own on no branch, out/scratch/vfx/wip.sh, so that no shader that does not compile reached the
-  shared tree: WIP 7d13990b and 526af706, logs c-wip1.log, c-wip2.log). QUEUED: job c-after (class gpu) `node
-  tools/dev/heavy.mjs --class=gpu -- bash out/scratch/vfx/c1.sh 85178894 app,sunset,noon after`, log
-  out/scratch/vfx/logs/c-after.log; then c-before (`... c1.sh swap:85178894:a79bd7c9:src/render/vfx+data/defs/visuals/
-  plumes.json app,sunset,noon before`), the cost pair p1 (`node tools/dev/heavy.mjs --class=gpu-quiet -- bash
-  out/scratch/vfx/p1.sh 85178894 a79bd7c9`), the image gate (compare only). My paths clean.
+  shared tree: WIP 7d13990b and 526af706, logs c-wip1.log, c-wip2.log). c-after FLOWN (pages of 85178894, log
+  out/scratch/vfx/logs/c-after.log; figures in ITEM 2 below). QUEUED: c-before (`node tools/dev/heavy.mjs --class=gpu
+  -- bash out/scratch/vfx/c1.sh swap:85178894:a79bd7c9:src/render/vfx+data/defs/visuals/plumes.json sunset,noon
+  before`, log c-before.log); then item 3's measure b1 (`node tools/dev/heavy.mjs --class=gpu-shared -- bash
+  out/scratch/vfx/b1.sh 857877c1 base 89e64a37 light-every-step`: the core's e-plume-night on HEAD | HEAD + smoke.ts
+  with the light volume at every step, a WIP object); the cost pair p1 (`node tools/dev/heavy.mjs --class=gpu-quiet --
+  bash out/scratch/vfx/p1.sh 85178894 a79bd7c9`); the image gate (compare only). UNCOMMITTED: src/render/vfx/smoke.ts
+  (item 3, the light volume at every step; waits for its measure).
 - ITEM 1 (vfx-15): src/render/vfx/actuation.ts. (1) A vessel ON RAILS draws nothing of its engines and thrusters (no
   plume, residual, light, meter hint, trail, pad cloud, dust) - PER VESSEL from the snapshot, which already says it:
   `VesselSnapshot.translationMode === 'rails'` (src/sim/view/host.ts: an island member in 'rails' or 'armed', a far
@@ -65,7 +68,34 @@
   ambient) / pi with lit up to 1.35 (relief) and glare up to 2.6 (a forward term that does not fall off with the
   angle to the sun as a phase does), i.e. up to 3.5 white cards before the ambient, and that ambient counts the sky
   twice (`vfxProbeAmbient` = sky x 0.5 + env, and env.sh9 already holds the sky); the sheet's optical depth 3.2 across
-  makes it opaque at every grazing view, its tears are smoothsteps of 0.07 on noise (hard outlines). Being written.
+  makes it opaque at every grazing view, its tears are smoothsteps of 0.07 on noise (hard outlines).
+  BUILT (85178894): src/render/vfx/sprayLight.ts - ONE LAW for the sheet, its mist, the drops and the mist particles:
+  J = albedo/pi x (E_sun x reach x share(theta) + E_around), held under the card L_card = (E_sun + the environment's
+  irradiance on a card facing the sun)/pi; share = min(1, max(HG(g, theta)/4, R(tau across))); E_around the env
+  probe's mean (not twice the sky). The sheet thinner (opticalDepth 3.2 -> 0.7), soft tears and rim, the drops' glints
+  capped at the card. THE MEASURE (VfxDebug.setSprayView('ratio'): the crown's luminance over the card's, its coverage
+  and a mark, in ONE frame - views taken in separate frames do not line up at the edges under the resolve's jitter:
+  the first WIP read 14x the card on the sun's glitter under a crown edge). c-after (class gpu, pages of 85178894; the
+  integration lab, the real session's splash of qa-drogues, camera 16 m, 7 s after 60 m under the mains):
+  SUNSET (the scenario's own sun, 2.8 deg up, the mission's light; the camera looks into it) +0.2 s: 29,900 px of
+  crown, coverage 0.54, radiance/card max 0.820, p99.9 0.756, mean 0.345; +1 s: 73,308 px, coverage 0.56, max 1.512 at
+  10 px (0.014 %), p99.9 0.941, mean 0.351; +3 s: no crown. NOON (sun pinned 58 deg up) +0.2 s: max 0.356, mean 0.228;
+  +1 s: max 0.379, mean 0.232; +3 s: none. THE 10 px OVER THE CARD: the sheet and the mist are bounded by construction
+  (min(J, card) per channel; L/coverage never exceeds the largest J); those pixels carry the mark with every neighbour
+  crown, i.e. the half-resolution mist after the volume pass's depth-aware upsample, which overshoots between
+  neighbouring texels - the same filter the picture's mist goes through. NOT CURED (the upsample is the volume pass's
+  for every effect); the spec's soft assertion is red on it.
+  I LOOKED (out/screens/vfx/crown/after/strip-sunset-first-second.png, strip-noon-first-second.png, the 12 frames of
+  the first second; sunset-*.png, noon-*.png): NOON - grey translucent streaks of water, the sea and the capsule seen
+  through them, soft-edged; it reads as spray. SUNSET (looking into a sun 3 deg up: every part of the crown is lit from
+  behind) - a golden fan of streaks that glows where it is thin, translucent at its edges, the capsule seen through it,
+  the drops small warm specks; under the card everywhere (bar the 10 px), but STILL THE BRIGHTEST THING IN THE FRAME
+  AFTER THE SUN'S GLITTER and warm throughout, because the whole crown stands between the eye and the sun - whether it
+  still reads as flame is the lead's eye. NOT MINE, seen in both lights: from +0.5 to +0.8 s a WHITE FOAMED DOME stands
+  over the whole capsule (the ocean's surface rising over the hull with its foam - the ocean's rebound); the white
+  sheet round the capsule is the ocean's foam. THE GAME'S OWN VIEW (app arm, pages of 85178894, the splash's picture
+  stops): the chase camera under canopies frames the canopies since the flight view's round (484a9dea), so the crown is
+  a few pixels at the bottom of the frame - no judgement possible there (app-splash-plus-*.png).
 - ITEM 3 (the lead's message of 06:15Z; AFTER items 1 and 2, only if the context carries): B11, the night lift-off
   blinks with a period of two frames (docs/handoff/picture-stability.md ROUND 4 item 5: 149.8 events of 16 px+ a 100
   frames; jitter frozen 75.5; the volume filter off 82.7). READ SO FAR: the three places it names select on something
