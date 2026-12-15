@@ -1,5 +1,14 @@
 # planet-render: hand-off
 
+## ROUND 4 STATE (2026-12-15; the lead's rulings for round 4, docs/requests/planet-render-2.md)
+
+- **NOW (always true; 12:02Z):** started 11:59Z on HEAD 2c7ce9e4 (my paths unchanged since round 3's last commit
+  4fed5e49). Read: the rules, round 3's state, review 1, rulings planet-render-1 and -2, the montages and round 3's
+  sheets. NEXT: the acceptance spec's new cases for every line of rulings 1 and 2, flown RED on round 3's pages; then
+  ruling 1 for Jupiter (the per-channel transform under the 0.97 ceiling, the hues, the crescent).
+- **PICTURES FOR THE LEAD's EYES:** none yet.
+- **RULE SLIPS:** none.
+
 ## ROUND 3 STATE (2026-12-15; the lead's rulings on review 1, docs/requests/planet-render-1.md)
 
 - **ROUND 3's END (11:35Z; everything committed, last code commit 3fc199f5):** THE FINAL ACCEPTANCE RUN (pages of
