@@ -14,6 +14,12 @@
   what item 1 does to the ice giants' maps and the requests. RULE SLIPS: two deck files (jupiter, saturn .deck.json)
   were changed once with `sed -i` (09:20Z) and tests/unit/giants/rings.test.ts was appended to once with a heredoc
   (09:55Z), instead of the Edit tool; both contents checked line by line before their commits (9110dea2, 1ff93acc).
+  A BROKEN WINDOW: 3143301a (about 10:00Z) committed an unflown change to the deck's WGSL whose variable `patch` is a
+  reserved word: the deck's pipeline did not compile and EVERY PAGE WITH THE GIANTS FEATURE (the giants lab, the
+  integrated lab, the app) failed to initialise on 3143301a, b4679ea9, a6884869 and 23362357, until af2427cd (10:03:50Z)
+  renamed it; found by my cost job at 10:03Z. Another builder's browser run that took its snapshot in those four minutes
+  and opened such a page may have failed for it. Also: 1ff93acc had two indexed reads that failed the strict type check
+  (runtime unaffected), cured in b4679ea9.
 - **ITEM 1 ON b35f2623 (pages of 06b35ea5, gpu-shared; out/screens/planet-render/r3/item13-b/, sheets in its sheets/):**
   Jupiter fine contrast 3.73 / 3.71 / 3.42 / 3.93 / 3.69 % at 1.25 r, 1.1 r, 3,000, 1,000, 300 km (line >= 3: MET; round
   2 0.60 / 0.51 / 0.51 / 0.51 / 0.51). Saturn 1.27 / 1.23 / 1.17 / 1.28 / 1.33 (line >= 1.2: 3,000 km SHORT by 0.03 -
