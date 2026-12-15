@@ -31,7 +31,23 @@ brightest inset channel, 1 / 2 / 4 / 8 / 16 x sunlit white at 233 / 242 / 246 / 
 own ray and desaturated by the square of the way to white; alternatives look 5 (shorter: 235 / 246 / 250 / 252 / 253)
 and look 6 (longer: 231 / 239 / 242 / 245 / 247).
 
-STATE (the newest line is the truth): step 4 - THE ACCOUNT WAS CUT on 2026-12-08 at about 21:52Z while j3 ran (its
+STATE (the newest line is the truth): step 5 - ITEM 2 PROVEN (j3 on the pages of 98774e41, which hold 0212b715; log
+j3-cabin-entry.log; pictures out/screens/picture-stability-4/j3-cabin-entry/): k-cabin-fairing at x1 from under the
+fairing through the jettison, 1,500 frames: NO FRAME OVER MEAN LUMA 180 (the largest 179.0 at the jettison; before
+the cure 24 frames over 200, up to 254.9); the largest one-second change of EV +2.28 (the meter stopping down for the
+windows, full of the motor's glare and the tower it lights 4-6 m out, 3.9 -> 6.1, back to 4.7 in 1.5 s; before the
+cure +2.34); held 0.2 s after the jettison the cabin is readable at its darkest - displays, the caution panel and its
+labels - with white windows (mean luma 67; k-cabin-jettison+0.2s-look3.png; before the cure 246). Held 2 s after:
+mean luma 133.8, EV 4.66. What the curve alone does there: the held frame's white (every channel 250+) 2.7 % -> 0,
+the viewer's white 9.1 % -> 1.5 % (the windows keep a gradation). What the meter had to do: nothing - the meter was
+right about the cabin; the white was the exhaust drawn inside it. REQUEST core-16 RESOLVED without a change (93e7e53a:
+on HEAD the four giants sit at the incident bound). FOUND IN j3: renderExact's own metering loses the effects'
+emitters (the night entry came out at the dark floor at 60 m) - the pairs of the app's pages are now taken at the
+live loop's exposure (cd1d2abe); the entry's pairs are re-flown in j4 with the plume, the Sun and the labs' stills
+(queued). By day the entry is right already (EV 15.11 as round 2): at 16 m the white ball of look 3 becomes under
+look 4 a warm ball with its shield's rim and an inner ring showing (c4-entry-day-16m-look3/-look4.png). Context:
+about 30 % left.
+Step 4 - THE ACCOUNT WAS CUT on 2026-12-08 at about 21:52Z while j3 ran (its
 log out/scratch/picture-stability-4/logs/j3-cabin-entry-cut.log: started on the pages of 54fcde69, no result);
 resumed 2026-12-15: j3 queued again (the cabin's proof with 0212b715, the entry's pairs with looks 3, 4 and 4 with
 item 3's aim, the giants' meter for core-16); then j4 (the lift-off's plume by day and night, the Sun at a limb and
