@@ -20,6 +20,24 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F24 (2026-12-15): REQUEST -51 (ONE ANSWER TO "WHERE IS BOB"), THE WORK BOUND's WEIGHTS BY THE LEAD's SECOND ANSWER IN lead-26 (WHEN `heldSteps` IS COMMITTED), REQUEST -45 WAY (a), C5's RESULTS. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 10:21Z: THE CODE IS NOW c8e418f1 (d793d042 + two things below). ITS PROOFS RUNNING ON ITS EXPORT, one job at a
+  time: `bash out/scratch/universe-directory/f24/chain2.sh D2 c8e418f1` (tests/universe; the golden flight; the gate with shared
+  hosts 1-1,000; ITEM 4's restore lane with shared hosts 501-750 and 751-1,000; f24/D2-chain.log, D2-*-summary.log). Requests
+  -51, -45, -52 and -50 are marked resolved only by D2's results.**
+  D1 ON d793d042's EXPORT: tests/universe 942 passed, 3 skipped, 1 RED (f24/D1-u-summary.log, 10:05-10:15Z) - follow-out.test.ts,
+  red on c3f3338b's export without my files too and green on 0b2e11a2's: CONTACT's 06b35ea5 (item C, a step's outcomes told at
+  its tick) - the case wanted an operation at the control tick after her craft's destroy and two passes of handing; the step's
+  outcome is now at the destroy's tick, one pass. RESTATED in c8e418f1 (its twin red). D1 stopped there (its golden flight and
+  gate replaced by D2's).
+  C5 (F23's, on 2803e142): tests/universe 934 passed, 0 red; THE GATE WITH SHARED HOSTS 1-1,000: 0 FAILED (09:19:59-09:46:26Z;
+  U5 pairs 139, setRate asked 1,579); THE LANE WITHOUT THEM 1501-2000 (seed 1696 in it): 0 FAILED (09:46-09:52Z); THE RESTORE
+  LANE WITH SHARED HOSTS 501-750: 1 FAILED, SEED 526 (09:52-10:16Z; f23/C5-sr501-restoreIslands.report) - THE ISLAND's DOCUMENT
+  WRITTEN BY THE RESTORED DIRECTORY HELD ITS MEMBERS IN ANOTHER ORDER ('refused' before 'rateAt') than the one that never
+  stopped: the same content in other bytes. CAUSE F23's 8b1bf1a3: `planClock` set `IslandRec.rateAt` to undefined when none was
+  left (a record keeps an undefined key's place; its document does not write it; the restored record put it back last). CURE
+  in c8e418f1 (the member deleted): seed 526 alone red on d793d042's export (1 differs, f24/s526-before.report), 0 on the tree
+  with the fix (s526-after.report). C5's 751-1,000 step (on 2803e142, which lacks the cure) was still to run at 10:21Z; D2 flies
+  501-1,000 on c8e418f1, which decides item 4.
 - **2026-12-15 10:08Z: THE CODE COMMIT IS d793d042 (items 1 and 3, request -52). ITS PROOFS RUNNING ON ITS EXPORT, one job at a
   time: `bash out/scratch/universe-directory/f24/chain.sh D1 d793d042` (tests/universe, the golden flight, the gate with shared
   hosts 1-1,000; f24/D1-chain.log, D1-*-summary.log). O2 (the overlay before the commit) was stopped unrun - the commit's own
