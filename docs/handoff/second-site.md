@@ -27,6 +27,13 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   at a graze. Measured before (foam layer / white card, max): sunset 0.65 / 0.64 / 0.64 / 0.70 / 0.69 / 0.60, noon
   0.84 / 0.88 / 0.85 / 0.85 / 0.85 / 0.85 at +0.2 / +0.5 / +0.8 / +1 / +3 / +6 s - under the card; the sheet's fault is
   its shape and opacity, not its light.
+- ITEM 3, READ IN GIT BEFORE ANY JOB: THE 0.715 WAS NOT 254be65b's OCEAN. Builder 2's g3 (logs/b2-g3-flight-oceanperf.log,
+  line 253: water pass p50 0.715 ms, class gpu, the full budget spec) ran on pages of 31a3927b (12-08 04:35), whose
+  src/render/ocean is OLDER than 254be65b: between them builder 2's 907af177 (near-shore foam, first form) and 07c7074e
+  (+ its fix 254be65b), 4 files, +131/-14 lines. So the 0.07 ms may be the ocean's own (those two commits), or the pages
+  under it, or the measure (g3: the whole budget spec, class gpu under load; k1 / k1d: OCEAN_BUDGET_NEAR=1, gpu-quiet).
+  THE FIRST JOB (q1, gpu-quiet, near scenes): today's pages with the ocean of 31a3927b | today's pages with the ocean of
+  254be65b | 31a3927b's own pages and ocean.
 - THE LEAD's ORDER (11:16Z, amended 11:27Z): (1) the splashdown's water on the INTEGRATED splash; (2) Madrakah's cliff
   foot; THEN REQUEST terrain-render-17 (ascent-cloud-deck's terrain busy 34-74 s at the page's start: bisect cfb93dac's
   parent | cfb93dac | HEAD, cure by a per-frame bound, proof three loads before | after and the checkpoint exact three
