@@ -64,6 +64,20 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   supersedes nothing) - no server states `shared` yet, so no such store exists.
   A RULE SLIP OF MINE: one edit of tests/universe/rate-lead.test.ts (two import lines and the removal of two dead lines) was
   made by a `node -e` script writing the file, not by the Edit tool; checked by reading it back, typechecked, flown.
+- **ITEM 3 = 777e176b (tests only): SEED 1696 TRACED - THE FIRST WRONG ROW IS THE FUZZER's MODEL, not the directory's
+  hand-over and not src/sim** (FUZZ_ISLAND_TRACE now writes every island event and every birth the host is told; seed 1696
+  alone in an overlay of d553d44e with 8b1bf1a3's files, f23/t1696.trace lines 323-330): at ..920879 s7 - the reserved copy
+  committed at its first touch - hit s5 (dan's) at 7.27 m/s (`collision`, s7's ascent stage destroyed), s5's joint to its
+  ascent stage broke (`jointBroken` s5/ascent-stage), and the island issued the piece: `born s5~ascent-stage of s5 in i2`.
+  `lineage.bornInIsland` enters a birth by `addVessel` and `enterIsland` - which IS the effect "handover from the directory"
+  F22 read as no birth. A piece born of a division is in contact with what it was born of from its first tick (contact's
+  business; U5 pairs are for appearances), and the overlap invariant held it to a U5 pair at its first look because the two
+  had never been seen apart. CURE: the rig keeps the host's births (`HostRig.born`); the invariant takes a pair first seen
+  overlapping, one of whom was born in the island, as met by the island's own motion (and as before, for as long as they
+  stay together). Red before (f23/t1696-before.report), 0 failed after (t1696-after.report). NO REQUEST TO contact-docking:
+  the island did what it should. Proofs on 777e176b's export: `bash out/scratch/universe-directory/f23/chainC3.sh 777e176b`
+  (tests/universe; the island gate with shared hosts 1-1,000; the lane WITHOUT shared hosts 1501-2000, which holds 1696;
+  then item 5, the restore lane with shared hosts 501-750 and 751-1000), queued behind 8b1bf1a3's.
 - **ITEM 1: THE THREE RUNS DO NOT HOLD THE LINES - NOTHING OF THE WEIGHTS IS COMMITTED; THE THREE TABLES ARE THE LEAD's
   (below). The defaults stay F20's (b0f14cee: 4.6 / 1.8 / 0 / 19.3 / 0 / 0, `workPerContactPair` on `contactPairs`); f22/c2-fit.diff
   is not applied; -44's restated lines, step-work.test.ts and p-host on the weights wait for the lead's word.**
