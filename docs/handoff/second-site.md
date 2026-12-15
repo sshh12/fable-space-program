@@ -6,18 +6,24 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 
 ## STATE OF BUILDER 5 (round terrain-sea 5, from 2026-12-15 11:14Z; read first, the first lines are always true)
 
-- NOW (12:47Z): commits 40a0d6a6 (measures), 80d8a2bd (item 1, first form), 775f4d58 (item 2's cure + item 1's second
-  form), 85184745 (item 1's third form + the wash as fresh foam). Flown: d1 (before), d2 (first form), d3 (second form),
-  w1 (the mask before), f2 (775f4d58: foam group + mask after - its before would be on other pages, hence f3). QUEUED,
-  one after the other, class gpu-shared: d4 = `bash out/scratch/second-site/b5/d1.sh 85184745 after3` (the splash;
-  pictures out/screens/second-site/b5-splash-after3/; sheets `python -I out/scratch/second-site/b5/sheets.py splash
-  out/screens/second-site/b5-splash-before out/screens/second-site/b5-splash-after3 out/screens/second-site/b5-splash`),
-  then f3 after and f3 before = `bash out/scratch/second-site/b5/f3.sh 85184745 after|before` (item 2's pair on ONE set
-  of pages: 85184745 | 85184745 with src/render/ocean as in 5964fe17; out/screens/second-site/b5-foam-<pages sha8>/;
-  sheets by the lead's command, and `sheets.py wall` for the masks). NEXT: request terrain-render-17's r1 (`bash out/
-  scratch/second-site/b5/r1.sh <HEAD>`, gpu-shared), then item 3's q1 (`bash out/scratch/second-site/b5/q1.sh <HEAD>`,
-  gpu-quiet), then B20's b1 (`bash out/scratch/second-site/b5/b1.sh`, gpu-shared; variant pages 4afbef28 / 90f6df07
-  ready: the terrain caster's depthBiasSlopeScale 6 / 16, was 1.5). RULE SLIP: at 11:35Z I ran the ocean unit tests (class cpu, 4 s) while my
+- ITEMS 1 AND 2 STAND AT 4a744df7 (13:42Z; the ocean's last code commit). Item 1: the dome, the sheet and the patch's
+  size ACCEPTED by the lead on 85184745; 4a744df7 cures the one fault left (the rim's white blobs at +0.8 / +1 s: the rim
+  and its lace a film) - job d5 FLYING (`bash out/scratch/second-site/b5/d1.sh 4a744df7 after4`, gpu-shared, logs/b5-d5-
+  splash-after4.log, pictures out/screens/second-site/b5-splash-after4/; the two frames before | after by `python -I
+  out/scratch/second-site/b5/sheets.py splash out/screens/second-site/b5-splash-after3 out/screens/second-site/b5-
+  splash-after4 out/screens/second-site/b5-splash-rim`). Item 2: 4a744df7 strengthens the wash (too faint from 600 m and
+  2 km on 85184745) - NOT YET PICTURED: `bash out/scratch/second-site/b5/f3.sh 4a744df7 after` and `... f3.sh 4a744df7
+  before` (gpu-shared, one after the other), then `python -I out/scratch/second-site/b3/sheets.py pairs out/screens/
+  second-site/b5-foam-<before pages sha8> out/screens/second-site/b5-foam-4a744df7 out/screens/second-site/b5-foam` and
+  `python -I out/scratch/second-site/b5/sheets.py wall out/screens/second-site/b5-foam-4a744df7 out/screens/second-site/
+  b5-wall-4a744df7`. 4a744df7 also holds ITEM 4 (the pool's enclosure test put back, as 19c98964 had it). THEN, one
+  gated command each (`bash out/scratch/second-site/b5/chain2.sh <HEAD> 4a744df7 85184745` runs them in order): request
+  terrain-render-17's r1 (gpu-shared: ascent-cloud-deck's time to idle and the terrain's own report, three loads on
+  cfb93dac~1 | cfb93dac | HEAD), item 3's q1 (gpu-quiet: the near pass with the ocean of 31a3927b | of 254be65b on
+  today's pages | 31a3927b itself), item 4's p1 (gpu-quiet: the near scenes on 4a744df7 | 4a744df7 with surfaceWgsl.ts as
+  in 85184745 - the pool AND the wash's strengthening and the rim's film differ, said so), item 5's b1 (gpu-shared: B20 on
+  bdcd28b4 | caster slope bias 6 | 16, variant pages 4afbef28 / 90f6df07). Item 6 not started (builder 4's design
+  stands). Earlier commits: 40a0d6a6 (measures), 80d8a2bd / 775f4d58 / 85184745 (item 1's forms, item 2's cure). RULE SLIP: at 11:35Z I ran the ocean unit tests (class cpu, 4 s) while my
   gpu-shared job d1 was queued - two heavy commands of one agent at once.
 - ITEM 1 (a) NAMED - job b5-d1 (gpu-shared, pages of 40a0d6a6 = the ocean as builder 4 left it + measures; 3 of 3
   passed, 6.4 min; logs/b5-d1-splash-before.log; pictures out/screens/second-site/b5-splash-before/): THE TWO SCENES
