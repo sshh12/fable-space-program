@@ -20,6 +20,31 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F24 (2026-12-15): REQUEST -51 (ONE ANSWER TO "WHERE IS BOB"), THE WORK BOUND's WEIGHTS BY THE LEAD's SECOND ANSWER IN lead-26 (WHEN `heldSteps` IS COMMITTED), REQUEST -45 WAY (a), C5's RESULTS. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 09:40Z, ITEM 1 (REQUEST -51) - WHAT WAS LEFT ON TODAY's HEAD, FLOWN AT THE DIRECTORY's LEVEL; THE CURE BUILT IN THE
+  TREE, NOT YET COMMITTED (its tests/universe on an overlay of b35f2623 running in the gate's line: f24/O1-summary.log).** THE
+  PROBE (out/scratch/universe-directory/f24/p-where.test.ts): a directory, a SHARED host, the review's two-pilot pair (Ann's
+  ferry on Bob's Atoll core, tests/unit/docking/dockSession.ts), Ann seated; her undock stamped 24 ticks ahead of her clock; for
+  the dock, she flies back (contact's inputAddress.test.ts pilot) and hard-docks; Bob's attach at EVERY tick from -20 to +20 of
+  the undock's stamp and of the dock's tick, naming the member that holds his craft; at every pass end THE DIRECTORY's
+  `pilots.get('bob').vesselId` against THE ISLAND's seat of Bob (or the member his queued seat will be applied in). ON
+  0f7237d8's EXPORT (contact's 0b2e11a2 in it; f24/where-head*.log): with a pass a tick, ONE offset of each breaks the one fact
+  for the whole flight - undock +1 (the attach taken before the directory followed the undock, stamped after it: the directory
+  has Bob in ANN's ferry `t-dock-tandem` - the keeper rule, the island held no seat of his at the undock - the island seats him
+  in his station `t-dock-tandem-2`); dock +0 (his attach to his station alone NAMED NO CRAFT; stamped at the dock's tick the
+  island REFUSED it, 'No vessel' - the dock gave the station another id - while the directory, following the dock, seated him
+  in the assembly; nobody told him); every other offset one fact. WITH A SHARD's PASS (12 ticks, the attach taken between
+  passes where the clock stands; WHERE_PASS=12, f24/where-head-p12.log): undock +1 to +6, dock +0 to +8. Ann's replica the
+  server's at every compared control tick in the undock's sweep (0 of 97 differ at every offset: the island's refusal that cost
+  her 428/854 ticks on the client's harness is gone with 0b2e11a2). THE CURE (src/universe, two switches): (1) a seat in a
+  vessel of ONE craft names that craft (`sessions.seatCraftOf`, switch `seat.oneCraft`) - the island applies it where the craft
+  is, whatever its id; (2) the craft a seat names is kept on the pilot's record (`PilotRec.seatCraft`, new, optional, written
+  with the session document) and AN UNDOCK puts a pilot the island holds no seat of yet in the piece that holds it
+  (`lineage.undock`, switch `seat.pendingCraft`). On the working tree: every offset of both sweeps one fact at every pass end,
+  pass 1 and pass 12 (f24/where-wt1.log, where-wt-p12.log). THE CASE tests/universe/where-is-bob.test.ts (pass 12; undock -6 to
+  +14, dock -4 to +14; both replicas the island in the undock's flights): 2 green, both twins red (4 of 4 on the tree). NOT
+  BUILT, NOT REACHED BY ANY OFFSET AFTER THE CURE: a seat the island refuses at its stamp undone by the directory and told (way
+  (b)) - it remains for a seat that names no craft (a vessel of several craft of the pilot's alone, absorbed into another's
+  assembly between the attach and the stamp) and a craft destroyed in that gap.
 - **2026-12-15 09:20Z, BEGUN (HEAD 2e64e6ab; src/universe, tests/universe, src/core/contracts clean against HEAD). ITEM 1 (request
   -51) FIRST: the client's sweep's offsets at the directory's level on today's HEAD (contact's 0b2e11a2 in it). `heldSteps` NOT
   COMMITTED YET (contact-docking STATE 09:19Z: next after its C) - so item 3 (request -45) comes before item 2. F23's chain C5 on
