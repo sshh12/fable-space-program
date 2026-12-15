@@ -32,11 +32,15 @@
   octaves shared between the phases). The first cost job (pages of 23362357) did not measure: the broken shader.
 - **LEAD-27 GRANTED AND BUILT (18145b91):** DeckRenderDef.detail, RingRenderDef.photometry in the contract, checked by
   the loader (its suite, tests/unit/bodies, tests/unit/giants 339 of 339 in the tree; `generate --check` 60 files up to
-  date: the typed fixture holds only the $refs); RingRenderDef.litIF DECLARED, OPTIONAL, NOT YET WRITTEN - the body
-  generator does not yet write it from the photometry and the strip (next). THE DEFINITIONS' HASH (hashLibrary of each
-  export with its own loader): 8b2078ac821ebfbb at 9110dea2^ (round 2's end 8c90a06c: 89b74b7d8b1cc2d0, others' commits
-  between) -> 91099d1047a9c384 at 18145b91; every definition commit between is mine (9110dea2, 1ff93acc, b35f2623 had
-  none, 8ea9edce). The unit suites and the golden flight on the export of HEAD: below when flown.
+  date: the typed fixture holds only the $refs). RingRenderDef.litIF (3fc199f5): REQUIRED, written by the body generator
+  (tools/bodies/lib/ringLit.mjs: the renderer's ringColours arithmetic on the strip, averaged over opticalDepth's 512
+  entries) into data/defs/render/saturn.rings-lit.json, a $ref of saturn.rings.json; generate --check 61 files up to
+  date; a unit test holds the table to the renderer's own ringColours; the suites 674 of 674. THE DEFINITIONS' HASH
+  (hashLibrary of each export with its own loader): 8b2078ac821ebfbb at 9110dea2^ (round 2's end 8c90a06c:
+  89b74b7d8b1cc2d0, others' commits between) -> 91099d1047a9c384 at 18145b91 -> c5079d53286f5dfd at 3fc199f5; every
+  definition commit between is mine (9110dea2, 1ff93acc, b35f2623, 8ea9edce, 3fc199f5). The lead's rule since 10:50Z: a
+  shader commit only after one page has loaded on the tree about to be committed. The unit suites and the golden
+  flight on the export of HEAD: below when flown.
 - **ITEM 1 ON b35f2623 (pages of 06b35ea5, gpu-shared; out/screens/planet-render/r3/item13-b/, sheets in its sheets/):**
   Jupiter fine contrast 3.73 / 3.71 / 3.42 / 3.93 / 3.69 % at 1.25 r, 1.1 r, 3,000, 1,000, 300 km (line >= 3: MET; round
   2 0.60 / 0.51 / 0.51 / 0.51 / 0.51). Saturn 1.27 / 1.23 / 1.17 / 1.28 / 1.33 (line >= 1.2: 3,000 km SHORT by 0.03 -
