@@ -30,7 +30,8 @@
 import type { FrameContext, RenderContext } from '@/core/contracts/render';
 import type { Perf } from '../perf';
 import type { CoreShaderLibrary, Tracked } from '../shaders/library';
-import { adaptEv100, adaptEv100Cut, adaptEv100StoppingDownSlowly, lightRises, HISTOGRAM_BINS, HISTOGRAM_MIN_LOG2, HISTOGRAM_RANGE_LOG2, INTERIOR_RANGE, LUMINANCE_FLOOR, meterExposure, SKY_METER_MAX, smallEmitterInFrame, type MeterInput, type MeterResult } from './exposure';
+import { MATERIAL_ID } from '@/core/contracts/render';
+import { adaptEv100, adaptEv100Cut, adaptEv100StoppingDownSlowly, lightRises, HISTOGRAM_BINS, HISTOGRAM_MIN_LOG2, HISTOGRAM_RANGE_LOG2, INTERIOR_RANGE, LUMINANCE_FLOOR, meterExposure, outsideHints, SKY_METER_MAX, smallEmitterInFrame, type MeterInput, type MeterResult } from './exposure';
 import { DEFAULT_LOOK } from './tonemap';
 
 /** Histograms in the buffer: geometry, near geometry, sky. */
@@ -45,13 +46,21 @@ const DISC_WORDS = 4;
 const SUN_LIT_WORDS = 1;
 export const SUN_LIT_UNIT = 255;
 /**
+ * Then one word: THE CABIN's SAMPLES (request core-22, round picture-stability 9): with the two exposures on, the sampled
+ * pixels whose G-buffer material is MATERIAL_ID.interior, every one (those under the luminance floor too), so that the
+ * outside's samples are the sampled pixels less these. Such a sample is binned at the cabin's true luminance (the HDR
+ * value over the frame's exposure times the cabin's gain, `MeterMode`), into the geometry histogram and the near one
+ * (which is then the cabin's: the depth test against INTERIOR_RANGE is not used), and adds no sunlit share. 0 with them off.
+ */
+const CABIN_WORDS = 1;
+/**
  * Then a fourth histogram: WHAT THE EFFECTS DRAW (round picture-stability 3, B09 by day; the lead's word: an emitter's
  * extent and luminance for the meter are those of what is drawn). After the transparent pass the sampled pixels of the
  * frame's region of the largest emitter told to the meter (EmissiveHint.region) are binned by their luminance as shown
  * where the transparent pass made them DRAWN_GAIN times as bright as the histogram pass found them, or more: the
  * emitter as the frame draws it - its shock layer, its glow and envelope, its flame - over whatever lies behind it.
  */
-const DRAWN_OFFSET = HISTOGRAM_BINS * SECTIONS + DISC_WORDS + SUN_LIT_WORDS;
+const DRAWN_OFFSET = HISTOGRAM_BINS * SECTIONS + DISC_WORDS + SUN_LIT_WORDS + CABIN_WORDS;
 export const DRAWN_GAIN = 1.25;
 const BUFFER_BYTES = (DRAWN_OFFSET + HISTOGRAM_BINS) * 4;
 
@@ -85,6 +94,15 @@ export const METER_READBACK_DEFAULT: Readonly<MeterReadback> = { on: true, every
 export const METER_READBACK_EXACT: Readonly<MeterReadback> = { on: true, every: 1, mapDelay: 0 };
 /** Reads copied and not yet arrived, at most, beyond the delay's: the staging buffers of the ring. */
 const READS_IN_FLIGHT = 3;
+/**
+ * How the pass sorts its samples (request core-22): `twoExposures` - a sample whose G-buffer material is
+ * MATERIAL_ID.interior is the cabin's (CABIN_WORDS); `cabinGain` - the cabin's exposure over the frame's, with which the
+ * cabin's light is pre-exposed (FrameContext.cabinExposure / exposure).
+ */
+export interface MeterMode {
+  twoExposures: boolean;
+  cabinGain: number;
+}
 /** The frame's region (0..1 of its width and height, from the top left) of the emitter whose drawing is measured. */
 export interface DrawnRegion {
   x0: number;
@@ -118,10 +136,16 @@ struct Histogram { bins: array<atomic<u32>, ${DRAWN_OFFSET + HISTOGRAM_BINS}> }
 @group(1) @binding(4) var<storage, read_write> before: array<f32>;
 /// The drawn pass's region of samples: x0, y0, width, height.
 @group(1) @binding(5) var<uniform> drawnRegion: vec4u;
+/// The G-buffer's material (RT2: b = id / 255), for the two exposures' cabin samples.
+@group(1) @binding(6) var materialTex: texture_2d<f32>;
+/// x = 1 with the two exposures on (request core-22), y = the cabin's exposure over the frame's.
+@group(1) @binding(7) var<uniform> meterMode: vec4f;
 const DISC = ${HISTOGRAM_BINS * SECTIONS}u;
 const SUN_LIT = DISC + ${DISC_WORDS}u;
+const CABIN = SUN_LIT + ${SUN_LIT_WORDS}u;
 const DRAWN = ${DRAWN_OFFSET}u;
 var<workgroup> sunLitLocal: atomic<u32>;
+var<workgroup> cabinLocal: atomic<u32>;
 
 /// Samples a row (the pitch of 'before').
 fn samplePitch(size: vec2u) -> u32 { return (size.x + ${STRIDE - 1}u) / ${STRIDE}u; }
@@ -173,36 +197,47 @@ fn disc(@builtin(local_invocation_index) li: u32) {
   if (!discBodyHides(d)) { atomicAdd(&histogram.bins[DISC + 3u], 1u); }
 }
 
-/// One sampled pixel (sample s, pixel p) into the histograms; returns its sunlit share in 1/${SUN_LIT_UNIT} (metered geometry only, else 0).
-fn meterPixel(s: vec2u, p: vec2u, size: vec2u) -> u32 {
+/// One sampled pixel (sample s, pixel p) into the histograms; returns its sunlit share in 1/${SUN_LIT_UNIT} (metered
+/// geometry only, else 0) and 1 for a cabin sample (the two exposures; else 0).
+fn meterPixel(s: vec2u, p: vec2u, size: vec2u) -> vec2u {
   let d = textureLoad(depthTex, p, 0);
+  // A cabin sample (request core-22): with the two exposures on, geometry whose material is MATERIAL_ID.interior. Its
+  // light is pre-exposed by the cabin's exposure, the frame's times meterMode.y.
+  var cabin = false;
+  if (meterMode.x > 0.5 && d != 0.0) { cabin = u32(textureLoad(materialTex, p, 0).b * 255.0 + 0.5) == ${MATERIAL_ID.interior}u; }
   // Absolute luminance in cd/m^2 (the target is pre-exposed).
-  let lum = luminance(writeHdr(textureLoad(hdrTex, p, 0).rgb)) / frame.exposure.x;
+  let lum = luminance(writeHdr(textureLoad(hdrTex, p, 0).rgb)) / (frame.exposure.x * select(1.0, meterMode.y, cabin));
   before[s.y * samplePitch(size) + s.x] = lum;
-  if (!(lum >= ${LUMINANCE_FLOOR})) { return 0u; }
+  let isCabin = select(0u, 1u, cabin);
+  if (!(lum >= ${LUMINANCE_FLOOR})) { return vec2u(0u, isCabin); }
   let b = binOf(lum);
   if (d == 0.0) {
     // Sky: never metered as lit geometry. Counted apart for what a cabin's windows show of a daylight sky
     // (black space is under the floor; the solar disc and its glare are over the limit).
     if (lum <= ${SKY_METER_MAX}.0) { atomicAdd(&histogram.bins[${2 * HISTOGRAM_BINS}u + b], 1u); }
-    return 0u;
+    return vec2u(0u);
   }
   atomicAdd(&histogram.bins[b], 1u);
-  if (viewZFromDepth(d) < ${INTERIOR_RANGE}.0) { atomicAdd(&histogram.bins[${HISTOGRAM_BINS}u + b], 1u); }
-  return u32(round(saturate(textureLoad(sunLitTex, p, 0).r) * ${SUN_LIT_UNIT}.0));
+  // The near histogram: the geometry within INTERIOR_RANGE, or with the two exposures on the cabin's samples.
+  if (select(viewZFromDepth(d) < ${INTERIOR_RANGE}.0, cabin, meterMode.x > 0.5)) { atomicAdd(&histogram.bins[${HISTOGRAM_BINS}u + b], 1u); }
+  if (cabin) { return vec2u(0u, 1u); }
+  return vec2u(u32(round(saturate(textureLoad(sunLitTex, p, 0).r) * ${SUN_LIT_UNIT}.0)), 0u);
 }
 
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) li: u32) {
   let size = textureDimensions(hdrTex);
   let p = id.xy * ${STRIDE}u + vec2u(${STRIDE >> 1}u);
-  var sunLit = 0u;
-  if (p.x < size.x && p.y < size.y) { sunLit = meterPixel(id.xy, p, size); }
-  if (sunLit > 0u) { atomicAdd(&sunLitLocal, sunLit); }
+  var counts = vec2u(0u);
+  if (p.x < size.x && p.y < size.y) { counts = meterPixel(id.xy, p, size); }
+  if (counts.x > 0u) { atomicAdd(&sunLitLocal, counts.x); }
+  if (counts.y > 0u) { atomicAdd(&cabinLocal, counts.y); }
   workgroupBarrier();
   if (li == 0u) {
     let n = atomicLoad(&sunLitLocal);
     if (n > 0u) { atomicAdd(&histogram.bins[SUN_LIT], n); }
+    let c = atomicLoad(&cabinLocal);
+    if (c > 0u) { atomicAdd(&histogram.bins[CABIN], c); }
   }
 }
 
@@ -258,6 +293,11 @@ export class ExposureMeter {
   /** Each sampled pixel's luminance from the histogram pass (the drawn pass's 'before'), and the drawn pass's region of samples. */
   private before: GPUBuffer | null = null;
   private readonly region: GPUBuffer;
+  /** MeterMode for the pass: x = two exposures, y = the cabin's gain. */
+  private readonly mode: GPUBuffer;
+  private material: GPUTextureView | null = null;
+  /** The cabin's samples in the last read back (CABIN_WORDS; 0 with the two exposures off). */
+  private cabinSamples = 0;
   /** What the effects drew in the last read back (the fourth histogram). */
   private histogramDrawn = new Uint32Array(HISTOGRAM_BINS);
   /** The histogram pass ran this frame and the readback is still to be copied (afterTransparent). */
@@ -309,9 +349,12 @@ export class ExposureMeter {
         { binding: 3, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float' } },
         { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
         { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+        { binding: 6, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float' } },
+        { binding: 7, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
       ],
     });
     this.region = device.createBuffer({ label: 'core.histogramDrawnRegion', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.mode = device.createBuffer({ label: 'core.histogramMode', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.buffer = device.createBuffer({ label: 'core.histogram', size: BUFFER_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
     // One module, two entry points: the histograms and the solar disc (both created ahead with the core's).
     this.pipeline = shaders.tracked(() => {
@@ -335,14 +378,21 @@ export class ExposureMeter {
     return [this.pipeline];
   }
 
-  /** Target EV100 for this frame from the most recent histogram that has been read back. */
-  evaluate(input: Omit<MeterInput, 'histogram' | 'histogramNear' | 'histogramSky' | 'histogramDrawn' | 'sampleCount' | 'emitterHeldSeconds' | 'sunLitFraction'>, dt = 0): MeterResult {
+  /**
+   * Target EV100 for this frame from the most recent histogram that has been read back. `twoExposures` (request core-22):
+   * an interior view is metered as two - the outside (the result) and the cabin (`MeterResult.cabin`), from the pass's
+   * cabin samples (`MeterInput.cabinSamples`).
+   */
+  evaluate(input: Omit<MeterInput, 'histogram' | 'histogramNear' | 'histogramSky' | 'histogramDrawn' | 'sampleCount' | 'emitterHeldSeconds' | 'sunLitFraction' | 'cabinSamples'>, dt = 0, twoExposures = false): MeterResult {
     this.sunVis = input.sunVisibility;
+    const two = twoExposures && input.kind === 'interior';
     // How long a small emitter has stood in the frame (METER2, rule 3): it earns the exposure by lasting, and
-    // loses what it earned at the same rate while it is gone (a train of pulses earns nothing).
-    const small = smallEmitterInFrame(input.emissive);
+    // loses what it earned at the same rate while it is gone (a train of pulses earns nothing). (With two exposures the
+    // outside's hints: those the panes tell, over the outside's samples.)
+    const outsideScale = this.sampleCount / Math.max(1, this.sampleCount - Math.min(this.sampleCount, this.cabinSamples));
+    const small = smallEmitterInFrame(two ? outsideHints(input.emissive, outsideScale) : input.emissive);
     this.emitterHeld = small ? this.emitterHeld + Math.max(0, dt) : Math.max(0, this.emitterHeld - Math.max(0, dt));
-    this.input = { ...input, emitterHeldSeconds: this.emitterHeld, histogram: this.histogram, histogramNear: this.histogramNear, histogramSky: this.histogramSky, histogramDrawn: this.histogramDrawn, sampleCount: this.sampleCount, sunLitFraction: this.sunLitFraction };
+    this.input = { ...input, emitterHeldSeconds: this.emitterHeld, histogram: this.histogram, histogramNear: this.histogramNear, histogramSky: this.histogramSky, histogramDrawn: this.histogramDrawn, sampleCount: this.sampleCount, sunLitFraction: this.sunLitFraction, ...(two ? { cabinSamples: this.cabinSamples } : {}) };
     this.result = meterExposure(this.input);
     // Whether the light itself is rising (METER2, rule 5): then the exposure follows it as it always did.
     const light = lightRises(this.lightSlow, this.result.evPrior, dt);
@@ -368,11 +418,19 @@ export class ExposureMeter {
     this.lightRising = false;
   }
 
-  /** The exposure a step on: with look 2, in exterior and map views, it stops down slowly unless the light itself rises (METER2, rule 5). */
+  /**
+   * The exposure a step on: with look 2, in exterior and map views, it stops down slowly unless the light itself rises
+   * (METER2, rule 5). With two exposures the frame's exposure is the outside's and follows the exterior law.
+   */
   adapt(current: number, target: number, dt: number): number {
     const m = this.input;
-    if (!m || (m.look ?? DEFAULT_LOOK) === 1 || m.kind === 'interior' || this.lightRising) return adaptEv100(current, target, dt);
+    if (!m || (m.look ?? DEFAULT_LOOK) === 1 || (m.kind === 'interior' && m.cabinSamples === undefined) || this.lightRising) return adaptEv100(current, target, dt);
     return adaptEv100StoppingDownSlowly(current, target, dt);
+  }
+
+  /** The cabin's exposure a step on (two exposures, request core-22): the interior law. */
+  adaptCabin(current: number, target: number, dt: number): number {
+    return adaptEv100(current, target, dt);
   }
 
   /** The same within CUT_ADAPT_SECONDS of a cut between views (request cockpit-14). */
@@ -392,7 +450,7 @@ export class ExposureMeter {
    * `sunLit`: the lighting's sunlit share of each pixel ('scene.sunLit', lighting/deferred.ts SUN_LIT_FORMAT); `disc`
    * false leaves the test of the solar disc out (the perf A/B's switch `meterDisc`: its counts then stay as last read).
    */
-  run(encoder: GPUCommandEncoder, frame: FrameContext, perf: Perf, frameGroup: GPUBindGroup, hdr: GPUTextureView, depth: GPUTextureView, sunLit: GPUTextureView, disc = true): void {
+  run(encoder: GPUCommandEncoder, frame: FrameContext, perf: Perf, frameGroup: GPUBindGroup, hdr: GPUTextureView, depth: GPUTextureView, sunLit: GPUTextureView, material: GPUTextureView, mode: MeterMode, disc = true): void {
     const device = this.ctx.device;
     const gx = Math.ceil(frame.renderSize[0] / STRIDE);
     const gy = Math.ceil(frame.renderSize[1] / STRIDE);
@@ -402,10 +460,12 @@ export class ExposureMeter {
       this.before = device.createBuffer({ label: 'core.histogramBefore', size: beforeBytes, usage: GPUBufferUsage.STORAGE });
       this.group = null;
     }
-    if (!this.group || hdr !== this.hdr || depth !== this.depth || sunLit !== this.sunLitView) {
+    device.queue.writeBuffer(this.mode, 0, new Float32Array([mode.twoExposures ? 1 : 0, mode.cabinGain, 0, 0]));
+    if (!this.group || hdr !== this.hdr || depth !== this.depth || sunLit !== this.sunLitView || material !== this.material) {
       this.hdr = hdr;
       this.depth = depth;
       this.sunLitView = sunLit;
+      this.material = material;
       this.group = device.createBindGroup({
         label: 'core.histogram',
         layout: this.layout,
@@ -416,6 +476,8 @@ export class ExposureMeter {
           { binding: 3, resource: sunLit },
           { binding: 4, resource: { buffer: this.before } },
           { binding: 5, resource: { buffer: this.region } },
+          { binding: 6, resource: material },
+          { binding: 7, resource: { buffer: this.mode } },
         ],
       });
     }
@@ -522,6 +584,7 @@ export class ExposureMeter {
         if (this.discRing.length > DISC_CYCLE) this.discRing.shift();
         this.disc = sumDiscCounts(this.discRing);
         this.sunLitFraction = data[d + DISC_WORDS]! / SUN_LIT_UNIT / this.sampleCount;
+        this.cabinSamples = data[d + DISC_WORDS + SUN_LIT_WORDS]!;
         this.histogramDrawn = data.subarray(DRAWN_OFFSET, DRAWN_OFFSET + HISTOGRAM_BINS);
       },
       () => {
@@ -543,6 +606,7 @@ export class ExposureMeter {
     this.histogramSky = new Uint32Array(HISTOGRAM_BINS);
     this.sampleCount = 1;
     this.sunLitFraction = 0;
+    this.cabinSamples = 0;
     this.histogramDrawn = new Uint32Array(HISTOGRAM_BINS);
     this.disc = null;
     this.discRing = [];

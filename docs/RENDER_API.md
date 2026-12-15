@@ -404,7 +404,15 @@ fn tangentFrame(n: vec3f) -> mat3x3f            // canonical (tangent, bitangent
 fn encodeTangentAngle(n, t) -> f32;  fn decodeTangentAngle(n, enc) -> vec3f
 fn encodeWaterDepth(metres: f32) -> f32;  fn decodeWaterDepth(enc: f32) -> f32     // sqrt(depth / 200)
 const MATERIAL_STANDARD = 0u; MATERIAL_TERRAIN = 1u; MATERIAL_REGOLITH = 2u; MATERIAL_WATER = 3u; MATERIAL_CLOTH = 4u; MATERIAL_DISPLAY = 5u;
+const MATERIAL_INTERIOR = 6u;   // request core-22: a closed interior lit by its own feature (below)
 ```
+
+`MATERIAL_INTERIOR` (request `core-22`, round picture-stability 9; TS twin `MATERIAL_ID.interior`): a surface of a closed
+interior that is LIT BY ITS OWN FEATURE (the cockpit's cabin, its labels, screens and attitude ball). Its light is
+complete in RT5, pre-exposed by the frame's CABIN exposure, `frame.cabinExposure` (equal to `frame.exposure` in exterior
+and map views and with the renderer's two exposures off: section 13, "Two exposures in an interior view"). The deferred
+pass writes RT5 and nothing else for such a pixel (no sun, ambient, planetshine, local light or probe; its sunlit share
+0), whether the two exposures are on or off. RT0, RT2.r/g/a and RT4 are not read.
 
 Typical fragment shader:
 
@@ -1089,6 +1097,36 @@ the HDR target at EV 15 (invisible in sunlight) and 0.25 at EV 10.
   `drawTransparent` over far pixels (glass, its reflections and dirt) is scaled with them; the HDR target
   after the frame holds the scaled values; the histograms are taken before (absolute luminance, unscaled).
   Sunlit hull within 8 m of the eye is cabin to the meter and stays clipped.
+- **Two exposures in an interior view** (request `core-22`, round picture-stability 9; the lead's law of 2026-12-15: IN THE
+  COCKPIT THE EYE SEES BOTH - the world through the windows exposed as the chase view of the same moment exposes it, the
+  cabin as rule 9 exposes it, meeting at the window's frame). A switch, OFF until the lead turns it on in the game:
+  `RendererOptions.twoExposures`, `coretwo=1|0` in a page's address, `VITE_CORE_TWO=1` in the env of a run's page server,
+  the stage `meterTwoExposures` (`__core.setStages`). With it on, in an INTERIOR view: every G-buffer pixel whose material
+  is `MATERIAL_INTERIOR` (section 6) is THE CABIN's, every other pixel - geometry or sky, the vessel's own hull in a
+  window's well, an effect - THE OUTSIDE's. The meter's pass sorts its samples by the material id (the cabin's binned at
+  their true luminance, the HDR value over `frame.cabinExposure`; a word of its buffer counts every cabin sample, those
+  under the floor too) and meters twice (post/exposure.ts `outsideMeterInput`, `cabinMeterInput`, `MeterInput.cabinSamples`):
+  THE OUTSIDE by every exterior rule of this section and 13.1 over its own samples, every share counted against them (the
+  panes' hints, `inside`, as exterior hints of the outside, their coverage over its samples; an unmarked hint is not the
+  interior view's; "something lit is in view" is the frame's, the sunlit vessel the eye sits in included: a window onto
+  black space with the craft in the sun has the chase view's own prior, sunny 16), adapted by the exterior law (rule 5);
+  THE CABIN by the interior rules (key, night key, highlights, bright areas against the frame's samples, rule 9) over its
+  samples alone, without the window's stop-down, cockpit-16's key and the far gain (they read the outside, and the outside
+  has its own exposure now), adapted by the interior law. THE FRAME IS EXPOSED FOR THE OUTSIDE: `frame.exposure` /
+  `frame.ev100` are the outside's, and every feature draws, blooms and is resolved as in an exterior view of the same
+  light; `core.interiorFar` does nothing. `frame.cabinExposure` / `frame.cabinEv100` are the cabin's: a feature that writes
+  `MATERIAL_INTERIOR` writes their light pre-exposed by it (the cockpit's gain `cabinExposure / exposure`), and what it
+  draws over the outside in `drawTransparent` at `frame.exposure`. The resolve writes each output pixel's class into the
+  history's alpha (1 the outside, 0 the cabin) and rescales every tap of the history by its own class's exposure ratio
+  (bilinear between at the window's edge: a pixel that was cabin and is window now keeps the cabin's ratio for what it
+  held, then is clipped against this frame's neighbourhood); the bloom's history takes the frame's ratio. A cut cuts both
+  (the cabin's exposure is the frame's in every other view, so a cut into the cockpit starts it where the chase view's
+  stood); `renderExact` meters and holds both; `setExposureOverride` pins the frame's (the outside's),
+  `setCabinExposureOverride(ev | null)` the cabin's; a rig's `exposureHint` steers the frame's; `exposureCompensation`
+  applies to both, `minEv100` to the frame's. `exposureInfo()`: `twoExposures`, `cabinEv100`, `cabinTargetEv100`,
+  `outsideShare`, `cabinOverride`. Exterior and map views, and interior views with the switch off, do not change (every
+  recorded meter input to the bit; unit `tests/unit/render-core/exposureTwo.test.ts`). The cost: one readback a frame as
+  before (four bytes more), one load of RT2 per meter sample while the switch is on.
 - **The meter sees what is lit, not what emits** (request `vfx-4`). The histogram is taken before the
   transparent pass: terrain, water, clouds, hulls and whatever a plume LIGHTS are in it; the flame, the
   splash crown and the fireball are not, whether they stand in front of geometry or of the sky. And while
@@ -1166,7 +1204,10 @@ the HDR target at EV 15 (invisible in sunlight) and 0.25 at EV 10.
   rings alone from inside Saturn's shadow at EV 8.63, as with the camera in the sun). THAT SUN IS THE CORE's, NOT YOURS
   TO SEND (request core-21, round picture-stability 8): the star's illuminance at the camera's distance with no body and no
   air in the way (`MeterInput.sunUnoccluded`, stated in a frame with a told surface); for a surface outside every
-  atmosphere it is the sun at the surface (Saturn's rings: within 0.3 % from 37 radii, 0.5 % from Iapetus's orbit). A told surface
+  atmosphere it is the sun at the surface (Saturn's rings: within 0.3 % from 37 radii, 0.5 % from Iapetus's orbit). A TOLD
+  SURFACE THAT IS OPAQUE GEOMETRY (request core-23, round picture-stability 9: a giant's cloud deck, its lit disc) is told
+  with `addLitHint(luminance, coverage, true)`: the histogram already holds its pixels, so it adds none and no sunlit share,
+  and it counts for rule 10 alone (its evidence and its seat). A told surface
   dimmer than a quarter of a white card in that sun (the rings' unlit face from inside the shadow, a fortieth of it) is no
   evidence of the beam: the frame is metered by its mean, the told surface about mid-grey (on the request's three hints
   alone EV 4.7 to 5.6). You send nothing new. Unit tests `tests/unit/render-core/exposureLitHint.test.ts`.
@@ -1581,7 +1622,14 @@ is untouched):
    a told surface inside an air the unoccluded sun stands too high: the bound is weaker, never wrong. Not at twilight
    where the sky counts, not where one emitter fills the frame (rule 4), never in a cabin; it only ever brightens; without
    a told surface nothing changes (every recorded input to the bit). `ExposureInfo.incident` / `incidentEv` include it.
-   Unit tests `tests/unit/render-core/exposureLitHint.test.ts`.
+   Unit tests `tests/unit/render-core/exposureLitHint.test.ts`. RESTATED IN ROUND picture-stability 9 (request `core-23`, the
+   lead's ruling on the giants' round 5 sheet, its third column): THE SEAT IS `TOLD_SEAT_EV` = 0.767 - a white card under
+   that sun at 0.59 pre-exposed (sunny 16 + 0.767: Jupiter 11.06, Saturn 9.31 on the sheet's pages), not the general
+   bound's 0.93 - AND THE RULE SETS THE TARGET THERE BY ITS WEIGHT, FROM EITHER SIDE, as an incident-light meter sets an
+   exposure (a bound that only brightened left a giant's disc at the cap under the sun, sunny 16 + 0.5, or at the general
+   bound's + 0.1, its zones in the display curve's shoulder). A giant's deck tells its lit disc (giants/deckHint.ts,
+   `addLitHint(..., true)`: geometry, no pixel added), so its own seat governs it and not the general bound at the camera.
+   The general bound (`INCIDENT_MARGIN_EV`, every frame without a told surface: every Earth and Moon view) does not move.
 11. *An emitter that lights a scene may clip by two stops* (lead decision of 2026-12-15 on round picture-stability 6's sheet
    of the night lift-off, j3-night/sheet-night-stops.png; round picture-stability 7, item 3; `EMITTER_LIGHTS_STOPS`,
    `emitterLightsWeight`, `withEmitterLights`; `EmissiveHint.lights`, `MeterInput.emitterLights`). From the ground at
@@ -1603,7 +1651,31 @@ is untouched):
    flame told: EV 15.41 -> 13.65. The renderer asks for the rule by its stage `meterEmitterLights` (on in the game); a
    measurement page may take the frame's brightest exterior hint for one that lights (`meterLightsAssumed`, off). Today
    no feature says it (request vfx-17 asks the plume's flame to): until then the rule moves nothing. Unit tests
-   `tests/unit/render-core/exposureEmitterLights.test.ts`.
+   `tests/unit/render-core/exposureEmitterLights.test.ts`. THE LEAD's CHOICE (b) OF ROUND picture-stability 8's TWO (round 9):
+   IN A FRAME WITH NO SUN ON THE VIEW IN WHICH ONE HINT SAYS IT LIGHTS THE SCENE, EVERY EXTERIOR EMITTER's HINT IS METERED
+   TWO STOPS DIMMER - the flame and what glows with it, its steam and its cloud - each by the weight above with its OWN
+   coverage in rule 4's term (a hint that fills the frame is still the scene). Round 8 found that the hint holding the night
+   lift-off's exposure is the steam's (26,770 cd/m^2, no word of its own), the flame's being capped at the night's white
+   (1,500) and counted as its glare (vfx-17 resolved, eedb945c: the flame says `lights`). By day the weight is 0 exactly;
+   an interior hint (`inside`) is never dimmed.
+12. *With nothing in the sun's beam, a hull in its own shadow opens the exposure* (round picture-stability 9, item 4; the
+   lead's law after the mission critic's deep-space pictures: a craft alone against black is exposed for its sunlit hull; a
+   hull in shadow with nothing else in frame is not left crushed when the exposure has room to open - and then the stars
+   come out, as they do for an astronaut's eye in shadow; `MeterInput.litBodyInView`, `shadowOpens`, the stage
+   `meterShadowOpens`, on in the game). "Something lit is in view" counted a vessel whenever it stood in the sun, the side
+   the camera sees or not, so the prior was sunny 16 and a hull seen from its shadow side on a few per cent of the frame was
+   held by the dim side's slow ramp (0.5 to 10 % of the frame, linear: request vfx-3) near the daylight exposure: black.
+   Now, where the camera is in the sun and NOTHING IN THE FRAME STANDS IN ITS BEAM - no sunlit body (by its phase), no
+   solar disc, no told surface (`litBodyInView` false) and no geometry at a quarter of a white card in that sun
+   (`SUNLIT_SURFACE`, over `SUNLIT_EVIDENCE_FROM` to `_FULL` of the frame: the rule's weight is one less that evidence) - a
+   vessel is a lit object only by what of it the frame shows lit, and a lit area dimmer than the prior counts by its share
+   in the logarithm (`LIT_FROM` 0.05 % to `LIT_FULL_BRIGHT` 2 %), as sunlit ground brighter than the prior does: a hull on 3 %
+   of the frame in a planet's shine of 2 cd/m^2 is metered by itself (EV about 3.3, where the brightest stars stand over
+   white), and a hull with nothing on it above the floor leaves the dark-adapted floor (the stars and the Milky Way). A
+   sunlit part in the frame, however small, is the brightest thing there and what a meter of reflected light exposes for:
+   the rule acts on nothing (the lit range, 10 EV under the brightest, leaves the shadow side out). Not at night (no sun at
+   the camera: the prior is the floor already), never in a cabin; without the stage, or with a lit body, the disc or a
+   told surface in view, every input to the bit. Unit tests `tests/unit/render-core/exposureShadow.test.ts`.
 
 *The top of the scale* (not a numbered rule; `METER2_EV_MAX`, `EV_MAX`): EV100 21 with look 2's meter (every look but
 1; round picture-stability 2, lead decision of 2026-12-08), 16.5 with look 1. It is what the brightest emitter of the

@@ -437,10 +437,16 @@ export interface LitHint {
   luminance: number;
   /** Fraction of the frame it covers, 0..1. */
   coverage: number;
+  /**
+   * The told surface is OPAQUE GEOMETRY the histogram already holds (request core-23, round picture-stability 9: a giant's
+   * cloud deck, its lit disc): it is told for rule 10 alone - the evidence of a told surface in the beam and its seat -
+   * and adds no pixel to the histogram and no sunlit share (the lighting has counted both).
+   */
+  geometry?: boolean;
 }
 /** The meter's input with its lit hints in the histogram and the sunlit share (`MeterInput.lit`); the input itself when it has none. */
 export function withLitHints(m: MeterInput): MeterInput {
-  const hints = (m.lit ?? []).filter((h) => h.luminance >= LUMINANCE_FLOOR && h.coverage > 0);
+  const hints = (m.lit ?? []).filter((h) => h.luminance >= LUMINANCE_FLOOR && h.coverage > 0 && h.geometry !== true);
   if (hints.length === 0 || !(m.sampleCount > 0)) return m;
   const histogram = Float64Array.from(m.histogram);
   let share = 0;
@@ -510,8 +516,10 @@ export const EMITTER_AIM_SHARE_FULL = 0.01;
  * 6's sheet of the night lift-off, j3-night/sheet-night-stops.png: from the ground at 2.8 km the frame two stops more open
  * is the one - the stack, the towers and the steam read in the flame's light and the steam keeps its billows; as metered the
  * launch is a spark in black, at four stops the steam's core is gone). WHERE IT APPLIES, by a weight that is the product of:
- *   - the emitter says it lights the scene (`EmissiveHint.lights`: its feature puts its light on what is around it - the
- *     plume's flame on the steam, the stack, the towers; an exterior hint);
+ *   - an emitter of the frame says it lights the scene (`EmissiveHint.lights`: its feature puts its light on what is around
+ *     it - the plume's flame on the steam, the stack, the towers; an exterior hint). SINCE ROUND picture-stability 9 (the
+ *     lead's choice (b)) EVERY EXTERIOR HINT OF SUCH A FRAME is dimmed, not only the one that says it: the flame and what
+ *     glows with it (its steam, its cloud: the steam's hint is the one that held the night lift-off's exposure);
  *   - no sun lights the view: 1 - the sun's weight at the camera (`SUNLIT_VISIBILITY_MIN` to `_FULL` of its visible
  *     disc, the same ramp as the rules under the sun) times 1 - the evidence of sunlit surfaces in the frame (the lighting's
  *     `sunLitFraction` from `SUNLIT_EVIDENCE_FROM` to `_FULL`: a sunlit body or hull in view is a lit thing the emitter
@@ -528,16 +536,24 @@ export const EMITTER_AIM_SHARE_FULL = 0.01;
  * rule by its stage `meterEmitterLights` (`MeterInput.emitterLights`; on in the game).
  */
 export const EMITTER_LIGHTS_STOPS = 2;
-/** Rule 11's weight for one hint (0..1): it lights the scene, no sun lights the view, it is not the scene. */
-export function emitterLightsWeight(m: Pick<MeterInput, 'sunVisibility' | 'sunLitFraction'>, e: EmissiveHint): number {
-  if (e.lights !== true || e.inside === true || !(e.coverage > 0)) return 0;
+/**
+ * Rule 11's weight for one exterior hint (0..1). THE LEAD's CHOICE (b) OF ROUND picture-stability 8's TWO (2026-12-15, round
+ * 9): IN A FRAME IN WHICH ONE HINT SAYS IT LIGHTS THE SCENE, EVERY EXTERIOR EMITTER's HINT IS DIMMED - the flame and what
+ * glows with it, its steam and its cloud - not only the hint that says so (round 8 found the hint that holds the night
+ * lift-off's exposure to be the steam's, 26,770 cd/m^2 with no word of its own, while the flame's, capped at 1,500, is
+ * counted as glare). So: some exterior hint of the frame says it lights the scene, no sun lights the view, and THIS hint
+ * is not the scene (rule 4 on its own coverage). By day 0 exactly; an interior hint never.
+ */
+export function emitterLightsWeight(m: Pick<MeterInput, 'sunVisibility' | 'sunLitFraction' | 'emissive'>, e: EmissiveHint): number {
+  if (e.inside === true || !(e.coverage > 0)) return 0;
+  if (!(m.emissive ?? []).some((h) => h.lights === true && h.inside !== true && h.coverage > 0)) return 0;
   const sun = smooth(SUNLIT_VISIBILITY_MIN, SUNLIT_VISIBILITY_FULL, m.sunVisibility);
   const sunlit = smooth(SUNLIT_EVIDENCE_FROM, SUNLIT_EVIDENCE_FULL, m.sunLitFraction ?? 0);
   return (1 - sun) * (1 - sunlit) * (1 - smooth(METER2_EMITTER_SCENE_FROM, METER2_EMITTER_SCENE_FULL, Math.min(1, e.coverage)));
 }
-/** The meter's input with rule 11 applied to its hints (`emitterLights`); without the rule or a hint that lights, the input. */
+/** The meter's input with rule 11 applied to its hints (`emitterLights`: every exterior hint of a frame in which one says it lights); without the rule or a hint that lights, the input. */
 export function withEmitterLights(m: MeterInput): MeterInput {
-  if (m.emitterLights !== true || m.kind === 'interior' || !m.emissive?.some((e) => e.lights === true)) return m;
+  if (m.emitterLights !== true || m.kind === 'interior' || !m.emissive?.some((e) => e.lights === true && e.inside !== true)) return m;
   return { ...m, emissive: m.emissive.map((e) => {
     const w = emitterLightsWeight(m, e);
     return w > 0 ? { ...e, luminance: e.luminance * 2 ** (-EMITTER_LIGHTS_STOPS * w) } : e;
@@ -639,10 +655,34 @@ export interface MeterInput {
   sunUnoccluded?: number;
   /** True when a sunlit body or vessel is inside the view frustum (from the snapshot, CPU). */
   litObjectInView: boolean;
+  /**
+   * RULE 12 (round picture-stability 9, item 4): a sunlit BODY (by its phase), the solar disc or a told sunlit surface is in
+   * view - `litObjectInView` less the vessels, which count as lit whenever they stand in the sun, the side the camera sees
+   * or not. Absent: as `litObjectInView` (every recorded input as it was).
+   */
+  litBodyInView?: boolean;
+  /**
+   * RULE 12: where nothing in the frame stands in the sun's beam (no lit body, disc or told surface: `litBodyInView` false;
+   * no geometry at SUNLIT_SURFACE of a white card in that sun over SUNLIT_EVIDENCE_FROM to _FULL of the frame) and the sun
+   * is at the camera, a vessel in the sun is a lit object only by what of it the frame shows lit, and a lit area dimmer than
+   * the prior (a hull in its own shadow) counts by its share in the logarithm (LIT_FROM to LIT_FULL_BRIGHT): the exposure
+   * opens for it, and with it the stars come out. Absent or false: without the rule. The renderer states it from its stage
+   * `meterShadowOpens` (on in the game).
+   */
+  shadowOpens?: boolean;
   kind: ViewKind;
   /** CameraState.exposureCompensation (EV, positive = brighter image) and CameraState.minEv100. */
   exposureCompensation: number;
   minEv100: number | null;
+  /**
+   * TWO EXPOSURES IN AN INTERIOR VIEW (request core-22, round picture-stability 9; `meterTwoExposures`): the number of
+   * sampled pixels that are the CABIN's (G-buffer MATERIAL_ID.interior; every one, those under the luminance floor too),
+   * with `histogramNear` the cabin's histogram at the cabin's true luminance (the meter's pass divides a cabin sample by
+   * the cabin's exposure) and `histogram` every lit sample. Present in an interior view: the outside and the cabin are
+   * metered apart (`outsideMeterInput`, `cabinMeterInput`; MeterResult.cabin). Absent, and in every other view: one
+   * exposure, as before.
+   */
+  cabinSamples?: number;
   /** Emitters this frame: over sky pixels for exterior and map views; those marked `inside` for an interior view. */
   emissive?: readonly EmissiveHint[];
   /** Sunlit transparents this frame (request core-17; `LitHint`, `withLitHints`): counted as lit geometry. Absent: none. */
@@ -690,6 +730,60 @@ export interface MeterResult {
    */
   incident: number;
   incidentEv: number;
+  /**
+   * TWO EXPOSURES (MeterInput.cabinSamples, request core-22): the result itself is the OUTSIDE's (the frame's exposure),
+   * `cabin` the cabin's own metering (its target the cabin's exposure), `outsideShare` the outside's share of the sampled
+   * pixels. Absent with one exposure.
+   */
+  cabin?: MeterResult;
+  outsideShare?: number;
+}
+
+/**
+ * THE OUTSIDE OF AN INTERIOR VIEW WITH TWO EXPOSURES (request core-22, round picture-stability 9; the lead's law of
+ * 2026-12-15: in the cockpit the eye sees both - the world through the windows exposed as the chase view of the same
+ * moment exposes it, the cabin as rule 9 exposes it, meeting at the window's frame). The exterior meter's input of what
+ * is not the cabin: every lit sample less the cabin's (`histogram` - `histogramNear`), the sky as it is, every share
+ * counted against THE OUTSIDE's samples (the sampled pixels less the cabin's): the hints the panes tell (`inside`) as
+ * exterior hints with their coverage over those samples, a told sunlit surface the same way, the sunlit share the same
+ * way. An unmarked exterior hint is not the interior view's (its provider does not know the windows). "Something lit is
+ * in view" is the frame's (a sunlit vessel in the frustum, the one the eye sits in too: the chase view's own prior).
+ * With no outside sample the prior alone.
+ */
+export function outsideMeterInput(m: MeterInput): MeterInput {
+  const sampled = Math.max(0, m.sampleCount);
+  const samples = Math.max(1, sampled - Math.max(0, Math.min(sampled, m.cabinSamples ?? 0)));
+  const scale = sampled > samples ? sampled / samples : 1;
+  const histogram = new Float64Array(HISTOGRAM_BINS);
+  for (let i = 0; i < HISTOGRAM_BINS; i++) histogram[i] = Math.max(0, (m.histogram[i] ?? 0) - (m.histogramNear[i] ?? 0));
+  const { cabinSamples: _cabin, cabinTenth: _tenth, lit, emissive, ...rest } = m;
+  return {
+    ...rest,
+    kind: 'external',
+    histogram,
+    histogramNear: new Float64Array(HISTOGRAM_BINS),
+    sampleCount: samples,
+    sunLitFraction: Math.min(1, (m.sunLitFraction ?? 0) * scale),
+    emissive: outsideHints(emissive, scale),
+    ...(lit ? { lit: lit.map((h) => ({ ...h, coverage: Math.min(1, h.coverage * scale) })) } : {}),
+  };
+}
+
+/** The hints the panes tell (`inside`), as exterior hints of the outside: coverage x `scale` (sampled / outside samples), at most 1. */
+export function outsideHints(emissive: readonly EmissiveHint[] | undefined, scale = 1): EmissiveHint[] {
+  return (emissive ?? []).filter((e) => e.inside === true).map((e) => ({ luminance: e.luminance, coverage: Math.min(1, e.coverage * scale) }));
+}
+
+/**
+ * THE CABIN OF AN INTERIOR VIEW WITH TWO EXPOSURES (request core-22): the interior rules - the log-average key, the night
+ * key, the highlight term, the bright areas (their shares against the frame's samples, as with one exposure), rule 9 -
+ * over the cabin's samples alone, at their true luminance. Nothing of the outside: no far histogram, no sky, no hint, so
+ * the terms the outside drove through the one exposure (cockpit-7's window stop-down, cockpit-16's key and the far gain)
+ * have nothing to act on. `minEv100` is the frame's, not the cabin's.
+ */
+export function cabinMeterInput(m: MeterInput): MeterInput {
+  const { cabinSamples: _cabin, histogramSky: _sky, histogramDrawn: _drawn, lit: _lit, ...rest } = m;
+  return { ...rest, kind: 'interior', histogram: m.histogramNear, emissive: [], minEv100: null };
 }
 
 /** The sky counts in an exterior view from the end of nautical twilight (the sun 12 degrees under the horizon) and fully from the end of civil twilight (6 degrees). */
@@ -838,7 +932,15 @@ export interface MeterResult {
  *    gives after the solid body: 0 lux in a planet's shadow, so every told surface was "in the beam" of no sun and the
  *    bound was sunny 16 of nothing - the rule itself sent the target to EV_MIN and the rings burned white with the stars
  *    up. No sun at all (0 lux): no rule. Not at twilight where the sky counts, not where one emitter fills the frame (rule
- *    4), never in a cabin; only ever brighter; without a told surface nothing changes.
+ *    4), never in a cabin; without a told surface nothing changes. SINCE ROUND picture-stability 9 (request core-23, the
+ *    lead's ruling): THE SEAT IS TOLD_SEAT_EV (a white card at 0.59 pre-exposed, sunny 16 + 0.767), and it SETS the target by
+ *    the rule's weight from either side (until then a bound at + INCIDENT_MARGIN_EV that only brightened: a giant's disc
+ *    stood at the cap under the sun or the general bound, its zones in the shoulder); a giant's deck tells its lit disc
+ *    (`LitHint.geometry`: evidence and seat only, no pixel added).
+ * 12. WITH NOTHING IN THE SUN'S BEAM, A HULL IN ITS OWN SHADOW OPENS THE EXPOSURE (round picture-stability 9, item 4;
+ *    `MeterInput.litBodyInView`, `shadowOpens`, where they are said in full): no sunlit body, disc, told surface or
+ *    geometry in the beam in the frame, the sun at the camera: a vessel is a lit object only by what of it the frame shows
+ *    lit, and a lit area dimmer than the prior counts by its share in the logarithm. The stars come out with it.
  */
 export const METER2_EMITTER_OWN_STOPS = 1;
 export const METER2_EMITTER_OWN_FULL = 0.15;
@@ -913,6 +1015,15 @@ export const METER2_EV_MAX = 21;
  * the bound that stop ends at the incident exposure too) and before the camera's own compensation and floor.
  */
 export const INCIDENT_MARGIN_EV = 0.1;
+/**
+ * RULE 10's SEAT (request core-23, the lead's ruling of 2026-12-15 on the giants' round 5 sheet: its third column, "two
+ * thirds of a stop less light"): a told sunlit surface's incident reading puts a white card under that sun at
+ * 2^-0.767 = 0.59 pre-exposed - sunny 16 + 0.767 (Jupiter 11.06, Saturn 9.31 on the sheet's pages) - not at the general
+ * bound's 0.93: a photographer exposes a sunlit world for its brightest ground under white; what is whiter than the knee
+ * is in the shoulder by the scene's own doing (a glint, an ice cap), never by the seat. The general bound (frames without
+ * a told surface: every Earth and Moon view) keeps INCIDENT_MARGIN_EV.
+ */
+export const TOLD_SEAT_EV = 0.767;
 
 /** The renderer's default for the incident-light bound: on (lead decision of 2026-12-02; it was a candidate, off, for a day). */
 export const INCIDENT_BOUND_DEFAULT = true;
@@ -1025,6 +1136,14 @@ const smooth = (a: number, b: number, x: number): number => {
  * sun let go, and the two targets are mixed by `twilightSkyWeight`.
  */
 export function meterExposure(input: MeterInput): MeterResult {
+  // (Two exposures in an interior view, request core-22: the outside by the exterior rules over its own samples - the
+  // frame's exposure - and the cabin by the interior rules over its own.)
+  if (input.kind === 'interior' && input.cabinSamples !== undefined) {
+    const outside = meterExposure(outsideMeterInput(input));
+    const sampled = Math.max(0, input.sampleCount);
+    const outsideShare = sampled > 0 ? Math.max(0, sampled - Math.min(sampled, Math.max(0, input.cabinSamples))) / sampled : 0;
+    return { ...outside, cabin: meterExposure(cabinMeterInput(input)), outsideShare };
+  }
   // (Sunlit transparents are lit geometry to every rule: request core-17. Rule 11: an emitter that lights the scene is
   // metered two stops dimmer by night. Without them the input is the input.)
   const m = withEmitterLights(withLitHints(input));
@@ -1165,10 +1284,22 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
   }
   const all = interior ? histogramStats(m.histogram, m.sampleCount) : stats;
 
+  // Rule 12 (round picture-stability 9, item 4): a frame in which nothing stands in the sun's beam - no sunlit body, disc or
+  // told surface in view, no geometry at SUNLIT_SURFACE of a white card in that sun - is not exposed for the sun: a vessel in
+  // the sun is a lit object only by what of it the frame shows lit, and a hull in its own shadow opens the exposure by its
+  // share (`shade`: the rule's weight; MeterInput.shadowOpens). No sun at the camera: no rule (the prior is the floor).
+  let shade = 0;
+  const shadeSun = m.sunIlluminance * m.sunVisibility;
+  if (look2 && m.shadowOpens === true && m.litBodyInView === false && shadeSun > 0) {
+    let inBeam = 0;
+    for (let i = luminanceBin((SUNLIT_SURFACE * shadeSun) / Math.PI); i < HISTOGRAM_BINS; i++) inBeam += m.histogram[i]!;
+    shade = (1 - smooth(SUNLIT_EVIDENCE_FROM, SUNLIT_EVIDENCE_FULL, inBeam / Math.max(1, m.sampleCount))) * (1 - skyWeight);
+  }
   // Photometric prior: sunny-16 scaled by the sun's visibility as far as something lit is in view (a lit body or
   // vessel in the frustum: whole; lit geometry: by its share over the decade under LIT_PRESENT), else the dark
-  // floor; raised towards the exposure that keeps an emitter under the highlight cap, by its coverage.
-  const somethingLit = m.litObjectInView ? 1 : shareWeight(all.litFraction, LIT_PRESENT / 10, LIT_PRESENT);
+  // floor; raised towards the exposure that keeps an emitter under the highlight cap, by its coverage. (Rule 12: a vessel
+  // by what of it the frame shows in the beam.)
+  const somethingLit = Math.max(m.litObjectInView ? 1 - shade : 0, shareWeight(all.litFraction, LIT_PRESENT / 10, LIT_PRESENT));
   const evSun = sunny16Ev(m.sunIlluminance * m.sunVisibility);
   // Highlight protection under the sun ends half a stop above sunny 16 (not in a cabin, not without the sun;
   // above the air not while the limb's air takes the sun's light: METER2, rule 6).
@@ -1265,6 +1396,12 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
     // (Look 2: lit pixels that carry no light say "dark", not 25 stops under the dark floor.)
     if (look2 && evHistogram < EV_DARK_FLOOR) evHistogram = EV_DARK_FLOOR;
     w = histogramWeightOf(stats.litFraction, evHistogram > evPrior, interior ? 1 : sunlit, sunLitShare);
+    // Rule 12: with nothing in the sun's beam, a lit area dimmer than the prior (a hull in its own shadow, lit by a planet's
+    // shine or its own lamps) counts by its share in the logarithm, as sunlit ground brighter than the prior does.
+    if (shade > 0 && !(evHistogram > evPrior)) {
+      const open = shareWeight(stats.litFraction, LIT_FROM, LIT_FULL_BRIGHT);
+      if (open > w) w += (open - w) * shade;
+    }
     if (look2) {
       evMeanOnly = Math.max(evMeanOnly, EV_DARK_FLOOR);
       evMeanOnly = evPrior + (evMeanOnly - evPrior) * histogramWeightOf(stats.litFraction, evMeanOnly > evPrior, interior ? 1 : sunlit, sunLitShare);
@@ -1337,15 +1474,19 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
   // stands at the camera (from inside a planet's shadow its lit rings are held as they are with the camera in the sun).
   // Where no sun lights it (0 lux) there is no bound: until round 8 the renderer's sun after the solid body, 0 lux in a
   // planet's shadow, put every told surface "in the beam" of no sun and the bound at sunny 16 of nothing (EV_MIN).
+  // SINCE ROUND picture-stability 9 (request core-23, the lead's ruling): THE TOLD SURFACE's INCIDENT READING SEATS A WHITE CARD
+  // AT 2^-TOLD_SEAT_EV (0.59) PRE-EXPOSED - the sheet's third column - and it SETS the exposure by its weight, from either
+  // side, as an incident-light meter sets it: a told sunlit world (a giant's deck, its rings) is exposed for the light that
+  // falls on it, its brightest ground under the display curve's knee, whatever the reflected-light rules had asked.
   const litSun = m.sunUnoccluded ?? m.sunIlluminance;
   if (m.incidentBound === true && look2 && m.lit && m.lit.length > 0 && litSun > 0) {
     const card = litSun / Math.PI;
     let inBeam = 0;
     for (const h of m.lit) if (h.luminance >= SUNLIT_SURFACE * card && h.coverage > 0) inBeam += Math.min(1, h.coverage);
     const weight = smooth(SUNLIT_EVIDENCE_FROM, SUNLIT_EVIDENCE_FULL, inBeam) * (1 - skyWeight) * (1 - smooth(METER2_EMITTER_SCENE_FROM, METER2_EMITTER_SCENE_FULL, emitterShare));
-    const evMax = sunny16Ev(litSun) + INCIDENT_MARGIN_EV;
-    if (weight > 0 && ev > evMax) {
-      const by = (evMax - ev) * weight;
+    const evSeat = sunny16Ev(litSun) + TOLD_SEAT_EV;
+    if (weight > 0 && ev !== evSeat) {
+      const by = (evSeat - ev) * weight;
       ev += by;
       incidentEv += by;
       incident = Math.max(incident, weight);

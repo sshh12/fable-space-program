@@ -97,6 +97,13 @@ export const MATERIAL_ID = {
   water: 3,
   cloth: 4,
   display: 5,
+  /**
+   * A surface of a closed interior that is lit by its own feature (request core-22): its light is complete in RT5,
+   * pre-exposed by the frame's CABIN exposure (`FrameContext.cabinExposure`). The deferred pass adds RT5 and nothing
+   * else; with the renderer's two exposures on, the meter counts such a pixel as the cabin's and every other as the
+   * outside's.
+   */
+  interior: 6,
 } as const;
 export type MaterialIdName = keyof typeof MATERIAL_ID;
 
@@ -108,6 +115,7 @@ export const MATERIAL_PARAM: Readonly<Record<MaterialIdName, string>> = {
   water: 'encoded water depth (WATER_DEPTH_ENCODE_MAX)',
   cloth: 'thin-surface translucency 0..1 (parachute fabric back-lighting)',
   display: 'display brightness 0..1 (the emitted colour itself is written to the HDR emissive target)',
+  interior: 'unused (the cabin\'s light is complete in RT5, at the cabin\'s exposure)',
 };
 
 // ------------------------------------------------------------------------------------------------ camera
@@ -663,6 +671,14 @@ export interface FrameContext {
   /** Multiply photometric radiance by this before writing to the HDR target (then clamp with writeHdr). */
   exposure: number;
   ev100: number;
+  /**
+   * THE CABIN's EXPOSURE (request core-22): with the renderer's two exposures on, an INTERIOR view is exposed for the
+   * outside (`exposure` / `ev100`: the world through the windows as an exterior camera of the same light exposes it)
+   * and its cabin for itself: a feature that writes MATERIAL_ID.interior pixels writes their light pre-exposed by
+   * `cabinExposure`. Equal to `exposure` / `ev100` in exterior and map views and with the two exposures off.
+   */
+  cabinExposure: number;
+  cabinEv100: number;
   /**
    * GPU load governor, 0.5..1. The core lowers it when the measured GPU frame time approaches the budget
    * (ARCHITECTURE section 17) and raises it back with hysteresis. Features with scalable sample counts

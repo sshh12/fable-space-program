@@ -110,6 +110,14 @@ export interface RendererOptions {
    */
   incidentBound?: boolean;
   /**
+   * TWO EXPOSURES IN AN INTERIOR VIEW (request core-22, round picture-stability 9; off by default until the lead turns it
+   * on in the game): the frame is exposed for the outside - the exterior meter over the samples that are not the cabin's
+   * (G-buffer MATERIAL_ID.interior) - and the cabin for itself, by the interior rules over its own samples
+   * (`FrameContext.cabinExposure`). Exterior and map views do not change. Also by the page's address, `coretwo=1|0`, by
+   * the env of the page's server, VITE_CORE_TWO, and on a measurement page by the stage `meterTwoExposures`.
+   */
+  twoExposures?: boolean;
+  /**
    * How the deferred lighting's fragment shader is written (lighting/deferred.ts `LightingForm`; request
    * core-11): the same terms from the same expressions, with the direct BRDF called at three sites ('sites')
    * or once in a loop over the lights ('loop'), or at two: the sun's own as at the sites, the other lights at one
@@ -239,6 +247,16 @@ export interface CoreStages {
   meterLightsAssumed: boolean;
   /** The rings' light on their own body's deck (request core-18; lighting/ringshine.ts). On in the game; off for the A/B on one page. */
   ringshine: boolean;
+  /**
+   * Two exposures in an interior view (request core-22; RendererOptions.twoExposures): the outside's for the frame, the
+   * cabin's for MATERIAL_ID.interior pixels. OFF by default until the lead turns it on in the game.
+   */
+  meterTwoExposures: boolean;
+  /**
+   * Rule 12 of the meter (round picture-stability 9, item 4; post/exposure.ts `MeterInput.shadowOpens`): with nothing in the
+   * sun's beam in the frame, a hull in its own shadow opens the exposure. On in the game; off for the A/B on one page.
+   */
+  meterShadowOpens: boolean;
 }
 
 export interface HdrPixels {
@@ -291,6 +309,15 @@ export interface ExposureInfo {
   farGain: number;
   farLevel: number;
   farWeight: number;
+  /**
+   * Two exposures (request core-22): on for this view (an interior view with the switch on), the cabin's exposure and its
+   * target, and the outside's share of the sampled pixels. With one exposure the cabin's is the frame's and the share 1.
+   */
+  twoExposures: boolean;
+  cabinEv100: number;
+  cabinTargetEv100: number;
+  outsideShare: number;
+  cabinOverride: number | null;
   sunVisibility: number;
   override: number | null;
   /** The camera's exposure hint the last frame followed (CameraState.exposureHint), or null when it metered the scene. */
@@ -348,8 +375,10 @@ export interface CoreRenderer extends Renderer {
    * Null before the first capture.
    */
   exactInfo(): ExactInfo | null;
-  /** Force EV100 (null = automatic). */
+  /** Force EV100 (null = automatic): the frame's (with two exposures, the outside's). */
   setExposureOverride(ev100: number | null): void;
+  /** Force the cabin's EV100 with two exposures (request core-22; null = metered). Nothing in any other view. */
+  setCabinExposureOverride(ev100: number | null): void;
   /**
    * The rules of the screen-space contact shadow (lighting/ao.ts: `ContactShadowParams`; what is not given
    * stays). For tuning and for A/B pictures: `CONTACT_SHADOW_LEGACY` is the march as it was, `{ enabled: false }`
@@ -729,8 +758,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
         emissiveHints.push({ luminance, coverage, ...(inside ? { inside } : {}), ...(region && !inside ? { region } : {}), ...(lights && !inside ? { lights: true } : {}) });
       }
     },
-    addLitHint(luminance, coverage) {
-      if (Number.isFinite(luminance) && Number.isFinite(coverage) && luminance > 0 && coverage > 0) litHints.push({ luminance, coverage });
+    addLitHint(luminance, coverage, geometry) {
+      if (Number.isFinite(luminance) && Number.isFinite(coverage) && luminance > 0 && coverage > 0) litHints.push(geometry === true ? { luminance, coverage, geometry: true } : { luminance, coverage });
     },
     createTextureChecked: (desc) => createTextureChecked(device, desc, reportError),
     sequenceIndex: () => frameIndex - sequenceStart,
@@ -936,11 +965,23 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   let evHint: { targetEv100: number; rateEvPerS: number } | null = null;
   let disposed = false;
   let historyReset = true;
-  // Stages a measurement page has switched off (CoreDebugHandle.setStages); all on in the game.
-  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true, bloomClip: true, meterSunFromPicture: true, meterDisc: true, meterHistogram: true, meterDrawn: true, meterReadback: true, meterEmitterAim: true, meterCabinTenth: true, meterEmitterLights: true, meterLightsAssumed: false, ringshine: true };
+  // Stages a measurement page has switched off (CoreDebugHandle.setStages); all on in the game (but the two exposures,
+  // request core-22: off until the lead turns them on).
+  const twoAsked = pageQuery.get('coretwo') ?? VITE_ENV?.VITE_CORE_TWO;
+  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true, bloomClip: true, meterSunFromPicture: true, meterDisc: true, meterHistogram: true, meterDrawn: true, meterReadback: true, meterEmitterAim: true, meterCabinTenth: true, meterEmitterLights: true, meterLightsAssumed: false, ringshine: true, meterTwoExposures: opts.twoExposures ?? twoAsked === '1', meterShadowOpens: true };
   let jitterEnabled = true;
   /** The gain on what an interior view shows beyond its cabin (1 = none), following its target as the exposure does. */
   let farGain = 1;
+  // Two exposures (request core-22): the cabin's EV100 (the frame's in every view that is not an interior view with the
+  // switch on), its target, its override, what a frame-exact capture holds of it, the exposure its history was written with.
+  let cabinEv100 = EV_DARK_FLOOR;
+  let cabinTarget = EV_DARK_FLOOR;
+  let cabinOverride: number | null = null;
+  let cabinHeld: number | null = null;
+  let cabinHoldNext = false;
+  let historyCabinExposure = 0;
+  let outsideShare = 1;
+  let twoNow = false;
   // Frame-exact capture (renderExact): the frame index at which the temporal sequences last started, the
   // exposure held for the capture (and the order to take it from the next metering), whether `render` is
   // refused (a held frame, or the lead-in of a capture) unless the capture itself calls, and the capture's
@@ -999,6 +1040,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     }
   };
 
+  /** A sunlit body or vessel in the frustum (with no vessels given: a sunlit body - rule 12's `litBodyInView`). */
   const litObjectInView = (snapshot: SimSnapshot, camera: CameraState, bodies: BodyPose[], vessels: VesselPose[], renderH: number, aspect: number): boolean => {
     const basis = cameraBasis(camera);
     const tanY = Math.tan(camera.fovY / 2);
@@ -1090,6 +1132,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     realTime = 0;
     historyReset = true;
     historyExposure = 0;
+    historyCabinExposure = 0;
     // The first frame is its own predecessor, as the first frame of a session is.
     prevSnapshot = null;
     prevCamera = null;
@@ -1204,11 +1247,14 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     // Elevation of the sun over the ground under the camera (the bound from below under the sun, request vfx-7).
     const below = nearestBody(camera.positionRoot, snapshot, defs);
     const sunElevationSin = below ? v3.dot(v3.normalize(v3.sub(camera.positionRoot, below.body.rRoot)), sun.dirRoot) : undefined;
+    // (Rule 12, round picture-stability 9: a sunlit body, the disc or a told surface - what is lit whichever side the camera sees.)
+    const litBodyInView = litObjectInView(snapshot, camera, bodies, [], rh, rw / rh) || sunDiscInView || litHints.length > 0;
     const metering = meter.evaluate({
       sunIlluminance: sunAtCamera,
       sunVisibility: meterSunVisibility,
       // The solar disc itself counts: a camera pointed at the unoccluded sun stops down to the daylight exposure.
       litObjectInView: litObjectInView(snapshot, camera, bodies, vessels, rh, rw / rh) || sunDiscInView,
+      ...(stages.meterShadowOpens ? { shadowOpens: true, litBodyInView } : {}),
       // (Look 3 is look 2's meter: the long shoulder is a curve, not a rule of the exposure.)
       look: look === 1 ? 1 : 2,
       incidentBound,
@@ -1233,7 +1279,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       // A told sunlit surface (rule 10) and the sun that lights it: the star at the camera's distance with nothing in the way
       // (request core-21, round picture-stability 8: `sunAtCamera` is 0 lux in a planet's shadow).
       ...(litHints.length > 0 ? { lit: litHints, sunUnoccluded: sun.illuminance } : {}),
-    }, Math.min(realDt, 0.1));
+    }, Math.min(realDt, 0.1), stages.meterTwoExposures);
     emissiveHints = [];
     litHints = [];
     // A change of view kind is a cut: the new shot's exposure, not an eye that adapts (request cockpit-14).
@@ -1256,14 +1302,32 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     else if (!evInitialised) ev100 = metering.targetEv100;
     else if (cutAdapt > 0) ev100 = meter.adaptAfterCut(ev100, metering.targetEv100, stepDt);
     else ev100 = meter.adapt(ev100, metering.targetEv100, stepDt);
+    // Two exposures (request core-22): in an interior view with the switch on the frame's exposure above is the
+    // outside's, and the cabin's follows its own target by the interior law (a cut cuts both; a capture meters and holds
+    // both). Everywhere else the cabin's exposure is the frame's, so a cut into the cockpit starts it where the frame's stood.
+    twoNow = stages.meterTwoExposures && camera.kind === 'interior' && metering.cabin !== undefined;
+    cabinTarget = twoNow ? metering.cabin!.targetEv100 : metering.targetEv100;
+    outsideShare = twoNow ? (metering.outsideShare ?? 1) : 1;
+    if (cabinHoldNext) {
+      cabinHoldNext = false;
+      cabinHeld = cabinTarget;
+    }
+    if (!twoNow) cabinEv100 = ev100;
+    else if (cabinOverride !== null) cabinEv100 = cabinOverride;
+    else if (cabinHeld !== null) cabinEv100 = cabinHeld;
+    else if (!evInitialised) cabinEv100 = cabinTarget;
+    else if (cutAdapt > 0) cabinEv100 = meter.adaptAfterCut(cabinEv100, cabinTarget, stepDt);
+    else cabinEv100 = meter.adaptCabin(cabinEv100, cabinTarget, stepDt);
     // The outside of an interior view at its own exposure (request cockpit-16): at once in the first frame
     // and after a cut, with the cut's time constant while its window lasts, else over a quarter of a second.
-    const farTarget = camera.kind === 'interior' ? interiorFarGain(metering.farLevel, ev100, metering.farWeight) : 1;
+    // (Not with two exposures: the outside has the frame's own.)
+    const farTarget = camera.kind === 'interior' && !twoNow ? interiorFarGain(metering.farLevel, ev100, metering.farWeight) : 1;
     if (!evInitialised || evHeld !== null || camera.kind !== 'interior') farGain = farTarget;
     else farGain *= (farTarget / farGain) ** (1 - Math.exp(-stepDt / (cutAdapt > 0 ? CUT_ADAPT_TAU : FAR_GAIN_TAU)));
     cutAdapt = Math.max(0, cutAdapt - stepDt);
     evInitialised = true;
     const exposure = exposureFromEv100(ev100);
+    const cabinExposure = twoNow ? exposureFromEv100(cabinEv100) : exposure;
 
     const vesselById = new Map(vessels.map((v) => [v.id, v]));
     const frame: FrameContext = {
@@ -1293,6 +1357,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       sun: { dirRoot: sun.dirRoot, illuminance: sun.illuminance, color: sun.color, angularRadius: sun.angularRadius, bodyId: sun.bodyId },
       exposure,
       ev100,
+      cabinExposure,
+      cabinEv100: twoNow ? cabinEv100 : ev100,
       qualityScale: governor.qualityScale,
       observers,
       lights: [],
@@ -1499,7 +1565,9 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
 
     // 8b. exposure histogram of what is LIT: opaque geometry, water, atmosphere and clouds, before anything
     // that emits in front of them is drawn (a flame over the pad must not stop the camera down: request vfx-4).
-    if (stages.meterHistogram) meter.run(encoder, frame, perf, frameBindGroup, T.views.hdr, T.views.depthCopy, T.views.sunLit, stages.meterDisc);
+    // (Two exposures, request core-22: while the switch is on the pass sorts the cabin's samples by the material id, in
+    // every view - an exterior view holds none - and takes their light at the cabin's exposure.)
+    if (stages.meterHistogram) meter.run(encoder, frame, perf, frameBindGroup, T.views.hdr, T.views.depthCopy, T.views.sunLit, T.views.material, { twoExposures: stages.meterTwoExposures, cabinGain: cabinExposure / exposure }, stages.meterDisc);
 
     // 9. transparents
     if (features.some((f) => f.drawTransparent)) {
@@ -1558,11 +1626,14 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       // rendering-design 2.4: fast view rotation or high warp halves the history weight.
       historyScale: viewTurn > (2 * Math.PI) / 180 || warp >= 50 ? 0.5 : 1,
       exposureRatio: historyExposure > 0 ? exposure / historyExposure : 1,
+      cabinExposureRatio: historyCabinExposure > 0 ? cabinExposure / historyCabinExposure : historyExposure > 0 ? exposure / historyExposure : 1,
+      material: T.views.material,
       reactive: resources.get('post.reactive'),
       bloomHistory: stages.bloomHistory,
       bloomClip: stages.bloomClip,
     });
     historyExposure = exposure;
+    historyCabinExposure = cabinExposure;
     historyReset = false;
     const canvasView = context.getCurrentTexture().createView({ label: 'canvas' });
     runRasterHook(
@@ -1734,10 +1805,15 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
         holding = false;
         holdNext = false;
         evHeld = null;
+        cabinHoldNext = false;
+        cabinHeld = null;
       }
     },
     setExposureOverride(ev) {
       evOverride = ev;
+    },
+    setCabinExposureOverride(ev) {
+      cabinOverride = ev;
     },
     setContactShadow(params) {
       ao.setContact(params);
@@ -1762,6 +1838,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       holding = true;
       holdNext = false;
       evHeld = null;
+      cabinHoldNext = false;
+      cabinHeld = null;
       const exact = (): void => {
         inExact = true;
         try {
@@ -1801,6 +1879,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
           }
         }
         if (evOverride === null) holdNext = true;
+        // (Two exposures: the cabin's is metered and held as well, unless it is pinned.)
+        if (cabinOverride === null) cabinHoldNext = true;
         // 2. Exactly `frames` frames from the origin of every sequence, in this task. No step: the frame
         // index stands at a multiple of SEQUENCE_ALIGN. Who is at work is asked BEFORE the restart: between
         // its `resetTemporal` and its next frame a feature may stand at an origin that its own `isIdle`
@@ -1820,6 +1900,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
           holding = false;
           holdNext = false;
           evHeld = null;
+          cabinHoldNext = false;
+          cabinHeld = null;
           return { frames: rendered, idle, renderScale: governor.renderScale };
         }
         // 3. The held frame is on screen after the frame that follows its submission has been composited.
@@ -1831,6 +1913,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
           holding = false;
           holdNext = false;
           evHeld = null;
+          cabinHoldNext = false;
+          cabinHeld = null;
         }
         throw e;
       }
@@ -1842,7 +1926,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     },
     exposureInfo() {
       const m = meter.last();
-      return { ev100, targetEv100: m.targetEv100, exposure: exposureFromEv100(ev100), litFraction: m.litFraction, histogramWeight: m.histogramWeight, evPrior: m.evPrior, evHistogram: m.evHistogram, outsideFraction: m.outsideFraction, evOutside: m.evOutside, outsideWeight: m.outsideWeight, sunlitFloor: m.sunlitFloor, incident: m.incident, incidentEv: m.incidentEv, farGain, farLevel: m.farLevel, farWeight: m.farWeight, sunVisibility: meter.lastSunVisibility(), override: evOverride, hint: evHint };
+      return { ev100, targetEv100: m.targetEv100, exposure: exposureFromEv100(ev100), litFraction: m.litFraction, histogramWeight: m.histogramWeight, evPrior: m.evPrior, evHistogram: m.evHistogram, outsideFraction: m.outsideFraction, evOutside: m.evOutside, outsideWeight: m.outsideWeight, sunlitFloor: m.sunlitFloor, incident: m.incident, incidentEv: m.incidentEv, farGain, farLevel: m.farLevel, farWeight: m.farWeight, twoExposures: twoNow, cabinEv100: twoNow ? cabinEv100 : ev100, cabinTargetEv100: cabinTarget, outsideShare, cabinOverride, sunVisibility: meter.lastSunVisibility(), override: evOverride, hint: evHint };
     },
     async warm(options) {
       // (A stage the host did not end ends here: what was noted is created now.)
@@ -1925,6 +2009,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
         if (s.meterEmitterLights !== undefined) stages.meterEmitterLights = s.meterEmitterLights;
         if (s.meterLightsAssumed !== undefined) stages.meterLightsAssumed = s.meterLightsAssumed;
         if (s.ringshine !== undefined) stages.ringshine = s.ringshine;
+        if (s.meterTwoExposures !== undefined) stages.meterTwoExposures = s.meterTwoExposures;
+        if (s.meterShadowOpens !== undefined) stages.meterShadowOpens = s.meterShadowOpens;
         if (s.meterReadback !== undefined) {
           stages.meterReadback = s.meterReadback;
           meter.setReadback({ on: s.meterReadback });

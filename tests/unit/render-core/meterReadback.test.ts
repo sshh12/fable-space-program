@@ -5,6 +5,7 @@
  * before the knobs existed (the reference images' metering); `settled` maps what waits.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
+import { HISTOGRAM_BINS } from '@/render/core/post/exposure';
 import { ExposureMeter, METER_READBACK_DEFAULT, METER_READBACK_EXACT } from '@/render/core/post/exposureMeter';
 
 interface FakeBuffer {
@@ -16,7 +17,7 @@ interface FakeBuffer {
   destroy(): void;
 }
 
-function harness(): { meter: ExposureMeter; frame(): void; copies: FakeBuffer[]; maps: FakeBuffer[]; arrive(): Promise<void>; settle(): Promise<void> } {
+function harness(fill?: (words: Uint32Array) => void): { meter: ExposureMeter; frame(): void; copies: FakeBuffer[]; maps: FakeBuffer[]; arrive(): Promise<void>; settle(): Promise<void> } {
   const copies: FakeBuffer[] = [];
   const maps: FakeBuffer[] = [];
   const resolvers: (() => void)[] = [];
@@ -28,7 +29,11 @@ function harness(): { meter: ExposureMeter; frame(): void; copies: FakeBuffer[];
         maps.push(b);
         return new Promise<void>((r) => resolvers.push(r));
       },
-      getMappedRange: () => new ArrayBuffer(d.size),
+      getMappedRange: () => {
+        const data = new ArrayBuffer(d.size);
+        fill?.(new Uint32Array(data));
+        return data;
+      },
       unmap: () => undefined,
       destroy: () => undefined,
     };
@@ -54,7 +59,7 @@ function harness(): { meter: ExposureMeter; frame(): void; copies: FakeBuffer[];
     copies,
     maps,
     frame: () => {
-      meter.run(encoder as never, frameCtx as never, perf as never, {} as never, view as never, view as never, view as never);
+      meter.run(encoder as never, frameCtx as never, perf as never, {} as never, view as never, view as never, view as never, view as never, { twoExposures: false, cabinGain: 1 });
       meter.afterTransparent(encoder as never, frameCtx as never, perf as never, {} as never, null);
       meter.afterSubmit();
     },
@@ -164,5 +169,26 @@ describe('the meter\'s readback: its cadence and the delay of its map in the liv
       await h.arrive();
     }
     expect(h.copies.length).toBe(5);
+  });
+
+  it('two exposures (request core-22): the word after the sunlit share is the cabin\'s samples; an interior view evaluated with them states it, an exterior view and one exposure do not', async () => {
+    // The buffer: three histograms, the disc's four words, the sunlit share, THE CABIN's SAMPLES, the drawn histogram.
+    const at = HISTOGRAM_BINS * 3 + 4 + 1;
+    const h = harness((w) => {
+      w[10] = 7; // a lit sample in the geometry histogram
+      w[at] = 1234;
+    });
+    h.meter.setLive(false);
+    h.frame();
+    await h.settle();
+    const base = { sunIlluminance: 0, sunVisibility: 0, litObjectInView: false, exposureCompensation: 0, minEv100: null };
+    h.meter.evaluate({ ...base, kind: 'interior' }, 0, true);
+    expect(h.meter.inputSnapshot()!.cabinSamples).toBe(1234);
+    h.meter.evaluate({ ...base, kind: 'interior' }, 0, false);
+    expect(h.meter.inputSnapshot()!.cabinSamples).toBeUndefined();
+    h.meter.evaluate({ ...base, kind: 'external' }, 0, true);
+    expect(h.meter.inputSnapshot()!.cabinSamples).toBeUndefined();
+    // The geometry histogram where it was.
+    expect(h.meter.inputSnapshot()!.histogram[10]).toBe(7);
   });
 });

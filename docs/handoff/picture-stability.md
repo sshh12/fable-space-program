@@ -26,6 +26,31 @@ and 13, the requests core-22, core-23 (with the lead's ruling), vfx-17, the crit
 OF MINE IS QUEUED OR UNCOMMITTED; src/render/core is clean in the tree. NEXT: item 1 - read the meter, the far gain, the
 renderer's interior path and the resolve; then core-22's dated section (what the code allows) BEFORE building.
 
+### Round 9, what is built (the public API) and how to run it
+
+- ITEM 1, request core-22 (RENDER_API 6 and 13, "Two exposures in an interior view"): contract `MATERIAL_ID.interior` (6),
+  `FrameContext.cabinExposure: number`, `FrameContext.cabinEv100: number`; gbuffer chunk `MATERIAL_INTERIOR`; the switch
+  `RendererOptions.twoExposures`, `coretwo=1|0`, `VITE_CORE_TWO`, stage `meterTwoExposures` (OFF by default);
+  `CoreRenderer.setCabinExposureOverride(ev100 | null)`; `ExposureInfo.twoExposures`, `cabinEv100`, `cabinTargetEv100`,
+  `outsideShare`, `cabinOverride`. post/exposure.ts: `MeterInput.cabinSamples?: number`, `MeterResult.cabin?: MeterResult`,
+  `MeterResult.outsideShare?: number`, `outsideMeterInput(m)`, `cabinMeterInput(m)`, `outsideHints(emissive, scale)`.
+  post/exposureMeter.ts: `MeterMode { twoExposures; cabinGain }`, `ExposureMeter.run(..., sunLit, material, mode, disc)`,
+  `evaluate(input, dt, twoExposures)`, `adaptCabin(current, target, dt)`; the buffer's word after the sunlit share: the
+  cabin's samples. post/postProcess.ts: `PostInputs.cabinExposureRatio`, `PostInputs.material`; the history's alpha is the
+  class (1 outside, 0 cabin). Unit exposureTwo.test.ts, meterReadback.test.ts. Specs twoExposures.spec.ts (the moments,
+  `TWO_MOMENTS`; the head turned: `turn-orbit-day`, `turn-moon`).
+- ITEM 2, request core-23: `TOLD_SEAT_EV` (0.767), rule 10 SETS the target at sunny 16 of the told surface's sun + it by its
+  weight; `LitHint.geometry?: boolean`, `CoreApi.addLitHint(luminance, coverage, geometry?)`; giants/deckHint.ts
+  `deckHint(o)` and its call (planet-render's hand-off says it). Unit exposureLitHint.test.ts, tests/unit/giants/deckHint.test.ts.
+- ITEM 3, rule 11 (b): `emitterLightsWeight(m, e)` takes `m.emissive` (a frame in which one exterior hint says `lights`
+  dims every exterior hint by its own coverage's rule-4 term). Unit exposureEmitterLights.test.ts.
+- ITEM 4, rule 12: `MeterInput.litBodyInView?`, `MeterInput.shadowOpens?`, stage `meterShadowOpens` (on). Unit
+  exposureShadow.test.ts. Spec deepSpace.spec.ts (`DEEP_ROUND`, `DEEP_QUERY`). Request vehicle-pad-18 (the materials).
+- ITEM 5: spec ghostAscent.spec.ts (`GHOST_ROUND`).
+- A sheet of saved pictures: sheetOf.spec.ts (`SHEET_SPEC` = a JSON of rows of cells).
+- RUN: out/scratch/picture-stability-9/*.sh, each with its heavy.mjs line in its head (unit.sh <sha>..., GIANTS=1 for the
+  giants' suites; j2-giants, j3-night, j4-gate (TWO=1: the switch on in every page), j5-perf (gpu-quiet), j6-two, j7-deep).
+
 ## ROUND 8 (builder of round 8, 2026-12-15; the lead's list: item 1 request core-20 (the blink meter's period) and B11's records re-read, item 2 request core-21 (rule 10 inside a planet's shadow), item 3 request atmosphere-clouds-16 and core-19's second half (both sides, by the lead's leave), item 4 the night lift-off told (after vfx-17))
 
 STATE (the newest line is the truth): step 12 (17:56Z) - THE ROUND ENDS HERE. NOTHING OF MINE IS QUEUED OR UNCOMMITTED.

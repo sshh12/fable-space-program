@@ -97,8 +97,11 @@ export interface CoreApi {
    * it as lit geometry of that luminance and as sunlit surface (post/exposure.ts `LitHint`): the rules under the sun and
    * the incident-light bound hold it as they hold a sunlit hull; it is not an emitter and raises no prior. In an
    * interior view it is part of what is seen beyond the cabin. Rule: docs/RENDER_API.md section 13, "Sunlit transparents".
+   * `geometry` (request core-23, round picture-stability 9): the told surface is OPAQUE GEOMETRY in the G-buffer, which the
+   * histogram already holds (a giant's cloud deck: its lit disc) - it is told for rule 10 alone (the evidence of a told
+   * surface in the sun's beam and its seat, section 13.1) and adds no pixel and no sunlit share.
    */
-  addLitHint(luminance: number, coverage: number): void;
+  addLitHint(luminance: number, coverage: number, geometry?: boolean): void;
   /**
    * The current frame's place in the temporal sequences: `frame.frameIndex` until the first frame-exact
    * capture, afterwards the frames since the sequences last started (0 in the first frame of a capture and

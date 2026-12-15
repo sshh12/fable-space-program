@@ -598,6 +598,8 @@ struct LightingOut {
   let depth = textureLoad(sceneDepthOpaqueTex, pix, 0);
   let emissive = textureLoad(gEmissive, pix, 0).rgb;
   let g = gbufferUnpack(textureLoad(gAlbedo, pix, 0), textureLoad(gNormal, pix, 0), textureLoad(gMaterial, pix, 0), textureLoad(gExtra, pix, 0));
+  // A closed interior lit by its own feature (request core-22): its light is complete in RT5, at the cabin's exposure.
+  if (g.materialId == MATERIAL_INTERIOR) { return LightingOut(vec4f(writeHdr(emissive), 1.0), vec4f(0.0)); }
   let pos = positionFromDepth(in.uv, depth);
   let dist = length(pos);
   let aoc = sampleAo(in.uv, depth);

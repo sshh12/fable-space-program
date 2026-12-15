@@ -299,6 +299,7 @@ const MATERIAL_REGOLITH = ${MATERIAL_ID.regolith}u;
 const MATERIAL_WATER = ${MATERIAL_ID.water}u;
 const MATERIAL_CLOTH = ${MATERIAL_ID.cloth}u;
 const MATERIAL_DISPLAY = ${MATERIAL_ID.display}u;
+const MATERIAL_INTERIOR = ${MATERIAL_ID.interior}u;
 const WATER_DEPTH_ENCODE_MAX = ${WATER_DEPTH_ENCODE_MAX.toFixed(1)};
 
 /// Octahedral encoding of a unit vector into [-1, 1]^2 (stored as rg16float).

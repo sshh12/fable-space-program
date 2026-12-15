@@ -38,7 +38,7 @@
  * comes and goes with the phase is averaged instead of flashed. A cut (the resolve's own reset) starts it
  * again from the frame's bloom.
  */
-import type { FrameContext, RenderContext } from '@/core/contracts/render';
+import { MATERIAL_ID, type FrameContext, type RenderContext } from '@/core/contracts/render';
 import type { CoreApi } from '../coreApi';
 import type { Perf } from '../perf';
 import type { CoreShaderLibrary, Tracked } from '../shaders/library';
@@ -56,6 +56,13 @@ export interface PostInputs {
   historyScale: number;
   /** This frame's exposure over the previous frame's: the history is pre-exposed with the old one. */
   exposureRatio: number;
+  /**
+   * The same of the cabin's exposure (request core-22; equal to `exposureRatio` with one exposure): the history's pixels
+   * that were the cabin's (its alpha 0) are rescaled by it.
+   */
+  cabinExposureRatio: number;
+  /** The G-buffer's RT2 (the material id): the class of each output pixel, written into the history's alpha. */
+  material: GPUTextureView;
   /** 'post.reactive' (r8unorm): the history weight of a pixel is multiplied by 1 - value. */
   reactive: GPUTextureView;
   /** The bloom's history (BLOOM_HISTORY_WEIGHT; absent: on); false: this frame's bloom alone (a measurement page's switch). */
@@ -139,13 +146,14 @@ export const BLOOM_HISTORY_WEIGHT = 0.75;
 export const RCAS_SHARPNESS = 0.87; // exp2(-0.2): the FSR "0.2 stops" setting
 
 const TAA_FS = /* wgsl */ `
-struct TaaUniforms { v: vec4f }   // x = 1 when the history is invalid, y = history weight, z = exposure now / exposure of the history
+struct TaaUniforms { v: vec4f }   // x = 1 when the history is invalid, y = history weight, z = exposure now / exposure of the history, w = the same of the cabin's exposure (request core-22)
 @group(1) @binding(0) var<uniform> taa: TaaUniforms;
 @group(1) @binding(5) var reactiveTex: texture_2d<f32>;
 @group(1) @binding(1) var hdrTex: texture_2d<f32>;
 @group(1) @binding(2) var velocityTex: texture_2d<f32>;
 @group(1) @binding(3) var depthTex: texture_depth_2d;
 @group(1) @binding(4) var historyTex: texture_2d<f32>;
+@group(1) @binding(6) var materialTex: texture_2d<f32>;   // the G-buffer's RT2 (b = material id / 255): the cabin's pixels
 
 fn toYcocg(c: vec3f) -> vec3f { return vec3f(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * c.r - 0.5 * c.b, -0.25 * c.r + 0.5 * c.g - 0.25 * c.b); }
 fn fromYcocg(c: vec3f) -> vec3f { return vec3f(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
@@ -153,8 +161,13 @@ fn fromYcocg(c: vec3f) -> vec3f { return vec3f(c.x + c.y - c.z, c.x + c.z, c.x -
 fn squash(c: vec3f) -> vec3f { return c / (1.0 + luminance(c)); }
 fn unsquash(c: vec3f) -> vec3f { return c / max(1.0 - luminance(c), 1e-5); }
 
-// The history was written with the previous frame's exposure: bring it to this frame's before anything else.
-fn historyTap(uv: vec2f) -> vec3f { return squash(writeHdr(textureSampleLevel(historyTex, linearClamp, uv, 0.0).rgb * taa.v.z)); }
+// The history was written with the previous frame's exposure: bring it to this frame's before anything else. Its alpha is
+// the class it was written for (request core-22: 1 the outside, 0 the cabin, between at the window's edge), and each
+// class is pre-exposed by its own exposure: the frame's ratio, or the cabin's (equal to it with one exposure).
+fn historyTap(uv: vec2f) -> vec3f {
+  let t = textureSampleLevel(historyTex, linearClamp, uv, 0.0);
+  return squash(writeHdr(t.rgb * (taa.v.z + (taa.v.w - taa.v.z) * (1.0 - t.a))));
+}
 /// 5-tap Catmull-Rom (the four corner taps of the 9-tap bilinear form are dropped).
 fn historyCatmullRom(uv: vec2f) -> vec3f {
   let size = vec2f(textureDimensions(historyTex));
@@ -268,7 +281,9 @@ fn historyCatmullRom(uv: vec2f) -> vec3f {
     weight *= 1.0 - saturate(textureSampleLevel(reactiveTex, linearClamp, in.uv, 0.0).r);
     result = mix(colour, hist, weight);
   }
-  return vec4f(writeHdr(unsquash(max(result, vec3f(0.0)))), 1.0);
+  // The class of this output pixel for the next frame's history (request core-22): its centre sample's material.
+  let cabin = u32(textureLoad(materialTex, clamp(base, vec2i(0), rs - 1), 0).b * 255.0 + 0.5) == ${MATERIAL_ID.interior}u;
+  return vec4f(writeHdr(unsquash(max(result, vec3f(0.0)))), select(1.0, 0.0, cabin));
 }
 `;
 
@@ -394,7 +409,7 @@ export class PostProcess {
     this.bloomFormat = rg11b10 ? 'rg11b10ufloat' : 'rgba16float';
     const tex = (binding: number, sampleType: GPUTextureSampleType = 'float'): GPUBindGroupLayoutEntry => ({ binding, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType } });
     const ubo = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } });
-    this.taaLayout = device.createBindGroupLayout({ label: 'core.taa', entries: [ubo(0), tex(1), tex(2), tex(3, 'depth'), tex(4), tex(5)] });
+    this.taaLayout = device.createBindGroupLayout({ label: 'core.taa', entries: [ubo(0), tex(1), tex(2), tex(3, 'depth'), tex(4), tex(5), tex(6)] });
     this.downLayout = device.createBindGroupLayout({ label: 'core.bloomDown', entries: [tex(0)] });
     this.upLayout = device.createBindGroupLayout({ label: 'core.bloomUp', entries: [tex(0), tex(1), ubo(2)] });
     this.taaPipeline = core.fullscreenPipeline({ label: 'core.taa', fragment: TAA_FS, layouts: [this.taaLayout], targets: [{ format: 'rgba16float' }] });
@@ -463,7 +478,7 @@ export class PostProcess {
     const cur = 1 - prev;
     this.current = cur;
     const t = this.taaInputs;
-    if (!t || t.hdr !== inputs.hdr || t.velocity !== inputs.velocity || t.depth !== inputs.depth || t.reactive !== inputs.reactive) {
+    if (!t || t.hdr !== inputs.hdr || t.velocity !== inputs.velocity || t.depth !== inputs.depth || t.reactive !== inputs.reactive || t.material !== inputs.material) {
       this.taaInputs = inputs;
       this.taaGroups = [null, null];
       this.bloomTemporalGroups = [null, null];
@@ -479,9 +494,10 @@ export class PostProcess {
         { binding: 3, resource: inputs.depth },
         { binding: 4, resource: this.historyViews[prev]! },
         { binding: 5, resource: inputs.reactive },
+        { binding: 6, resource: inputs.material },
       ],
     });
-    device.queue.writeBuffer(this.taaUniform, 0, new Float32Array([inputs.reset ? 1 : 0, TAA_HISTORY_WEIGHT * inputs.historyScale, inputs.exposureRatio, 0]));
+    device.queue.writeBuffer(this.taaUniform, 0, new Float32Array([inputs.reset ? 1 : 0, TAA_HISTORY_WEIGHT * inputs.historyScale, inputs.exposureRatio, inputs.cabinExposureRatio]));
     {
       const pass = encoder.beginRenderPass({ label: 'taa', colorAttachments: [{ view: this.historyViews[cur]!, loadOp: 'clear', storeOp: 'store' }], timestampWrites: perf.gpuPass('core.taa') });
       pass.setBindGroup(0, frameGroup);

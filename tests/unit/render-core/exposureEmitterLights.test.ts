@@ -73,13 +73,17 @@ describe('rule 11: an emitter that lights a scene may clip by two stops', () => 
     for (const name of ['dayChase', 'dayGround2800m', 'dayEntry16m']) expect(unpack(night[name]!).sunVisibility).toBe(1);
   });
 
-  it('THE NIGHT LIFT-OFF FROM THE GROUND AT 2.8 km (the lead\'s sheet: the middle picture): the flame told, the exposure opens by 1.76 stops (15.406 -> 13.648; the steam\'s own hint, what the flame lights, is not dimmed)', () => {
+  it('THE NIGHT LIFT-OFF FROM THE GROUND AT 2.8 km (the lead\'s sheet: the middle picture): the flame told, the exposure opens by 1.76 stops (15.406 -> 13.648; since round 9\'s (b) every exterior hint of the frame is dimmed with it)', () => {
     const m = unpack(night['nightGround2800m']!);
     expect(ev(m)).toBeCloseTo(15.406, 3);
     expect(ev(flameTold(m))).toBeCloseTo(13.648, 3);
-    // The flame's hint at full weight: no sun at the camera, no sunlit surface, 2.1 % of the frame.
+    // The flame's hint at full weight: no sun at the camera, no sunlit surface, 2.1 % of the frame. (Rule 11 (b), round 9:
+    // the frame's other hint, 1,500 cd/m^2 on 1.1 %, is dimmed with it; it holds nothing here, the target is the same.)
     const flame = flameTold(m).emissive!.find((e) => e.lights)!;
-    expect(emitterLightsWeight(m, flame)).toBe(1);
+    expect(emitterLightsWeight(flameTold(m), flame)).toBe(1);
+    const other = flameTold(m).emissive!.find((e) => !e.lights && !e.inside)!;
+    expect(emitterLightsWeight(flameTold(m), other)).toBe(1);
+    expect(emitterLightsWeight(m, flame)).toBe(0);
     expect(withEmitterLights(flameTold(m)).emissive!.find((e) => e.lights)!.luminance).toBeCloseTo(flame.luminance / 2 ** EMITTER_LIGHTS_STOPS, 6);
   });
 
@@ -87,8 +91,9 @@ describe('rule 11: an emitter that lights a scene may clip by two stops', () => 
     const entry = unpack(night['nightEntry16m']!);
     expect(ev({ ...entry, emitterLights: true })).toBeCloseTo(17.424, 3);
     const chase = unpack(night['nightChase']!);
-    expect(ev(flameTold(chase))).toBe(ev(chase));
-    expect(emitterLightsWeight(chase, flameTold(chase).emissive!.find((e) => e.lights)!)).toBe(0);
+    // (Rule 11 (b), round 9: the frame's small hint, 1,500 cd/m^2 on 1.1 %, is dimmed - 14.9938 -> 14.9916.)
+    expect(ev(flameTold(chase))).toBeCloseTo(ev(chase) - 0.0022, 4);
+    expect(emitterLightsWeight(flameTold(chase), flameTold(chase).emissive!.find((e) => e.lights)!)).toBe(0);
     // The ground view with sunlit surfaces in it (a sunlit body or hull: 0.2 % of the frame and more is the whole evidence).
     const ground = unpack(night['nightGround2800m']!);
     expect(ev(flameTold({ ...ground, sunLitFraction: 0.002 }))).toBe(ev({ ...ground, sunLitFraction: 0.002 }));
@@ -100,8 +105,10 @@ describe('rule 11: an emitter that lights a scene may clip by two stops', () => 
   });
 
   it('the weight: by the sun at the camera, the sunlit share of the frame and the emitter\'s coverage, smoothly; the target never darker with the rule, never more than two stops more open', () => {
-    const base = unpack(night['nightGround2800m']!);
     const e: EmissiveHint = { luminance: 2.67e4, coverage: 0.021, lights: true };
+    // (The frame holds the hint that says it lights: rule 11 (b) asks it of the frame.)
+    const night0 = unpack(night['nightGround2800m']!);
+    const base = { ...night0, emissive: [...(night0.emissive ?? []), e] };
     let last = -1;
     for (let v = 0; v <= 0.4; v += 0.01) {
       const w = emitterLightsWeight({ ...base, sunVisibility: v }, e);
@@ -111,6 +118,8 @@ describe('rule 11: an emitter that lights a scene may clip by two stops', () => 
     expect(emitterLightsWeight({ ...base, sunVisibility: 0.3 }, e)).toBe(0);
     expect(emitterLightsWeight(base, { ...e, coverage: 0.15 })).toBeCloseTo(0.5, 6);
     expect(emitterLightsWeight(base, { ...e, coverage: 0.2 })).toBe(0);
+    // A frame without a hint that says it: no weight for any hint.
+    expect(emitterLightsWeight(night0, { ...e, lights: false })).toBe(0);
     for (const v of [0, 0.05, 0.1, 0.2]) {
       for (const share of [0, 0.0005, 0.001, 0.003]) {
         const m = { ...base, sunVisibility: v, sunLitFraction: share };
@@ -120,6 +129,30 @@ describe('rule 11: an emitter that lights a scene may clip by two stops', () => 
         expect(after).toBeGreaterThanOrEqual(before - EMITTER_LIGHTS_STOPS - 1e-9);
       }
     }
+  });
+
+  it('(b), THE LEAD\'s CHOICE OF ROUND 8\'s TWO (round 9): in a frame in which one hint says it lights, EVERY exterior hint is dimmed - the steam with the flame; by day the weight is 0 exactly; an interior hint never; a hint that fills the frame is still the scene', () => {
+    const flame: EmissiveHint = { luminance: 1500, coverage: 0.011, lights: true };
+    const steam: EmissiveHint = { luminance: 26770, coverage: 0.021 };
+    const cloud: EmissiveHint = { luminance: 9000, coverage: 0.25 };
+    const pane: EmissiveHint = { luminance: 26770, coverage: 0.01, inside: true };
+    const m = { ...unpack(night['nightGround2800m']!), emitterLights: true, emissive: [flame, steam, cloud, pane] };
+    const w = withEmitterLights(m).emissive!;
+    expect(emitterLightsWeight(m, steam)).toBe(1);
+    expect(w[1]!.luminance).toBeCloseTo(steam.luminance / 2 ** EMITTER_LIGHTS_STOPS, 9);
+    expect(w[0]!.luminance).toBeCloseTo(flame.luminance / 2 ** EMITTER_LIGHTS_STOPS, 9);
+    // The cloud on a quarter of the frame is the scene (rule 4 on its own coverage): not dimmed. The pane's hint never.
+    expect(emitterLightsWeight(m, cloud)).toBe(0);
+    expect(w[2]!.luminance).toBe(cloud.luminance);
+    expect(emitterLightsWeight(m, pane)).toBe(0);
+    expect(w[3]).toBe(pane);
+    // By day: 0 exactly for every hint; the frame meters to the bit as without the rule.
+    const day = { ...m, sunVisibility: 1 };
+    for (const e of day.emissive) expect(emitterLightsWeight(day, e)).toBe(0);
+    expect(meterExposure(day)).toEqual(meterExposure({ ...day, emitterLights: false }));
+    // Without the hint that says it, nothing is dimmed (every recorded input as it was: the test above).
+    const silent = { ...m, emissive: [{ ...flame, lights: false }, steam, cloud, pane] };
+    expect(withEmitterLights(silent)).toBe(silent);
   });
 
   it('a lights-emitter that tells its region is aimed two stops higher by night (rule 7\'s aim): the night entry\'s numbers with the sheath told `lights` as a test', () => {
