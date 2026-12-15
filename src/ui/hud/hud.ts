@@ -212,8 +212,8 @@ export interface HudFreeArea {
 export const HUD_TEXT_HZ = 10;
 const TEXT_PERIOD = 1 / HUD_TEXT_HZ;
 
-/** Most landing-target rows (landingTargetRows). */
-const LT_ROWS = 5;
+/** Most landing-target rows (landingTargetRows: distance, bearing, down-range, cross-range, the prediction and its age when held). */
+const LT_ROWS = 6;
 
 /** Skin temperature (share of the limit) from which the entry panel shows its rows in any phase (amber from here). */
 const SKIN_CAUTION = 0.7;
