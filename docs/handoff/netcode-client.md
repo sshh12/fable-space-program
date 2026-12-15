@@ -6,6 +6,15 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 20 (2026-12-15): THE PACKAGE's LINES UNDER THE COMPARISON's LAW ON A COMMIT, FINDING 2 ON THE ISLAND's COMMIT, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 13:24Z ITEM 1 DONE ON acf72049's EXPORT (`b20/lines-acf72049.out`, logs `b19/logs/*-acf72049.log`), OLD (builder 18 on 9979c243,
+  the old comparison) | NEW (the law): THE UNIT SUITE stated 388/2 skipped | 396/2, compact 388 | 396 - green; THE RIG's DOCKING
+  CASES 3 files green | 2 RED each stream (F7 on the rig `i1@112588898564`, relaunch `i4@112624183840` seat throttle: F8's kind;
+  above); THE 18 SOLO FLIGHTS 0 of 419,991 | 1 tick in 8 flights (above; F8's kind); SEEDS 0-99 100 runs 0 with a fault | the
+  same (stated: 5 staging runs asked 6 times; compact 0 resyncs, 1 RESYNCED - the same counts); THE LANDINGS 7 of 7 | 7 of 7 each
+  stream; THE RIG's SOLO FLIGHTS ascent 6,623 / entry 124,684 / touchdown 26,353 settled, 0 unexplained | 70,173 / 128,637 /
+  58,339, 1 / 0 / 0 unexplained each stream (ascent `i1@112588968900`, her stage at its stamp: F8's kind); the rig's entry reads
+  1 correction beyond tolerance (28.12 mm, a second after a stall) on both streams. THE TICK-BY-TICK SET: queued after
+  fca6bf4b's proof (`b20/proof.sh acf72049 ticks`). Running now: `b20/proof.sh fca6bf4b unit rig red`.
 - 12:50Z (first written 13:05Z without reading the clock: a slip, corrected) ITEM 1, THE 18 SOLO FLIGHTS UNDER THE LAW ON acf72049's EXPORT (`b19/logs/flights-*-acf72049.log`; old | new: builder
   18's 0 unexplained of 419,991 under the old comparison on 9979c243). EVERY FLIGHT COMPLETED, 0 resyncs, 0 corrections beyond
   tolerance; UNEXPLAINED - THE ASCENT, each stream: 1 tick in 3 of 6 (rtt0 `i2@112588899112`, rtt150 `i2@112588968892`, rtt300
