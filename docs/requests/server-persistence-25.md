@@ -107,8 +107,21 @@ POINT 1 - BUILT, f9cb3138 (proven before its commit; src/net/session/budget.ts "
 A record leaves in the flush after its offer (bucket, reserve, loan, forced past the cap with what must precede it); a waiting
 position of its member goes before it (the record is the member later).
 
-POINT 4 - FLOWN ON THE PRODUCT's SESSION LAYER (the rig: the product's shard behind the product's gateway; the pile from 20 m with
-the rules' burst at 0; b21/pile4.test.ts with b21/measure.ts; c9bffb34's export), first flights:
+POINT 4 - FLOWN AGAIN ON 3f2d6b4e's EXPORT (b21/p4b-3f2d6b4e.lines; the pile as below; THE TWO-PILOT DOCK = the client's
+tests/unit/client/docking.test.ts "Ann's ferry on Bob's station" with NET_SERVER=rig, the burst and the structure reserve spent
+in each account; the picture cut at `Bot.handed`):
+- THE RECORDS, BOTH STREAMS, PILE AND DOCK: 0 later than the flush after their offer, 0 never sent, 0 replaced, 0 out of order
+  among a member's own (one record of the own craft passed another member's in the stated pile: the own craft's rule). MET.
+- THE OLDEST POSITION DRAWN, COMPACT: the dock - Ann 108 ms (90th 75), Bob 475 ms (a WHOLE form of Ann's ferry stamped
+  ..5136; 90th 108); the pile 1,125 ms (a state form; 90th 825). NOT MET at the pile nor for Bob at the dock: the compact pile
+  offers 18.5 kB/s of outcomes in a second that has any (48.4 kB in the busiest) against 6 kB/s with no burst and no reserve -
+  the loan stood at 38.9 kB, 22 records waited for its cap, 29 state forms were let go; the dock's Bob forced 39.5 kB of
+  records and what preceded them (the loan 73 kB). Stated: pile 2,225 ms, dock Ann 2,642 / Bob 7,442 ms. A FINDING FOR THE
+  LEAD: at burst 0 the compact stream's state forms of a pile exceed the sustained rate three times over.
+- THE LANDER: WITHIN A METRE WHILE THE SESSION IS HANDED THE ISLAND - 0.042 m (compact), 0.049 m (stated); the 82.317 m at tick
+  ..7064 is AFTER the pilot's craft was gone (the island handed through ..6783): the picture's own prediction of a wreck the
+  stream no longer tells, not the budget's. MET.
+First flights (c9bffb34's export), kept for the record:
 - THE RECORDS: stated stream 7 (1 named after its offer), compact 1 (named after its offer): 0 later than the flush after their
   offer, 0 never sent, 0 replaced; across members one record of the own craft passed another member's (the own craft's rule).
 - THE OLDEST POSITION DRAWN of a member in contact within 30 m of the own craft: stated 2,225 ms (90th 1,925), COMPACT 1,125 ms
