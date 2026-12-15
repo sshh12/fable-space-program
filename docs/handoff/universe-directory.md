@@ -15,7 +15,21 @@ F20's, F19's, F18's, F17's and F16's under it hold what F24 did not touch (F15 w
 cut off at its start by the account's spend limit and left nothing); section 0.00000000000000000 (F14) holds the state
 it builds on; section 0.000000000000000 (F12) holds THE TRANSPORT CONTRACT of the directory seam for the server's
 builder (F13's and F14's sections say what they add to it); SECTION F26 IS THE STATE NOW (review 3's findings by request -55), F25's under it; THE DIRECTORY SEAM after F8's section is the answer to
-the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
+the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built). SECTION F27 (below) IS THE STATE NOW; F26's under it.
+
+## F27 (2026-12-15): THE RESTORE LANE's TWO SEEDS OF 58e5730c FIRST; F8 IN THE TREE; THEN REVIEW 3's REST (-51 PATH 1, F4's ISLAND LANE, F11), F12's ENGINES, lead-26's TWO MEASURES, F13 (b). A RUNNING STATE: READ THIS FIRST
+
+**STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 18:15Z, BEGUN (HEAD 5ab84dd8; the code is 58e5730c's - no commit in src/universe, tests/universe or src/sim since).
+  58e5730c IS NOT FULLY PROVEN: its restore lane with shared hosts differs in seeds 547 and 977 (F26's STATE below). IN THE TREE,
+  NOT MINE TO LOSE: F26's F8 (src/universe/pads.ts, ruleSwitch.ts `queue.visibleStep`, tests/universe/review3-queue.test.ts) and
+  fuzz-islands.test.ts's comma list of `FUZZ_RULE_OFF`. THE LIST, the lead's order: (1) THE TWO SEEDS - which of F26's switches
+  make 977 differ, the first wrong row's cause, its cure, the restore lane 1-1,000 at 0; NO OTHER CODE COMMITTED UNTIL THEN; (2) F8
+  proven and committed, its line at 1,600 queued; (3) -51 path 1, F4's island lane with dock, undock and pads, F11's tombstones and
+  removed ids (the identity change said before it is built); (4) F12's engines and propellant flown, the rules' comments, the
+  app's sentence; (5) lead-26's two measures; (6) F13 (b) last. MY SCRIPTS: out/scratch/universe-directory/f27/ (gate.mjs,
+  chain.sh, pre.sh copied from F26's; sw.sh - one seed with F26's 22 switches one off, one on). RUNNING: the probe tree
+  f27/tree-37f4c637-o-probe (HEAD's code with the tree's fuzz-islands.test.ts), waiting for a cpu slot behind a quiet waiter.**
 
 ## F26 (2026-12-15): INDEPENDENT REVIEW 3 (docs/qa/v2/universe-directory.review-3.md, NOT READY, thirteen findings) BY THE LEAD's RULINGS, REQUEST -55. A RUNNING STATE: READ THIS FIRST
 
