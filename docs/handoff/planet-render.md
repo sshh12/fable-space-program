@@ -2,11 +2,15 @@
 
 ## ROUND 4 STATE (2026-12-15; the lead's rulings for round 4, docs/requests/planet-render-2.md)
 
-- **NOW (always true; 12:30Z):** started 11:59Z on HEAD 2c7ce9e4 (my paths unchanged since round 3's last commit
-  4fed5e49). THE SPEC's NEW CASES committed (4edc6d05) and FLOWN RED ON ROUND 3's PAGES (below). Ruling 1 built in
-  the tree (the map un-printed by one transform per channel, fitted in the map worker; the knee gone from the
-  contract and the loader; the four decks' data), its unit tests green, the type check clean; its page check on the
-  working tree running; NOT YET COMMITTED.
+- **NOW (always true; 12:52Z):** started 11:59Z on HEAD 2c7ce9e4 (my paths unchanged since round 3's last commit
+  4fed5e49). THE SPEC's NEW CASES committed (4edc6d05) and FLOWN RED ON ROUND 3's PAGES (below). RULING 1 COMMITTED
+  (37bdda6e; two page loads of the working tree before it, for the shader rule and my tuning - their numbers are not
+  reported); its acceptance run on 37bdda6e queued (`R4_TAG=r1-a`, log out/scratch/planet-render/r4/r1-a.log). RULING 2
+  BUILT IN THE TREE, NOT COMMITTED (it waits for ruling 1's run and pictures): src/render/giants/weather.ts (the curl
+  flow, the shear's strength, the vortices, their shader twins), the deck shader's deckWeather / deckVortices, the
+  contract's and loader's `detail` (largestKm, share, calm, turnoverHours, vortices), the decks' `$weather` data; unit
+  suites 177 of 177 (tests/unit/giants with weather.test.ts, src/core/defs, the boundaries), the type check clean.
+  NEXT: ruling 1's figures and sheets; ruling 2's page check, commit, its acceptance run and sheets; the cost job.
 - **PICTURES FOR THE LEAD's EYES:** none yet.
 - **RULE SLIPS:** 35f9d8c0's STATE carried the time "12:40Z" written without reading `date -u` (it was about 12:16Z);
   corrected at 12:30Z.
