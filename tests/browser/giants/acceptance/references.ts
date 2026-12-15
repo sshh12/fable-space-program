@@ -21,6 +21,24 @@ export const PIA04866_MERIDIAN: PhotoNumber & { ratio: [number, number, number];
   luminance: 0.42,
 };
 
+/**
+ * PIA04866's belt and zone as OKLab (round 4, the lead's ruling 1: "a belt is TAN TO BROWN, not salmon - its OKLab hue
+ * within 8 degrees of the belt's hue measured on PIA04866"): the darkest and the brightest row of the central-meridian
+ * scan above (measure.ts meridian(), review 1's meridian.py), their linear colour into OKLab (Ottosson 2020; measure.ts
+ * oklab()). Measured by out/scratch/planet-render/r4/belthue.py (the same scan in numpy) on review 1's copy of the
+ * picture: belt linear 0.2206 / 0.1727 / 0.1255, OKLab L 0.565, hue 71.34 deg, chroma 0.0296; zone linear 0.4532 /
+ * 0.4184 / 0.5057, hue -55.6 deg (bluish white: the lead's ruling asks the game's zones cream, blue under red and green).
+ */
+export const PIA04866_BELT_ZONE_OKLAB: PhotoNumber & { beltHueDeg: number; beltChroma: number; beltL: number; zoneHueDeg: number } = {
+  id: 'PIA04866',
+  url: 'https://images-assets.nasa.gov/image/PIA04866/PIA04866~orig.jpg',
+  how: 'the darkest (belt) and brightest (zone) row of meridian(); OKLab of their linear means',
+  beltHueDeg: 71.34,
+  beltChroma: 0.0296,
+  beltL: 0.565,
+  zoneHueDeg: -55.56,
+};
+
 /** Cassini's map of Jupiter on a globe (PIA02873): the limb along the equator, linear, relative to the centre. */
 export const PIA02873_EQUATOR: PhotoNumber & { mu: number[]; luminance: number[]; rgb: [number, number, number][] } = {
   id: 'PIA02873',

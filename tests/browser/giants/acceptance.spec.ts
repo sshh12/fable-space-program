@@ -6,10 +6,17 @@
  * all and is red where any is not met. Flown first on the pages of round 2's end (each line red with the review's own
  * figure), then on round 3's.
  *
- *   R3_TAG=<name> node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/giants/acceptance.spec.ts --project=functional [-g <case>]
+ *   R4_TAG=<name> node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/giants/acceptance.spec.ts --project=functional [-g <case>]
  *
- * Pictures and measures: out/screens/planet-render/r3/<R3_TAG>/ (measures.json, one key a case). The pictures are the
- * page's screenshots at 1280 x 720 (sRGB, as the reviewer measured them); the HDR reads are I/F (pi L / E).
+ * Pictures and measures: out/screens/planet-render/r4/<R4_TAG>/ (measures.json, one key a case; round 3's runs are
+ * under r3/). The pictures are the page's screenshots at 1280 x 720 (sRGB, as the reviewer measured them); the HDR
+ * reads are I/F (pi L / E).
+ *
+ * ROUND 4 (the lead's request planet-render-2): every line of its two rulings is a case here or restates one - ruling 1
+ * (the ceiling, the light, the contrast ordered red / green / blue, the zones' and the belts' hues, the crescent; the
+ * same for Saturn's globe, Uranus and Neptune) in "R1 jupiter", F12, F9, F4, F7; ruling 2 (the deck close up is
+ * weather) in "R2 ..." and the F1 cases it keeps. The lines that are a function's, not a picture's (the flow is
+ * divergence-free; its strength by the wind's shear), are unit tests (tests/unit/giants/weather.test.ts).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,10 +24,10 @@ import type { Page } from '@playwright/test';
 import { assertDiscreteGpu, expect, expectNoErrors, openPage, test } from '../harness';
 import type { GiantView } from '../../../labs/giants/main';
 import * as M from './acceptance/measure';
-import { PIA02873_EQUATOR, PIA04866_MERIDIAN, SALO_FRENCH_2010 } from './acceptance/references';
+import { PIA02873_EQUATOR, PIA04866_BELT_ZONE_OKLAB, PIA04866_MERIDIAN, SALO_FRENCH_2010 } from './acceptance/references';
 
-const TAG = process.env['R3_TAG'] ?? 'run';
-const DIR = path.resolve('out/screens/planet-render/r3', TAG);
+const TAG = process.env['R4_TAG'] ?? 'run';
+const DIR = path.resolve('out/screens/planet-render/r4', TAG);
 const MEASURES = path.join(DIR, 'measures.json');
 
 function record(key: string, value: unknown): void {
@@ -275,14 +282,23 @@ test('F1 jupiter: a pass at 1,000 km over ten seconds at x1 - no pop, no boil, t
   await expectNoErrors(page, pageLog);
 });
 
+/** The deck's largest albedo as the feature states it (its fit's brightest texel, every channel): the ceiling's line. */
+async function deckCeiling(page: Page): Promise<{ maxAlbedo: number | null; status: unknown }> {
+  return page.evaluate(() => {
+    const st = window.__giants!.giants.status().find((g) => g.bodyId === window.__giants!.bodyId);
+    const n = (st?.normalisation ?? null) as { maxAlbedo?: number } | null;
+    return { maxAlbedo: n && typeof n.maxAlbedo === 'number' ? n.maxAlbedo : null, status: n };
+  });
+}
+
 // ---------------------------------------------------------------------------------------------------------------
-// FINDINGS 3 AND 12 (item 2): Jupiter's disc and crescent, by the lead's decision (the light, judged against the
-// true-colour photographs).
+// RULING 1 (request planet-render-2; findings 3 and 12): Jupiter's disc and crescent. The ceiling is 0.97, the light
+// is kept, the contrast the ceiling allows ordered red / green / blue, the zones cream, the belts tan to brown.
 // ---------------------------------------------------------------------------------------------------------------
-test('F3 jupiter: belt to zone, the zones\' hue, the limb along the equator, the light', async ({ page, pageLog }) => {
+test('R1 jupiter: the ceiling, the light, belt to zone, the zones\' and the belts\' hues, no cyan; the limb', async ({ page, pageLog }) => {
   test.setTimeout(600_000);
   await open(page, 'jupiter', '&stars=0');
-  const s = await shot(page, 'F3-jupiter-disc0', { radii: 20, phaseDeg: 0, fovDeg: 7 });
+  const s = await shot(page, 'R1-jupiter-disc0', { radii: 20, phaseDeg: 0, fovDeg: 7 });
   const disc = await discOf(page);
   const scan = M.meridian(s.pic);
   const rowsIF = await meridianIF(page);
@@ -291,29 +307,99 @@ test('F3 jupiter: belt to zone, the zones\' hue, the limb along the equator, the
   const lo = rowsIF[lum.indexOf(Math.min(...lum))]!;
   const limb = M.equatorProfile(s.pic, disc);
   const light = await page.evaluate(() => window.__giants!.measureDisc(20));
-  // The pale-cyan stripes where they fill the frame (review 1's approach at 2 and 1.5 radii).
-  const stripes: Record<string, unknown> = {};
-  for (const radii of [2, 1.5]) {
-    const near = await shot(page, `F3-jupiter-r${radii * 100}`, { radii, phaseDeg: 30, fovDeg: 50 });
-    const st = M.blockBlueOverRed(near.pic);
-    stripes[`r${radii * 100}`] = st;
-    expect.soft(st.worst, `${radii} radii: the bluest 16-px block's B/R (no stripe with blue 5 % over red)`).toBeLessThanOrEqual(1.05);
-  }
-  stripes['disc0'] = M.blockBlueOverRed(s.pic);
-  record('F3-jupiter', { ev: s.ev, meridian: { ...scan, rows: undefined }, hdr: { brightest: hi, darkest: lo }, limb, geometricAlbedo: light.geometricAlbedo, centreIF: light.centreIF, stripes });
+  const table = await page.evaluate(() => window.__giants!.app.defs.bodies['jupiter']!.render.deck!.photometry.discCentreIF);
+  const ceiling = await deckCeiling(page);
+  // No cyan anywhere: the disc, and where the zones fill the frame (review 1's approach at 2 and 1.5 radii).
+  const stripes: Record<string, ReturnType<typeof M.blockBlueOverRed>> = { disc0: M.blockBlueOverRed(s.pic) };
+  for (const radii of [2, 1.5]) stripes[`r${radii * 100}`] = M.blockBlueOverRed((await shot(page, `R1-jupiter-r${radii * 100}`, { radii, phaseDeg: 30, fovDeg: 50 })).pic);
+  const zone = scan.brightest;
+  const belt = scan.darkest;
+  const beltLab = M.oklab(belt);
+  const zoneLab = M.oklab(zone);
+  const beltHueOff = M.hueDifference(beltLab.hueDeg, PIA04866_BELT_ZONE_OKLAB.beltHueDeg);
+  const nearPia = scan.ratio.map((r, c) => r / PIA04866_MERIDIAN.ratio[c]!);
+  record('R1-jupiter', {
+    ev: s.ev,
+    ceiling,
+    light: { centreIF: light.centreIF, table, centreOverTable: light.centreIF.map((v, c) => v / table[c]!), geometricAlbedo: light.geometricAlbedo },
+    meridian: { ...scan, rows: undefined },
+    beltZoneOverPIA04866: nearPia,
+    zone: { linear: zone, rOverG: zone[0] / zone[1], gOverR: zone[1] / zone[0], bOverG: zone[2] / zone[1], bOverR: zone[2] / zone[0], oklab: zoneLab },
+    belt: { linear: belt, oklab: beltLab, hueOffPIA04866Deg: beltHueOff },
+    hdr: { brightest: hi, darkest: lo },
+    limb,
+    stripes,
+  });
+  // THE CEILING: no texel of the deck over 0.97 (the feature's own statement of its brightest albedo).
+  expect.soft(ceiling.maxAlbedo ?? 99, 'the deck\'s largest albedo (the ceiling, 0.97)').toBeLessThanOrEqual(0.97);
+  // THE LIGHT: the disc-centre I/F of the table within 10 % in each band; the geometric albedo at 550 nm within 10 % of 0.538.
   for (let c = 0; c < 3; c++) {
-    const ref = PIA04866_MERIDIAN.ratio[c]!;
-    expect.soft(scan.ratio[c]! / ref, `belt / zone in ${'RGB'[c]} against PIA04866's ${ref} (game ${scan.ratio[c]!.toFixed(3)})`).toBeGreaterThanOrEqual(0.88);
-    expect.soft(scan.ratio[c]! / ref, `belt / zone in ${'RGB'[c]} against PIA04866's ${ref} (game ${scan.ratio[c]!.toFixed(3)})`).toBeLessThanOrEqual(1.12);
+    expect.soft(light.centreIF[c]! / table[c]!, `the disc's centre I/F in ${'RGB'[c]} over the table's ${table[c]} (game ${light.centreIF[c]!.toFixed(3)})`).toBeGreaterThanOrEqual(0.9);
+    expect.soft(light.centreIF[c]! / table[c]!, `the disc's centre I/F in ${'RGB'[c]} over the table's ${table[c]} (game ${light.centreIF[c]!.toFixed(3)})`).toBeLessThanOrEqual(1.1);
   }
+  expect.soft(light.geometricAlbedo[1] / 0.538, `geometric albedo at 550 nm against 0.538 (game ${light.geometricAlbedo[1].toFixed(3)})`).toBeGreaterThanOrEqual(0.9);
+  expect.soft(light.geometricAlbedo[1] / 0.538, `geometric albedo at 550 nm against 0.538 (game ${light.geometricAlbedo[1].toFixed(3)})`).toBeLessThanOrEqual(1.1);
+  // THE CONTRAST: belt to zone at most 0.85 / 0.75 / 0.60, flattest in red, steepest in blue (PIA04866's own: reported).
+  ([0.85, 0.75, 0.6] as const).forEach((line, c) => expect.soft(scan.ratio[c]!, `belt / zone in ${'RGB'[c]} at most ${line} (PIA04866 ${PIA04866_MERIDIAN.ratio[c]})`).toBeLessThanOrEqual(line));
+  expect.soft(scan.ratio[0] > scan.ratio[1] && scan.ratio[1] > scan.ratio[2], `belt / zone ordered red > green > blue (${scan.ratio.map((v) => v.toFixed(3)).join(' / ')})`).toBe(true);
+  // THE ZONES' HUE: cream-white - red not under green, green not under 0.93 of red, blue under both.
+  expect.soft(zone[0] / zone[1], `the zone's red over its green (${zone.map((v) => v.toFixed(3)).join(' / ')})`).toBeGreaterThanOrEqual(1);
+  expect.soft(zone[1] / zone[0], 'the zone\'s green over its red').toBeGreaterThanOrEqual(0.93);
+  expect.soft(zone[2] / Math.min(zone[0], zone[1]), 'the zone\'s blue under its red and its green').toBeLessThan(1);
   expect.soft(hi[0] / hi[1], `the brightest row's red over its green in the HDR target (${hi.map((v) => v.toFixed(3)).join(' / ')})`).toBeGreaterThanOrEqual(1);
+  // NO CYAN ANYWHERE ON THE DISC: no 16-px block with blue 5 % over red.
+  for (const [k, st] of Object.entries(stripes)) expect.soft(st.worst, `${k}: the bluest 16-px block's B/R (no cyan: at most 1.05)`).toBeLessThanOrEqual(1.05);
+  // THE BELTS' HUE: tan to brown - the OKLab hue of the darkest row within 8 degrees of PIA04866's belt.
+  expect.soft(beltHueOff, `the belt's OKLab hue ${beltLab.hueDeg.toFixed(1)} deg against PIA04866's ${PIA04866_BELT_ZONE_OKLAB.beltHueDeg} (chroma ${beltLab.chroma.toFixed(4)} against ${PIA04866_BELT_ZONE_OKLAB.beltChroma})`).toBeLessThanOrEqual(8);
+  // (The request planet-render-1's limb line, not restated by planet-render-2: kept and measured.)
   for (let i = 0; i < limb.length; i++) {
     const ref = PIA02873_EQUATOR.luminance[i]!;
     expect.soft(limb[i]!.luminance / ref, `limb at mu ${limb[i]!.mu} against PIA02873's ${ref} (game ${limb[i]!.luminance.toFixed(3)})`).toBeGreaterThanOrEqual(0.88);
     expect.soft(limb[i]!.luminance / ref, `limb at mu ${limb[i]!.mu} against PIA02873's ${ref} (game ${limb[i]!.luminance.toFixed(3)})`).toBeLessThanOrEqual(1.12);
   }
-  expect.soft(light.geometricAlbedo[1] / 0.538, `geometric albedo at 550 nm against 0.538 (game ${light.geometricAlbedo[1].toFixed(3)})`).toBeGreaterThanOrEqual(0.9);
-  expect.soft(light.geometricAlbedo[1] / 0.538, `geometric albedo at 550 nm against 0.538 (game ${light.geometricAlbedo[1].toFixed(3)})`).toBeLessThanOrEqual(1.1);
+  await expectNoErrors(page, pageLog);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// RULING 2 (request planet-render-2): the deck close up is weather, not grain.
+// ---------------------------------------------------------------------------------------------------------------
+const NADIR: [string, number][] = [
+  ['3000km', 3.0e6],
+  ['1000km', 1.0e6],
+  ['0300km', 3.0e5],
+];
+
+test('R2 jupiter: the detail adds no colour of its own (the map\'s colours, displaced) at 3,000 / 1,000 / 300 km', async ({ page, pageLog }) => {
+  test.setTimeout(600_000);
+  const out: Record<string, unknown> = {};
+  // The map alone (detail=0) from three times each altitude: the colours the displacement may draw from.
+  await open(page, 'jupiter', '&stars=0&detail=0');
+  const plain: Record<string, M.Picture> = {};
+  for (const [name, alt] of NADIR) plain[name] = (await shot(page, `R2-jupiter-plain-x3-${name}`, { altitude: 3 * alt, phaseDeg: 30, fovDeg: 50 })).pic;
+  await open(page, 'jupiter', '&stars=0');
+  for (const [name, alt] of NADIR) {
+    const s = await shot(page, `R2-jupiter-detail-${name}`, { altitude: alt, phaseDeg: 30, fovDeg: 50 });
+    const own = M.ownColour(s.pic, plain[name]!);
+    out[name] = { ...own, ev: s.ev };
+    expect.soft(own.share, `${name}: the share of 8-px blocks whose colour the map does not hold nearby (OKLab distance over 0.02)`).toBeLessThanOrEqual(0.01);
+  }
+  record('R2-jupiter-own-colour', out);
+  await expectNoErrors(page, pageLog);
+});
+
+test('R2 jupiter: the detail is strongest where the planet shears (the 23.7 N jet\'s flank against the equatorial zone\'s middle)', async ({ page, pageLog }) => {
+  test.setTimeout(600_000);
+  await open(page, 'jupiter', '&stars=0');
+  // Nadir at planetocentric 21.5 N (the flank of the 23.7 N planetographic jet: 150 m/s against 30 m/s at 21 N) and at
+  // the equator (80 to 95 m/s within 3 degrees), 3,000 km over the deck, 20 degrees east of the Sun's meridian.
+  const at = async (name: string, latDeg: number): Promise<{ fineContrast: number; ev: number }> => {
+    const s = await shot(page, `R2-jupiter-shear-${name}`, { altitude: 3.0e6, phaseDeg: 0, ring: { elevationDeg: latDeg, azimuthDeg: 20 }, fovDeg: 50 });
+    return { fineContrast: M.fineContrast(s.pic)?.percent ?? 0, ev: s.ev };
+  };
+  const jet = await at('jet-21n', 21.5);
+  const calm = await at('equator', 0);
+  record('R2-jupiter-shear', { jet, calm, ratio: jet.fineContrast / Math.max(calm.fineContrast, 1e-6) });
+  expect.soft(jet.fineContrast / Math.max(calm.fineContrast, 1e-6), `fine contrast at the jet's flank over the zone's middle (${jet.fineContrast.toFixed(2)} / ${calm.fineContrast.toFixed(2)} %)`).toBeGreaterThanOrEqual(1.5);
   await expectNoErrors(page, pageLog);
 });
 
@@ -455,7 +541,10 @@ test('F4 uranus: one hue from the centre to the limb; the deck under foot and to
     const s = await shot(page, `F4-uranus-disc-${phase}`, { radii: 20, phaseDeg: phase, fovDeg: 7 });
     const p = M.discProfile(s.pic, phase === 0 ? M.discOfProfile(s.pic) : await discOf(page));
     const rim = p.rings[3]!.rOverG;
-    out[`disc-${phase}`] = { ev: s.ev, centreRG: p.rOverG, rimRG: rim, centreSrgb: p.centreSrgb };
+    // (Round 4, ruling 1: nothing on an ice giant redder than its surroundings - finding 7's stains line, on Uranus too.)
+    const stains = M.blockRedOverGreen(s.pic, await discOf(page));
+    out[`disc-${phase}`] = { ev: s.ev, centreRG: p.rOverG, rimRG: rim, centreSrgb: p.centreSrgb, stains };
+    expect.soft(stains.worst, `phase ${phase}: the reddest 16-px block's R/G over the disc's`).toBeLessThanOrEqual(1.25);
     expect.soft(rim / p.rOverG, `phase ${phase}: R/G at mu 0.3-0.4 over R/G at the centre (${rim.toFixed(2)} / ${p.rOverG.toFixed(2)})`).toBeGreaterThanOrEqual(0.85);
     expect.soft(rim / p.rOverG, `phase ${phase}: R/G at mu 0.3-0.4 over R/G at the centre`).toBeLessThanOrEqual(1.15);
     expect.soft(p.rOverG, `phase ${phase}: the centre's R/G`).toBeGreaterThanOrEqual(0.65);
@@ -480,6 +569,8 @@ test('F4 uranus: one hue from the centre to the limb; the deck under foot and to
   out['deck-1000km'] = { underFoot: under, horizon, edgeRow: edge };
   expect.soft(horizon.rOverG / under.rOverG, `from 1,000 km: R/G toward the horizon over R/G under foot (${horizon.rOverG.toFixed(2)} / ${under.rOverG.toFixed(2)})`).toBeGreaterThanOrEqual(0.85);
   expect.soft(horizon.rOverG / under.rOverG, 'from 1,000 km: R/G toward the horizon over R/G under foot').toBeLessThanOrEqual(1.15);
+  out['ceiling'] = await deckCeiling(page);
+  expect.soft((out['ceiling'] as { maxAlbedo: number | null }).maxAlbedo ?? 99, 'the deck\'s largest albedo (the ceiling, 0.97)').toBeLessThanOrEqual(0.97);
   record('F4-uranus', out);
   await expectNoErrors(page, pageLog);
 });
@@ -499,6 +590,8 @@ test('F7 neptune: no stains, no ruled line, white clouds', async ({ page, pageLo
     expect.soft(ruled.longestRunPx, `phase ${phase}: the longest row-to-row step over 2 levels (px)`).toBeLessThanOrEqual(50);
     expect.soft(clouds.worstSpread, `phase ${phase}: the bright clouds' colour spread (${clouds.clouds} of them)`).toBeLessThanOrEqual(0.1);
   }
+  out['ceiling'] = await deckCeiling(page);
+  expect.soft((out['ceiling'] as { maxAlbedo: number | null }).maxAlbedo ?? 99, 'the deck\'s largest albedo (the ceiling, 0.97)').toBeLessThanOrEqual(0.97);
   record('F7-neptune', out);
   await expectNoErrors(page, pageLog);
 });
@@ -514,7 +607,9 @@ test('F9 saturn: the globe\'s colour and its bands', async ({ page, pageLog }) =
   await open(page, 'saturn', '&stars=0&ut=546868800');
   const v = await shot(page, 'F9-saturn-2017', { radii: 9, phaseDeg: 0, ring: { elevationDeg: 22, azimuthDeg: 40 }, fovDeg: 22 });
   const bands = M.meridian(v.pic, await discOf(page), [-0.6, -0.05]);
-  record('F9-saturn', { ev: s.ev, centreGR: gr, centreSrgb: p.centreSrgb, bands: { ...bands, rows: undefined } });
+  const ceiling = await deckCeiling(page);
+  record('F9-saturn', { ev: s.ev, centreGR: gr, centreSrgb: p.centreSrgb, bands: { ...bands, rows: undefined }, ceiling });
+  expect.soft(ceiling.maxAlbedo ?? 99, 'the deck\'s largest albedo (the ceiling, 0.97)').toBeLessThanOrEqual(0.97);
   expect.soft(gr, 'globe centre G/R at phase 0').toBeGreaterThanOrEqual(0.72);
   expect.soft(gr, 'globe centre G/R at phase 0').toBeLessThanOrEqual(0.82);
   expect.soft(bands.luminanceRatio, 'the band scan, darkest / brightest row (northern rows of the 2017 view)').toBeLessThanOrEqual(0.78);

@@ -535,6 +535,77 @@ export function crescentRidge(p: Picture, disc: Disc): { minOverMax: number; row
   return { minOverMax: Math.min(...r) / Math.max(...r), rows: r.length };
 }
 
+/** OKLab (Ottosson 2020) of a linear sRGB colour: L, a, b, the hue angle (deg, atan2(b, a)) and the chroma. */
+export function oklab(c: readonly [number, number, number] | readonly number[]): { L: number; a: number; b: number; hueDeg: number; chroma: number } {
+  const [r, g, b] = [c[0]!, c[1]!, c[2]!];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return { L, a: A, b: B, hueDeg: (Math.atan2(B, A) * 180) / Math.PI, chroma: Math.hypot(A, B) };
+}
+
+/** The smallest difference of two hue angles (deg). */
+export const hueDifference = (a: number, b: number): number => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+
+/**
+ * NO COLOUR OF ITS OWN (round 4, the lead's ruling 2 point 1: "a pixel shows the colour the map holds at a displaced
+ * latitude and longitude. No grey, no tint that the map does not have near that latitude"): picture B (the deck with its
+ * detail) against picture A (the map alone, `detail=0`, from three times the altitude, so that it holds the map's
+ * colours over the neighbourhood the displacement draws from). Every 8 x 8 block of B (its mean linear colour, OKLab)
+ * is compared with every pixel of A on a 2-px lattice; a block is OWN COLOUR when no sample of A lies within `tolerance`
+ * (OKLab distance). Both pictures exposed by the meter over a deck that fills them; the frame's edges (64 px) are left
+ * out. The share of own-colour blocks and the 99th percentile of the blocks' distance.
+ */
+export function ownColour(b: Picture, a: Picture, tolerance = 0.02): { share: number; p99Distance: number; blocks: number } {
+  const lab = (r: number, g: number, bb: number): [number, number, number] => {
+    const o = oklab([r, g, bb]);
+    return [o.L, o.a, o.b];
+  };
+  const ref: [number, number, number][] = [];
+  for (let y = 64; y < a.height - 64; y += 2) {
+    for (let x = 64; x < a.width - 64; x += 2) {
+      const o = (y * a.width + x) * 4;
+      ref.push(lab(LIN[a.data[o]!]!, LIN[a.data[o + 1]!]!, LIN[a.data[o + 2]!]!));
+    }
+  }
+  // A coarse grid over OKLab for the nearest-colour search (cells of the tolerance).
+  const cell = tolerance;
+  const grid = new Map<string, [number, number, number][]>();
+  const key = (p: readonly number[]): string => `${Math.floor(p[0]! / cell)},${Math.floor(p[1]! / cell)},${Math.floor(p[2]! / cell)}`;
+  for (const p of ref) {
+    const k = key(p);
+    const list = grid.get(k);
+    if (list) list.push(p);
+    else grid.set(k, [p]);
+  }
+  const nearest = (p: [number, number, number]): number => {
+    let best = Infinity;
+    const i0 = Math.floor(p[0] / cell);
+    const j0 = Math.floor(p[1] / cell);
+    const k0 = Math.floor(p[2] / cell);
+    for (let r = 1; r <= 8 && best > (r - 1) * cell; r++) {
+      for (let i = i0 - r; i <= i0 + r; i++) for (let j = j0 - r; j <= j0 + r; j++) for (let k = k0 - r; k <= k0 + r; k++) {
+        if (Math.max(Math.abs(i - i0), Math.abs(j - j0), Math.abs(k - k0)) !== r && r > 1) continue;
+        for (const q of grid.get(`${i},${j},${k}`) ?? []) best = Math.min(best, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]));
+      }
+    }
+    // (Searched out to eight cells: a block farther than that from every colour of A counts as nine.)
+    return Math.min(best, 9 * cell);
+  };
+  const d: number[] = [];
+  for (let by = 64; by + 8 <= b.height - 64; by += 8) {
+    for (let bx = 64; bx + 8 <= b.width - 64; bx += 8) {
+      const s = [0, 0, 0];
+      for (let y = by; y < by + 8; y++) for (let x = bx; x < bx + 8; x++) for (let c = 0; c < 3; c++) s[c]! += LIN[b.data[(y * b.width + x) * 4 + c]!]!;
+      d.push(nearest(lab(s[0]! / 64, s[1]! / 64, s[2]! / 64)));
+    }
+  }
+  return { share: d.filter((v) => v > tolerance).length / d.length, p99Distance: percentile(d, 99), blocks: d.length };
+}
+
 /** Bilinear sample of a single-channel image (edge clamped). */
 function sample(a: Float64Array, w: number, h: number, x: number, y: number): number {
   const xc = Math.min(w - 1.001, Math.max(0, x));
