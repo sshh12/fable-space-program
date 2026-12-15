@@ -79,6 +79,7 @@ import {
   milestoneTitle,
   orbitPhase,
   shownApsides,
+  shownRadarAltitude,
   RADAR_ALTITUDE_SWITCH,
   summarizeResources,
   zoneStatus,
@@ -1655,8 +1656,11 @@ export function createHud(opts: HudOptions): HudImpl {
       if (warpAsked && wv.limit !== null) warpNote.refused();
       warpAsked = false;
       warpNoteText = warpNote.step(wv, s, dt);
-      // The panels read the landing target held through an entry (LandingTargetHold, B18).
-      if (visible) updateFrame(ltHold.apply(s, defs), kind, dt);
+      // The panels read the landing target held through an entry (LandingTargetHold, B18), and the radar over what is
+      // under the craft (the mount's memory): both every frame, shown or not - the cockpit's pages read what the HUD made.
+      const held = ltHold.apply(s, defs);
+      shownRadarAltitude(s, defs);
+      if (visible) updateFrame(held, kind, dt);
       frameNo++;
       record(t0);
     },

@@ -68,9 +68,12 @@ describe('(a) the recovery panel holds its target through an entry (B18)', () =>
       [impactAt(PACIFIC, 1_160_000, t0 + 60), t0 + 60],
     ];
     for (const [lt, ut] of seq) {
-      const s = hold.apply(entering(lt, ut), defs);
+      const raw = entering(lt, ut);
+      const s = hold.apply(raw, defs);
       const view = describeLandingTarget(s, hold.age)!;
       shown.push(`${view.name}|${view.predictedAge ?? ''}`);
+      // A reader of the same frame without a hold of its own (the cockpit's pages) reads the same.
+      expect(describeLandingTarget(raw)).toEqual(view);
       if (lt === skipEntry) {
         expect(view.name).toBe('Central Pacific');
         expect(view.predicted?.label).toBe('Impact');
@@ -104,6 +107,8 @@ describe('(c) the radar altitude: the lowest point over what is under it', () =>
     expect(shownRadarAltitude(at('prelaunch', 19.1), defs)).toBe(0);
     expect(shownRadarAltitude(at('flying', 19.1), defs)).toBeCloseTo(0, 9);
     expect(shownRadarAltitude(at('flying', 25), defs)).toBeCloseTo(5.9, 9);
+    // A reader without the definitions (the cockpit's pages) reads what the HUD's memory says.
+    expect(shownRadarAltitude(at('flying', 25))).toBeCloseTo(5.9, 9);
     // Far from where it stood (beyond the pad's flat radius) the ground is under it again.
     const site = Object.values(defs.sites).find((x) => x.bodyId === v.bodyId)!;
     const flat = Math.max(...padsOf(site).map((p) => p.flatRadius));

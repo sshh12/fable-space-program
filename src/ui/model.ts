@@ -63,12 +63,11 @@ export function altitudeSource(s: SimSnapshot, mode: AltitudeMode = 'auto'): 'ra
 }
 
 /**
- * The altitude an altimeter source reads: radar altitude never below 0 (a vessel afloat or settling on its gear); with
- * the definitions, the radar altitude over what is under the craft (`shownRadarAltitude`: the launch mount included).
+ * The altitude an altimeter source reads: the radar altitude of the craft's lowest point over what is under it, never
+ * below 0 (`shownRadarAltitude`: the launch mount included; afloat or settling on its gear 0), or sea level / datum.
  */
 export function altitudeValue(s: SimSnapshot, src: 'radar' | 'asl', defs?: DefLibrary): number {
-  if (src !== 'radar') return s.readouts.altitudeAsl;
-  return defs ? shownRadarAltitude(s, defs) : Math.max(0, s.readouts.altitudeRadar);
+  return src === 'radar' ? shownRadarAltitude(s, defs) : s.readouts.altitudeAsl;
 }
 
 /**
@@ -84,15 +83,18 @@ export function altitudeValue(s: SimSnapshot, src: 'radar' | 'asl', defs?: DefLi
  * hold the craft it stands on its mount and reads 0, and the reading it had is remembered as the mount's top under it
  * (per craft, for the page: the HUD and the cockpit's pages read the same); after the release that height is taken off
  * while the craft is over the mount - from the first metre of the climb, no jump - and faded out with the craft's
- * distance from where it stood, from half the pad's flat radius to the whole (`PadDef.flatRadius`).
+ * distance from where it stood, from half the pad's flat radius to the whole (`PadDef.flatRadius`). The memory is
+ * written by a reader that has the definitions (the HUD, every frame) and read by every reader (the MFD's pages call
+ * without them).
  */
-export function shownRadarAltitude(s: SimSnapshot, defs: DefLibrary): number {
+export function shownRadarAltitude(s: SimSnapshot, defs?: DefLibrary): number {
   const r = s.readouts.altitudeRadar;
   const v = activeVesselOf(s);
   if (!v) return Math.max(0, r);
   const dir = latLonToDir(s.readouts.latitude, s.readouts.longitude);
-  const radius = defs.bodies[v.bodyId]?.radius ?? 0;
   if (v.situation === 'prelaunch') {
+    if (!defs) return 0;
+    const radius = defs.bodies[v.bodyId]?.radius ?? 0;
     let flat = MOUNT_FADE_DEFAULT;
     let best = Infinity;
     for (const site of Object.values(defs.sites)) {
@@ -107,18 +109,18 @@ export function shownRadarAltitude(s: SimSnapshot, defs: DefLibrary): number {
       }
     }
     if (!MOUNT_UNDER.has(v.id) && MOUNT_UNDER.size >= 16) MOUNT_UNDER.clear();
-    MOUNT_UNDER.set(v.id, { top: Math.max(0, r), dir, from: 0.5 * flat, to: flat });
+    MOUNT_UNDER.set(v.id, { top: Math.max(0, r), dir, from: 0.5 * flat, to: flat, radius });
     return 0;
   }
   const m = MOUNT_UNDER.get(v.id);
   if (!m) return Math.max(0, r);
-  const d = Math.acos(Math.max(-1, Math.min(1, v3.dot(dir, m.dir)))) * radius;
+  const d = Math.acos(Math.max(-1, Math.min(1, v3.dot(dir, m.dir)))) * m.radius;
   const t = Math.min(1, Math.max(0, (d - m.from) / (m.to - m.from)));
   return Math.max(0, r - m.top * (1 - t * t * (3 - 2 * t)));
 }
 
-/** The mount's top under a craft that stood on a pad (`shownRadarAltitude`), per craft id: the height and where it stood. */
-const MOUNT_UNDER = new Map<string, { top: number; dir: { x: number; y: number; z: number }; from: number; to: number }>();
+/** The mount's top under a craft that stood on a pad (`shownRadarAltitude`), per craft id: the height, where it stood, the fade and the body's radius. */
+const MOUNT_UNDER = new Map<string, { top: number; dir: { x: number; y: number; z: number }; from: number; to: number; radius: number }>();
 /** The mount's fade (m) where no pad is found under a held craft. */
 const MOUNT_FADE_DEFAULT = 100;
 
@@ -254,8 +256,14 @@ export function formatAge(seconds: number): string {
   return t < 60 ? `${t} s ago` : `${Math.floor(t / 60)} min ${String(t % 60).padStart(2, '0')} s ago`;
 }
 
-/** `age`: the held prediction's age in seconds (`LandingTargetHold.age`), null for the moment's own. */
-export function describeLandingTarget(s: SimSnapshot, age: number | null = null): LandingTargetView | null {
+/**
+ * `age`: the held prediction's age in seconds (`LandingTargetHold.age`), null for the moment's own; not given, what the
+ * HUD's hold made of this snapshot (`landingShown`: the cockpit's pages read what the HUD reads).
+ */
+export function describeLandingTarget(given: SimSnapshot, age?: number | null): LandingTargetView | null {
+  const shown = age === undefined ? landingShown(given) : { s: given, age };
+  const s = shown.s;
+  age = shown.age;
   const lt = s.readouts.landingTarget;
   if (!lt) return null;
   const target = s.surfaceTargets.find((t) => t.id === lt.targetId);
@@ -343,7 +351,9 @@ export interface ZoneStatus {
  * zone and while nothing tells where the vessel will land: in orbit, and with only an entry-interface prediction
  * (where the trajectory meets the atmosphere, not where it ends). One rule for the HUD light and the MFD row.
  */
-export function zoneStatus(s: SimSnapshot, defs: DefLibrary): ZoneStatus | null {
+export function zoneStatus(given: SimSnapshot, defs: DefLibrary): ZoneStatus | null {
+  // (The target the HUD shows for this snapshot: held through an entry, LandingTargetHold.)
+  const s = landingShown(given).s;
   const lt = s.readouts.landingTarget;
   if (!lt) return null;
   const target = s.surfaceTargets.find((t) => t.id === lt.targetId);
@@ -460,8 +470,21 @@ export class LandingTargetHold {
     const deg = (bearing * 180) / Math.PI;
     this.age = g.lt.predicted ? Math.max(0, s.ut - g.ut) : null;
     const held = { targetId: target.id, distance: delta * radius, bearingDeg: ((deg % 360) + 360) % 360, downRange, crossRange, predicted: g.lt.predicted };
-    return { ...s, readouts: { ...s.readouts, landingTarget: held } };
+    const shown = { ...s, readouts: { ...s.readouts, landingTarget: held } };
+    SHOWN_TARGET.set(s, { s: shown, age: this.age });
+    return shown;
   }
+}
+
+/**
+ * What the hold made of a snapshot (by the snapshot the HUD was given): a reader of the same frame that holds no hold of
+ * its own - the cockpit's pages - reads the same target and age (`landingShown`).
+ */
+const SHOWN_TARGET = new WeakMap<SimSnapshot, { s: SimSnapshot; age: number | null }>();
+
+/** The snapshot whose landing target to show and its prediction's age: the hold's, where the HUD held one for `s`. */
+export function landingShown(s: SimSnapshot): { s: SimSnapshot; age: number | null } {
+  return SHOWN_TARGET.get(s) ?? { s, age: null };
 }
 
 // --------------------------------------------------------------------------------------------- orbit
@@ -1090,7 +1113,7 @@ export function milestoneSoiBody(id: string, s: SimSnapshot, defs: DefLibrary): 
  * distance and bearing), so a recovery zone 6 000 km away does not take five rows of the screen.
  */
 export function landingTargetExpanded(s: SimSnapshot, defs: DefLibrary): boolean {
-  const lt = s.readouts.landingTarget;
+  const lt = landingShown(s).s.readouts.landingTarget;
   if (!lt) return false;
   return lt.predicted !== null || isEntering(s, defs) || isDescending(s, defs);
 }
