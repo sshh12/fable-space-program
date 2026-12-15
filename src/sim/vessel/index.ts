@@ -39,7 +39,7 @@ export { dropModule, fitResources, fitSurfaces, insertModule, MigrationRegistry,
 export { captureVessel, restoreVessel, type VesselCapture } from './capture';
 export { hasVesselShape, readVesselState, sameVesselShape, StateBuffer, vesselShapeOf, VesselStateError, writeVesselState, type VesselShape } from './state';
 export { computeMassProps, vesselMass, partMass } from './massProps';
-export { structureOf, rebuildStructure, invalidateStructure, vesselBaseY, panelAzimuth, legFootLocal } from './structure';
+export { structureOf, rebuildStructure, invalidateStructure, settleStored, vesselBaseY, panelAzimuth, legFootLocal } from './structure';
 export type { Structure } from './structure';
 export {
   fireNextStage,

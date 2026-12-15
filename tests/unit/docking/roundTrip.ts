@@ -8,9 +8,9 @@
  * and the fields that differ.
  *
  * The flights give both islands the same inputs at the same ticks (`Flight.drive`, stamped with a sequence of the scene's
- * own, never the helpers' running one) and nothing else: no read that builds a structure (`structureOf` gives a vessel the
- * carried block it states in its bytes; the step builds it for every member it steps, a read-out would build it for the
- * flight it looks at only). Every flight is bounded by a count of ticks (`RoundTripScene.ticks`) and may end sooner when the
+ * own, never the helpers' running one) and nothing else. (A read that builds a structure writes no byte since builder 24 -
+ * readNoWrite.test.ts holds it; until then `structureOf` gave a vessel the carried block it states in its bytes.) Every
+ * flight is bounded by a count of ticks (`RoundTripScene.ticks`) and may end sooner when the
  * flight as it is says it is over (`Flight.done`: every member asleep a while, or none left).
  */
 import { appendFileSync } from 'node:fs';

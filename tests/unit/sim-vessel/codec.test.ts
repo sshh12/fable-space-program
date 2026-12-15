@@ -64,9 +64,16 @@ describe('round trip', () => {
       expect(report).toEqual({ version: CODEC_VERSION, defsHash: 'test-library', unknownBlocks: [], migrated: [], vehicleChanged: [], endedDropped: [] });
       expect(stateHash(loaded), name).toBe(stateHash(original));
       expect(sameBytes(encode(loaded), bytes), name).toBe(true);
-      // The structure cache is not in the blob and holds no state: it is rebuilt and tied to the carried state.
+      // The structure cache is not in the blob and holds no state: it is rebuilt and tied to the carried state - the vessel's
+      // where it has one; a vessel that has none (not stepped since its part set was made: 'coasting-welded') is given none by
+      // the build, a read (contact-docking builder 24), and the structure holds a fresh block of its own until a step.
       expect(loaded.struct).toBeNull();
-      expect(structureOf(loaded).carried).toBe(loaded.carried);
+      const built = structureOf(loaded);
+      if (original.carried !== null) expect(built.carried, name).toBe(loaded.carried);
+      else {
+        expect(loaded.carried, name).toBeNull();
+        expect(sameBytes(encode(loaded), bytes), `${name}: the build wrote no byte`).toBe(true);
+      }
       const envA = scene.env();
       const envB = scene.env();
       const shedA = flyOn(scene, original, envA, 6000);

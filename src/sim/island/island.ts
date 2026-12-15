@@ -53,6 +53,7 @@ import {
   setSasEnabled,
   setSasHoldDirection,
   setSasMode,
+  settleStored,
   stepVessel,
   structureOf,
   toggleLegs,
@@ -444,6 +445,8 @@ function releaseHold(v: Vessel, held: Vessel['hold']): void {
     v.hold = clamped ? 'clamps' : null;
     if (!clamped) v.surface = 'none';
     v.anchor = null;
+    // (Off the clamps an antenna is out on its own: `settleStored`.)
+    settleStored(v);
   }
 }
 
@@ -2106,8 +2109,8 @@ export class IslandImpl implements Island {
     const born: { s: Shadow; id: string }[] = [];
     const cut = (piece: Vessel, parent: Shadow, source: Rec | null): void => {
       // (As `adopt` on a replica: born at the tick it stands at, with the sun sample of the vessel it left. Its structure
-      // is made here: a replica makes it when it next looks at the piece, at the latest at the control tick that tells it,
-      // and the state that is ordered like the structure, `Vessel.carried`, begins the same whenever it is made.)
+      // is made here, a cache that changes no byte: the state ordered like it, `Vessel.carried`, is the piece's from its first
+      // step, as on a replica.)
       structureOf(piece);
       const twin = this.newRec(piece, { bornTick: this.tick });
       twin.env.sunDir = piece.sun.dir;
@@ -4296,8 +4299,9 @@ export class IslandImpl implements Island {
 
   private afterStructureChange(rec: Rec): void {
     this.wake(rec);
-    // The structure of the new part set, made now as the step that changes a part set makes it when it closes: the
-    // state that is ordered like it (`Vessel.carried`) starts here on every holder of the island alike.
+    // The structure of the new part set, made now (a cache). It changes no byte: what the part set says of itself was made
+    // true by the operation (`settleStored`), and the state ordered like it (`Vessel.carried`) is the member's from its next
+    // step - on every holder of the island alike.
     structureOf(rec.vessel);
     rec.controllable = isControllable(rec.vessel);
     this.helmFollowsLife(rec);

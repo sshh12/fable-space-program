@@ -168,9 +168,15 @@ describe('the numbers of a vessel (src/sim/vessel/state.ts)', () => {
       expect(kept).toBe(false);
       expect(differences(now, before)).toEqual([]);
       expect(same(bytesOf(before), bytesOf(now))).toBe(true);
-      // The copy is of the size of the leaves it holds: a number each, and a few lengths and flags.
-      expect(numbers).toBeGreaterThan(changed * 0.9);
-      expect(numbers).toBeLessThan(changed + 64);
+      // The copy is of the size of the leaves it holds - those of the vessel it is taken of: a number each, and a few lengths
+      // and flags. (The vessel before the flight was never stepped: since contact-docking builder 24 it holds no carried
+      // state - a read writes none - and the copy makes the lists; its other leaves were all changed, `changed`.)
+      const held: Leaf[] = [];
+      leavesOf(now, '', {}, '', held);
+      const holds = held.filter((l) => !isShape(l.path)).length;
+      expect(changed).toBeGreaterThan(0);
+      expect(numbers).toBeGreaterThan(holds * 0.9);
+      expect(numbers).toBeLessThan(holds + 64);
     });
   }
 

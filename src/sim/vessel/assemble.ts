@@ -13,7 +13,8 @@ import { DEG } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { INITIAL_PART_TEMP, type CommandRuntime, type CraftRuntime, type ModuleRt, type PartRuntime, type Vessel } from './types';
 import { assemblyId, assertIssuedId, assertLaunchName, type CraftIdSource } from './ids';
-import { initialPortState, refreshPortStates } from './modules/dockingPortState';
+import { initialPortState } from './modules/dockingPortState';
+import { settleStored } from './structure';
 
 export class VesselAssemblyError extends Error {
   constructor(vehicleId: string, message: string) {
@@ -403,8 +404,9 @@ export function buildVehicle(defs: DefLibrary, vehicleId: string, identity: Craf
     vessel.surface = 'prelaunch';
   }
   vessel.helm.controlPart = defaultControlPart(vessel, 0);
-  // Ports: a pair mated in the file is docked, a port under a stacked part is occupied, the rest disarmed.
-  refreshPortStates(vessel);
+  // Ports: a pair mated in the file is docked, a port under a stacked part is occupied, the rest disarmed; with them what
+  // else the part set says of itself (shielding, antennas: `settleStored`), so that no structure built later changes a byte.
+  settleStored(vessel);
   return vessel;
 }
 

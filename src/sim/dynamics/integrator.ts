@@ -28,7 +28,7 @@ import { legsMoving, updateLegs } from '../vessel/modules/legs';
 import { updateParachutes } from '../vessel/modules/parachute';
 import { eventPartId } from '../vessel/ids';
 import { anyPending, processPending } from '../vessel/staging';
-import { structureOf, type Structure } from '../vessel/structure';
+import { adoptCarried, structureOf, type Structure } from '../vessel/structure';
 import type { StepContext, StepResult, Vessel } from '../vessel/types';
 import { aeroOut, evalAero, hasLiftingCapsule, refreshAeroCoefficients } from './aero';
 import { contactBroadphase, contactOut, evalContact, noContactBroadphase, type BodyState, type ContactOut } from './contact';
@@ -546,6 +546,8 @@ export function stepVessel(vessel: Vessel, env: VesselEnvironment, controls: Con
   processPending(vessel, dt, ctx);
   if (vessel.destroyed || vessel.parts.length === 0) return ctx;
   const st = structureOf(vessel);
+  // The state ordered like the structure is written by the step alone: a block a read made is the vessel's from here.
+  adoptCarried(vessel, st);
   const lever = controls.throttle < 0 ? 0 : controls.throttle > 1 ? 1 : Number.isFinite(controls.throttle) ? controls.throttle : 0;
   vessel.throttle = lever;
   computeMassProps(vessel);

@@ -16,7 +16,7 @@ import { linkRoll } from './assemble';
 import { assemblyId, findPartByKey, partKeyOf } from './ids';
 import { computeMassProps } from './massProps';
 import { separateVessel, crewAliveOf, gDoseOf } from './split';
-import { invalidateStructure, partDir, partPoint } from './structure';
+import { invalidateStructure, partDir, partPoint, settleStored } from './structure';
 import type { PartRuntime, StepContext, Vessel } from './types';
 
 /** Linear momentum (BCI axes, kg m/s) and angular momentum about the centre of mass (BCI axes, kg m^2/s) of a vessel, with the position and velocity of its centre of mass. */
@@ -176,6 +176,8 @@ export function dockMerge(base: Vessel, other: Vessel, basePort: number, otherPo
   other.crafts = [];
   other.links = [];
   invalidateStructure(other);
+  // What the merged part set says of itself (the mated ports docked, shielding, antennas), made true here (`settleStored`).
+  settleStored(base);
 }
 
 /** Join two port parts of ONE vessel by a second link (a ring closes: A to B to C to A). Nothing moves. */

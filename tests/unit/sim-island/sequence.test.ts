@@ -65,8 +65,11 @@ describe('the same tick by steps and by a rails advance', () => {
     differing(a, b, '', diff);
     // The sun sample (taken at the landing); the count of the steps it was given; and what only the vessel's own step
     // integrates or derives: temperatures, the air sample, a canopy's envelope, the control authority, and attitude,
-    // rates and with them the origin about the centre of mass when it turns.
-    const allowed = ['sun.', 'stepCount', 'parts.temps', 'parts.modules.surfaceTemp', 'parts.modules.envelope', 'aero.', 'authority', 'q.', 'w.', 'r.', 'v.'];
+    // rates and with them the origin about the centre of mass when it turns; AND THE STATE ORDERED LIKE ITS STRUCTURE
+    // (`carried`: its probes' contact, wetness and wake), WHICH THE STEP WRITES - a member that has been on rails since its
+    // part set was made holds none, whoever read its structure (contact-docking builder 24: a read writes no byte; until
+    // then a read in the rails advance gave it an all-free block).
+    const allowed = ['sun.', 'stepCount', 'parts.temps', 'parts.modules.surfaceTemp', 'parts.modules.envelope', 'aero.', 'authority', 'q.', 'w.', 'r.', 'v.', 'carried'];
     expect([...diff].filter((p) => !allowed.some((a) => p === a || p.startsWith(a)))).toEqual([]);
     expect(diff.has('stepCount')).toBe(true);
   });

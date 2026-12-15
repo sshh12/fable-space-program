@@ -394,8 +394,13 @@ export function invalidateStructure(vessel: Vessel): void {
 }
 
 /**
- * Tie a new structure to the vessel's carried state: kept when it has this structure's lengths (a copy or
- * a decoded vessel whose cache is being rebuilt), started afresh otherwise.
+ * Tie a new structure to the vessel's carried state: the vessel's own when it has this structure's lengths (a copy, or a
+ * decoded vessel whose cache is being rebuilt); otherwise A FRESH BLOCK OF THE STRUCTURE'S OWN - every probe free, every
+ * sphere dry, every surface exposed - THAT THE VESSEL IS NOT GIVEN HERE. A READ THAT BUILDS A STRUCTURE (a read-out, a
+ * placement's base point, the pass's or the island's question, a test's probe) CHANGES NOTHING OF THE VESSEL: its bytes and
+ * its state hash are what they were, whoever looked (contact-docking builder 24, the lead's item 3; builder 20 found that the
+ * block was given at every build). THE STEP WRITES THE BLOCK: it adopts the structure's (`adoptCarried`) before anything of it
+ * writes into it. A structure is a cache derived from the parts; what the block starts as is the same whenever it is made.
  */
 function linkCarried(vessel: Vessel, s: Structure): void {
   let feet = 0;
@@ -404,7 +409,6 @@ function linkCarried(vessel: Vessel, s: Structure): void {
   if (c === null || c.probes.length !== s.probes.length + feet || c.buoyWet.length !== s.buoy.length || c.wake.length !== s.thermal.length) {
     c = { probes: [], buoyWet: s.buoy.map(() => false), wake: s.thermal.map(() => 1) };
     for (let i = 0; i < s.probes.length + feet; i++) c.probes.push(freeProbe());
-    vessel.carried = c;
   }
   let k = 0;
   for (const pr of s.probes) pr.s = c.probes[k++]!;
@@ -412,13 +416,43 @@ function linkCarried(vessel: Vessel, s: Structure): void {
   s.carried = c;
 }
 
+/**
+ * THE STEP TAKES THE STRUCTURE'S CARRIED STATE AS THE VESSEL'S (`linkCarried`): what a step writes between steps (a probe's
+ * contact and anchor, a sphere's wetness, a surface's wake) is the vessel's state from the step on. Called by the integrator
+ * on the structure it takes, before any of it is written; a no-op for a vessel whose block the structure already holds.
+ */
+export function adoptCarried(vessel: Vessel, s: Structure): void {
+  if (vessel.carried !== s.carried) vessel.carried = s.carried;
+}
+
+/**
+ * WHAT A PART SET SAYS OF ITSELF, STORED IN THE VESSEL'S BYTES: each part's `shielded` (inside a closed fairing of its craft),
+ * every docking port's state (free, occupied, docked, disabled: its tree, its links, its shielding), every antenna's
+ * `deployed` (out in the open and off the pad's clamps). A function of the parts, the links and the hold, MADE TRUE WHERE ONE
+ * OF THEM CHANGES - a division (`separateVessel`), a merge, a weld, a dock, the clamps' release and every hold a division
+ * fixes, the assembly - and again by every structure built (`rebuildStructure`), which so finds it as it makes it: A READ
+ * THAT BUILDS A STRUCTURE CHANGES NO BYTE (contact-docking builder 24, the lead's item 3; until then the build was where it
+ * was made true, and a vessel's bytes between a division and its next step depended on who had looked).
+ */
+export function settleStored(vessel: Vessel): void {
+  const parts = vessel.parts;
+  for (const p of parts) p.shielded = isShieldedBy(parts, p);
+  // The stored state of every docking port follows the part set (a stage, a split, a jettisoned fairing, a merge, a dock).
+  refreshPortStates(vessel);
+  // Antennas unfold once their part is out in the open (not inside a closed fairing or on the pad).
+  for (const p of parts) {
+    for (let m = 0; m < p.def.modules.length; m++) {
+      const ms = p.modules[m]!;
+      if (p.def.modules[m]!.type === 'antenna' && ms.type === 'antenna') ms.deployed = !p.shielded && vessel.hold !== 'clamps';
+    }
+  }
+}
+
 export function rebuildStructure(vessel: Vessel): Structure {
   const parts = vessel.parts;
   const n = parts.length;
-  for (const p of parts) p.shielded = isShieldedBy(parts, p);
-  // The stored state of every docking port follows the structure it was just rebuilt for: every structural
-  // change (a stage, a split, a jettisoned fairing, a merge) invalidates the structure and so passes here.
-  refreshPortStates(vessel);
+  // (What the part set says of itself, as every change of it has made it already: `settleStored`.)
+  settleStored(vessel);
 
   const s: Structure = {
     carried: { probes: [], buoyWet: [], wake: [] },
@@ -544,9 +578,6 @@ export function rebuildStructure(vessel: Vessel): Structure {
             s.seats.push(seat.x, seat.y, seat.z);
           }
         }
-      } else if (md.type === 'antenna' && ms.type === 'antenna') {
-        // Antennas unfold once their part is out in the open (not inside a closed fairing or on the pad).
-        ms.deployed = !p.shielded && vessel.hold !== 'clamps';
       } else if (md.type === 'launchClamp') {
         isClamp = true;
       }

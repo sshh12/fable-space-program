@@ -18,7 +18,7 @@ import { undock } from './dock';
 import { eventPartId, findCraftPart } from './ids';
 import { computeMassProps, vesselMass } from './massProps';
 import { actionParts, applyImpulse, jettisonPanels, mergeVessels, separateVessel } from './split';
-import { invalidateStructure, partPoint, structureOf } from './structure';
+import { invalidateStructure, partPoint, settleStored, structureOf } from './structure';
 import { STAGE_LOCKOUT, type CraftRuntime, type PartRuntime, type StepContext, type Vessel } from './types';
 
 export interface StagingResult {
@@ -86,6 +86,8 @@ function fixHold(v: Vessel, previous: Vessel['hold']): void {
     v.hold = clamped ? 'clamps' : null;
     v.surface = clamped ? 'prelaunch' : 'none';
     v.anchor = null;
+    // (Off the clamps an antenna is out on its own: `settleStored`.)
+    settleStored(v);
   } else if (previous === 'asleep') {
     v.hold = null;
     v.anchor = null;
@@ -209,6 +211,9 @@ export function executeAction(vessel: Vessel, craft: CraftRuntime, action: Stage
       }
       invalidateStructure(vessel);
       computeMassProps(vessel);
+      // What the vessel off its clamps and the clamps' structure say of themselves, made true here (`settleStored`).
+      settleStored(vessel);
+      if (baseV) settleStored(baseV);
       ctx.events.push({ type: 'clampsReleased', ut: ctx.ut, vesselId: vessel.id });
       break;
     }

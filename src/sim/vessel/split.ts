@@ -13,7 +13,7 @@ import { cloneVessel, createPart, defaultControlPart, emptyVessel } from './asse
 import { canonIdent, petalOrigin, pinIdent, rootedOf, rootPiece, setRooted, soloIdFor, soloIdOf } from './ident';
 import { ASSEMBLY_ID_PREFIX, craftRootInstanceId, panelInstanceId, pieceCraft } from './ids';
 import { computeMassProps, partMass } from './massProps';
-import { invalidateStructure, panelCentroid, panelRadial } from './structure';
+import { invalidateStructure, panelCentroid, panelRadial, settleStored } from './structure';
 import type { CraftRuntime, DockLink, PartRuntime, PendingAction, StepContext, Vessel } from './types';
 
 /** The panel kick acts this fraction of the panel height above its centroid (gives the outward hinge spin). */
@@ -222,12 +222,16 @@ export function separateVessel(vessel: Vessel, cut: readonly number[], removed: 
   }
   if (compParts.length === 1 && removed.length === 0) {
     // Nothing separates. A joint cut inside a loop of links is cut all the same: its part becomes a root.
+    let changed = false;
     for (const i of cut) {
       if (parts[i]!.parent < 0) continue;
       parts[i]!.parent = -1;
       parts[i]!.stress = 0;
       invalidateStructure(vessel);
+      changed = true;
     }
+    // (A tree that changed says so of itself here, as a division's pieces do.)
+    if (changed) settleStored(vessel);
     if (ctx.records && cut.length > 0) ctx.records.push({ op: 'split', vesselId: idBefore, cut: cut.slice(), newVesselIds: [] });
     return [];
   }
@@ -346,6 +350,8 @@ export function separateVessel(vessel: Vessel, cut: readonly number[], removed: 
     }
   }
   for (const a of all) computeMassProps(a.vessel);
+  // What each piece's part set says of itself (shielding, ports, antennas), made true here: a structure built later finds it so.
+  for (const a of all) settleStored(a.vessel);
   for (const v of created) ctx.spawned.push(v);
   // A pure split is an operation of its own; a separation after destroyed parts is part of that destroy (dynamics/failure.ts).
   if (ctx.records && removed.length === 0) ctx.records.push({ op: 'split', vesselId: idBefore, cut: cut.slice(), newVesselIds: created.map((v) => v.id) });
@@ -398,6 +404,7 @@ export function mergeVessels(base: Vessel, other: Vessel): void {
   canonIdent(base);
   invalidateStructure(base);
   computeMassProps(base);
+  settleStored(base);
 }
 
 /**
@@ -461,6 +468,9 @@ export function jettisonPanels(vessel: Vessel, index: number, panels: number, im
     out.push(v);
   }
   separateVessel(vessel, [], [index], ctx);
-  for (const v of out) ctx.spawned.push(v);
+  for (const v of out) {
+    settleStored(v);
+    ctx.spawned.push(v);
+  }
   return out;
 }

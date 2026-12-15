@@ -19,7 +19,7 @@ import { computeMassProps } from '../vessel/massProps';
 import { eventPartId } from '../vessel/ids';
 import { applyImpulse, separateVessel } from '../vessel/split';
 import { crewAliveOf } from '../vessel/split';
-import { invalidateStructure, partPoint, STRUCTURAL_CRASH_TOLERANCE, structureOf } from '../vessel/structure';
+import { invalidateStructure, partPoint, settleStored, STRUCTURAL_CRASH_TOLERANCE, structureOf } from '../vessel/structure';
 import { G_DOSE_LIMIT, type PartRuntime, type StepContext, type Vessel } from '../vessel/types';
 
 /**
@@ -156,6 +156,8 @@ export function destroyParts(vessel: Vessel, indices: readonly number[], cause: 
       v.hold = clamped ? 'clamps' : null;
       if (!clamped) v.surface = 'none';
       v.anchor = null;
+      // (Off the clamps an antenna is out on its own: `settleStored`.)
+      settleStored(v);
     } else if (hadHold === 'asleep') {
       v.hold = null;
       v.anchor = null;

@@ -24,7 +24,7 @@ import { combinedMomentum, momentumOf } from './dock';
 import { canonIdent, pinIdent } from './ident';
 import { computeMassProps } from './massProps';
 import { crewAliveOf, gDoseOf } from './split';
-import { invalidateStructure } from './structure';
+import { invalidateStructure, settleStored } from './structure';
 import type { Vessel } from './types';
 
 /** I w for the symmetric tensor [xx, yy, zz, xy, xz, yz]. */
@@ -96,5 +96,7 @@ export function weldDebris(base: Vessel, other: Vessel): WeldRecord {
   other.crafts = [];
   other.links = [];
   invalidateStructure(other);
+  // What the welded part set says of itself (shielding, ports, antennas), made true here (`settleStored`).
+  settleStored(base);
   return record;
 }
