@@ -58,8 +58,14 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   (x 672-1279, y 615-659: the water nearest the eye); shoreline, splashdown, splashdown-stepped green. NOT ATTRIBUTED
   (builder 2's g2 was 4 of 4 on f823920f, before builder 3's foam; builder 3's final ocean was never flown in it): job
   k3b (gpu-shared, `b4/k3b.sh`: that case on dd5e7a3a | 5964fe17) queued after k1d.
-- ITEM 3 WRITTEN, NOT COMMITTED (waits for the ocean unit suite, which may not run beside a gpu-quiet job): src/render/
-  ocean foamMap.ts, shaders/surfaceWgsl.ts, oceanFeature.ts; spec second-site.spec.ts. FOUND: BUILDER 3's 10 s SEQUENCE
+- ITEM 3 COMMITTED (f5baee34; the cure on top: 5964fe17), ITS PICTURES QUEUED (k4 after, k5 before; class gpu, waiting
+  behind the lead's recordings at 08:26Z). When they are in, THE SHEETS: `python -I out/scratch/second-site/b3/sheets.py
+  pairs out/screens/second-site/b4-foam-<k5 pages sha8> out/screens/second-site/b4-foam-f5baee34
+  out/screens/second-site/b4-foam` (six sheets, both sites x noon / low sun over the sea / the shore in shadow) and
+  `python -I out/scratch/second-site/b4/sheets.py seqpair <before dir> <after dir> foamseq-kalae-sea-100m
+  out/screens/second-site/b4-foam/seq-sea.png` (and `foamseq-madrakah-coast-100m`, `foamseq-kalae-coast-100m`); the
+  measures are the `[foamMeasure]` lines of `logs/b4-k4-foam-after.log` (wcLayerMax: the whitecaps against the card).
+  FOUND: BUILDER 3's 10 s SEQUENCE
   COULD NOT SHOW A WHITECAP AGE - every frame-exact picture ran the ocean's resetTemporal (the foam map started anew
   each picture) and the time offset never reached the foam map's dt (a held page: dt 0) - "they pop in and sit there" is
   in part the hook's; cured in both (the sea's clock moved a frame at a time, histories kept through the captures).
