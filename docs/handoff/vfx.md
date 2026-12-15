@@ -2,10 +2,15 @@
 
 ## STATE OF THE ROUND (2026-12-15; read first, the first lines are always true)
 
-- NOW (06:05Z): ITEM 1 BUILT AND COMMITTED (80b6ac9f), its proof QUEUED: job r1-after (class gpu)
-  `node tools/dev/heavy.mjs --class=gpu -- bash out/scratch/vfx/r1.sh 80b6ac9f after`, log
-  out/scratch/vfx/logs/r1-after.log; then r1-before (`... r1.sh 80b6ac9f before d4bb304c`: pages of 80b6ac9f with
-  src/render/vfx as in d4bb304c). Item 2 being written meanwhile (not committed). My paths otherwise clean.
+- NOW (06:12Z): ITEM 1 BUILT AND COMMITTED (80b6ac9f), its proof QUEUED since 06:03Z behind two gpu-quiet jobs of
+  other lanes: job r1-after (class gpu) `node tools/dev/heavy.mjs --class=gpu -- bash out/scratch/vfx/r1.sh 80b6ac9f
+  after`, log out/scratch/vfx/logs/r1-after.log; then r1-before (`... r1.sh 80b6ac9f before d4bb304c`: pages of
+  80b6ac9f with src/render/vfx as in d4bb304c). ITEM 2 WRITTEN, NOT COMMITTED (src/render/vfx/sprayLight.ts new;
+  splash.ts, particles.ts, common.ts, feature.ts, data.ts, index.ts; plumes.json; tests/browser/vfx/crown.spec.ts):
+  its shaders are flown first on a commit object of my own on no branch (out/scratch/vfx/wip.sh: HEAD with my files,
+  through an index of its own - the shared index untouched) so that no shader that does not compile reaches the shared
+  tree; then committed; then the jobs c-after, c-before (out/scratch/vfx/c1.sh) and the cost pair p1 (class gpu-quiet,
+  out/scratch/vfx/p1.sh). My paths otherwise clean.
 - ITEM 1 (vfx-15): src/render/vfx/actuation.ts. (1) A vessel ON RAILS draws nothing of its engines and thrusters (no
   plume, residual, light, meter hint, trail, pad cloud, dust) - PER VESSEL from the snapshot, which already says it:
   `VesselSnapshot.translationMode === 'rails'` (src/sim/view/host.ts: an island member in 'rails' or 'armed', a far
