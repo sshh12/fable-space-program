@@ -2,7 +2,11 @@
 
 ## ROUND 5 (builder of round 5, 2026-12-15; the lead's list: the cabin by day, the aim by night on, the readback's cadence, the sunset splashdown)
 
-STATE (the newest line is the truth): step 6 (08:42Z) - ITEM 4 FLOWN (j4, class gpu, 08:39-08:41Z, 1 passed; pages of
+STATE (the newest line is the truth): step 7 (08:48Z) - THE LEAD'S LOOK-4 REFERENCES ARE IN (58524713: all 33 on
+e19f04d5's pages, recorded today). THE GATE QUEUED: j5a (half a, class gpu-shared, compare only, BASELINE_EXACT_TRIES=1,
+actuals out/screens/picture-stability-5/baselines; log out/scratch/picture-stability-5/logs/j5a-gate.log), then j5b
+(half b: sweep-cockpit-leo is there). Expected: sweep-cockpit-leo differs (rule 9, by design); nothing else by my commits.
+Step 6 (08:42Z) - ITEM 4 FLOWN (j4, class gpu, 08:39-08:41Z, 1 passed; pages of
 302e1329, whose src/render/vfx is 85178894 - "the splash crown is translucent water, never brighter than a white card in
 the same light", request vfx-14 - and which hold every commit of mine; log out/scratch/picture-stability-5/logs/
 j4-splash.log). THE PAIR'S PATH: out/screens/picture-stability-5/j4-splash/c4-splash-look3-aim.png | c4-splash-look4-
