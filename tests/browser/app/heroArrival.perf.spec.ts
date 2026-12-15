@@ -115,7 +115,8 @@ async function visit(page: Page, done: { t: number; bytes: number; path: string 
   let waitPicture = false;
   let fadePicture = false;
   // What the reader (a worker: no network event of the page shows its bytes) had received when the screen opened.
-  const readerMB = (): Promise<number> => page.evaluate(() => Object.values((window as unknown as { __delivery?: () => { packs: { bytesReceived: Record<string, number> } | null } }).__delivery?.().packs?.bytesReceived ?? {}).reduce((a, b) => a + b, 0) / 1e6);
+  // (Asked of the reader now: `__delivery().packs` states its counters as the page last heard them.)
+  const readerMB = (): Promise<number> => page.evaluate(async () => Object.values((await window.__deliveryRead?.())?.bytesReceived ?? {}).reduce((a, b) => a + b, 0) / 1e6);
   const readerAtShown = await readerMB();
   // (The turntable's arrival under cover, menu.ts `cover`: what it waited for, each reason with the second it was first and last seen.)
   const waits = new Map<string, [number, number]>();

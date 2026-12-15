@@ -26,6 +26,7 @@ import { acquireGpu } from '@/core/gpu/device';
 import type { TestApiController } from '@/core/testing/testApi';
 import { loadShellFonts, type SettingsHost } from '@/shell';
 import type { BootProgressTracker } from './bootProgress';
+import type { PackSourceStats } from '@/terrain/packSource';
 import { resolveDelivery, type DeliveryReport } from './delivery';
 import { createGame, type Game } from './game';
 import type { LoadingScreen } from './loading';
@@ -36,6 +37,8 @@ declare global {
   interface Window {
     /** Where this page reads its baked data from, and what it has read (delivery.ts; the cold-start spec reads it). */
     __delivery?: () => DeliveryReport;
+    /** The pack reader's counters asked for now (`Delivery.readStats`: a worker's reads, which `__delivery().packs` states as last heard); null on plain files. */
+    __deliveryRead?: () => Promise<PackSourceStats | null>;
   }
 }
 
@@ -162,6 +165,7 @@ export async function bootGame(deps: BootDeps): Promise<Game> {
   // A page that reads plain files has no boot pack to wait for: its step is done.
   if (delivery.boot.done) firstData?.done();
   window.__delivery = () => delivery.report();
+  window.__deliveryRead = () => delivery.readStats();
 
   // Settings > Graphics: the model is put in place when the features have declared their settings (game.ts).
   const settingsHost: SettingsHost = { graphics: null };
