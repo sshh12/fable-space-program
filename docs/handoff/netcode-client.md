@@ -6,6 +6,13 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 22 (2026-12-15): THE ENTRY THAT DOES NOT COMPLETE, FINDING 11, THE COMPARISON's REMAINING KINDS - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 19:20Z 7eaac850 (item 2) PROVEN ON ITS EXPORT (`b20/proof.sh 7eaac850 unit rig`, logs `b20/logs/{unit,rig}-*-7eaac850.log`): THE
+  UNIT SUITE 51 FILES, 414 PASSED, 2 SKIPPED, 0 RED, EACH STREAM; THE RIG's FOUR FILES 15 PASSED, EACH STREAM. RUNNING
+  (`b22/chain4.sh 7eaac850`, out `b22/chain4.out`, one gated job at a time): the tick-by-tick set (`b20/proof.sh 7eaac850 ticks`),
+  the 18 solo flights and the landings (`b19/lines.sh 7eaac850 flights landings`), then item 3's probes `b22/probes/f5send` (the
+  rig's undock sweep, compact: every reference Bob's session sends or holds, with the one on its way) and `f3warp` from ..036250.
+  ITEM 4's probe (`b22/probes/wreckWhat`) failed at its start on both exports (the `-t` pattern's `|` read by the Windows shell:
+  no test ran); fixed, flown after the chain on 529bd4a1 and 9ac3a6ee.
 - 18:15Z 1737775f (item 1) PROVEN ON ITS EXPORT (`b20/proof.sh 1737775f unit rig`, logs `b20/logs/{unit,rig}-*-1737775f.log`): THE
   UNIT SUITE 50 FILES, 408 PASSED, 2 SKIPPED, 0 RED, EACH STREAM; THE RIG's FOUR FILES 15 PASSED EACH STREAM (on the server's
   dbb12ed3, a launch `spawnQueued` before its seat: nothing of the rig's moved). THE ENTRY's WHOLE ROW ON IT (`b22/logs/entry-
