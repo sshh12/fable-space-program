@@ -492,8 +492,8 @@ interface PreExposedRow {
 interface PreExposed {
   ev100: number;
   exposure: number;
-  /** The central meridian's brightest row (|x| < 0.25 of the disc's half-width, rows in the given window of its half-height). */
-  zone: PreExposedRow & { rowOverRy: number };
+  /** The brightest row of the meridian under the Sun (|x| < 0.25 of the disc's half-width about its column, rows in the given window of its half-height). */
+  zone: PreExposedRow & { rowOverRy: number; column: number };
   /** The disc's middle five rows, deck pixels with mu (to the eye) in 0.375-0.425: each side, and the lit one (larger mu0). */
   limb: { left: PreExposedRow & { mu0: number }; right: PreExposedRow & { mu0: number }; lit: 'left' | 'right' };
   /** The disc's profile in light: mean I/F (pi L / E) per channel of every deck pixel in mu bins, with the bins' mean mu and mu0. */
@@ -571,19 +571,29 @@ function preExposed(page: Page, zoneRows: [number, number]): Promise<PreExposed>
       const rgb: [number, number, number] = [s[0]! / Math.max(n, 1), s[1]! / Math.max(n, 1), s[2]! / Math.max(n, 1)];
       return { rgb, max: Math.max(...rgb), y: 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2], n };
     };
-    // The brightest zone: the central meridian's rows.
-    let zone = { ...row([0, 0, 0], 0), rowOverRy: 0 };
+    // The brightest zone: the rows of the meridian under the Sun (the column of the largest mu0 on the disc's middle
+    // row; at phase 0 the central meridian), |x| < 0.25 of the disc's half-width about it.
+    let xs = cx;
+    let best = -2;
+    for (let x = Math.max(0, Math.round(cx - rx)); x <= Math.min(w - 1, Math.round(cx + rx)); x++) {
+      const g = geo(x, Math.round(cy));
+      if (g && g.mu0 > best) {
+        best = g.mu0;
+        xs = x;
+      }
+    }
+    let zone = { ...row([0, 0, 0], 0), rowOverRy: 0, column: xs };
     for (let y = Math.max(0, Math.round(cy + win[0] * ry)); y <= Math.min(h - 1, Math.round(cy + win[1] * ry)); y++) {
       const s = [0, 0, 0];
       let n = 0;
-      for (let x = Math.max(0, Math.round(cx - 0.25 * rx)); x <= Math.min(w - 1, Math.round(cx + 0.25 * rx)); x++) {
+      for (let x = Math.max(0, Math.round(xs - 0.25 * rx)); x <= Math.min(w - 1, Math.round(xs + 0.25 * rx)); x++) {
         if (!geo(x, y)) continue;
         const v = at(x, y);
         for (let c = 0; c < 3; c++) s[c]! += v[c]!;
         n++;
       }
       const r = row(s, n);
-      if (n > 0 && r.y > zone.y) zone = { ...r, rowOverRy: (y + 0.5 - cy) / ry };
+      if (n > 0 && r.y > zone.y) zone = { ...r, rowOverRy: (y + 0.5 - cy) / ry, column: xs };
     }
     // The limb at mu 0.4 on the disc's middle rows, each side.
     const side = (sign: number): { rgb: [number, number, number]; max: number; y: number; n: number; mu0: number } => {
