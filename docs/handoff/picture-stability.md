@@ -2,7 +2,24 @@
 
 ## ROUND 5 (builder of round 5, 2026-12-15; the lead's list: the cabin by day, the aim by night on, the readback's cadence, the sunset splashdown)
 
-STATE (the newest line is the truth): step 3 (07:22Z) - ITEM 1 FLOWN (j1, class gpu, 07:10-07:21Z, 5 passed; pages of
+STATE (the newest line is the truth): step 4 (08:10Z) - ITEM 2's NIGHT FLOWN (j2, class gpu, 07:59-08:06Z, 2 passed;
+pages of 3445176d, which hold 9947b3c1; log out/scratch/picture-stability-5/logs/j2-night.log; pictures
+out/screens/picture-stability-5/j2-night/). THE AIM MOVES NOTHING AT A NIGHT LAUNCH, BY CONSTRUCTION: the plume tells
+the meter no region, so the drawn histogram is empty - e-plume-night (10 km, the first 20 s, the meter's input every
+frame; out/scratch/picture-stability-5/aimSeries.ts): the input states the aim on in 1,200 of 1,200 frames, 0 frames
+with a drawn sample, the aim moves the target by 0.0000 EV; c5-plume-night-chase EV 14.997 (aim off) | 14.995 (on),
+c5-plume-night-ground 15.381 | 15.398 (the live loop's settle on another frame; the replay of each input: aim on =
+off to the bit). WHAT THE PAD AND THE STEAM READ: from the chase camera (c5-plume-night-chase-look4-aim.png) the apron
+lit warm grey with its markings and stairs, the steam a cream-orange cloud with its billows and dark folds, the flame's
+core warm white in the mount, the towers and the stack lit by it against the black: NOT DARK ROUND THE FLAME. From the
+ground cameras (2.8 km, c5-plume-night-ground-look4-aim.png; 10 km, e-plume-night-top1-f681-full.png) the frame is
+black but for the flame, the steam at its foot and the towers' outlines (mean luma 0.1 to 1.4 at 10 km; EV 15.4 at
+2.8 km): THAT IS NOT THE AIM (it does not act) but the emitter's own prior (RENDER_API 13, "Emitters": the hint, 26,800
+cd/m^2 over 2 to 3 % of the frame, raises the prior to keep it under 4 x mid-grey) - as round 4's j4 found it under
+either look. Not tuned (the lead's word: an emitter that lights a scene is the lead's to weigh). e-plume-night's
+blinks: 1,145 events of 16 px+ a 100 frames, period 2 (r 0.97), the largest 394 px - B11, the effects' (not mine).
+NEXT: j3 queued (gpu-quiet, 08:07Z).
+Step 3 (07:22Z) - ITEM 1 FLOWN (j1, class gpu, 07:10-07:21Z, 5 passed; pages of
 414353e7, which hold 1dbd9e34 and 9947b3c1; log out/scratch/picture-stability-5/logs/j1-cabin.log). (a) THE THREE CABIN
 CHECKPOINTS, rule 9 off | on on one load (out/screens/picture-stability-5/cabin/: sheet-<name>.png full size before |
 after, crop-<name>-<box>.png at 2-3x, <name>-meter-*.json with the pre-exposed luminance by box): sweep-cockpit-leo EV
