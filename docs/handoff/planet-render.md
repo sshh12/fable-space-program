@@ -10,6 +10,54 @@
   ITS FULL ACCEPTANCE RUN ON ed9de20c RUNNING (`R4_TAG=r2-a`, log out/scratch/planet-render/r4/r2-a.log). NEXT: its
   figures and sheets; the cost job (gpu-quiet, detail.perf.spec.ts); the image gate in two jobs (BASELINE_ONLY halves);
   the golden flight and the unit suites on an export (the loader changed).
+- **PICTURES FOR THE LEAD's EYES, THE ROUND's (pages of 7f39a819 = ed9de20c + documents; run r2-a):**
+  out/screens/planet-render/r4/r2-a/sheets/ - sbs-jupiter-disc.png (round 3 | round 4 | PIA02873 | PIA04866): WHAT I SEE
+  - warmer, the belts tan-orange and the Great Red Spot orange, cream zones, no salmon and no cyan stripes; still
+  high-key with weak belts against the photographs, a grey-blue cast at the north pole, a limb far brighter than
+  PIA02873's; AND A FAULT: a scaly, brush-stroke texture over the whole disc (the weather's octaves at two to five pixels;
+  cured in the tree since: the octaves fade from eight pixels to four). sbs-jupiter-close.png (17,900 and 7,150 km beside
+  PIA21973): swirls, folded filaments and eddies of the map's own colours at 17,900 km - the kind of structure is nearer
+  the photograph's than round 3's grain - but pastel and sparse, and at 7,150 km mostly calm. sbs-jupiter-low.png (3,000 /
+  1,000 / 300 km): NEARLY EMPTY - faint marbling at 3,000 km, almost nothing below (the round's main miss: below). The
+  Great Red Spot (sbs-jupiter-grs.png, 25,000 km): an orange region rippled by the weather around it, not yet a
+  recognisable oval with a spiral; the ripple look along the jets remains. strip-approach.png / strip-pass.png: no pop,
+  no boil that I can see (the frames near-empty below 7,000 km). ab-jupiter-*.png (round 3 | round 4 at each distance).
+  sbs-uranus-disc.png, sbs-neptune-disc.png, sbs-saturn-disc.png, sbs-jupiter-crescent.png, sbs-rings-lit.png (kept).
+- **THE ROUND's FIGURES (run r2-a, pages of 7f39a819; gpu-shared 6.9 min; 6 cases green, 11 red; log
+  out/scratch/planet-render/r4/r2-a.log), line | round 3 (red-r3) | round 4:** RULING 1, JUPITER - ceiling 0.97 | 0.90 |
+  0.970; centre I/F / table within 10 % | 1.125 / 1.116 / 1.091 | 1.091 / 1.020 / 1.001 MET; p(550) | 0.496 | 0.448 NOT MET
+  (above); belt/zone <= 0.85 / 0.75 / 0.60 ordered | 0.980 / 0.640 / 0.513 | 0.768 / 0.602 / 0.513 MET (1.58 / 1.46 / 2.07
+  of PIA04866's; the aim taken up by 1.455); zone R/G | 1.005 | 1.058, G/R | 0.995 | 0.945, blue under both, HDR R/G | 0.973
+  | 1.016: MET; no cyan block | disc 1.037, 2 r 1.084, 1.5 r 1.059 | 1.125, 0.984, 0.965: NOT MET on the disc (a block near
+  the limb or the pole: the bound is the disc centre's shell model, the slant paths add more blue); BELT HUE within 8 deg
+  of 71.3 | 64.9 | 70.8 MET (chroma 0.050 against PIA04866's 0.030, lightness 0.77 against 0.57); F12 crescent <= 0.85 |
+  0.939 | 0.892 NOT MET. RULING 2 - no colour of its own (blocks over OKLab 0.02 from the map's colours) <= 1 % | 0 /
+  0.09 / 2.2 % | 0.00 / 0.00 / 0.00 % at 3,000 / 1,000 / 300 km MET; strongest where the planet shears (fine contrast at
+  the 21.5 N jet's flank over the equator's) >= 1.5 | 1.88 | 3.23 MET; vortices drawn 28 (the Great Red Spot at its
+  place) MET; divergence-free (unit test: each octave's RMS divergence under 0.1 of its curl, a gradient field's alike)
+  MET; F1 JUPITER fine contrast >= 3 % at 17,900 / 7,150 / 3,000 / 1,000 / 300 km | 3.99 / 3.92 / 3.57 / 4.53 / 4.92 |
+  4.30 / 2.27 / 1.19 / 0.76 / 0.68 NOT MET below 17,900 km; SATURN >= 1.2 | 1.58-1.60 | 0.60-0.67 NOT MET (its map is bland:
+  a flow stirs what colour there is and adds none); URANUS no streak (anisotropy <= 1.4, line RMS <= 0.1 %) | 1.12-1.71 |
+  1.19-1.26, 0.04 % MET; NEPTUNE | 1.07-1.19 | 1.18-1.78, 0.05-0.10 % NOT MET at 1.25 r and 1,000 km (its whitened
+  clouds stirred along the bands); THE APPROACH: fine contrast >= 3 % at <= 17,900 km | 3.45 min | 0.68 min NOT MET; no
+  pop (largest |ln step| <= 0.15) | 0.041 | 0.079 MET; registered residual <= 0.5 | 0.49-0.60 | 0.42-1.05 NOT MET (frames
+  at the dither's floor below 7,000 km: the residual is the dither's); THE PASS (1,000 km, 10 s): fine contrast >= 3 |
+  3.96 | 0.74 NOT MET; residual <= 0.5 | 0.42 | up to 0.89 NOT MET (the same floor). OTHERS: F4 Uranus all MET (centre R/G
+  0.745 / 0.783, rim / centre 1.023 / 1.033, the deck 1.090, stains 1.07 / 1.10); F7 Neptune stains 1.51 / 1.45 NOT MET,
+  ruled line 42 / 34 px MET, clouds' spread 0.60 / 0.61 NOT MET; F9 Saturn G/R 0.802 MET, bands 0.881 NOT MET; F2 the rings
+  every line MET (kept); F11 the lit line 1.00 / 1.00 of columns at 0.1 and 0.05 deg MET (it was broken at 0.05 on round
+  3's pages; not my change - the pages' others), the unlit face 0.64 / 0.05 NOT MET, the light 0.16 / 0.23 per halving
+  NOT MET; F5 inside the shadow EV -3.96 / -4.67 / -5.39 NOT MET with the hint told (11.1 / 11.8 / 5.7 cd/m^2 on 2.8 /
+  3.1 / 4.9 % of the frame: request core-21), along the A ring 8.64 MET.
+- **THE ROUND's MAIN MISS, ITS CAUSE (for the lead): CLOSE TO THE DECK THE WEATHER HAS NOTHING TO STIR.** The ruling's
+  law (a pixel shows the map's colour at a displaced place; zones' middles calm) holds, and within it a map resolved to
+  144 km holds almost no colour difference within the few hundred km a frame from 3,000 km or less shows: the fine
+  contrast falls to the dither's floor exactly where round 3's added pattern held 4-5 %. Ways out, each the lead's: (a)
+  the review's fine-contrast lines at 3,000 / 1,000 / 300 km struck or measured over a belt's edge (where the ruling
+  wants the weather); (b) the map read below its resolved scale (its own 110-km texels and their noise, stirred: still
+  the map's colours); (c) a flow integrated over steps (advection, not one displacement), which folds the belts' and
+  zones' colours into thin filaments far from the edges at a cost per step; (d) a modulation of the map's own colours
+  below the map (round 3's), which the ruling forbids.
 - **PICTURES FOR THE LEAD's EYES (ruling 1 as first committed; pages of 94763ed6, which hold 37bdda6e; run r1-a):**
   out/screens/planet-render/r4/r1-a/sheets/ - sbs-jupiter-disc.png (round 3 | ruling 1 | PIA02873 | PIA04866): WHAT I
   SEE - the salmon is gone, the belts read tan to grey-tan and the Great Red Spot orange; the zones cream; but the disc
