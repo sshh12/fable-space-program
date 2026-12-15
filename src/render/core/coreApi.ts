@@ -85,6 +85,16 @@ export interface CoreApi {
    */
   addEmissiveHint(luminance: number, coverage: number, inside?: boolean, region?: { x0: number; y0: number; x1: number; y1: number }): void;
   /**
+   * Tell the meter of a SUNLIT TRANSPARENT in view (request core-17): a surface the sun lights that you draw in the
+   * transparent pass (a ring system, a lit veil), which the meter's histogram - taken before that pass - cannot see.
+   * Call from `prepare`, every frame it is in view; several calls add up. `luminance` = the mean luminance of its
+   * visible lit pixels in cd/m^2 (not pre-exposed), `coverage` = the fraction of the frame it covers. The meter counts
+   * it as lit geometry of that luminance and as sunlit surface (post/exposure.ts `LitHint`): the rules under the sun and
+   * the incident-light bound hold it as they hold a sunlit hull; it is not an emitter and raises no prior. In an
+   * interior view it is part of what is seen beyond the cabin. Rule: docs/RENDER_API.md section 13, "Sunlit transparents".
+   */
+  addLitHint(luminance: number, coverage: number): void;
+  /**
    * The current frame's place in the temporal sequences: `frame.frameIndex` until the first frame-exact
    * capture, afterwards the frames since the sequences last started (0 in the first frame of a capture and
    * of each metering of its lead-in; the number the frame uniforms carry in `time.z` / `counts.z`). For a

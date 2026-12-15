@@ -415,6 +415,36 @@ export interface EmissiveHint {
    */
   region?: { x0: number; y0: number; x1: number; y1: number };
 }
+/**
+ * A SUNLIT TRANSPARENT (request core-17, round picture-stability 6): a surface the sun lights that is drawn in the
+ * transparent pass, after the histogram (a ring system, a sunlit veil), and that the meter must count as the lit geometry
+ * it is - not as an emitter. Features report it per frame through `coreOf(ctx).addLitHint`. The meter adds its pixels to
+ * the histogram of lit geometry at their luminance (in an interior view to what lies beyond the cabin: the near histogram
+ * does not take them) and its coverage to the sunlit share of the frame (`sunLitFraction`), so every rule reads it as a
+ * sunlit surface: the lit share, the prior's "something lit is in view", the rules under the sun, the evidence of
+ * surfaces in the beam for the bound from below and the incident-light bound. It does NOT raise the prior as an emitter
+ * does, and the rules of emitters (3, 4, 7) do not see it. Where it is drawn over geometry, both are counted.
+ */
+export interface LitHint {
+  /** Mean luminance of its visible lit pixels, cd/m^2 (before the exposure). */
+  luminance: number;
+  /** Fraction of the frame it covers, 0..1. */
+  coverage: number;
+}
+/** The meter's input with its lit hints in the histogram and the sunlit share (`MeterInput.lit`); the input itself when it has none. */
+export function withLitHints(m: MeterInput): MeterInput {
+  const hints = (m.lit ?? []).filter((h) => h.luminance >= LUMINANCE_FLOOR && h.coverage > 0);
+  if (hints.length === 0 || !(m.sampleCount > 0)) return m;
+  const histogram = Float64Array.from(m.histogram);
+  let share = 0;
+  for (const h of hints) {
+    const coverage = Math.min(1, h.coverage);
+    const bin = luminanceBin(h.luminance);
+    histogram[bin] = histogram[bin]! + coverage * m.sampleCount;
+    share += coverage;
+  }
+  return { ...m, histogram, sunLitFraction: Math.min(1, (m.sunLitFraction ?? 0) + share) };
+}
 /** Emitter coverage from which the prior exposes fully for the emitter (below it: in proportion). */
 export const EMISSIVE_FULL = 0.01;
 /**
@@ -552,6 +582,8 @@ export interface MeterInput {
   minEv100: number | null;
   /** Emitters this frame: over sky pixels for exterior and map views; those marked `inside` for an interior view. */
   emissive?: readonly EmissiveHint[];
+  /** Sunlit transparents this frame (request core-17; `LitHint`, `withLitHints`): counted as lit geometry. Absent: none. */
+  lit?: readonly LitHint[];
   /**
    * Illuminance (lux) of the sun at the camera AFTER the air it crosses, when its disc is in the frame and the
    * camera is above every atmosphere (request sky-lighting-10); absent otherwise. See SUN_IN_FRAME_MARGIN_EV.
@@ -914,7 +946,9 @@ const smooth = (a: number, b: number, x: number): number => {
  * exterior or map view is metered twice, as above and with the sky's pixels counted and the rules under the
  * sun let go, and the two targets are mixed by `twilightSkyWeight`.
  */
-export function meterExposure(m: MeterInput): MeterResult {
+export function meterExposure(input: MeterInput): MeterResult {
+  // (Sunlit transparents are lit geometry to every rule: request core-17. Without them the input is the input.)
+  const m = withLitHints(input);
   const weight = m.kind === 'interior' ? 0 : twilightSkyWeight(m);
   if (weight <= 0) return meterOnce(m, false);
   const sky = meterOnce(m, true);

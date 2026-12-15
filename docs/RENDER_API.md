@@ -1090,6 +1090,20 @@ the HDR target at EV 15 (invisible in sunlight) and 0.25 at EV 10.
   the frame and three to six stops over the cabin, the cabin is keyed up to 2.25 EV low and the pixels
   beyond the cabin (what is drawn over them in `drawTransparent` included) are shown at their own exposure,
   the brightest tenth three stops over mid-grey. Exterior and map views ignore a hint so marked. Adaptation 2.5 EV/s towards brighter scenes, 0.8 EV/s towards darker ones, and exponential (the same constants as rates per second) while the gap is large: 70 % of a 15 EV jump is taken in half a second. Below EV -3 (`DARK_ADAPT_EV`) the fall is dark adaptation: a constant 0.12 EV/s (`ADAPT_DARK`), 25 s for the three stops down to the floor; the way back up keeps its rate, so one lit pixel in view ends it at once (request `sky-lighting-3`). Between 0.5 % and 10 % of the frame lit, the target is a mix of the photometric prior and the histogram; a lit area BRIGHTER than the prior (a plume and its cloud at night) is followed alone from 2 % (`LIT_FULL_BRIGHT`, request `vfx-3`).
+- **Sunlit transparents** (request `core-17`, round picture-stability 6; `post/exposure.ts` `LitHint`, `withLitHints`).
+  A surface the sun LIGHTS that you draw in `drawTransparent` (a ring system; a sunlit veil) is invisible to the meter
+  like an emitter, but it is not one: tell it with `coreOf(ctx).addLitHint(luminance, coverage)` in `prepare`, every
+  frame it is in view (several calls add up). `luminance` = the mean luminance of its visible lit pixels (cd/m^2, not
+  pre-exposed; shadowed parts of it count at what they are), `coverage` = the share of the frame it covers. The meter
+  adds its pixels to the histogram of lit geometry at that luminance and its coverage to the sunlit share of the frame
+  (`MeterInput.lit`; rule 8 (b)'s `sunLitFraction`), so every rule reads it as a sunlit surface: the lit share and "something
+  lit is in view" for the prior, the rules under the sun, the evidence of surfaces in the beam for the bound from below
+  and the incident-light bound (a frame whose only lit thing is Saturn's rings, the camera in the sun: from the dark
+  floor to sunny 16 of Saturn's light + 0.1, the A ring at about half of sunlit white). It raises no prior and the
+  emitters' rules (3, 4, 7) do not see it. In an interior view it is part of what is seen beyond the cabin (it goes
+  into the histogram, not the near one). Where it is drawn over geometry, both count. Without a hint nothing changes,
+  to the bit. With the camera itself in a shadow (no sun at the camera) the rules under the sun do not hold and the
+  hint is metered by the mean, as lit ground there is. Unit tests `tests/unit/render-core/exposureLitHint.test.ts`.
 - TAA / TAAU: Halton(2, 3) jitter of 8 samples (8 / scale^2 when upscaling, at most 32) in `frame.proj`;
   the resolve runs at display resolution (jitter-aware 3 x 3 reconstruction, closest-depth velocity,
   5-tap Catmull-Rom history, YCoCg variance clip), RCAS sharpening in the tonemap pass. Write correct RT3

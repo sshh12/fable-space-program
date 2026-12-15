@@ -358,7 +358,7 @@ export class ExposureMeter {
   inputSnapshot(): MeterInput | null {
     const m = this.input;
     if (!m) return null;
-    return { ...m, emissive: m.emissive ? m.emissive.map((e) => ({ ...e })) : undefined, histogram: Array.from(m.histogram), histogramNear: Array.from(m.histogramNear), ...(m.histogramSky ? { histogramSky: Array.from(m.histogramSky) } : {}), ...(m.histogramDrawn ? { histogramDrawn: Array.from(m.histogramDrawn) } : {}) } as MeterInput;
+    return { ...m, emissive: m.emissive ? m.emissive.map((e) => ({ ...e })) : undefined, ...(m.lit ? { lit: m.lit.map((h) => ({ ...h })) } : {}), histogram: Array.from(m.histogram), histogramNear: Array.from(m.histogramNear), ...(m.histogramSky ? { histogramSky: Array.from(m.histogramSky) } : {}), ...(m.histogramDrawn ? { histogramDrawn: Array.from(m.histogramDrawn) } : {}) } as MeterInput;
   }
 
   /** The temporal sequences start again (a frame-exact capture): what a small emitter has earned by lasting is forgotten. */

@@ -36,7 +36,7 @@ import { TextureManager } from './mesh/textures';
 import { Perf, type GpuFrameRecord } from './perf';
 import { ExposureMeter, type DrawnRegion, type MeterReadback } from './post/exposureMeter';
 import { FarExposure } from './post/farExposure';
-import { CUT_ADAPT_SECONDS, CUT_ADAPT_TAU, EV_DARK_FLOOR, exposureFromEv100, exposureHintOf, followExposureHint, incidentBoundAsked, interiorFarGain, sunThroughAir, type EmissiveHint, type MeterInput } from './post/exposure';
+import { CUT_ADAPT_SECONDS, CUT_ADAPT_TAU, EV_DARK_FLOOR, exposureFromEv100, exposureHintOf, followExposureHint, incidentBoundAsked, interiorFarGain, sunThroughAir, type EmissiveHint, type LitHint, type MeterInput } from './post/exposure';
 import { DEFAULT_GOVERNOR, governorRetarget, governorRuleOf, governorStep, initialGovernorState, type GovernorConfig, type GovernorState } from './post/governor';
 import { PostProcess } from './post/postProcess';
 import { atFloor, CORE_QUALITY, governorBudgetMs, legacyQualityView, QualityState, resolutionLimits, type GovernorReport, type ResolutionProfile } from './quality';
@@ -635,6 +635,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   let cloudShadow: CloudShadowParams = { near: null, far: null };
   /** Emitters over sky pixels reported by the features in `prepare` (CoreApi.addEmissiveHint), for the next metering. */
   let emissiveHints: EmissiveHint[] = [];
+  /** Sunlit transparents reported by the features in `prepare` (CoreApi.addLitHint, request core-17), for the next metering. */
+  let litHints: LitHint[] = [];
   let targets: Targets | null = null;
 
   const fullscreenPipeline = (desc: FullscreenPipelineDesc): ReturnType<CoreApi['fullscreenPipeline']> =>
@@ -686,6 +688,9 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     },
     addEmissiveHint(luminance, coverage, inside = false, region) {
       if (Number.isFinite(luminance) && Number.isFinite(coverage) && luminance > 0 && coverage > 0) emissiveHints.push({ luminance, coverage, ...(inside ? { inside } : {}), ...(region && !inside ? { region } : {}) });
+    },
+    addLitHint(luminance, coverage) {
+      if (Number.isFinite(luminance) && Number.isFinite(coverage) && luminance > 0 && coverage > 0) litHints.push({ luminance, coverage });
     },
     createTextureChecked: (desc) => createTextureChecked(device, desc, reportError),
     sequenceIndex: () => frameIndex - sequenceStart,
@@ -1050,6 +1055,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     prevCamera = null;
     frameEpochs.reset();
     emissiveHints = [];
+    litHints = [];
     meter.restartEmitterHold();
     meteredKind = null;
     cutAdapt = 0;
@@ -1177,8 +1183,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       minEv100: camera.minEv100,
       // What the features reported in the previous frame's prepare (this frame's hooks have not run yet).
       emissive: emissiveHints,
+      ...(litHints.length > 0 ? { lit: litHints } : {}),
     }, Math.min(realDt, 0.1));
     emissiveHints = [];
+    litHints = [];
     // A change of view kind is a cut: the new shot's exposure, not an eye that adapts (request cockpit-14).
     const stepDt = Math.min(realDt, 0.1);
     if (meteredKind !== null && meteredKind !== camera.kind) cutAdapt = CUT_ADAPT_SECONDS;
