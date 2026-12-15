@@ -84,8 +84,9 @@ async function record(page: Page): Promise<void> {
       const rel = { x: cam.positionRoot.x - body.rRoot.x, y: cam.positionRoot.y - body.rRoot.y, z: cam.positionRoot.z - body.rRoot.z };
       const eye = rotInv(body.qFixedToRoot, rel);
       const fwd = rotInv(body.qFixedToRoot, rot(cam.qViewToRoot, { x: 0, y: 0, z: -1 }));
-      const h = window.__menu!.hooks() as { hero: { subject: string; gliding: boolean; vehicleId: string | null; padId: string | null }; display: { padId: string } | null; cover: { phase: string } | null };
-      out.push({ eye: [eye.x, eye.y, eye.z], fwd: [fwd.x, fwd.y, fwd.z], gliding: h.hero.gliding, subject: h.hero.subject, vehicleId: h.hero.vehicleId, padId: h.display?.padId ?? h.hero.padId, covered: h.cover?.phase === 'held' });
+      const h = window.__menu!.hooks() as { hero: { subject: string; gliding: boolean; vehicleId: string | null; padId: string | null }; display: { padId: string } | null; cover: { phase: string } | null; stageFade?: { holding: boolean } | null };
+      // (Covered: the menu's cover held AND the stage's overlay holding the kept frame over the canvas - what is seen.)
+      out.push({ eye: [eye.x, eye.y, eye.z], fwd: [fwd.x, fwd.y, fwd.z], gliding: h.hero.gliding, subject: h.hero.subject, vehicleId: h.hero.vehicleId, padId: h.display?.padId ?? h.hero.padId, covered: h.cover?.phase === 'held' && h.stageFade?.holding === true });
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -190,8 +191,9 @@ test('a menu glide whose target changes on its way (the craft, the pad) flies on
   console.log(`glide-retarget: frames under the cover ${covered}; the stage's fades meanwhile ${fades}`);
   expect(craftMid, 'the craft was changed while the glide to the turntable was under way').toBe(true);
   expect(padMid, 'the craft and its pad were changed while the glide was under way').toBe(true);
-  expect(changes.length, 'the hero changed in the recording (the craft, the pad)').toBeGreaterThanOrEqual(4);
-  expect(padAfter.display?.padId, 'the other class stands on another pad').not.toBe(padBefore.display?.padId);
+  // (Three changes recorded: the first key's change comes before the recording's first frame.)
+  expect(changes.length, 'the hero changed in the recording (the craft, the pad)').toBeGreaterThanOrEqual(3);
+  expect(changes.some((c) => samples[c]!.padId !== samples[c - 1]!.padId), 'the other class stands on another pad').toBe(true);
   expect(covered, 'the stage at the pad never seen arrived under the cover').toBeGreaterThan(0);
   expect(fades, 'and its arrival was a cross-fade').toBeGreaterThan(0);
   expect(j.jumps, 'no frame-to-frame jump of the camera over the stated bound in any frame that is seen').toEqual([]);

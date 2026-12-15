@@ -1176,7 +1176,10 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       const held = owns && transit === null && cover !== null && cover.phase === 'held';
       const uncovered = coverShown && !held;
       coverShown = held;
-      const changed = uncovered || (lastStage !== '' && now !== lastStage && owns && transit === null && glide === null);
+      // (A cover's beginning is no change of what is seen: its first frame is the one kept for it - item 2's second
+      // flight found a craft changed for one of another class, its pad another, cut: the turntable drawn before it
+      // read as a change into the cover, and nothing was kept to hold.)
+      const changed = uncovered || (cover === null && lastStage !== '' && now !== lastStage && owns && transit === null && glide === null);
       lastStage = now;
       return changed;
     },
