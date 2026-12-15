@@ -72,7 +72,17 @@ export interface MeterReadback {
   every: number;
   mapDelay: number;
 }
-export const METER_READBACK_DEFAULT: Readonly<MeterReadback> = { on: true, every: 1, mapDelay: 0 };
+/**
+ * The live loop's readback (round picture-stability 5, item 3; the lead's word: the default if it meets the line): ONE
+ * FRAME IN THREE COPIED, ITS MAP ASKED FOR TWO FRAMES LATE. Measured on one page on a quiet machine (core.perf.spec.ts,
+ * class gpu-quiet, the ballast on, off/on/off/on): the tonemap + exposure line 0.060 ms p99 reading every frame and 0.059
+ * with this cadence, both under its 0.2 ms (the 0.31 of rounds 2 and 3 was measured in class gpu on a loaded machine).
+ * Replayed on recorded flights (the meter's input of every frame, the histograms as the cadence has them): the one-second
+ * changes of the exposure within 0.016 EV of reading every frame, the exposure within 0.10 EV frame by frame.
+ */
+export const METER_READBACK_DEFAULT: Readonly<MeterReadback> = { on: true, every: 3, mapDelay: 2 };
+/** Deterministic mode (a frame-exact capture, the reference images): every frame's counts copied and mapped at once. */
+export const METER_READBACK_EXACT: Readonly<MeterReadback> = { on: true, every: 1, mapDelay: 0 };
 /** Reads copied and not yet arrived, at most, beyond the delay's: the staging buffers of the ring. */
 const READS_IN_FLIGHT = 3;
 /** The frame's region (0..1 of its width and height, from the top left) of the emitter whose drawing is measured. */
@@ -461,7 +471,7 @@ export class ExposureMeter {
 
   /** How the counts come back now: the knobs in the live loop, every frame at once in deterministic mode. */
   private readbackInForce(): MeterReadback {
-    if (!this.live) return METER_READBACK_DEFAULT;
+    if (!this.live) return METER_READBACK_EXACT;
     return { on: this.readback.on, every: Math.max(1, Math.round(this.readback.every)), mapDelay: Math.max(0, Math.round(this.readback.mapDelay)) };
   }
 

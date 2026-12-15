@@ -5,7 +5,7 @@
  * before the knobs existed (the reference images' metering); `settled` maps what waits.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ExposureMeter, METER_READBACK_DEFAULT } from '@/render/core/post/exposureMeter';
+import { ExposureMeter, METER_READBACK_DEFAULT, METER_READBACK_EXACT } from '@/render/core/post/exposureMeter';
 
 interface FakeBuffer {
   label: string;
@@ -79,9 +79,33 @@ beforeAll(() => {
 });
 
 describe('the meter\'s readback: its cadence and the delay of its map in the live loop, every frame at once in deterministic mode', () => {
-  it('by default every frame is copied and mapped at once, three reads at most under way', async () => {
-    expect(METER_READBACK_DEFAULT).toEqual({ on: true, every: 1, mapDelay: 0 });
+  it('the live loop\'s default (round 5): one frame in three, mapped two frames late; every frame at once in deterministic mode', async () => {
+    expect(METER_READBACK_DEFAULT).toEqual({ on: true, every: 3, mapDelay: 2 });
+    expect(METER_READBACK_EXACT).toEqual({ on: true, every: 1, mapDelay: 0 });
     const h = harness();
+    const seen: [number, number][] = [];
+    for (let i = 0; i < 6; i++) {
+      h.frame();
+      seen.push([h.copies.length, h.maps.length]);
+      await h.arrive();
+    }
+    expect(seen).toEqual([
+      [1, 0],
+      [1, 0],
+      [1, 1],
+      [2, 1],
+      [2, 1],
+      [2, 2],
+    ]);
+    // Deterministic mode: the waiting reads mapped at once, then every frame copied and mapped at once.
+    h.meter.setLive(false);
+    h.frame();
+    expect([h.copies.length, h.maps.length]).toEqual([3, 3]);
+  });
+
+  it('every frame copied and mapped at once (every 1, mapDelay 0): three reads at most under way', async () => {
+    const h = harness();
+    h.meter.setReadback({ every: 1, mapDelay: 0 });
     for (let i = 0; i < 2; i++) h.frame();
     expect(h.copies.length).toBe(2);
     expect(h.maps).toEqual(h.copies);
