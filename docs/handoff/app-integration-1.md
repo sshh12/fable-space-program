@@ -6,6 +6,22 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+### STATE OF BUILDER 8 (the lead's list of 2026-12-15: the camera's and the HUD's faults of mission-pictures review 1; this round builder 8 also holds the package flight-ui - src/camera, src/ui, src/input, labs/flight-ui, tests/*/flight-ui - by the lead's leave, for the items of that list)
+
+- 2026-12-15 16:21Z, BUILDER 8, STARTED (nothing built, nothing running). FIRST FINDING, BEFORE ANY CODE: THE CRITIC
+  WAS GIVEN THE PICTURES OF 2026-12-03, NOT TODAY's FLIGHT. `out/screens/mission/00-` to `17-` were written on
+  2026-12-03 04:42-05:27 PST (the URL flight of that day; its record out/mission/browser-mission.json, 05:28 PST);
+  today's flight through the menu (pages of 32e4dea3, 07:08-07:55 PST) wrote its pictures into
+  `out/screens/mission-menu/` (165 files: chase, map and cockpit at every milestone). The review's header "pictures
+  of commit 32e4dea3" is therefore wrong, and some of its faults are of a build twelve days old. Looked at today's
+  own: UNDER THE MAINS AT +8 s THE CANOPIES ARE IN THE FREE AREA (the subject framing of flight-view round 2 and
+  request -44 work in the game); at +3 s under the drogues too; AT THE DEPLOY INSTANTS (15-drogue-deploy,
+  16-main-deploy, the frame the milestone fires) the risers still leave the top - the framing eases in from that
+  frame on; PEAK g IS NO WHITE-OUT TODAY (the capsule and its sheath, the wake faint to the right); STILL AS THE
+  CRITIC SAYS: the lift-off's flame under the navball (01-liftoff), the pad's stack under the altitude plate and
+  the navball, "Central Atlantic 13.92 Mm" at peak heating (B18), "ALTITUDE · RADAR · / SPLASHED" wrapped, radar
+  19.1 m on the pad and 0.0 m afloat, the "Limited to x4" notice in every picture, the canopy standing on the sea.
+
 - 2026-12-15 ~11:40Z, BUILDER 7, STOPPING WITH A CLEAN TREE (src/app, tests/browser/app). RUN q7, THE FINAL BUILD ("THE
   PAGE: the build of commit a74efbafa935"; gpu-quiet in the stack, the candidate boot pack, not deployed, 50 Mbit/s,
   packcache=1; log b7-q7-final-quiet.log): "CHOOSE A CRAFT" TO THE CRAFT DRAWN, COLD: the Pathfinder 2.23 / 0.91 /
