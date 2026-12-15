@@ -47,13 +47,16 @@ and told at its tick as well. Why, and why not (a): docs/handoff/contact-docking
 WHAT WAS SO ALREADY (your "nothing tells the replica" is not the island's): the island has always reported the sleep and the
 wake as threshold outcomes (`ThresholdOutcome` 'asleep' / 'awake', island.ts `thresholdOutcomes`) - the `outcome` operation, the
 member whole, but written AT THE NEXT CONTROL TICK. The package's island-level replica given it held the craft from there
-(the touchdown at 1 m/s: equal at every control tick but by the rest count). Your replica stepping on for 750 and 1,866 steps
-after the server's sleep is the word not being applied (or undone) on your side: trace it there.
+(the touchdown at 1 m/s: equal at every control tick but by the rest count). So your replica stepping on for 750 and 1,866
+steps after the server's sleep is a word the island gave and your replica did not hold - delivered late, lost, or undone by a
+replay: yours to trace (the island-level probe: out/scratch/contact-docking/b25/restProbe.test.ts).
 
 WHAT CHANGES (the commit is in this file's status line when it is proven):
 1. THE OPERATION'S FORM: unchanged - the existing `outcome` operation (`OutcomeOp`: `{ op: 'outcome', slot, outcomes, member }`),
-   THE MEMBER WHOLE (`encodeMember`; a member held on the ground is never in the state form), `outcomes` naming 'asleep' (or
-   'awake') and every other kind the member had since the last control tick (a 'touchdown'). No new kind, no wire change.
+   for a sleep THE MEMBER WHOLE (`encodeMember`; a member held on the ground is never in the state form), for a wake the member
+   whole too, or - where the server follows the member's break-ups and holds an exact twin of it - in the state form, as any
+   outcome; `outcomes` naming 'asleep' (or 'awake') and every other kind the member had since the last control tick (a
+   'touchdown'). No new kind, no wire change.
 2. WHEN IT ARRIVES: STAMPED WITH THE TICK OF THE STEP THAT PUT THE CRAFT TO SLEEP (or woke it) - the tick that step ended at -
    AT ANY TICK, NOT ONLY A CONTROL TICK (before: at the next control tick, 0 to 3 ticks late). In the server's report of that
    step, after its `destroy` / `split` operations. A sleeping member is told nothing more until it wakes.

@@ -4982,8 +4982,8 @@ the control tick it steps a craft the server holds); (2) THE REST COUNT - the pr
 every step (integrator.ts 1000-1005: the counting sits inside `if (!predict && ...)`), so from the touchdown to the sleep every
 control tick differs by it (the touchdown at 1 m/s: 63 control ticks, by the rest count alone; then equal through the stand, the
 lift-off and the coast - the island-level replica WAS told the sleep). (So the client's replica stepping 1,866 steps on is not
-the island's silence: the island told it, at the control tick; request contact-docking-21's section for the client says what
-its replica must do with the word.)
+the island's silence: the island told it, at the control tick, and the client's replica did not hold it - delivered late, lost
+or undone by a replay, the client's to trace; request contact-docking-21's section says what its replica must do with the word.)
 WHY NOT (a): ITS CONDITION FAILS, SHOWN BY A TOUCHDOWN. A replica would have to hold, at the tick of the decision, every value
 the rule reads to the bit (ground speed against 0.05 m/s, the rate relative to the ground against 0.2 deg/s, the legs, the
 count). TWO LANDERS 5 m APART (the second set down 6 s after the first, its legs against the first's): the island FOLLOWS the
@@ -5055,7 +5055,7 @@ THE FAMILY (decided at a tick, told at the next control tick, the member differi
 |---|---|
 | the rest count by the server's rule on both sides; the sleep at its limit only `!predict` (the authoritative arithmetic unchanged: the golden flight cannot move by it) | src/sim/dynamics/integrator.ts, the sleep block |
 | the wake: unchanged, a rule on both sides (its comment says why) | integrator.ts, the head of `stepVessel` |
-| a member whose step put it to sleep or woke it (`holdChanged`, marked in `postStep` from `thresholdOutcomes`) has its `outcome` written at the end of THAT step, whole, with every kind it had since the last control tick, and leaves the control tick's list; the control tick's writing is the same method (`writeOutcome`, the loop's body moved out unchanged) | src/sim/island/island.ts `step`, `writeOutcome`, `postStep` |
+| a member whose step put it to sleep or woke it (`holdChanged`, marked in `postStep` from `thresholdOutcomes`) has its `outcome` written at the end of THAT step, with every kind it had since the last control tick, and leaves the control tick's list; the control tick's writing is the same method (`writeOutcome`, the loop's body moved out unchanged), so the form is the control tick's: a sleep whole (a held craft is never stated against a twin), a wake whole or - where the island follows its break-ups and holds an exact twin of it - in the state form (the code's comment says "whole": true but for that case) | src/sim/island/island.ts `step`, `writeOutcome`, `postStep` |
 | `ThresholdOutcome`'s and `outcomePending`'s comments: when each kind is told | src/sim/island/api.ts |
 RESTATED: tests/unit/docking/followedEnds.test.ts - builder 24's excuse of the rest count GOES (every leaf of a member held to
 the bit; the case's comment says why).
@@ -5074,3 +5074,15 @@ green (nothing rests there). THE PROBE ON THE SAME SRC (`restProbe-before-4cd36e
 the 12 m second put to sleep at ..083 and told at ..084; the 5 m second ..499 / ..500; two pieces of the 3.5 m wreck ..934 /
 ..936; the lander's wake ..173 / ..176 - and on this tree (`restProbe.txt`) each told at its tick, the lone touchdown and the
 12 m landers' islands to the byte at every tick (0 of 2,640 and of 1,920).
+
+### 30.5 What was not run, and what is open
+- NOT RUN: tests/net (the stack's suites); the client's flights of both items on its own harness and rig (K2's touchdown at 150 ms,
+  the reviewer's relaunch.test.ts; ruling 5 gives the client's cases to the client: request contact-docking-21's section says
+  what its replica must do); the browser; tests/unit/fleet.
+- OPEN FOR THE LEAD: (1) THE WAKE is a rule both sides run and is told at its tick (30.2: my one departure from "decides
+  neither", with the one guard that would make it the server's alone and what that would cost a pilot's lift-off); (2) A
+  NEIGHBOUR'S TOUCHDOWN DOES NOT WAKE A SLEEPING CRAFT, and a held craft takes no g from a contact (pass.ts 702, damage.ts
+  198-199): behaviour, untouched; (3) THE FAMILY of 30.3 told at the control tick after its decision: `splashed`, `crewLost`,
+  `chuteFailed`, a leg's collapse; (4) ruling 3(b): a queued input across a change of its craft's id is refused (30.0) - an
+  input that names the seat, to build next round; (5) request universe-directory-50 (the socket's two timers; host.ts:1305's
+  "older").
