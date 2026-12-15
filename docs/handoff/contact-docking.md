@@ -8,6 +8,16 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-15 08:36Z, builder 25, LAST (section 30; context: about 360k tokens used): **BOTH ITEMS DONE, EACH PROVEN ON ITS COMMIT's
+  EXPORT; REQUESTS contact-docking-20 AND -21 RESOLVED.** ITEM 1, 857877c1 - ISLAND CODEC 9: the seat's tick of an outage left the
+  island (nothing read it; the socket's two timers change no state); outageNotState red before / green after; the reviewer's
+  edges A "hashes 0 of 471 differ". ITEM 2, 7a2cd117 - WAY (b) ((a) refuted by two landers 5 m apart): the sleep and the wake
+  told at their tick, the rest counted on both sides, the wake a rule both run (my one departure from the brief, 30.2);
+  restTold red before (4 of 5) / green after; followedEnds' excuse gone. THE GOLDEN FLIGHT UNMOVED on both code commits (38 of
+  39, 596,915 steps, d534fd6218d2189d, :526 the tile line). THE GATE on each: 2,664 / 2,669 passed, 5 red - the known three and
+  net/protocol11 + client/pending (the rate change's lead 0.25 -> 0.4 s, universe 87f85248: red on 8debd191's export too);
+  tests/universe 0 red. The lead's question (30.0): a queued input across a change of id is REFUSED. The `!predict` list:
+  30.3. Requests: universe-directory-50; the client's section in contact-docking-21. Not run and open: 30.5. Clean tree of mine.
 - 2026-12-15 08:22Z, builder 25, RUNNING (section 30; context: about 340k tokens used): **ITEM 2's GOLDEN FLIGHT ON 7a2cd117's
   EXPORT UNMOVED: 38 of 39, :524 and :525 green (596,915 steps, d534fd6218d2189d), :526 the tile line
   (`b25/mission-7a2cd117.log`).** RUNNING: the gate on 7a2cd117's export (`b25/gate-7a2cd117.log`). Then contact-docking-21's
@@ -5078,6 +5088,11 @@ green (nothing rests there). THE PROBE ON THE SAME SRC (`restProbe-before-4cd36e
 the 12 m second put to sleep at ..083 and told at ..084; the 5 m second ..499 / ..500; two pieces of the 3.5 m wreck ..934 /
 ..936; the lander's wake ..173 / ..176 - and on this tree (`restProbe.txt`) each told at its tick, the lone touchdown and the
 12 m landers' islands to the byte at every tick (0 of 2,640 and of 1,920).
+PROVEN ON 7a2cd117's EXPORT: THE GOLDEN FLIGHT 38 of 39, :524 and :525 green (596,915 steps, d534fd6218d2189d), :526 the tile line
+(`mission-7a2cd117.log`: a LocalSession's island is authoritative, and its arithmetic of the rest and the sleep is unchanged).
+THE GATE (`gate-7a2cd117.log`): 2,669 passed, 5 red, 7 skipped - the same five as 857877c1's (the known three; net/protocol11
+and client/pending by the rate change's lead): none of this change's; tests/universe 0 red. On the tree before the commit the
+package's three directories 905 passed (`pkg-wt-2.log`).
 
 ### 30.5 What was not run, and what is open
 - NOT RUN: tests/net (the stack's suites); the client's flights of both items on its own harness and rig (K2's touchdown at 150 ms,

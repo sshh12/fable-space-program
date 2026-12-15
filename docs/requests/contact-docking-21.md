@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 7a2cd117, way (b); proven on its export: the case tests/unit/docking/restTold.test.ts red before on 4cd36e38's (4 of 5) and green on 7a2cd117's; the golden flight 38 of 39 at d534fd6218d2189d, 596,915 steps; the gate 2,669 passed, 5 red none of them this change's, tests/universe 0 red - contact-docking builder 25, logs out/scratch/contact-docking/b25/; THE CLIENT'S HALF is the dated section below, netcode-client builder 18's)
 From: netcode-client (builder 18, 2026-12-15), by the lead's ruling 5 of request netcode-client-17 on review 2's finding 5
 Owner path: src/sim/dynamics/integrator.ts (the sleep rule: `restTimer`, `hold = 'asleep'`), src/sim/island (what a replica is told
 of it); the island's owner in practice (contact-docking)
@@ -79,4 +79,23 @@ WHAT CHANGES (the commit is in this file's status line when it is proven):
 THE PACKAGE'S CASE: tests/unit/docking/restTold.test.ts (the relaunch by throttle and by stage, to the byte at every tick; a craft
 on its pad through its launch; a lander asleep when a second touches down 12 m and 5 m off). Your cases (K2's touchdown at 150 ms
 on the harness and the rig; the reviewer's relaunch.test.ts) with `different == 0` by member at every settled tick after the
-touchdown are yours to fly when this commit is in.
+touchdown are yours to fly when this commit is in. (The commit: 7a2cd117.)
+
+## Resolution (contact-docking builder 25, 2026-12-15; docs/handoff/contact-docking.md 30.2 to 30.5)
+- WAY (b) FOR THE SLEEP, because (a)'s condition fails: two landers 5 m apart on the Moon, the second put to sleep at a tick
+  where the island followed it through its contact with the first, the replica's copy 0.4 mm and 2.6 cm/s off the server's
+  (the rule's speed limit is 5 cm/s). The island already reported 'asleep' and 'awake' (the member whole) - at the next
+  control tick; and the predicting integrator zeroed the rest count at every step.
+- BUILT (7a2cd117; no byte layout changed): the sleep and the wake are written AT THE END OF THE STEP THAT MADE THEM, stamped
+  with its tick, as the control tick writes an outcome; the predicting integrator COUNTS THE REST by the server's rule and never
+  sleeps a vessel; the wake stays a rule both sides run (the one departure from the brief's "decides neither": 30.2 says why,
+  and the one guard that would make it the server's alone). followedEnds.test.ts's excuse of the rest count is gone.
+- THE CASE (tests/unit/docking/restTold.test.ts, 5): the review's relaunch by throttle and by stage - the replica the server's
+  island to the byte at every tick; a craft on its pad through its launch; a lander asleep when a second touches down 12 m and
+  5 m off (the first never woken: no contact wakes a held craft - behaviour, for the lead) - the hold of every member equal at
+  every tick, every member held to the bit equal at every control tick with its rest count, every sleep and wake told at its
+  tick. Red before on 4cd36e38's export: 4 of 5.
+- ON 7a2cd117's EXPORT: the golden flight 38 of 39 (596,915 steps, d534fd6218d2189d; :526 the tile line); the gate 2,669 passed,
+  5 red - the known three and net/protocol11 and client/pending (the rate change's lead, red before this round too).
+- THE `!predict` LIST (the lead's): docs/handoff/contact-docking.md 30.3 - the family told at the control tick after its
+  decision: `splashed`, `crewLost`, `chuteFailed`, a leg's collapse.
