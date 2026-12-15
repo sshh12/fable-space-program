@@ -8,6 +8,15 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-15 09:20Z, builder 26, RUNNING (section 31; context: about 420k tokens used): **ITEM 1 (0b2e11a2): THE RED BEFORE IS IN
+  FOR THE TEN FLIGHT CASES (31.1: on 2803e142's export one word loses Bob's commands across the dock on both sides, two words gives
+  the review's own symptom - the server accepts what the replica refuses); the client's section is in request -23 (860b5db5).
+  WAITING IN THE GATE's LINE** (two of the lead's gpu-quiet jobs hold every later job until a reviewer's cpu job of an hour ends):
+  the sweeps' and the leaver's red before (`b26/inputAddress-before-2803e142-b.log`), then the golden flight on 0b2e11a2's export,
+  then the gate. ITEM C BUILT IN THE TREE, NOT COMMITTED (it waits for item 1's proofs): the family told at its tick
+  (`TOLD_AT_TICK`, `legCollapsed`), its case tests/unit/docking/familyTold.test.ts 5 - red on item 1's code (each kind told 2 or 3
+  ticks late), green with C. Next: B's case; B's code after C's commit.
+
 - 2026-12-15 09:10Z, builder 26, RUNNING (section 31; context: about 300k tokens used): **ITEM 1 COMMITTED: 0b2e11a2 - A PILOT's
   INPUT IS ADDRESSED TO HER SEAT (`addressOf`), `Island.queued()`, `counters.inputs` (rebound, refusedAtStamp); NO BYTE MOVED.** Its
   case tests/unit/docking/inputAddress.test.ts 14 of 14 on the tree; three tests restated by the law (islandBytes, ownCraft,
@@ -5180,3 +5189,53 @@ THREE READINGS I BUILD, EACH SAID HERE BEFORE IT IS BUILT (none contradicts the 
    island's tick: sessions.ts 96, 374-375, hostGone.ts 341-342.)
 3. A COMMAND's OUTCOME (`CommandOutcome.vesselId`, in the advance's report) NAMES THE MEMBER IT WAS APPLIED TO, not the id it was
    given with: nobody in the product reads that id (the client's replica reads account, sequence and `ok`: replica.ts 2352-2356).
+
+### 31.1 Item 1 built: A PILOT's INPUT IS ADDRESSED TO HER SEAT (0b2e11a2; no byte of the codec or of an input's layout moved)
+
+| what | where |
+|---|---|
+| THE ADDRESS, `addressOf(input)`: a `command`, `controls`, `reference` of an account with a seat in the island - the member her seat is in; of one without - the member named; a `seat` aboard naming a craft - the member that holds the craft (the named one first, then in slot order), null when none; every other kind - the member named (null for `add`, `rate`, `mergeAt`, `clearing`, `jump`) | src/sim/island/island.ts |
+| `applyNow` resolves it once at its head (counting `rebound` where it is not the id stated) and every case judges THAT member by the authority rules as before; `inputVoids` takes it; a command's outcome names the member it was applied to; the seat's 'No such craft' goes ('No vessel' where no member holds the craft) | island.ts `applyNow`, `inputVoids` |
+| `refusedAtTheHelm` (the step's `dueInputMayStep` and the cut's `nextInputTick`, judged ahead) addresses alike - so a lever or reference of her seat steps and lands where `applyNow` will apply it | island.ts |
+| `refusedAtStamp` counted in `applyDue` (a queued input refused when due; not a replica's refusal of an authoritative-only kind) | island.ts `applyDue` |
+| `Island.queued()`: the queue, a stable sort in the canonical order, a new array | api.ts, island.ts |
+| `InputCounters` (`Island.counters.inputs`): `rebound`, `refusedAtStamp` - not state | api.ts |
+| THE LAW in words above `IslandInput`; the `seat` input's `craftId` | api.ts |
+RESTATED BY THE LAW (each says why in its comment; a seated pilot's lever or command naming another member is HERS, the other
+member untouched): tests/unit/docking/islandBytes.test.ts (each one's levers: naming the other's ferry, latched in her own seat),
+ownCraft.test.ts (Ann's stage and SAS naming Sam's vessel act on her ferry - 'Staging locked out', 'ok' - Sam's stack and SAS
+unchanged; an account with no seat commands nothing, today's reasons), pilotStays.test.ts (her levers naming the station latch in
+her seat; the station steered by nobody).
+THE CASE: tests/unit/docking/inputAddress.test.ts (14).
+- THE REVIEW's FLIGHTS AT THE ISLAND's LEVEL (10 `it`, 40 flights): a server and the island-level replica (`stepBoth`'s rule). Bob
+  ('pilot-b') at the helm of the station, Ann ('pilot-a') at the helm of the ferry, its port meeting the station's side port: capture,
+  hard dock (the station renamed `a~station~<tick>`, the ferry absorbed), a stay of 2 s, HER UNDOCK (both renamed again), away (she
+  brakes the undock's 0.12 m/s and holds 0.6 m off through the ports' 9 s cooldown), back at 0.08 m/s by her translation (lateral
+  offset and speed held to nought), capture (her SAS off), hard dock, a stay, HER UNDOCK, 3 s: FOUR CHANGES OF THE CRAFT's IDS, two
+  by the server's contact and two by her command. Bob: lights, SAS, RCS and fine control at his first turn, then his lights at every
+  turn and one of fine control, RCS and SAS in rotation (each three turns on, three off), a turn every 3, 5, 7 and 11 control ticks;
+  Ann: her levers at every control tick she flies, her SAS and RCS after each undock, her SAS off at the capture, her two undocks.
+  EVERY INPUT TAKEN AT T AND STAMPED T + n (n = 0, 1, 4, 12, 30) NAMES THE VESSEL ITS PILOT's SEAT WAS IN 18 TICKS BEFORE THE TAKE
+  (her picture at her press: a round trip of 150 ms). ONE WORD: the server and the replica given that input. TWO WORDS (what the
+  review saw on the wire): the server's copy names her seat's member at its take. THE LAW HELD AT EVERY TICK: both seats and the
+  queue the server's (two words: but for the ids stated - the sender's belief, in the bytes until the next protocol step); where
+  the server follows no contact, THE WHOLE ISLAND TO THE BYTE (its replicated bytes and hash: most of a flight's ticks, some 4,900
+  a flight); through a capture every member held to the bit to the bit at every tick and `replicaAgrees` at every control tick
+  (the followed within the reconciliation tolerances: a replica solves no contact); EVERY COMMAND ANSWERED at its stamp, ok; BOB's
+  SWITCHES on the member his seat is in WHAT HE LAST SAID at every tick; nothing refused (`refusedAtStamp` 0 on both, nothing at
+  once); the gap flown (`rebound` above 0 on the replica in every flight; one word: the server's the same). The flight is flown on
+  past the last stamp (nobody pressing).
+- THE SEAT's SWEEP (2): Bob's attach (the universe's `seat`, aboard, naming his craft) taken at every tick from 10 before the hard
+  dock (and before Ann's undock) to 20 after, naming the member that held his craft 18 ticks before the take, stamped 8 after: his
+  seat applied, on both sides, in the member that holds his craft; nothing refused; the replica the server's.
+- A PILOT WHO LEAVES BETWEEN A COMMAND's TAKE AND ITS STAMP (1): refused at its stamp on both sides, counted (1), no word; given
+  where he has no seat, 'Not aboard this vessel' and 'Not at the helm'.
+- `Island.queued()` (1): its order (tick, account, sequence), a new array, the decoded island's queue alike, emptied as applied.
+RED BEFORE on 2803e142's export (src/sim as 7a2cd117's; `b26/inputAddress-before-2803e142.log`; the case flown as a copy,
+`b26/inputAddress-parent.test.ts` made by `b26/makeParentCopy.mjs`, that reads the class's queue where the parent has no `queued()`
+and the counters as nought where it has none - every other line the case's own): ALL TEN FLIGHT CASES RED BY THE LAW. ONE WORD:
+Bob's commands across the hard dock refused at their stamp on both sides (the island's twins agree, both lost them) - "Bob's
+switches on "a~station~112588900501" are {lit: true, sas: true, ...}, he said {lit: false, sas: false, ...}" from the first tick
+after the dock; at n = 0 refused when given ('No vessel | No vessel'). TWO WORDS - THE REVIEW's OWN SYMPTOM: the server accepts
+what the replica refuses ("refused when given (accepted | No vessel)") and the island is not the server's to the byte from then
+(3,142 ticks of 4,842 at n = 0, period 3).
