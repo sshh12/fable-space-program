@@ -89,6 +89,38 @@ async function settled(page: Page, timeoutMs = 60_000): Promise<void> {
     .catch(() => undefined);
 }
 
+/**
+ * The meter AT REST (round picture-stability 8, item 4): the exposure on its target AND the target still - within 0.02 EV
+ * over the last 2 s of the live loop. `settled` asks the first alone, and a target that is still moving meets an exposure
+ * that follows it: round 7's j3 took the 2.8 km before arm while rule 3's held time (forgotten at the frame-exact capture
+ * of the arm before) was still lifting the small emitter's bound, five stops under where it rests. Returns whether it came
+ * to rest within `timeoutMs` and after how long.
+ */
+async function atRest(page: Page, timeoutMs = 30_000): Promise<{ atRest: boolean; seconds: number }> {
+  const from = Date.now();
+  await page.evaluate(() => void ((window as unknown as { __restHist?: unknown }).__restHist = []));
+  const ok = await page
+    .waitForFunction(() => {
+      const w = window as unknown as { __app: AppHooks; __restHist: [number, number][] };
+      const e = w.__app.exposure();
+      const now = performance.now();
+      const h = w.__restHist;
+      h.push([now, e.targetEv100]);
+      while (h.length > 1 && now - h[1]![0] >= 2000) h.shift();
+      if (now - h[0]![0] < 1900) return false;
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const [, t] of h) {
+        lo = Math.min(lo, t);
+        hi = Math.max(hi, t);
+      }
+      return hi - lo < 0.02 && Math.abs(e.ev100 - e.targetEv100) < 0.05;
+    }, undefined, { timeout: timeoutMs, polling: 250 })
+    .then(() => true)
+    .catch(() => false);
+  return { atRest: ok, seconds: +((Date.now() - from) / 1000).toFixed(1) };
+}
+
 /** tools/footage/trailerCam.js: the trailer's own camera paths (look keys, ground keys) and its geometry read-outs. */
 async function trailerCam(page: Page): Promise<void> {
   const has = await page.evaluate(() => (window as unknown as { __trailer?: unknown }).__trailer !== undefined);
@@ -1205,12 +1237,13 @@ test('c7-night-lights: the night lift-off, the chase camera and the ground at 2.
       await page.evaluate((s) => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages(s), stagesOf(on));
       await page.evaluate(() => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setExposureOverride(null));
       await frames(page, 90);
-      await settled(page, 20_000);
+      // (Round 8: at rest - on its target and the target still for 2 s - not only on its target; see atRest.)
+      const rest = await atRest(page, 30_000);
       const meter = await page.evaluate(() => {
         const r = (globalThis as unknown as { __core: { renderer: { meterInput(): unknown; exposureInfo(): Record<string, number> } } }).__core.renderer;
         return { info: r.exposureInfo(), input: r.meterInput() };
       });
-      fs.writeFileSync(path.join(OUT, `c7-night-${cam}-${arm}-meter.json`), JSON.stringify(meter));
+      fs.writeFileSync(path.join(OUT, `c7-night-${cam}-${arm}-meter.json`), JSON.stringify({ ...meter, rest }));
       const ev = meter.info['ev100']!;
       await page.evaluate((v) => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setExposureOverride(v), ev);
       await page.evaluate(() => window.__test!.setDeterministic(true));
@@ -1222,7 +1255,7 @@ test('c7-night-lights: the night lift-off, the chase camera and the ground at 2.
       const file = path.join(OUT, `c7-night-${cam}-${arm}.png`);
       await page.screenshot({ path: file });
       const hints = ((meter.input as { emissive?: { luminance: number; coverage: number; lights?: boolean; region?: unknown }[] } | null)?.emissive ?? []).map((e) => `L ${e.luminance.toPrecision(3)} c ${e.coverage.toPrecision(2)}${e.lights ? ' lights' : ''}${e.region ? ' region' : ''}`);
-      console.log(`[lights] ${cam} ${arm}: ${held.idle ? 'held' : 'NOT HELD (work under way)'}; EV ${ev.toFixed(3)} (target ${meter.info['targetEv100']!.toFixed(3)}); hints ${JSON.stringify(hints)}; clipped ${JSON.stringify(clippedShare(file))}; white areas ${JSON.stringify(whiteBlobs(file, 3))}; mean luma ${await meanLumaOf(file)} -> ${path.relative(repoRoot, file)}`);
+      console.log(`[lights] ${cam} ${arm}: ${held.idle ? 'held' : 'NOT HELD (work under way)'}; ${rest.atRest ? `at rest after ${rest.seconds} s` : `NOT AT REST in ${rest.seconds} s`}; EV ${ev.toFixed(3)} (target ${meter.info['targetEv100']!.toFixed(3)}); hints ${JSON.stringify(hints)}; clipped ${JSON.stringify(clippedShare(file))}; white areas ${JSON.stringify(whiteBlobs(file, 3))}; mean luma ${await meanLumaOf(file)} -> ${path.relative(repoRoot, file)}`);
       await page.evaluate(() => window.__test!.setDeterministic(false));
     }
   }
