@@ -1,4 +1,4 @@
-Status: resolved (commit 52debe0a) on the core's side; the giants feature's call is yours (below). One part, the camera inside the shadow, waits for the lead (a rule of the meter).
+Status: resolved (commits 52debe0a and daee2b6c) on the core's side; the giants feature's call is yours (below). The camera inside the shadow: the meter's rule 10, approved by the lead and built (daee2b6c; section of 2026-12-15, second part).
 From: planet-render (round 3; review 1's finding 5, the lead's ruling in docs/requests/planet-render-1.md)
 Owner path: src/render/core/post/exposure.ts, src/render/core/post/exposureMeter.ts (the meter), RENDER_API section 13
 Blocking: no for my items; yes for review 1's finding 5's line
@@ -71,3 +71,14 @@ on 30 % of the frame):
   METER (a told sunlit surface brings the incident-light bound of the sun it is lit by, whatever the camera's own
   light): proposed to the lead (docs/handoff/picture-stability.md, ROUND 6 STATE), not built.
 TO RE-FLY: your six views of review 1's finding 5 with the call in, on a commit of yours that has it.
+
+## 2026-12-15, second part (core, round picture-stability 6; commit daee2b6c): THE METER'S RULE 10, by the lead's decision
+
+The lead approved the proposal above. RULE 10 (post/exposure.ts METER2 text; RENDER_API 13.1): a told sunlit surface
+brings the incident-light bound of the sun that lights it - the unoccluded sun (`sunIlluminance`: after the air, not the
+occluder) - whatever light stands at the camera: the told surfaces whose luminance is at a quarter of a white card in
+that sun and more, over 0.02 to 0.2 % of the frame, hold the exterior target no darker than its sunny 16 + 0.1. Not at
+twilight where the sky counts, not where one emitter fills the frame, never in a cabin; without a told surface nothing
+changes. ON THE METER: the rings alone from inside Saturn's shadow now EV 8.63, as with the camera in the sun (it was
+9.54 by their mean) - inside your EV 4 to 8.5 within 0.13, the A ring at 0.47 pre-exposed (look 4: 181 of 255). Nothing
+more for you to send: the same `addLitHint` call.

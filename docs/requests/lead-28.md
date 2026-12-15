@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit cafdbc92; granted by the lead on 2026-12-15 - "add the one key yourself, with the comment as your request words it" - and built as designed below)
 From: core (round picture-stability 6, item 2: request core-15's second half, the rings' shadow as a resource of the frame)
 Owner path: src/core/contracts/render.ts (SharedResourceMap)
 Blocking: yes for core-15's second half (the atmosphere's march and every forward-lit shader cannot see the rings' shadow until it is in); no for anything else of the round

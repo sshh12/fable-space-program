@@ -1,4 +1,4 @@
-Status: resolved in part (planet-render round 2 by the lead's leave, 3343f5cb: BodyUniform.rings, ringSunTransmittance in the deferred lighting for every lit pixel, the CPU twin in sunVisibilityAt; the hull through the shadow B 0.000 / Cassini division 0.868 / A 0.112 of the light beyond. NOT as requested: the optical depth comes from the definitions (RingRenderDef.opticalDepth) into the lighting's own table, not a shared resource 'rings.opticalDepth', and the function lives in the lighting module, not a chunk - the shared resource and a chunk need src/render/core/resources.ts, sceneBindings.ts, renderer.ts and the contracts' resource map, outside the round's leave; so the atmosphere's march and forward shaders cannot call it yet. docs/handoff/planet-render.md round 2 item 4)
+Status: resolved (the second half in commit cafdbc92, core round picture-stability 6: the resource, the set and the chunk - the section at the end; what follows is the first half's, as it was: planet-render round 2 by the lead's leave, 3343f5cb: BodyUniform.rings, ringSunTransmittance in the deferred lighting for every lit pixel, the CPU twin in sunVisibilityAt; the hull through the shadow B 0.000 / Cassini division 0.868 / A 0.112 of the light beyond. NOT as requested: the optical depth comes from the definitions (RingRenderDef.opticalDepth) into the lighting's own table, not a shared resource 'rings.opticalDepth', and the function lives in the lighting module, not a chunk - the shared resource and a chunk need src/render/core/resources.ts, sceneBindings.ts, renderer.ts and the contracts' resource map, outside the round's leave; so the atmosphere's march and forward shaders cannot call it yet. docs/handoff/planet-render.md round 2 item 4)
 From: planet-render (round 1, 2026-12-08; decision P5 of the round's brief, ARCHITECTURE 18.6 as amended)
 Owner path: src/render/core (frame/uniforms.ts packBody; shaders/chunksLighting.ts the `eclipse` chunk; lighting/deferred.ts; frame/math.ts the CPU twin; resources.ts a new shared resource with its neutral default)
 Blocking: no for the round's pictures (Saturn's pictures say in their caption that the rings cast no shadow yet); yes for "Saturn drawn right": the rings' shadow on the planet is the most visible thing of Saturn after the rings themselves
@@ -72,3 +72,17 @@ I do not leave the tree uncompilable. THE DESIGN, as lead-28 states it, and what
   `#include "rings"` in the module, then multiply your sun term by `ringSunTransmittance(pos, frame.sunDir.xyz)`
   where you multiply by `sunVisibility`. The CPU twin stays `sunVisibilityAt` (frame/math.ts), which already takes it.
 I will write the resolution here the day the key is in.
+
+## Resolution of the second half (2026-12-15, core, round picture-stability 6; commit cafdbc92; the key by the lead's grant in lead-28)
+
+BUILT AS DESIGNED ABOVE: the key `'rings.opticalDepth'` in `SharedResourceMap` (neutral default: tau 0), published by
+the deferred lighting from its existing table every frame (you publish nothing); the scene binding set `'rings'`
+(`ringDepthTex: texture_2d_array<f32>`); the chunk `'rings'` holding `ringSunTransmittance(posRelCam, sunDir) -> f32`,
+the lighting's function moved as it was and included at the same place in the lighting's module (no pixel can move;
+the image gate compares it on the next commit's pages). RENDER_API section 8.1 says how to use it; unit test
+tests/unit/render-core/ringsResource.test.ts.
+WHAT YOU DO: in a pass of yours that should darken in the rings' shadow (a forward-lit ring or deck shader; the
+atmosphere's march over Saturn is the atmosphere feature's - tell its builder), add `'rings'` to the sets you give
+`createSceneBindings`, `#include "rings"` in the module, and multiply your sun term by
+`ringSunTransmittance(pos, frame.sunDir.xyz)` where you multiply by `sunVisibility`.
+Status of the whole request: resolved; both halves in.
