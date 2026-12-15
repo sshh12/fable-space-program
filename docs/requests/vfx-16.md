@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 0421518e; the game's c4-entry cameras not flown - for the lead's look)
 From: the lead (2026-12-15), on looking at the night entry under the display curve with a shoulder and the meter's aim
 by night (picture-stability round 4, commits e19f04d5 and 14c7a5c6)
 Owner path: src/render/vfx (the reentry shock layer: its sheath, its rim)
@@ -40,3 +40,23 @@ is thin. Nothing in it is grey.
 
 The exposure by night (the core's, settled: the emitter's hottest part at the shoulder's top). The capsule's own
 glow (the vehicle package's wall heat).
+
+## Resolution (vfx round 2, 2026-12-15; commit 0421518e)
+
+1. WHAT DREW THE MOTTLE: not a cover - src/render/vfx/plasma.ts is purely additive (its march leaves the transmittance
+   at 1). The dark patches were HOLES IN THE EMISSION: (a) the shock layer's noise multiplied its glow by
+   max(0.15, 1 + swing) - down to 0.15 where the noise was low; (b) the sheath's and the wake's streamers were the
+   product of three noise scales, whose least is a fiftieth of their mean. Cooled to orange and dim at the night
+   exposure, those holes read as dark smoke on the rim.
+2. THE LAW: the layer's swing below its mean is held to a quarter of its swing above (the glow under the streaks 0.8 of
+   the layer, the mean about the old one); the streamers are 0.44 + 0.5 x the product (half the mean glows under them,
+   the same mean). Colour, heat and the transparency of thin gas unchanged.
+3. SHEETS (job vfx-r2-j23, pages of eedb945c which hold the curve 354ae770, before = the effects of a793cf81): the vfx
+   lab's entry, tests/browser/vfx/b11look.spec.ts - out/screens/vfx/b11-look/sheet-night-entry-front-still-before-
+   after.png (16 m ahead and aside, by night: before, dark grey-brown blotches between the bright streaks of the face;
+   after, a smooth warm glow with fainter streaks), sheet-night-entry-still-before-after.png, sheet-day-entry-still-
+   before-after.png; twelve consecutive frames <81264d44|eedb945c>/<view>-strip.png: they flow, no boil. NOT FLOWN: the
+   core's c4-entry cameras in the game at 16, 60 and 120 m.
+4. THE GATE's reentry-peak-heating: the hand-off's STATE (vfx round 2) names it with its box after the compare.
+5. COST (job vfx-r2-cost3, class gpu-quiet, the perf spec's reentry): mean 0.397 / 0.398 ms before, 0.402 / 0.400
+   after, budget 1.2 - nothing measurable.
