@@ -1,5 +1,15 @@
 # Hand-off: vfx
 
+## ROUND 3 STATE (2026-12-15; read first, the first lines are always true)
+
+- (16:19Z) ROUND 3 BEGUN on HEAD 97f58e11 (round 2's last commit b3df5e47). Read: PACKAGE_RULES, this hand-off's head and
+  round 2's STATE, the critic's review (docs/qa/v2/mission-pictures.review-1.md, items 2, 3, 4, 8, 10, 12, 16 mine),
+  RENDER_API 13 (emitters, regions, rules 3, 4, 7, 11), STATUS 1-14. LOOKED AT the mission's pictures (10- descent
+  30/10/3 m, contact, 11- lift-off; 14- peak heating and peak g; 07-, 09- jets; 03-, 04- the flame at altitude; 01-;
+  17- +0.2 s): no dust, no plume, no glow at any of the lunar moments (throttle 21 / 15 / 12 / 12 / 100 %); peak g a
+  white frame with a brown mass top right and no capsule. NOTHING OF MINE QUEUED OR UNCOMMITTED. NOW: item 1 - why the
+  flight shows no dust (reading the director's dust path, the throttle and height laws, the picture stop, the craft).
+
 ## STATE OF ROUND 2 (2026-12-15; read first, the first lines are always true)
 
 - (16:03Z) THE ROUND's LIST IS FLOWN; NOTHING OF MINE IS QUEUED OR UNCOMMITTED. THE IMAGE GATE, HALF B (vfx-r2-gate-b,
