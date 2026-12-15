@@ -128,6 +128,112 @@ export function ringColours(alpha: ArrayLike<number>, width: number, innerKm: nu
   return out;
 }
 
+/** What the rings tell the meter (request core-17: `addLitHint`): the mean luminance of their visible pixels and their share of the frame. */
+export interface RingsHint {
+  luminance: number;
+  coverage: number;
+}
+
+/**
+ * THE RINGS' HINT TO THE METER (review 1's finding 5; the core's `addLitHint`, request core-17): the frame sampled by a
+ * grid of `nx` x `ny` view rays; a ray counts where it meets the ring plane between the radii, in front of the eye and
+ * not behind the planet (the ellipsoid as the sphere R of its sphere space); there the ring's luminance by the shader's
+ * own law (lit face single scattering, unlit face diffuse transmission, the planet's shadow as a hard cylinder), from
+ * level 0 of the strip (`premult`: r a, g a, b a, a with a the normal opacity; `phase`, the optical-depth `tauScale`).
+ * `sunLux`: the sun's illuminance per channel at the body (lux); vectors in ROOT axes relative to the camera.
+ */
+export function ringsHint(o: {
+  centre: Vec3Like;
+  axis: Vec3Like;
+  sunDir: Vec3Like;
+  right: Vec3Like;
+  up: Vec3Like;
+  forward: Vec3Like;
+  tanX: number;
+  tanY: number;
+  inner: number;
+  outer: number;
+  premult: Float32Array;
+  tauScale: number;
+  phase: { backwardG: number; forwardG: number; forwardShare: number };
+  sunLux: [number, number, number];
+  /** The spheroid: R / a across the axis, R / c along it, R. */
+  sphere: [number, number, number];
+  nx?: number;
+  ny?: number;
+}): RingsHint {
+  const nx = o.nx ?? 32;
+  const ny = o.ny ?? 18;
+  const dot = (a: Vec3Like, b: Vec3Like): number => a.x * b.x + a.y * b.y + a.z * b.z;
+  const width = o.premult.length / 4;
+  const toS = (v: Vec3Like): Vec3Like => {
+    const al = dot(v, o.axis);
+    return { x: (v.x - o.axis.x * al) * o.sphere[0] + o.axis.x * al * o.sphere[1], y: (v.y - o.axis.y * al) * o.sphere[0] + o.axis.y * al * o.sphere[1], z: (v.z - o.axis.z * al) * o.sphere[0] + o.axis.z * al * o.sphere[1] };
+  };
+  const eyeS = toS({ x: -o.centre.x, y: -o.centre.y, z: -o.centre.z });
+  const sunS = toS(o.sunDir);
+  const sunSn = Math.hypot(sunS.x, sunS.y, sunS.z);
+  const R = o.sphere[2];
+  const pf = (c: number): number => (1 - o.phase.forwardShare) * hg(c, o.phase.backwardG) + o.phase.forwardShare * hg(c, o.phase.forwardG);
+  const pOpp = pf(-1);
+  const mu0 = Math.max(Math.abs(dot(o.sunDir, o.axis)), 1e-3);
+  const cz = dot(o.centre, o.axis);
+  let hits = 0;
+  let sum = 0;
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const sx = ((i + 0.5) / nx) * 2 - 1;
+      const sy = 1 - ((j + 0.5) / ny) * 2;
+      const d0 = { x: o.forward.x + o.right.x * sx * o.tanX + o.up.x * sy * o.tanY, y: o.forward.y + o.right.y * sx * o.tanX + o.up.y * sy * o.tanY, z: o.forward.z + o.right.z * sx * o.tanX + o.up.z * sy * o.tanY };
+      const dn = Math.hypot(d0.x, d0.y, d0.z);
+      const d = { x: d0.x / dn, y: d0.y / dn, z: d0.z / dn };
+      const dz = dot(d, o.axis);
+      if (Math.abs(dz) < 1e-9) continue;
+      const t = cz / dz;
+      if (!(t > 0)) continue;
+      const rel = { x: d.x * t - o.centre.x, y: d.y * t - o.centre.y, z: d.z * t - o.centre.z };
+      const r = Math.hypot(rel.x, rel.y, rel.z);
+      if (r < o.inner || r > o.outer) continue;
+      // Behind the planet: the ray meets the sphere (sphere space) before the ring.
+      const dS = toS(d);
+      const a2 = dot(dS, dS);
+      const b = dot(eyeS, dS);
+      const disc = b * b - a2 * (dot(eyeS, eyeS) - R * R);
+      if (disc > 0) {
+        const tp = (-b - Math.sqrt(disc)) / a2;
+        if (tp > 0 && tp < t) continue;
+      }
+      const k = Math.min(width - 1, Math.max(0, Math.floor(((r - o.inner) / (o.outer - o.inner)) * width)));
+      const al = o.premult[k * 4 + 3]!;
+      if (!(al > 0)) continue;
+      const tau = -Math.log(Math.max(1 - al, 1e-4)) * o.tauScale;
+      const mu = Math.max(Math.abs(dz), 1e-3);
+      const v = { x: -d.x, y: -d.y, z: -d.z };
+      const k0 = (pf(dot({ x: -o.sunDir.x, y: -o.sunDir.y, z: -o.sunDir.z }, v)) / pOpp) * (2 / Math.PI);
+      let law: number;
+      if (dot(v, o.axis) * dot(o.sunDir, o.axis) > 0) law = (mu0 / (mu0 + mu)) * (1 - Math.exp(-tau * (1 / mu + 1 / mu0)));
+      else {
+        const e0 = Math.exp(-tau / mu0);
+        const e = Math.exp(-tau / mu);
+        law = Math.abs(mu0 - mu) > 1e-4 ? (mu0 * (e0 - e)) / (mu0 - mu) : (tau * e0) / mu0;
+      }
+      // The planet's shadow: the ring point within the sphere's cylinder behind it from the Sun (sphere space).
+      const pS = toS(rel);
+      const along = dot(pS, sunS) / sunSn;
+      const perp2 = dot(pS, pS) - along * along;
+      const lit = along < 0 && perp2 < R * R ? 0 : 1;
+      // (What the shader adds over the scene: the layer's own light, its opacity already in its law.)
+      const y = LUMA_RING[0] * (o.premult[k * 4]! / al) * o.sunLux[0] + LUMA_RING[1] * (o.premult[k * 4 + 1]! / al) * o.sunLux[1] + LUMA_RING[2] * (o.premult[k * 4 + 2]! / al) * o.sunLux[2];
+      sum += y * k0 * Math.max(law, 0) * lit;
+      hits++;
+    }
+  }
+  return { luminance: hits ? sum / hits : 0, coverage: hits / (nx * ny) };
+}
+
+type Vec3Like = { x: number; y: number; z: number };
+const LUMA_RING = [0.2126, 0.7152, 0.0722] as const;
+
 const f32 = new Float32Array(1);
 const u32 = new Uint32Array(f32.buffer);
 

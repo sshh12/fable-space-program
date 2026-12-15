@@ -3,7 +3,7 @@
  * mean transmittance), and the half floats it is written in.
  */
 import { describe, expect, it } from 'vitest';
-import { halfTexels, litFaceIF, ringColours, ringMipCount, ringMips, toHalf, type RingPhotometry } from '@/render/giants/rings';
+import { halfTexels, litFaceIF, ringColours, ringMipCount, ringMips, ringsHint, toHalf, type RingPhotometry } from '@/render/giants/rings';
 
 describe('the ring strip', () => {
   it('has one level per halving down to a texel, and refuses a width that is not a power of two', () => {
@@ -40,6 +40,46 @@ describe('the ring strip', () => {
     expect(toHalf(2 ** -24)).toBe(1);
     expect(toHalf(1 + 2 ** -10)).toBe(0x3c01);
     expect(Array.from(halfTexels(new Float32Array([1, 0.5])))).toEqual([0x3c00, 0x3800]);
+  });
+});
+
+describe('the rings\' hint to the meter (round 3; request core-17)', () => {
+  // A uniform ring (colour 0.5, tau 1) seen face-on from 10 radii over its pole with the Sun behind the eye.
+  const width = 16;
+  const premult = new Float32Array(width * 4);
+  const al = 1 - Math.exp(-1);
+  for (let i = 0; i < width; i++) premult.set([0.5 * al, 0.5 * al, 0.5 * al, al], i * 4);
+  const D = 100;
+  const base = {
+    centre: { x: 0, y: 0, z: -D },
+    axis: { x: 0, y: 0, z: 1 },
+    sunDir: { x: 0, y: 0, z: 1 },
+    right: { x: 1, y: 0, z: 0 },
+    up: { x: 0, y: 1, z: 0 },
+    forward: { x: 0, y: 0, z: -1 },
+    tanX: 0.04,
+    tanY: 0.04,
+    inner: 1.5,
+    outer: 2.5,
+    premult,
+    tauScale: 1,
+    phase: { backwardG: -0.35, forwardG: 0.7, forwardShare: 0.08 },
+    sunLux: [1000, 1000, 1000] as [number, number, number],
+    sphere: [1, 1, 1] as [number, number, number],
+    nx: 128,
+    ny: 128,
+  };
+  it('covers the annulus\' share of the frame and has the law\'s luminance', () => {
+    const h = ringsHint(base);
+    const frame = (2 * D * 0.04) ** 2;
+    expect(h.coverage).toBeCloseTo((Math.PI * (2.5 ** 2 - 1.5 ** 2)) / frame, 2);
+    // Lit face at mu = mu0 = 1, phase 0: I/F = 0.5 (1 - exp(-2)), luminance = I/F x E / pi.
+    expect(h.luminance).toBeCloseTo((0.5 * (1 - Math.exp(-2)) * 1000) / Math.PI, 0);
+  });
+  it('counts nothing behind the planet or in its shadow, and nothing when the rings are out of the frame', () => {
+    // The Sun on the far side along the axis: the planet's shadow falls on no ring point (face-on), the unlit face.
+    expect(ringsHint({ ...base, sunDir: { x: 0, y: 0, z: -1 } }).luminance).toBeGreaterThan(0);
+    expect(ringsHint({ ...base, forward: { x: 1, y: 0, z: 0 }, right: { x: 0, y: 1, z: 0 }, up: { x: 0, y: 0, z: 1 } }).coverage).toBe(0);
   });
 });
 

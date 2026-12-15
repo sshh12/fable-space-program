@@ -20,7 +20,7 @@ import { RENDER_FORMATS, type FrameContext, type RenderContext, type RenderFeatu
 import { mat3, quat, v3, type Vec3 } from '@/core/math';
 import { cameraBasis, coreOf, createSceneBindings, mipCount, type CoreApi, type SceneBindings, type Tracked } from '@/render/core';
 import { giantDataOf, mapOf, ringOf, type GiantData, type MapDescriptor } from './data';
-import { halfTexels, ringColours, ringMips } from './rings';
+import { halfTexels, ringColours, ringMips, ringsHint } from './rings';
 import { boundingRadius, cameraInSphereSpace, spheroidOf, type Spheroid } from './ellipsoid';
 import { flowBounds, flowPhases, FLOW_LAT_ROWS, zonalRates } from './flow';
 import { LOCAL_CONTRAST_SCALE, NOISE_CELLS, NOISE_SIZE, prng, stretchTable } from './detail';
@@ -103,7 +103,7 @@ interface Giant {
   stats: MapStats | null;
   norm: DeckNormalisation | null;
   map: MapUpload | null;
-  ring: { inner: number; outer: number; scale: number; strip: RingStrip; phase: GiantData['rings'] } | null;
+  ring: { inner: number; outer: number; scale: number; strip: RingStrip; phase: GiantData['rings']; premult: Float32Array } | null;
   /** The map's local contrast (detail.ts), uploaded in bands of rows before the map. */
   contrast: { texture: GPUTexture; map: ContrastMap; rowsDone: number } | null;
   /** The detail's stretched latitude by the flow's rows (detail.ts stretchTable) and the body's offset in the noise. */
@@ -310,7 +310,8 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
       // The ring's I/F where opaque, per texel, from the published photometry by region (round 3, item 3).
       const alpha = Array.from({ length: strip.width }, (_, i) => strip.row[i * 4 + 3]! / 255);
       const colour = ringColours(alpha, strip.width, ringStrip.desc.innerKm!, ringStrip.desc.outerKm!, geometry.opticalDepthScale, data.rings.photometry, data.rings.phase);
-      const levels = ringMips(strip.row, strip.width, colour).map(halfTexels);
+      const mips = ringMips(strip.row, strip.width, colour);
+      const levels = mips.map(halfTexels);
       const texture = core.createTextureChecked({
         label: `${id}.rings.${g.id}`,
         format: 'rgba16float',
@@ -318,7 +319,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
         mipLevelCount: levels.length,
         usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
       });
-      g.ring = { inner: geometry.innerRadius, outer: geometry.outerRadius, scale: geometry.opticalDepthScale, strip: { texture, width: strip.width, levels, levelsDone: 0 }, phase: data.rings };
+      g.ring = { inner: geometry.innerRadius, outer: geometry.outerRadius, scale: geometry.opticalDepthScale, strip: { texture, width: strip.width, levels, levelsDone: 0 }, phase: data.rings, premult: mips[0]! };
     }
     g.state = 'uploading';
   };
@@ -555,6 +556,31 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
         if (g.ring && g.ring.strip.levelsDone >= g.ring.strip.levels.length) {
           writeRings(g, frame, i);
           g.drawRings = true;
+          // The rings tell the meter what they show (request core-17: drawn after the histogram, they are otherwise
+          // invisible to it, and alone in the frame they burned out to white).
+          const pose = frame.bodies[i]!;
+          const basis = cameraBasis(frame.camera);
+          const tanY = Math.tan(frame.camera.fovY / 2);
+          const s = g.spheroid;
+          const sun = frame.sun;
+          const hint = ringsHint({
+            centre: pose.centerRelCam,
+            axis: quat.rotate(pose.qFixedToRoot, { x: 0, y: 0, z: 1 }),
+            sunDir: pose.sunDir,
+            right: basis.right,
+            up: basis.up,
+            forward: basis.forward,
+            tanX: (tanY * frame.renderSize[0]) / frame.renderSize[1],
+            tanY,
+            inner: g.ring.inner,
+            outer: g.ring.outer,
+            premult: g.ring.premult,
+            tauScale: g.ring.scale,
+            phase: g.ring.phase!.phase,
+            sunLux: [sun.color[0] * sun.illuminance, sun.color[1] * sun.illuminance, sun.color[2] * sun.illuminance],
+            sphere: [s.R / s.a, s.R / s.c, s.R],
+          });
+          if (hint.coverage > 0 && hint.luminance > 0) core.addLitHint(hint.luminance, hint.coverage);
         }
       }
     },

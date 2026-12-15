@@ -416,6 +416,35 @@ test('F2 saturn: the rings\' sunlit face - B, A and C ring I/F, A over B, the B 
 });
 
 // ---------------------------------------------------------------------------------------------------------------
+// FINDING 5 (the rings' hint to the meter, request core-17's call): the rings alone in the frame.
+// ---------------------------------------------------------------------------------------------------------------
+test('F5 saturn: the rings alone in the frame are exposed, not burned out (inside the shadow, along the A ring)', async ({ page, pageLog }) => {
+  test.setTimeout(600_000);
+  await open(page, 'saturn');
+  const el = await sunElevation(page);
+  const lit = Math.sign(el) || 1;
+  const a = 60268;
+  const views: [string, GiantView][] = [
+    ['shadow-r37', { radii: 37, phaseDeg: 0, ring: { elevationDeg: -el, azimuthDeg: 180 }, fovDeg: 12 }],
+    ['shadow-r15', { radii: 15, phaseDeg: 0, ring: { elevationDeg: -el, azimuthDeg: 180 }, fovDeg: 30 }],
+    ['shadow-r6', { radii: 6, phaseDeg: 0, ring: { elevationDeg: -el, azimuthDeg: 180 }, fovDeg: 60 }],
+  ];
+  for (const h of [2000, 200, 20]) views.push([`along-a-${h}km`, { radii: 128000 / a, phaseDeg: 0, ring: { elevationDeg: ((Math.asin(h / 128000) * 180) / Math.PI) * lit, azimuthDeg: 60 }, fovDeg: 60, aimDeg: [75, 0] }]);
+  const out: Record<string, unknown> = { sunElevationDeg: el };
+  for (const [name, view] of views) {
+    const s = await shot(page, `F5-saturn-${name}`, view);
+    let white = 0;
+    for (let i = 0; i < s.pic.width * s.pic.height; i++) if (s.pic.data[i * 4] === 255 && s.pic.data[i * 4 + 1] === 255 && s.pic.data[i * 4 + 2] === 255) white++;
+    out[name] = { ev: s.ev, whitePixels: white };
+    expect.soft(s.ev, `${name}: the settled EV`).toBeGreaterThanOrEqual(4);
+    expect.soft(s.ev, `${name}: the settled EV`).toBeLessThanOrEqual(8.5);
+    expect.soft(white, `${name}: pixels at 255 in all three channels`).toBe(0);
+  }
+  record('F5-saturn', out);
+  await expectNoErrors(page, pageLog);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
 // FINDINGS 4, 7, 9 (item 4): Uranus, Neptune, Saturn's globe.
 // ---------------------------------------------------------------------------------------------------------------
 test('F4 uranus: one hue from the centre to the limb; the deck under foot and toward the horizon', async ({ page, pageLog }) => {
