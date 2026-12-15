@@ -74,6 +74,14 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   0.07 ms IS THE OCEAN's OWN - B - A = +0.052 | +0.086 ms, builder 2's near-shore foam's first form (907af177 + its fix
   07c7074e, the commits between them); the pages under the ocean A - C = +0.014 | +0.011; the measure C against g3's
   0.715 within 0.011. (Today's ocean is not in these arms: its own pair is builder 4's k1c / 5964fe17 line.)
+- THE LEAD's p1 (the pool's enclosure test's cost, 16:37:44-16:40:25Z, exit 0; logs/lead5-p1-pool.log; gpu-quiet,
+  quoted: "heavy: gpu-quiet STARTS BESIDE cpu[2] (held for more than 45 min: taken as hung), the machine's load 27.7 %
+  over the last polls - NOT CALM after 2 min at the head of the line"; builder 5's question: does the enclosure test
+  put back in 4a744df7 cost the near pass?). ONE PAIR, not off | on | off | on: 4a744df7 with surfaceWgsl.ts as in
+  85184745 (no enclosure test, no stronger wash, no rim film) 0.783 | 1.025 ms; 4a744df7 0.810 | 1.037 (splashdown |
+  coast 60 m p50) - +0.027 | +0.012 for the three changes together, within what one pair under 28 % load can tell.
+  AND BOTH ARMS ARE OVER THE CEILINGS 0.73 | 0.94: today's near pass is over them by about 0.05-0.08 | 0.09-0.10 ms
+  (q1's arm A, the ocean of 31a3927b on today's pages, 0.718 | 0.932): the sea's rounds since (builders 3-5) added it.
 - THE LEAD's b1 (B20's pair, request terrain-render-12; ended by 16:10Z, exit 0, 3 of 3 passed; logs/lead5-b1-b20.log;
   builder 5's question: is B20's speckle - dark speckled blotches with dithered edges in the lee of the ridges on
   lunar-orbit-low-sun, gone with the terrain's casting off - the caster's bias?): NO. Looked at (crops of the three pages
