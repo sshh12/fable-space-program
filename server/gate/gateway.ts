@@ -14,6 +14,7 @@ import { randomBytes } from 'node:crypto';
 import type { ClientMessage, ServerMessage, UniverseRules } from '@/core/contracts/net';
 import { AccountLimits, BudgetAccount, decodeFrame, encodeFrame, HandleTableIn, MAX_CLIENT_FRAME_MESSAGES, nodeWsTransport, RealScheduler, ServerDriver, type IdentityProof, type Scheduler, type ServerHost, type Transport, type WsSocketLike } from '@/net';
 import type { FromShard, ToShard } from '../link/messages';
+import { AddressCount } from '../pub/budget';
 import type { AdmissionQueue } from './admission';
 import type { Accounts } from './identity';
 
@@ -41,6 +42,8 @@ export interface GatewayOptions {
   withholdPoses?: boolean;
   /** SOCKETS WITHOUT A WELCOME (review 1, finding 10): how many may stand at once in all and from one address (absent: unbounded, a test's gateway). */
   socketsBeforeWelcome?: { total: number; perAddress: number };
+  /** PROOFS AN ADDRESS MAY PRESENT IN A MINUTE (review 2, finding 11; `AUTH_PER_ADDRESS_MINUTE`): beyond, the socket is answered busy without a query (absent: unbounded, a test's gateway). */
+  authPerAddressMinute?: number;
   /** The thread's time in the gateway, by direction (`../meter.ts`): `gate.up` a client's frame through its session, `gate.forward` the frames for the shard, `gate.down.decode` and `gate.down.push` a shard's frame read and pushed through a session's budget to its socket. */
   timed?: (section: 'gate.up' | 'gate.forward' | 'gate.down.decode' | 'gate.down.push', ms: number) => void;
   /**
@@ -114,7 +117,12 @@ export interface GatewayStats {
   refusedSocketsOfAddress: number;
   /** Members whose state-form outcomes a session's budget let go, told to the shard (`replicaLost`). */
   replicasLost: number;
+  /** Handshakes answered busy (`rateLimited`): an address over its proofs a minute, or a query of the keys refused or failed (review 2, finding 11). */
+  authBusy: number;
 }
+
+/** When a handshake whose query of the keys was refused or failed is told to try again, ms. */
+const AUTH_BUSY_RETRY_MS = 2000;
 
 export class Gateway implements ServerHost {
   private readonly scheduler: Scheduler;
@@ -126,7 +134,9 @@ export class Gateway implements ServerHost {
   private handles = new HandleTableIn();
   private nextSession = 1;
   private dirty = new Set<Conn>();
-  readonly stats: GatewayStats = { sockets: 0, online: 0, accepted: 0, refusedStandby: 0, authFailed: 0, takenOver: 0, framesToShard: 0, bytesOut: 0, refusedFull: 0, beforeWelcome: 0, refusedSockets: 0, refusedSocketsOfAddress: 0, replicasLost: 0 };
+  readonly stats: GatewayStats = { sockets: 0, online: 0, accepted: 0, refusedStandby: 0, authFailed: 0, takenOver: 0, framesToShard: 0, bytesOut: 0, refusedFull: 0, beforeWelcome: 0, refusedSockets: 0, refusedSocketsOfAddress: 0, replicasLost: 0, authBusy: 0 };
+  /** Proofs presented per address in the last minute (`GatewayOptions.authPerAddressMinute`); null: unbounded. */
+  private readonly authAttempts: AddressCount | null;
   /** The sockets that have no session yet, per address (their sum is `stats.beforeWelcome`). */
   private readonly waitingBy = new Map<string, number>();
   /** The input counts of the sessions that are closed (the open ones are read where they stand: `inputs`). */
@@ -144,6 +154,7 @@ export class Gateway implements ServerHost {
   constructor(private readonly opts: GatewayOptions) {
     this.scheduler = opts.scheduler ?? new RealScheduler();
     this.wallMs = opts.wallMs ?? (() => Date.now());
+    this.authAttempts = opts.authPerAddressMinute !== undefined ? new AddressCount(opts.authPerAddressMinute, 60_000) : null;
   }
 
   private addInputs(into: GatewayInputs, driver: ServerDriver): void {
@@ -260,10 +271,24 @@ export class Gateway implements ServerHost {
     stats.sockets = this.conns.size;
   }
 
+  /**
+   * THE ACCOUNT's RATE WINDOWS, handed to each of its sessions so that a reconnect does not reset them. THE WINDOWS OF AN
+   * ACCOUNT WITH NO SOCKET ARE FORGOTTEN once they are the same as new ones (`AccountLimits.idle`: every window empty, the
+   * last catch-up an input-buffer span ago; review 2's finding 9: every account that ever connected kept its set for the
+   * process's life) - looked at whenever an account's windows are asked for, as the buckets are.
+   */
   private limitsOf(accountId: string): AccountLimits {
+    const now = this.wallMs();
+    const up = this.opts.upMs();
+    for (const [id, w] of this.limits) if (id !== accountId && !this.byAccount.has(id) && w.idle(now, up)) this.limits.delete(id);
     let l = this.limits.get(accountId);
     if (!l) this.limits.set(accountId, (l = new AccountLimits(this.opts.rules)));
     return l;
+  }
+
+  /** How many accounts' rate windows are kept (the metrics; review 2's finding 9). */
+  get limitsKept(): number {
+    return this.limits.size;
   }
 
   /** The account's part of the downstream budget; the buckets of accounts with no socket and no use for a burst window are forgotten here. */
@@ -315,9 +340,21 @@ export class Gateway implements ServerHost {
     return out;
   }
 
-  private identify(req: IdentityProof, driver: ServerDriver, then: (conn: Conn, account: { accountId: string; callsign: string }) => void, refuse: () => void): void {
+  /**
+   * A PROOF IS CHECKED AGAINST THE ACCOUNT's KEYS (one query on the spare connection), BOUNDED (review 2's finding 11):
+   * an address that has presented `authPerAddressMinute` proofs in the last minute is answered `busy` without a query; and
+   * a query the store refuses for its queue's bound (`DbBusy`) or that fails (a statement timeout) is `busy` too, never "the
+   * key is not known" - the client tries again after `retryAfterMs`.
+   */
+  private identify(req: IdentityProof, driver: ServerDriver, then: (conn: Conn, account: { accountId: string; callsign: string }) => void, refuse: () => void, busy: (retryAfterMs: number) => void): void {
     const conn = this.conns.get(driver);
     if (!conn) return;
+    const wait = this.authAttempts?.take(conn.address, this.wallMs()) ?? null;
+    if (wait !== null) {
+      this.stats.authBusy++;
+      busy(wait * 1000);
+      return;
+    }
     this.opts.accounts.verify(req).then(
       (account) => {
         if (!this.conns.has(driver)) return;
@@ -329,8 +366,9 @@ export class Gateway implements ServerHost {
         then(conn, account);
       },
       (e: unknown) => {
+        this.stats.authBusy++;
         this.opts.log('identity-failed', { error: (e as Error).message });
-        refuse();
+        if (this.conns.has(driver)) busy(AUTH_BUSY_RETRY_MS);
       },
     );
   }
@@ -396,6 +434,7 @@ export class Gateway implements ServerHost {
         this.open(conn, account, randomBytes(18).toString('base64url'), 'auth');
       },
       () => driver.authResult({ ok: false, reason: 'auth', text: 'This device key is not known.' }),
+      (retryAfterMs) => driver.authResult({ ok: false, reason: 'rateLimited', text: 'The server is busy: trying again in a moment.', retryAfterMs, queue: null }),
     );
   }
 
@@ -422,6 +461,7 @@ export class Gateway implements ServerHost {
       driver,
       (conn, account) => this.open(conn, account, req.session, 'resume'),
       () => driver.resumeResult({ ok: false, reason: 'auth', text: 'This device key is not known.' }),
+      (retryAfterMs) => driver.resumeResult({ ok: false, reason: 'rateLimited', text: 'The server is busy: trying again in a moment.', retryAfterMs }),
     );
   }
 

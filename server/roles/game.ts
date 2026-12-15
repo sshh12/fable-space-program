@@ -37,9 +37,10 @@ import { settingsFromEnv, type Env } from '../config';
 import { Lease } from '../db/lease';
 import { Db } from '../db/pool';
 import { migrate, startCheck } from '../db/schema';
-import { LeaseLost, PgStore } from '../db/store';
+import { foreignTailReason, LeaseLost, PgStore } from '../db/store';
 import { AdmissionQueue } from '../gate/admission';
 import { Gateway } from '../gate/gateway';
+import { gameHealth, type GameState, type HealthAnswer } from '../health';
 import { Meter } from '../meter';
 import { Accounts } from '../gate/identity';
 import type { CensusAnswer, FromShard, IslandLine, LiveAnswer, Seed, SeedAnswer, ShardMetrics, StatusAnswer, ToShard } from '../link/messages';
@@ -72,11 +73,14 @@ export interface RoleContextLike {
 }
 
 export interface RoleHandleLike {
-  health(): { ok: boolean; detail?: Record<string, unknown> };
+  /** Healthy, ready, the state and how long it has stood (server/health.ts; review 2's finding 5 (b)). */
+  health(): HealthAnswer;
   drain(reason: string, deadlineMs: number): Promise<void>;
+  /** The role's own end for a fault (`die`: one line, no drain): what the entry calls on an uncaught exception or rejection (deploy/fault.ts). */
+  fault(why: string, fields: Record<string, unknown>): void;
 }
 
-type State = 'standby' | 'starting' | 'active' | 'recovering' | 'draining' | 'stopped' | 'closed';
+type State = GameState;
 
 function send(res: http.ServerResponse, status: number, body: unknown): true {
   const b = Buffer.from(JSON.stringify(body));
@@ -108,6 +112,13 @@ const gameRole = {
     const log = ctx.log;
     const startedAt = Date.now();
     let state: State = 'standby';
+    /** When the role entered its state (`performance.now()`): health says how long it has stood there. */
+    let stateAt = performance.now();
+    /** Every change of `state` goes through here (`state = to('active')`), so that `stateAt` is its own. */
+    const to = <S extends State>(next: S): S => {
+      stateAt = performance.now();
+      return next;
+    };
     let rules: UniverseRules = DEFAULT_UNIVERSE_RULES;
     let codec = { vessel: 0, island: 0, defsHash: '' };
     let gateway: Gateway | null = null;
@@ -115,6 +126,10 @@ const gameRole = {
     let ready: Extract<FromShard, { t: 'ready' }> | null = null;
     /** The decode sweep that keeps the lobby closed (state `closed`), with the rows it names. */
     let closedBy: Extract<FromShard, { t: 'closed' }>['sweep'] | null = null;
+    /** A JOURNAL TAIL OF ANOTHER BUILD that keeps the lobby closed (review 2's finding 12): the reason, in words an operator acts on, and the islands. */
+    let tailRefused: { reason: string; islands: Awaited<ReturnType<PgStore['foreignTails']>> } | null = null;
+    /** What the stored checkpoints and vessels were written under, read back at the start (finding 12). */
+    let storedUnder: Awaited<ReturnType<PgStore['writtenUnder']>> | null = null;
     let frozen: Extract<FromShard, { t: 'frozen' }> | null = null;
     let lastDrain: Record<string, unknown> | null = null;
     let droppedAfterFreeze = 0;
@@ -169,7 +184,7 @@ const gameRole = {
     /** The process cannot go on as the writer of this lobby: it ends without draining, and what restarts it recovers from the store. */
     const die = (why: string, fields: Record<string, unknown> = {}): void => {
       if (state === 'stopped' || state === 'draining') return;
-      state = 'stopped';
+      state = to('stopped');
       log.error('fault-exit', { why, ...fields });
       setTimeout(() => process.exit(1), 50);
     };
@@ -178,6 +193,8 @@ const gameRole = {
       url: settings.databaseUrl,
       schema: settings.schema,
       appName: `${ctx.name}-${instance}`,
+      // (Review 2's finding 11: the spare and reader connections' statements are bounded; the lease's and the writer's are not.)
+      statementTimeoutMs: { spare: settings.statementTimeoutMs.spare, reader: settings.statementTimeoutMs.reader },
       onLost: (purpose, error) => {
         log.warn('db-connection-lost', { purpose, error: error?.message ?? null, state });
         if (purpose !== 'lease') return;
@@ -219,7 +236,7 @@ const gameRole = {
         return;
       }
       if (state !== 'active') return;
-      state = 'recovering';
+      state = to('recovering');
       const expect = lease.sessionLost();
       store.pause();
       db.connectTimeoutMs = 1000;
@@ -245,7 +262,7 @@ const gameRole = {
       const age = store.oldestUnwrittenMs();
       if (state === 'active') {
         if (age === null || age <= settings.durableBoundMs) return;
-        state = 'recovering';
+        state = to('recovering');
         stalls++;
         recovery = { why: 'a batch was not durable within the bound', t0: performance.now(), wallAt: Date.now(), attempts: 0, writeFailures: 0, expect: null, kept: store.stats.waiting, stall: true };
         frozen = null;
@@ -265,7 +282,7 @@ const gameRole = {
       }
       shard.send({ t: 'thaw' }, true);
       setUp(upNow(), true);
-      state = 'active';
+      state = to('active');
       lastRecovery = { why: r.why, stall: true, at: new Date(r.wallAt).toISOString(), freezeMs: performance.now() - r.t0, attempts: 0, token: lease.token?.toString() ?? null, previous: null, batchesKeptAtTheLoss: r.kept, batchesWrittenAfter: 0, batchesTheDatabaseAlreadyHeld: 0, durableSeq: store.durableSeq, frozenLiveTick: frozen.liveTick, frozenIslands: frozen.islands.map((i) => ({ id: i.islandId, tick: i.tick, hash: i.hash })) };
       recovery = null;
       frozen = null;
@@ -321,7 +338,7 @@ const gameRole = {
         if (state !== 'recovering') return;
         shard.send({ t: 'thaw' }, true);
         setUp(upNow(), true);
-        state = 'active';
+        state = to('active');
         db.connectTimeoutMs = 5000;
         recoveries++;
         lastRecovery = { why: r.why, at: new Date(r.wallAt).toISOString(), freezeMs: performance.now() - r.t0, attempts: r.attempts, token: got.token.toString(), previous: got.previous?.toString() ?? null, batchesKeptAtTheLoss: r.kept, batchesWrittenAfter: kept, batchesTheDatabaseAlreadyHeld: already, durableSeq: store.durableSeq, frozenLiveTick: frozen?.liveTick ?? null, frozenIslands: frozen?.islands.map((i) => ({ id: i.islandId, tick: i.tick, hash: i.hash })) ?? [] };
@@ -346,6 +363,8 @@ const gameRole = {
       marginMs: settings.batchMarginMs,
       retentionLockTimeoutMs: settings.retentionLockTimeoutMs,
       codec: () => codec,
+      // (Every journal chunk carries the build that wrote it: a tail of another build is refused at a restart, finding 12.)
+      build: ctx.build.buildId,
       wallMs: () => Date.now(),
       onDurable: (seq) => shard.send({ t: 'durable', seq }, true),
       timed: (ms) => meter.add('writer', ms),
@@ -382,7 +401,7 @@ const gameRole = {
         }
       });
     };
-    const accounts = new Accounts(db, write, { createPerAddressHour: settings.accountsPerAddressHour, recoverPerAddressHour: settings.recoverPerAddressHour, renameDays: settings.renameDays, slowHashesAtOnce: settings.slowHashesAtOnce, slowHashesWaiting: settings.slowHashesWaiting });
+    const accounts = new Accounts(db, write, { createPerAddressHour: settings.accountsPerAddressHour, recoverPerAddressHour: settings.recoverPerAddressHour, renameDays: settings.renameDays, slowHashesAtOnce: settings.slowHashesAtOnce, slowHashesWaiting: settings.slowHashesWaiting, authQueueMax: settings.authQueueMax });
 
     // THE SHARD, IN THE SHAPE THE DEPLOYMENT STATES (`ISLAND_WORKERS`; server/shard/host.ts): one isolate with the
     // universe in it, or THE UNIVERSE ON THIS THREAD and its islands in a worker (the directory seam's stage 5).
@@ -477,9 +496,10 @@ const gameRole = {
             admissionCap: () => admission.cap,
             admission: admissionQueue,
             socketsBeforeWelcome,
+            authPerAddressMinute: settings.authPerAddressMinute,
             withholdPoses: settings.withholdPoses,
           });
-          state = 'active';
+          state = to('active');
           log.info('active', { restored: m.restored, restoreMs: Math.round(m.restoreMs), outageMs: m.outageMs, islands: m.islands.map((i) => ({ id: i.islandId, tick: i.tick, hash: i.hash })), restoredInexact: m.restoredInexact, sinceStartMs: Date.now() - startedAt, token: lease.stats.token });
           return;
         case 'closed':
@@ -489,7 +509,7 @@ const gameRole = {
           rules = m.rules;
           codec = { ...m.codec, defsHash: m.defsHash };
           closedBy = m.sweep;
-          state = 'closed';
+          state = to('closed');
           log.error('lobby-closed', { why: 'the decode sweep', refused: m.sweep.refusedCount, rows: m.sweep.refused.slice(0, 50), vessels: m.sweep.vessels, checkpoints: m.sweep.checkpoints });
           return;
         case 'tookOver': {
@@ -653,13 +673,19 @@ const gameRole = {
           pollTimer = setTimeout(() => void acquire(), settings.standbyPollMs);
           return;
         }
-        state = 'starting';
+        state = to('starting');
         const t0 = performance.now();
         const schema = await db.use('lease', (c) => migrate(c, settings.schema));
         const before = await db.use('lease', async (c) => (await c.query<{ holder: string }>('select holder from lease where name = $1', ['directory'])).rows[0]?.holder ?? null);
         const got = await lease.takeToken();
         if (!got.held) throw new Error(`the lease's token could not be taken (${got.reason})`);
         await store.open();
+        // THE PARTITIONS OF THE NEXT HALF HOUR, before the first batch and once a minute below (review 2's finding 10: made
+        // apart from the batch's path, they never wait behind a reader; a failure here is the writer's own fallback's).
+        await store.makeAhead().then(
+          (made) => made.length > 0 && log.info('partitions-made', { made }),
+          (e: unknown) => log.warn('partitions-ahead-failed', { error: (e as Error).message }),
+        );
         // THE MONTH TO DATE AND TODAY'S USE OF THE BYTE BUDGETS ARE READ BACK (27): a rollout or a crash resets neither.
         const month = new Date();
         usage.restore(await store.readUsage(Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), 1)));
@@ -668,13 +694,26 @@ const gameRole = {
         const stored = await store.read();
         const inputs = stored ? await store.readSessionInputs() : [];
         const buildChanged = before !== null && before.split('/')[0] !== ctx.build.buildId;
-        log.info('lease-held', { token: got.token.toString(), previous: got.previous?.toString() ?? null, schemaVersion: schema.version, migrated: schema.applied, storeSeq: stored?.seq ?? 0, vessels: stored?.vessels.size ?? 0, islands: stored?.islands.size ?? 0, buildChanged, readMs: Math.round(performance.now() - t0) });
-        shard.start();
-        shard.send({ t: 'start', stored, buildChanged, inputs }, true);
+        // WHAT THE STORE WAS WRITTEN UNDER, AND WHOSE ITS TAIL IS (review 2's finding 12; request server-persistence-23 part 1).
+        storedUnder = stored ? await store.writtenUnder() : null;
+        const foreign = stored ? await store.foreignTails(ctx.build.buildId) : [];
+        log.info('lease-held', { token: got.token.toString(), previous: got.previous?.toString() ?? null, schemaVersion: schema.version, migrated: schema.applied, storeSeq: stored?.seq ?? 0, vessels: stored?.vessels.size ?? 0, islands: stored?.islands.size ?? 0, buildChanged, writtenUnder: storedUnder, foreignTails: foreign.length, readMs: Math.round(performance.now() - t0) });
         renewTimer = setInterval(() => {
           lease.renew().catch((e: unknown) => log.warn('lease-renew-failed', { error: (e as Error).message }));
         }, settings.leaseRenewMs);
         renewTimer.unref();
+        if (foreign.length > 0) {
+          // A TAIL OF ANOTHER BUILD IS NEVER REPLAYED: it decodes, and replays to ANOTHER state under this build (a piece
+          // named by another rule, a step of another integrator). THE LOBBY STAYS CLOSED, as for rows the decode sweep
+          // refuses: the process keeps the lease (another instance of this build would refuse the same), opens no socket,
+          // answers `status.json` with maintenance, and names the tail and what to do here and on /ops.
+          tailRefused = { reason: foreignTailReason(ctx.build.buildId, foreign), islands: foreign };
+          state = to('closed');
+          log.error('lobby-closed', { why: 'a journal tail of another build', reason: tailRefused.reason, islands: foreign.slice(0, 50) });
+          return;
+        }
+        shard.start();
+        shard.send({ t: 'start', stored, buildChanged, inputs }, true);
         // The watch on durability (review 1, finding 1): often enough that the freeze follows the bound by a control tick or two.
         stallTimer = setInterval(() => {
           watchDurability();
@@ -684,7 +723,12 @@ const gameRole = {
         // The retention rule, once a minute while anything was written since the last look (an idle universe drops nothing new).
         let lastTx = -1;
         sweepTimer = setInterval(() => {
-          if (state !== 'active' || store.stats.transactions === lastTx) return;
+          if (state !== 'active') return;
+          store.makeAhead().then(
+            (made) => made.length > 0 && log.info('partitions-made', { made }),
+            (e: unknown) => log.warn('partitions-ahead-failed', { error: (e as Error).message }),
+          );
+          if (store.stats.transactions === lastTx) return;
           lastTx = store.stats.transactions;
           store.dropExpired().then(
             (dropped) => dropped.length > 0 && log.info('partitions-dropped', { dropped }),
@@ -704,7 +748,7 @@ const gameRole = {
     // THE GATEWAY ACCEPTS SOCKETS ON THE PROCESS'S ONE PORT (16.1), at its root path, through the entry's upgrade
     // hook; and on a port of its own as well where `GATE_PORT` states one.
     const wss = new WebSocketServer({ noServer: true, ...WS_SERVER_OPTIONS });
-    const standbyGate = new Gateway({ rules: DEFAULT_UNIVERSE_RULES, build: ctx.build.buildId, defsHash: '', serverId: settings.schema, accounts, toShard: () => undefined, kick: () => undefined, standby: () => true, upMs: () => 0, sent: (bytes, address) => sentOn('sockets', bytes, address), log: (event, fields) => log.info(event, fields), socketsBeforeWelcome });
+    const standbyGate = new Gateway({ rules: DEFAULT_UNIVERSE_RULES, build: ctx.build.buildId, defsHash: '', serverId: settings.schema, accounts, toShard: () => undefined, kick: () => undefined, standby: () => true, upMs: () => 0, sent: (bytes, address) => sentOn('sockets', bytes, address), log: (event, fields) => log.info(event, fields), socketsBeforeWelcome, authPerAddressMinute: settings.authPerAddressMinute });
     const upgrade = (req: http.IncomingMessage, socket: Duplex, head: Buffer): void => {
       const gate = state === 'active' && gateway ? gateway : standbyGate;
       const address = addressOf(req);
@@ -899,11 +943,13 @@ const gameRole = {
             ready: ready ? { restored: ready.restored, restoreMs: ready.restoreMs, outageMs: ready.outageMs, islands: ready.islands, restoredInexact: ready.restoredInexact } : null,
             // THE DECODE SWEEP of this start (7.2): what was decoded, what the registry brought forward, and the rows that keep the lobby closed.
             decodeSweep: closedBy ?? ready?.sweep ?? null,
+            tailRefused,
+            storedUnder,
             lastDrain,
             recovery: { count: recoveries, stalls, boundMs: settings.durableBoundMs, last: lastRecovery, now: recovery ? { why: recovery.why, stall: recovery.stall, attempts: recovery.attempts, forMs: performance.now() - recovery.t0 } : null },
             // (`lag*`: hand-over to durable of each transaction's oldest batch, over the last 512: what a kill can roll back, less a control tick.)
             store: { ...store.stats, oldestUnwrittenMs: store.oldestUnwrittenMs(), retention: { ...store.retention }, commitMs: undefined, lagMs: undefined, durableSeq: store.durableSeq, commitP50: commit[Math.floor(commit.length / 2)] ?? null, commitP99: commit[Math.min(commit.length - 1, Math.floor(commit.length * 0.99))] ?? null, lagP50: lag[Math.floor(lag.length / 2)] ?? null, lagP99: lag[Math.min(lag.length - 1, Math.floor(lag.length * 0.99))] ?? null, lagMaxOfLast: lag[lag.length - 1] ?? null, lagSamples: lag.length, lagRecent: store.stats.lagMs.slice(-16).map((x) => Math.round(x)), commitRecent: store.stats.commitMs.slice(-16).map((x) => Math.round(x * 10) / 10), reserve: store.reserve.parts() },
-            gateway: gateway ? { ...gateway.stats, inputs: gateway.inputs, bytesByClass: gateway.bytesByClass, bucketsKept: gateway.bucketsKept, sessions: gateway.sessionLines() } : null,
+            gateway: gateway ? { ...gateway.stats, inputs: gateway.inputs, bytesByClass: gateway.bytesByClass, bucketsKept: gateway.bucketsKept, limitsKept: gateway.limitsKept, sessions: gateway.sessionLines() } : null,
             mainThread: { totals: meter.totals(), lastMinute: meter.rate() },
             // (Where the universe stands: 0 in the shard's one isolate, 1 on this thread with the islands in a worker; and
             // what that shape counts of its own traffic: a link's containers, or the seam's exchanges, door calls and passes.)
@@ -975,6 +1021,7 @@ const gameRole = {
       slowHashesRefused: accounts.slow.counts.refused,
       challengesRefused: accounts.challenges.counts.refused,
       authFailed: (gateway?.stats.authFailed ?? 0) + standbyGate.stats.authFailed,
+      authBusy: (gateway?.stats.authBusy ?? 0) + standbyGate.stats.authBusy,
       socketsRefused: (gateway?.stats.refusedSockets ?? 0) + standbyGate.stats.refusedSockets,
       socketsRefusedOfAnAddress: (gateway?.stats.refusedSocketsOfAddress ?? 0) + standbyGate.stats.refusedSocketsOfAddress,
       admissionRefused: gateway?.stats.refusedFull ?? 0,
@@ -1000,14 +1047,16 @@ const gameRole = {
     log.info('game-standby', { instance, gatePort: settings.gatePort, schema: settings.schema, rules: settings.rulesFile ?? settings.rules });
 
     return {
-      // (DEGRADED while the clocks stand for the database, a lost one or a writer that waits, and while the lobby is
-      // closed: said in the detail. `ok` stays true: the platform restarting the process would turn a wait into a loss.)
-      health: () => ({ ok: state !== 'stopped', detail: { state, degraded: state === 'recovering' || state === 'closed', ...(recovery ? { why: recovery.why, forMs: Math.round(performance.now() - recovery.t0) } : {}), oldestUnwrittenMs: store.oldestUnwrittenMs() } }),
+      // HEALTHY AND READY, EACH TRUE OF EVERY STATE (review 2's finding 5 (b); server/health.ts says what each state
+      // answers): ready only while active; unhealthy when closed or stopped; recovering stays healthy (the platform
+      // restarting the process would turn a wait into a loss) and says why and for how long.
+      health: () => gameHealth(state, stateAt, performance.now(), { ...(recovery ? { why: recovery.why } : {}), ...(closedBy ? { refusedRows: closedBy.refusedCount } : {}), ...(tailRefused ? { foreignTail: tailRefused.reason } : {}), oldestUnwrittenMs: store.oldestUnwrittenMs() }),
+      fault: (why, fields) => die(why, fields),
       async drain(reason, deadlineMs) {
         const was = state;
         if (was === 'draining' || was === 'stopped') return;
         const t0 = performance.now();
-        state = 'draining';
+        state = to('draining');
         if (pollTimer !== null) clearTimeout(pollTimer);
         // (A drain while the database is away: nothing can be written; the kept batches are lost with the process
         // and every island comes back at its durable tick, as after a crash.)
@@ -1029,7 +1078,7 @@ const gameRole = {
             new Promise<T>((resolve, reject) => {
               const timer = setTimeout(() => {
                 log.error('drain-deadline', { waitingFor: what, afterMs: Math.round(performance.now() - t0), drainMaxS: settings.drainMaxS, durableSeq: store.durableSeq, oldestUnwrittenMs: store.oldestUnwrittenMs() });
-                state = 'stopped';
+                state = to('stopped');
                 setTimeout(() => process.exit(1), 50);
               }, Math.max(0, until - Date.now()));
               p.then(
@@ -1070,7 +1119,7 @@ const gameRole = {
           wss.close(() => (wsServer ? wsServer.close(() => resolve()) : resolve()));
         });
         await db.close();
-        state = 'stopped';
+        state = to('stopped');
         log.info('drain-done', { ms: Math.round(performance.now() - t0), batchesAfterTheFreeze: droppedAfterFreeze });
       },
     };

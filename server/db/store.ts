@@ -19,8 +19,9 @@
  *   5. moves `store_head`.
  *
  * `island_jrnl`, `island_ckpt` and `event_log` are insert-only and partitioned on the transaction's wall time;
- * the writer creates a partition when it first writes into its period, and `dropExpired` drops the ones the
- * retention rule lets go of. A failed transaction changes nothing and its batches are KEPT, in order: the store
+ * `makeAhead` makes the partitions of the next half hour on the spare connection, without waiting behind a reader
+ * (review 2's finding 10; the writer makes one itself only where nobody made it ahead, and counts it), and
+ * `dropExpired` drops the ones the retention rule lets go of. A failed transaction changes nothing and its batches are KEPT, in order: the store
  * pauses, tells its owner (`onFault`), and writes them once when it is resumed (a Postgres restart, 15.4).
  *
  * THE READ SIDE (`read`): what the store holds as of its last durable batch, in one read-only snapshot.
@@ -62,6 +63,8 @@ export interface StoreOptions {
   marginMs?: number;
   /** What `dyn` and the checkpoints are written under (15.2 `codec_version`, `defs_hash`). */
   codec: () => { vessel: number; island: number; defsHash: string };
+  /** THE BUILD THAT WRITES (the bundle's id): every journal chunk carries it, and a tail of another build is named by `foreignTails` (review 2, finding 12). Absent: null, which is nobody's build. */
+  build?: string;
   wallMs: () => number;
   /** The last batch that is durable moved to `seq`. */
   onDurable?: (seq: number) => void;
@@ -286,13 +289,24 @@ export function periodOf(ms: number, minutes: number): { suffix: string; from: s
 
 const PARTITIONED: Record<string, number> = { island_jrnl: 60, island_ckpt: 5, event_log: 1440 };
 
+/**
+ * HOW FAR AHEAD OF NEED THE PARTITIONS ARE MADE (`makeAhead`; review 2 of this package, finding 10): every period that
+ * begins within this much of now. The game role makes them at its start and once a minute, so a period is made some
+ * thirty times over before its first row, each time on the spare connection without waiting behind a reader.
+ */
+export const PARTITIONS_AHEAD_MS = 30 * 60_000;
+
 export class PgStore implements UniverseStorage {
   durableSeq = 0;
   private queue: StoreBatch[] = [];
   /** What travels beside a waiting batch, by the batch's number (kept with it until its transaction commits). */
   private readonly beside = new Map<number, readonly SessionInput[]>();
-  /** The retention rule's drops: partitions dropped, and sweeps that ended at a partition somebody held a lock on (the last such). */
-  readonly retention: { dropped: number; passedOver: number; lastPassedOver: string | null } = { dropped: 0, passedOver: 0, lastPassedOver: null };
+  /**
+   * The retention rule's drops: partitions dropped, and sweeps that ended at a partition somebody held a lock on (the last
+   * such); and the partitions made AHEAD of need (`makeAhead`) and those the writer still had to make on its own path (a
+   * period nobody made ahead: each such is a batch that may wait behind a reader, review 2's finding 10).
+   */
+  readonly retention: { dropped: number; passedOver: number; lastPassedOver: string | null; madeAhead: number; aheadPassedOver: number; madeOnWriter: number; lastMadeOnWriter: string | null } = { dropped: 0, passedOver: 0, lastPassedOver: null, madeAhead: 0, aheadPassedOver: 0, madeOnWriter: 0, lastMadeOnWriter: null };
   /** When each batch that is not durable yet was handed over (`performance.now()`), by its number, oldest first. */
   private readonly handedAt = new Map<number, number>();
   private takenSeq = 0;
@@ -303,6 +317,8 @@ export class PgStore implements UniverseStorage {
   private paused = false;
   private stopped = false;
   private readonly partitions = new Set<string>();
+  /** The partitions the writer made inside the transaction under way (they go with it if it fails). */
+  private madeInTx: string[] = [];
   readonly stats: StoreStats = { transactions: 0, batches: 0, rows: 0, bytes: 0, journalRows: 0, journalBytesRaw: 0, journalBytesStored: 0, checkpoints: 0, checkpointBytesStored: 0, commitMs: [], lagMs: [], lagMax: null, waiting: 0, paused: false };
   /** WHAT THE WRITER KEEPS OF ITS INTERVAL, built from what is measured on this host (./reserve.ts). */
   readonly reserve: WriterReserve;
@@ -498,12 +514,76 @@ export class PgStore implements UniverseStorage {
     this.stats.bytes += bytes;
   }
 
+  /**
+   * THE PERIOD's PARTITION ON THE WRITER's PATH: made ahead of need by `makeAhead`, so here it is known and nothing is done.
+   * One that nobody made ahead (a store whose owner never asked, or a period every attempt to make ahead lost to a lock)
+   * is made here as before - `create ... partition of` takes ACCESS EXCLUSIVE on the parent and waits behind any reader -
+   * and counted (`retention.madeOnWriter`), so the operator sees it.
+   */
   private async ensurePartition(c: Sql, table: string, ms: number): Promise<void> {
     const p = periodOf(ms, PARTITIONED[table]!);
     const name = `${table}_${p.suffix}`;
     if (this.partitions.has(name)) return;
     await c.query(`create table if not exists ${name} partition of ${table} for values from ('${p.from}') to ('${p.to}')`);
     this.partitions.add(name);
+    this.madeInTx.push(name);
+    this.retention.madeOnWriter++;
+    this.retention.lastMadeOnWriter = name;
+  }
+
+  /**
+   * THE PARTITIONS ARE MADE AHEAD OF NEED, OUTSIDE THE BATCH's PATH (review 2 of this package, finding 10: the writer's
+   * first batch into a new period made its partition inside the batch's transaction with `create ... partition of`, which
+   * takes ACCESS EXCLUSIVE on the parent and waited behind a dump's ACCESS SHARE - past the 500 ms bound every clock froze
+   * until the reader ended). Every period that begins within `aheadMs` of now, of each partitioned table, ON THE SPARE
+   * CONNECTION, fenced by the token like any write: the table made apart (`like` its parent) and ATTACHED, which takes SHARE
+   * UPDATE EXCLUSIVE on the parent - it waits for no reader and holds up no insert - and ACCESS EXCLUSIVE only on the new,
+   * empty table; with a lock timeout all the same (a schema change in progress), a period whose lock is not had in time is
+   * passed over until the next call. Returns the partitions made.
+   */
+  async makeAhead(aheadMs = PARTITIONS_AHEAD_MS): Promise<string[]> {
+    const token = this.opts.token();
+    if (token === null) return [];
+    const now = this.opts.wallMs();
+    const lockMs = Math.max(1, Math.round(this.opts.retentionLockTimeoutMs ?? 200));
+    return this.opts.db.use('spare', async (c) => {
+      const have = await c.query<{ child: string }>(
+        `select k.relname as child from pg_inherits i join pg_class k on k.oid = i.inhrelid join pg_class p on p.oid = i.inhparent
+          where p.relnamespace = (select oid from pg_namespace where nspname = current_schema()) and p.relname = any($1::text[])`,
+        [Object.keys(PARTITIONED)],
+      );
+      for (const r of have.rows) this.partitions.add(r.child);
+      const attached = new Set(have.rows.map((r) => r.child));
+      const made: string[] = [];
+      for (const [table, minutes] of Object.entries(PARTITIONED)) {
+        for (let p = periodOf(now, minutes); ; p = periodOf(p.toMs, minutes)) {
+          const name = `${table}_${p.suffix}`;
+          if (!attached.has(name)) {
+            await c.query('begin');
+            try {
+              await c.query(`set local lock_timeout = '${lockMs}ms'`);
+              const lease = await c.query<{ token: string }>('select token from lease where name = $1 for share', [this.opts.leaseName]);
+              if (!lease.rows[0] || BigInt(lease.rows[0].token) !== token) throw new LeaseLost(token.toString(), lease.rows[0]?.token ?? null);
+              await c.query(`create table if not exists ${name} (like ${table} including all)`);
+              await c.query(`alter table ${table} attach partition ${name} for values from ('${p.from}') to ('${p.to}')`);
+              await c.query('commit');
+            } catch (e) {
+              await c.query('rollback').catch(() => undefined);
+              if ((e as { code?: string }).code === '55P03') {
+                this.retention.aheadPassedOver++;
+                break;
+              }
+              throw e;
+            }
+            this.partitions.add(name);
+            this.retention.madeAhead++;
+            made.push(name);
+          }
+          if (p.toMs > now + aheadMs) break;
+        }
+      }
+      return made;
+    });
   }
 
   private async transact(batches: StoreBatch[]): Promise<void> {
@@ -546,11 +626,13 @@ export class PgStore implements UniverseStorage {
           [p.toSeq, p.upMs, p.wallMs],
         );
         await c.query('commit');
+        this.madeInTx = [];
         usageWritten = true;
       } catch (e) {
         await c.query('rollback').catch(() => undefined);
-        // (A partition made inside the transaction went with it.)
-        this.partitions.clear();
+        // (A partition made inside the transaction went with it; those made ahead stand.)
+        for (const name of this.madeInTx) this.partitions.delete(name);
+        this.madeInTx = [];
         throw e;
       }
     });
@@ -726,9 +808,9 @@ export class PgStore implements UniverseStorage {
         this.stats.journalBytesStored += stored.length;
       }
       await c.query(
-        `insert into island_jrnl (island_id, seq, seq_to, tick_from, tick_to, rows, data, at)
-         select x.*, $8::timestamptz from unnest($1::text[], $2::bigint[], $3::bigint[], $4::float8[], $5::float8[], $6::int[], $7::bytea[]) as x`,
-        [ids, seqs, seqTos, tickFrom, tickTo, counts, data, at],
+        `insert into island_jrnl (island_id, seq, seq_to, tick_from, tick_to, rows, data, at, build)
+         select x.*, $8::timestamptz, $9::text from unnest($1::text[], $2::bigint[], $3::bigint[], $4::float8[], $5::float8[], $6::int[], $7::bytea[]) as x`,
+        [ids, seqs, seqTos, tickFrom, tickTo, counts, data, at, this.opts.build ?? null],
       );
       this.count(ids.length, data.reduce((n, d) => n + d.length, 0));
     }
@@ -832,12 +914,14 @@ export class PgStore implements UniverseStorage {
    * THE RETENTION RULE (15.3). Partitions are dropped, never vacuumed:
    *   island_ckpt   every partition that ends before the one that holds the second-newest checkpoint of any
    *                 island that is not closed (its newest when it has one), and is older than the minimum;
-   *   island_jrnl   every partition that ends before the newest checkpoint of any island that is not closed
-   *                 (its rows from that checkpoint's `journal_seq` on were written with it or after), and is
-   *                 older than the minimum (two hours);
+   *   island_jrnl   every partition older than the minimum (two hours) that holds no row an island needs: no chunk
+   *                 of an open island at or after its newest checkpoint's `journal_seq`, none of an island with no
+   *                 checkpoint (review 2's finding 9: it was every partition before the newest checkpoint of the
+   *                 OLDEST open island, so one island that coasted pinned every island's journal);
    *   event_log     older than its days.
-   * An island that coasts for hours has an old checkpoint (the cadence counts ticks stepped): its partitions
-   * stay for as long as it does. Returns the partitions dropped.
+   * An island that coasts for hours has an old checkpoint (the cadence counts ticks stepped): the journal partition
+   * of its tail and the checkpoint partitions from its newest stay for as long as it does; the other islands'
+   * journal does not wait for it. Returns the partitions dropped.
    */
   async dropExpired(): Promise<string[]> {
     const token = this.opts.token();
@@ -870,13 +954,29 @@ export class PgStore implements UniverseStorage {
           where k.relkind = 'r' and p.relnamespace = (select oid from pg_namespace where nspname = current_schema()) and p.relname = any($1::text[])`,
         [Object.keys(PARTITIONED)],
       );
+      // THE JOURNAL BY WHAT EACH ISLAND NEEDS, NOT BY THE OLDEST OPEN ISLAND (review 2's finding 9: one island that stays open
+      // without stepping kept its old checkpoint, and with it every island's journal, on a 5 GB volume): a journal
+      // partition older than the minimum goes when NO ROW IN IT IS NEEDED - a chunk of an open island at or after that
+      // island's newest checkpoint, or of an island with no checkpoint (what `read` replays). A journal row decides nothing
+      // of whether an island is open, so these drops need not go oldest first. (The checkpoints keep the rule above: the
+      // newest of an island says whether it is closed, so theirs go oldest first.)
+      const jrnlNeeded = async (child: string): Promise<boolean> =>
+        (
+          await c.query<{ needed: boolean }>(
+            `with newest as (select distinct on (island_id) island_id, journal_seq, state is null as closed from island_ckpt order by island_id, ord desc)
+             select exists (select 1 from ${child} j left join newest n on n.island_id = j.island_id
+                             where n.island_id is null or (not n.closed and j.seq_to >= n.journal_seq)) as needed`,
+          )
+        ).rows[0]!.needed;
       const dropped: string[] = [];
       for (const { parent, child } of parts.rows) {
         const suffix = child.slice(parent.length + 1);
         if (!/^\d{8,12}$/.test(suffix)) continue;
         const fromMs = Date.UTC(Number(suffix.slice(0, 4)), Number(suffix.slice(4, 6)) - 1, Number(suffix.slice(6, 8)), suffix.length >= 10 ? Number(suffix.slice(8, 10)) : 0, suffix.length >= 12 ? Number(suffix.slice(10, 12)) : 0);
         const toMs = fromMs + PARTITIONED[parent]! * 60_000;
-        if (toMs > bounds[parent]!) continue;
+        if (parent === 'island_jrnl') {
+          if (toMs > now - keep.journalHours * 3_600_000 || (await jrnlNeeded(child))) continue;
+        } else if (toMs > bounds[parent]!) continue;
         await c.query('begin');
         try {
           await c.query(`set local lock_timeout = '${lockMs}ms'`);
@@ -977,4 +1077,56 @@ export class PgStore implements UniverseStorage {
       }
     });
   }
+
+  /**
+   * THE TAILS A RESTORE WOULD REPLAY THAT ANOTHER BUILD WROTE (review 2 of this package, finding 12; request
+   * server-persistence-23 part 1): the journal chunks after each open island's newest checkpoint - what `read` hands the
+   * restore to replay - whose `build` is not `build` (a chunk written before the build was recorded has none, and is
+   * another's). Such a tail decodes and replays to ANOTHER state under this build (a piece named by another rule, a step
+   * of another integrator): the game role refuses to start on it, names it, and says what to do. Per island: the builds,
+   * the rows, the ticks and journal numbers they span.
+   */
+  async foreignTails(build: string): Promise<{ islandId: string; builds: (string | null)[]; rows: number; seqFrom: number; seqTo: number; tickFrom: number; tickTo: number }[]> {
+    return this.opts.db.use('reader', async (c) => {
+      const r = await c.query<{ island_id: string; builds: (string | null)[]; rows: string; seq_from: string; seq_to: string; tick_from: number; tick_to: number }>(
+        `with newest as (select distinct on (island_id) island_id, journal_seq, state is null as closed from island_ckpt order by island_id, ord desc)
+         select j.island_id, array_agg(distinct j.build) as builds, sum(j.rows) as rows, min(j.seq) as seq_from, max(j.seq_to) as seq_to, min(j.tick_from) as tick_from, max(j.tick_to) as tick_to
+           from island_jrnl j left join newest n on n.island_id = j.island_id
+          where (n.island_id is null or (not n.closed and j.seq_to >= n.journal_seq)) and j.build is distinct from $1
+          group by j.island_id order by j.island_id`,
+        [build],
+      );
+      return r.rows.map((x) => ({ islandId: x.island_id, builds: x.builds, rows: Number(x.rows), seqFrom: Number(x.seq_from), seqTo: Number(x.seq_to), tickFrom: x.tick_from, tickTo: x.tick_to }));
+    });
+  }
+
+  /**
+   * WHAT THE STORED BLOBS WERE WRITTEN UNDER, read back (review 2, finding 12: `codec_version` and `defs_hash` were written
+   * and never read): the newest checkpoint of every open island, and every vessel's `dyn`, counted by codec version and
+   * library hash. The decode sweep reads every one of them under this build (older codec versions through their
+   * migrations); this is what the start states of them.
+   */
+  async writtenUnder(): Promise<{ checkpoints: { codec: number; defsHash: string; count: number }[]; dyn: { codec: number; defsHash: string; count: number }[] }> {
+    return this.opts.db.use('reader', async (c) => {
+      const ck = await c.query<{ codec_version: number; defs_hash: string; n: string }>(
+        `with newest as (select distinct on (island_id) codec_version, defs_hash, state from island_ckpt order by island_id, ord desc)
+         select codec_version, defs_hash, count(*) as n from newest where state is not null group by 1, 2 order by 1, 2`,
+      );
+      const dy = await c.query<{ codec_version: number; defs_hash: string; n: string }>('select codec_version, defs_hash, count(*) as n from vessel_dyn group by 1, 2 order by 1, 2');
+      const list = (rows: { codec_version: number; defs_hash: string; n: string }[]) => rows.map((x) => ({ codec: x.codec_version, defsHash: x.defs_hash, count: Number(x.n) }));
+      return { checkpoints: list(ck.rows), dyn: list(dy.rows) };
+    });
+  }
+}
+
+/**
+ * THE REASON A LOBBY IS NOT STARTED ON A TAIL OF ANOTHER BUILD (review 2, finding 12), in words an operator acts on: which
+ * islands, whose build, how much flight, and the two ways on - start the build that wrote it (it replays its own tail and
+ * can then be drained cleanly, after which this build starts with no tail), or accept the loss.
+ */
+export function foreignTailReason(build: string, tails: Awaited<ReturnType<PgStore['foreignTails']>>): string {
+  const builds = [...new Set(tails.flatMap((t) => t.builds.map((b) => b ?? '(a build before builds were recorded)')))];
+  const rows = tails.reduce((n, t) => n + t.rows, 0);
+  const seconds = tails.reduce((m, t) => Math.max(m, (t.tickTo - t.tickFrom) / TICKS_PER_SECOND), 0);
+  return `the journal of ${tails.length} open island(s) (${tails.slice(0, 8).map((t) => t.islandId).join(', ')}${tails.length > 8 ? ', ...' : ''}) ends in ${rows} row(s), up to ${seconds.toFixed(1)} s of flight, written by build ${builds.join(', ')} after its last checkpoint; this is build ${build}, which would replay them to another state, so it does not start on them. Start build ${builds[0]} on this database: it replays its own tail, and a drain of it (SIGTERM) checkpoints every island, after which this build starts with no tail.`;
 }

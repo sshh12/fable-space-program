@@ -103,6 +103,13 @@ const MIGRATIONS: { version: number; statements: string[] }[] = [
     version: 3,
     statements: [`alter table usage_hour add column seconds float8 not null default 0`, `create unique index recovery_code on recovery (code_hash)`],
   },
+  {
+    // THE BUILD THAT WROTE A JOURNAL CHUNK (review 2 of server-persistence, finding 12; request server-persistence-23
+    // part 1): a tail written by another build is refused at a restore, never replayed by this one. Chunks written
+    // before this column have none: they are another build's by that very fact.
+    version: 4,
+    statements: [`alter table island_jrnl add column build text`],
+  },
 ];
 
 export interface SchemaState {

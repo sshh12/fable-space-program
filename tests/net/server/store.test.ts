@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { DirectoryWrite } from '@/core/contracts/universe';
 import { Lease } from '../../../server/db/lease';
 import { Db } from '../../../server/db/pool';
-import { LeaseLost, periodOf, PgStore } from '../../../server/db/store';
+import { foreignTailReason, LeaseLost, periodOf, PgStore } from '../../../server/db/store';
 import { storageContract } from '../../universe/storage-contract';
 import { scratchLobby, sleep, stackState } from './stack';
 
@@ -229,10 +229,19 @@ describe('the store over Postgres: what the contract does not ask', () => {
     store.write({ seq: 3, upMs: 3, wallMs: wall.ms, writes: [step('busy', 2), ckpt('busy', 3, new Uint8Array([4]))] });
     await store.flushNow();
     expect(await partitions()).toEqual(['island_ckpt_203101011000', 'island_ckpt_203101011330', 'island_ckpt_203101011335', 'island_jrnl_2031010110', 'island_jrnl_2031010113']);
+    // (Made by the writer on its own path: nobody made them ahead in this case.)
+    expect(store.retention.madeOnWriter).toBe(5);
     // 14:00: `rest` is still open and its only checkpoint is in the 10:00 partitions: nothing may go.
     wall.ms = Date.UTC(2031, 0, 1, 14, 0, 0);
     expect(await store.dropExpired()).toEqual([]);
     expect((await store.read())!.islands.get('rest')!.journal.length).toBe(1);
+    // 16:00, `rest` STILL OPEN AND COASTING: the 13:00 journal holds only rows of `busy` before its newest checkpoint, which
+    // nobody needs - it goes (review 2's finding 9: by the oldest open island's checkpoint it was pinned); the 10:00 journal,
+    // where `rest`'s tail is, stays, and so do the checkpoints from `rest`'s on.
+    wall.ms = Date.UTC(2031, 0, 1, 16, 0, 0);
+    expect(await store.dropExpired()).toEqual(['island_jrnl_2031010113']);
+    expect((await store.read())!.islands.get('rest')!.journal.length).toBe(1);
+    expect((await store.read())!.islands.get('busy')!.journal).toEqual([]);
     // `rest` closes; three hours later the 10:00 partitions hold nothing an open island needs.
     store.write({ seq: 4, upMs: 4, wallMs: wall.ms, writes: [ckpt('rest', 1, null)] });
     await store.flushNow();
@@ -283,6 +292,112 @@ describe('the store over Postgres: what the contract does not ask', () => {
     // THE NEXT SWEEP, the reader gone: the partition is dropped.
     expect(await store.dropExpired()).toEqual(['event_log_20310101']);
     expect(store.retention).toMatchObject({ dropped: 1, passedOver: 1 });
+  });
+
+  it('THE PARTITIONS ARE MADE AHEAD, OUTSIDE THE BATCH\'s PATH (review 2 of server-persistence, finding 10): while a reader holds ACCESS SHARE on the journal and the checkpoints (what pg_dump holds for as long as it runs) the next half hour\'s partitions are made all the same (attached, never created under the parent\'s exclusive lock), and THE FIRST BATCH INTO A NEW PERIOD IS DURABLE AT ONCE; the twin, a store nobody made them ahead for: that batch waits for the reader, as the reviewer measured', async () => {
+    const ckpt = (islandId: string, journalSeq: number): DirectoryWrite => ({ kind: 'checkpoint', checkpoint: { islandId, epoch: 1, tick: journalSeq, journalSeq, bytes: new Uint8Array([journalSeq + 1]), host: null } });
+    const step = (islandId: string, seq: number): DirectoryWrite => ({ kind: 'journal', row: { islandId, epoch: 1, kind: 'step', tick: seq, input: null, seq } });
+    const seen: Record<string, { durableInMs: number | null; made: string[]; retention: unknown }> = {};
+    for (const ahead of [true, false]) {
+      const { lobby, store, wall, faults } = await makeStore(ahead ? 'ahead' : 'noahead');
+      // A batch at 10:59 in the 10:00 hour (its partitions made by the writer: nobody made them ahead yet).
+      wall.ms = Date.UTC(2031, 0, 1, 10, 59, 0);
+      store.write({ seq: 1, upMs: 1, wallMs: wall.ms, writes: [ckpt('i', 0), step('i', 0)] });
+      await store.flushNow();
+      const dump = new pg.Client({ connectionString: stackState().postgres.url });
+      await dump.connect();
+      try {
+        await dump.query('begin');
+        await dump.query(`lock table ${lobby.schema}.island_jrnl, ${lobby.schema}.island_ckpt in access share mode`);
+        // UNDER THE READER's LOCK: the partitions of the next half hour (the game role makes them at its start and once a minute).
+        const made = ahead ? await store.makeAhead() : [];
+        // 11:00:01, A NEW PERIOD of the journal and of the checkpoints.
+        wall.ms = Date.UTC(2031, 0, 1, 11, 0, 1);
+        const t0 = performance.now();
+        store.write({ seq: 2, upMs: 2, wallMs: wall.ms, writes: [step('i', 1), ckpt('i', 1)] });
+        const flushed = store.flushNow().then(() => performance.now() - t0);
+        const durableInMs = await Promise.race([flushed, sleep(1500).then(() => null)]);
+        seen[ahead ? 'ahead' : 'twin'] = { durableInMs, made, retention: { ...store.retention } };
+        await dump.query('rollback');
+        await flushed;
+        expect(store.durableSeq).toBe(2);
+        expect(faults).toEqual([]);
+      } finally {
+        await dump.end().catch(() => undefined);
+      }
+    }
+    console.log(`finding 10: ${JSON.stringify(seen)}`);
+    // MADE AHEAD: under the reader's lock, every period of the next half hour (journal 11:00; checkpoints 11:00 to 11:25; the day's event log).
+    expect(seen['ahead']!.made).toEqual(expect.arrayContaining(['island_jrnl_2031010111', 'island_ckpt_203101011100', 'island_ckpt_203101011125', 'event_log_20310101']));
+    expect(seen['ahead']!.durableInMs, 'the first batch of the new period, partitions made ahead').not.toBeNull();
+    expect(seen['ahead']!.durableInMs!).toBeLessThan(500);
+    // (The writer made the 10:00 hour's two itself - the first batch, before anybody made them ahead - and none after.)
+    expect(seen['ahead']!.retention).toMatchObject({ madeOnWriter: 2, aheadPassedOver: 0 });
+    // THE TWIN: the same batch on the writer's own path waits for the reader (the finding as it stood).
+    expect(seen['twin']!.durableInMs, 'the twin: the batch waits behind the reader').toBeNull();
+  });
+
+  it('A JOURNAL TAIL OF ANOTHER BUILD IS NAMED (review 2 of server-persistence, finding 12; request -23 part 1): every chunk carries the build that wrote it; the tail after an island\'s newest checkpoint written by build A is another\'s to build B, with its rows, ticks and journal numbers, and nothing to A; a checkpoint that covers it ends it; what the checkpoints and the vessels were written under is read back', async () => {
+    const lobby = await scratchLobby('tail');
+    lobbies.push(lobby);
+    const wall = { ms: Date.UTC(2031, 0, 1, 10, 0, 0) };
+    const a = new PgStore({ db: lobby.db, leaseName: 'directory', token: () => lobby.lease.token, intervalMs: 5, codec: () => ({ vessel: 6, island: 8, defsHash: 'lib-a' }), build: 'build-a', wallMs: () => wall.ms });
+    await a.open();
+    const ckpt = (islandId: string, journalSeq: number): DirectoryWrite => ({ kind: 'checkpoint', checkpoint: { islandId, epoch: 1, tick: 100 + journalSeq, journalSeq, bytes: new Uint8Array([journalSeq + 1]), host: null } });
+    const step = (islandId: string, seq: number): DirectoryWrite => ({ kind: 'journal', row: { islandId, epoch: 1, kind: 'step', tick: 100 + seq, input: null, seq } });
+    // Island i: a checkpoint at journal 0, then a tail of rows 0 to 4 (ticks 100 to 104); island j: a checkpoint and no tail past it.
+    a.write({ seq: 1, upMs: 1, wallMs: wall.ms, writes: [ckpt('i', 0), ckpt('j', 3), step('j', 0), step('j', 1), step('j', 2)] });
+    await a.flushNow();
+    for (let s = 0; s < 5; s++) a.write({ seq: 2 + s, upMs: 2 + s, wallMs: wall.ms, writes: [step('i', s)] });
+    await a.flushNow();
+    expect(await a.foreignTails('build-a')).toEqual([]);
+    const toB = await a.foreignTails('build-b');
+    expect(toB).toEqual([{ islandId: 'i', builds: ['build-a'], rows: 5, seqFrom: 0, seqTo: 4, tickFrom: 100, tickTo: 104 }]);
+    const reason = foreignTailReason('build-b', toB);
+    expect(reason).toMatch(/1 open island\(s\) \(i\) ends in 5 row\(s\).*written by build build-a.*this is build build-b.*Start build build-a/);
+    // What the blobs were written under, read back.
+    expect(await a.writtenUnder()).toEqual({ checkpoints: [{ codec: 8, defsHash: 'lib-a', count: 2 }], dyn: [] });
+    // A checkpoint that covers the tail (a drain's): no tail is anybody's.
+    a.write({ seq: 7, upMs: 7, wallMs: wall.ms, writes: [ckpt('i', 5)] });
+    await a.flushNow();
+    expect(await a.foreignTails('build-b')).toEqual([]);
+  });
+
+  it('THE SPARE CONNECTION IS BOUNDED (review 2 of server-persistence, finding 11): a statement past its timeout ends with 57014 within the timeout and the connection serves the next; a user that would find the queue\'s bound waiting is refused AT ONCE (`DbBusy`) while the ones inside it are served in turn', async () => {
+    const lobby = await scratchLobby('spare');
+    lobbies.push(lobby);
+    const db = new Db({ url: stackState().postgres.url, schema: lobby.schema, appName: 'finding11', statementTimeoutMs: { spare: 300 } });
+    try {
+      // THE TIMEOUT: a statement that would wait 5 s (a lock on the lease's row, in the reviewer's words) ends at 300 ms.
+      const t0 = performance.now();
+      const slow = await db.use('spare', (c) => c.query('select pg_sleep(5)')).then(
+        () => 'returned',
+        (e: { code?: string }) => e.code ?? 'error',
+      );
+      const slowMs = performance.now() - t0;
+      expect(slow).toBe('57014');
+      expect(slowMs).toBeLessThan(2000);
+      expect((await db.use('spare', (c) => c.query<{ one: number }>('select 1 as one'))).rows[0]!.one).toBe(1);
+      // THE QUEUE's BOUND: one user in its turn (200 ms), two more waiting; with a bound of 3 the fourth is refused at once.
+      const order: string[] = [];
+      const users = [0, 1, 2].map((k) => db.use('spare', async (c) => (await c.query('select pg_sleep(0.2)'), order.push(`user ${k}`)), { queueMax: 3 }));
+      await sleep(20);
+      expect(db.waiting('spare')).toBe(3);
+      const t1 = performance.now();
+      const refused = await db.use('spare', async () => 'served', { queueMax: 3 }).then(
+        (x) => x,
+        (e: Error) => e.name,
+      );
+      expect(refused).toBe('DbBusy');
+      expect(performance.now() - t1).toBeLessThan(50);
+      await Promise.all(users);
+      expect(order).toEqual(['user 0', 'user 1', 'user 2']);
+      expect(db.waiting('spare')).toBe(0);
+      // (A user without a bound waits its turn as before.)
+      expect(await db.use('spare', async () => 'served')).toBe('served');
+    } finally {
+      await db.close();
+    }
   });
 
   it('the start check: this cluster is UTF8 with the built-in locale provider, and a database of another encoding is refused', async () => {

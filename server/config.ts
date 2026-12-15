@@ -92,6 +92,17 @@ export interface ServerSettings {
   slowHashesAtOnce: number;
   slowHashesWaiting: number;
   /**
+   * THE HANDSHAKE's WAY TO POSTGRES, BOUNDED (review 2, finding 11: every `auth` of any socket was one query on the spare
+   * connection, queued without a bound, with no statement timeout, and nothing counted attempts per address): proofs an
+   * address may present in a minute (`AUTH_PER_ADDRESS_MINUTE`; beyond, the socket is refused `rateLimited` without a
+   * query), the handshakes' queries that may wait on the spare connection at once (`AUTH_QUEUE_MAX`; beyond, refused the
+   * same way), and the statement timeouts of the spare and reader connections, ms (`SPARE_STATEMENT_TIMEOUT_MS`,
+   * `READER_STATEMENT_TIMEOUT_MS`).
+   */
+  authPerAddressMinute: number;
+  authQueueMax: number;
+  statementTimeoutMs: { spare: number; reader: number };
+  /**
    * WHO MAY NAME A CLIENT'S ADDRESS (`TRUSTED_PROXIES`; server/address.ts): the peers whose forwarding header is
    * believed. Default: none, every limit is counted on the socket's own address. What Railway's edge sends, and
    * from where, is unverified: deploy-loadtest's to establish, and this is then a variable of the deployment.
@@ -195,7 +206,12 @@ function operatorDoorOf(env: Env): { opsToken: string | null; operatorSwitch: bo
   if (token !== null && token.length < OPS_TOKEN_MIN) throw new Error(`OPS_TOKEN must be at least ${OPS_TOKEN_MIN} characters (it has ${token.length}): leave it out to close the operator's door`);
   const on = env.OPERATOR_SWITCH === 'on';
   const named = (env.ENVIRONMENT ?? env.RAILWAY_ENVIRONMENT_NAME ?? '').trim().toLowerCase();
-  if (on && (named === 'production' || named === 'prod')) throw new Error(`OPERATOR_SWITCH=on in an environment that names itself "${named}": the operator switch (bulk provisioning, the fault commands, a lifted admission cap) is for rehearsal environments and the local stack only (ARCHITECTURE 16.2, 28.7)`);
+  const production = named === 'production' || named === 'prod';
+  if (on && production) throw new Error(`OPERATOR_SWITCH=on in an environment that names itself "${named}": the operator switch (bulk provisioning, the fault commands, a lifted admission cap) is for rehearsal environments and the local stack only (ARCHITECTURE 16.2, 28.7)`);
+  // THE OPERATOR IS NEVER BLIND WHERE IT MATTERS (review 2, finding 5 (a)): without a token /ops, /ops.json and /metrics
+  // answer 404, and the thresholds a human reads there are read by nobody. A process that names itself production refuses
+  // to start without one, as it does without `TRUSTED_PROXIES` (the runbook seals a generated token).
+  if (token === null && production) throw new Error(`OPS_TOKEN is needed in an environment that names itself "${named}": without it the operator's door (/ops, /ops.json, /metrics) answers 404 and nobody can see the server. Set a token of at least ${OPS_TOKEN_MIN} characters (the runbook generates and seals one)`);
   return { opsToken: token, operatorSwitch: on };
 }
 
@@ -211,12 +227,17 @@ function admissionCapOf(env: Env): number | null {
   return n;
 }
 
+/** The lobby's schema (15.2: one schema per lobby): the game role's and the dump job's one reading of it (review 2, finding 6). */
+export function lobbySchemaOf(env: Env): string {
+  return env.LOBBY_SCHEMA ?? 'lobby';
+}
+
 export function settingsFromEnv(env: Env): ServerSettings {
   const epoch = Number(need(env, 'LOBBY_EPOCH_TICK'));
   if (!Number.isSafeInteger(epoch) || epoch < 0) throw new Error(`LOBBY_EPOCH_TICK must be a whole tick, not "${env.LOBBY_EPOCH_TICK}"`);
   return {
     databaseUrl: need(env, 'DATABASE_URL'),
-    schema: env.LOBBY_SCHEMA ?? 'lobby',
+    schema: lobbySchemaOf(env),
     rules: env.RULES ?? 'default',
     rulesFile: env.RULES_FILE ?? null,
     epochTick: epoch,
@@ -246,6 +267,9 @@ export function settingsFromEnv(env: Env): ServerSettings {
     recoverPerAddressHour: numberOf(env, 'RECOVER_PER_ADDRESS_HOUR', 10),
     slowHashesAtOnce: numberOf(env, 'SLOW_HASHES_AT_ONCE', 2),
     slowHashesWaiting: numberOf(env, 'SLOW_HASHES_WAITING', 8),
+    authPerAddressMinute: numberOf(env, 'AUTH_PER_ADDRESS_MINUTE', 60),
+    authQueueMax: numberOf(env, 'AUTH_QUEUE_MAX', 32),
+    statementTimeoutMs: { spare: numberOf(env, 'SPARE_STATEMENT_TIMEOUT_MS', 5000), reader: numberOf(env, 'READER_STATEMENT_TIMEOUT_MS', 120_000) },
     trustedProxies: trustedProxiesFor(env.TRUSTED_PROXIES, env.ENVIRONMENT ?? env.RAILWAY_ENVIRONMENT_NAME ?? ''),
     renameDays: numberOf(env, 'RENAME_DAYS', 30),
     admissionCap: admissionCapOf(env),

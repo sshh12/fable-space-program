@@ -49,7 +49,7 @@ export { AccountLimits, budgetOptionsOf, ServerSession, type AuthResult, type Id
 export { ClientDriver, ServerDriver, type ClientDriverOptions, type ServerDriverOptions, type ServerHost } from './session/driver';
 export { InputBuffer, InputWindow, type InputBufferStats, type InputDrop } from './session/inputs';
 export { BudgetAccount, budgetClassOf, DownstreamBudget, type BudgetClass, type BudgetOptions, type BudgetStats, type OfferInfo, type Released } from './session/budget';
-export { backoffMs, RateWindow } from './session/limits';
+export { backoffMs, RateWindow, TimeWindow } from './session/limits';
 
 // Injector.
 export { DelayLine, NO_DELAY, roundTripProfile, type DirectionProfile, type InjectorProfile, type ScheduledUnit } from './injector/model';

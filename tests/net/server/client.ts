@@ -5,7 +5,7 @@
  * endpoint document at every connection attempt, as a browser does: it is never handed an address.
  */
 import { webcrypto } from 'node:crypto';
-import type { ClockState, ServerMessage, WireCommand, WireControls } from '@/core/contracts/net';
+import type { ClockState, ServerMessage, TimeRequest, WireCommand, WireControls } from '@/core/contracts/net';
 import type { SeatResult, SpawnRequest, Subscriptions } from '@/core/contracts/session';
 import type { Vec3 } from '@/core/math/vec3';
 import { ClientDriver, ClientSession, clockTickAt, connectWebSocket, isControlFrame, RealScheduler, type Transport } from '@/net';
@@ -287,6 +287,21 @@ export class WireClient {
       id = s.command(tick, command);
     });
     return id;
+  }
+
+  /** A time request (`time` of the session layer, which paces it as the directory counts it: request server-persistence-27); its id. */
+  time(tick: number, request: TimeRequest): number {
+    let id = -1;
+    this.driver.enter((s) => {
+      id = s.time(tick, request);
+    });
+    return id;
+  }
+
+  /** The server's answer to a command or a time request by its id, once it has arrived (the session's own refusal included). */
+  resultOf(cmdId: number): { ok: boolean; reason: string | null } | null {
+    const m = this.kept.find((x) => x.type === 'commandResult' && x.cmdId === cmdId);
+    return m && m.type === 'commandResult' ? { ok: m.ok, reason: m.reason } : null;
   }
 
   /** The messages of a type that were kept (not the high-rate ones: `newest` and `counts` have those). */

@@ -11,7 +11,8 @@ import { SlowHashes } from '../../../server/gate/identity';
 
 describe('six players behind one edge (review 2 of this package, finding 3)', () => {
   it('A PRODUCTION PROCESS REFUSES TO START WITHOUT `TRUSTED_PROXIES`; `edge` makes every peer the edge: SIX PLAYERS BEHIND ONE EDGE ADDRESS ARE SIX ADDRESSES, each the hop the edge appended - a client\'s own `X-Forwarded-For` entries are never read; ONE DERIVATION for the game role and the shell\'s', () => {
-    const base = { DATABASE_URL: 'postgres://x', LOBBY_EPOCH_TICK: '112588900000' };
+    // (A production process needs its operator's token too since review 2's finding 5: tests/unit/server/review2.test.ts.)
+    const base = { DATABASE_URL: 'postgres://x', LOBBY_EPOCH_TICK: '112588900000', OPS_TOKEN: '0123456789abcdef' };
     expect(() => settingsFromEnv({ ...base, ENVIRONMENT: 'production' })).toThrow(/TRUSTED_PROXIES is needed in an environment that names itself "production"/);
     expect(() => settingsFromEnv({ ...base, RAILWAY_ENVIRONMENT_NAME: 'production' })).toThrow(/TRUSTED_PROXIES is needed/);
     expect(settingsFromEnv({ ...base, ENVIRONMENT: 'production', TRUSTED_PROXIES: 'edge' }).trustedProxies).toHaveLength(1);

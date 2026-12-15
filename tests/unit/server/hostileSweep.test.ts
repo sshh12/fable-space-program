@@ -208,3 +208,134 @@ describe('the hostile sweep against the product\'s isolate', () => {
     }
   }, 900_000);
 });
+
+/** A socket the real gateway drives (tests/unit/server/resumeTakeover.test.ts's), whose handler's throw is caught and kept. */
+function hostileSocket() {
+  const handlers: Record<string, (...a: unknown[]) => void> = {};
+  const handles = new HandleTableIn();
+  const s = {
+    readyState: 1,
+    bufferedAmount: 0,
+    binaryType: 'nodebuffer',
+    sent: [] as ServerMessage[],
+    closed: null as { code?: number; reason?: string } | null,
+    threw: null as string | null,
+    raw: (bytes: Uint8Array): void => {
+      try {
+        handlers.message!(Buffer.from(bytes), true);
+      } catch (e) {
+        s.threw = (e as Error).message;
+      }
+    },
+    send: (data: Uint8Array): void => {
+      const d = decodeFrame(new Uint8Array(data), { source: 'server', handles });
+      if (d.ok) s.sent.push(...(d.messages as ServerMessage[]));
+    },
+    close: (code?: number, reason?: string): void => {
+      s.closed = { code, reason };
+      s.readyState = 3;
+      handlers.close?.(code ?? 1000, Buffer.from(reason ?? ''));
+    },
+    terminate: (): void => {
+      s.closed = { code: -1, reason: 'terminated' };
+      s.readyState = 3;
+      handlers.close?.(1006, Buffer.alloc(0));
+    },
+    on: (event: string, fn: (...a: never[]) => void): void => {
+      handlers[event] = fn as (...a: unknown[]) => void;
+    },
+  };
+  return s;
+}
+
+describe('the hostile sweep against the session layer\'s own kinds (the lead\'s extension of 2026-12-15)', () => {
+  it('HELLO, AUTH, A RESUME, PING AND TIME SYNC, EVERY FIELD WITH EACH HOSTILE VALUE, through THE REAL GATEWAY: no throw leaves a socket\'s handler; the socket is answered or refused and closed; a key name of nothing is never let in; and after every one a fresh socket is welcomed', async () => {
+    const { DEFAULT_UNIVERSE_RULES, WIRE_PROTOCOL_VERSION } = await import('@/core/contracts/net');
+    const { ManualScheduler } = await import('@/net');
+    const { Gateway } = await import('../../../server/gate/gateway');
+    const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+    const ACCOUNT = '0b1e7c1e-0000-4000-8000-00000000000a';
+    const verified: string[] = [];
+    const accounts = {
+      verify: (proof: { accountId: string }) => {
+        verified.push(proof.accountId);
+        return Promise.resolve(proof.accountId === ACCOUNT ? { accountId: ACCOUNT, callsign: 'ANN' } : null);
+      },
+    };
+    const toShard: { t: string; session?: number }[] = [];
+    const LIVE = { id: 'live', kind: 'live', tick0: 0, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [], pending: null };
+    const g = new Gateway({ rules: DEFAULT_UNIVERSE_RULES, build: 'b', defsHash: 'd', serverId: 'lobby', accounts: accounts as never, toShard: (m) => void toShard.push(m as never), kick: () => undefined, standby: () => false, upMs: () => 1000, sent: () => undefined, log: () => undefined, scheduler: new ManualScheduler(1_000), wallMs: () => 1_900_000_000_000, authPerAddressMinute: 1_000_000 });
+    const hello = (resume: { session: string; relevantSeq: number | null } | null = null): ClientMessage => ({ type: 'hello', protocol: WIRE_PROTOCOL_VERSION, build: 'b', defsHash: 'd', cpuScore: null, resume });
+    const auth: ClientMessage = { type: 'auth', accountId: ACCOUNT, signature: new Uint8Array(64) };
+    /** A good handshake on a fresh socket: welcomed (the shard's `opened` answered here). */
+    const welcomed = async (): Promise<boolean> => {
+      const s = hostileSocket();
+      g.accept(s as never, '203.0.113.200');
+      s.raw(encodeFrame([hello(), auth]));
+      await settle();
+      const open = toShard.filter((m) => m.t === 'open').at(-1);
+      if (open) g.fromShard({ t: 'opened', session: open.session!, ok: true, liveClock: LIVE, upMs: 1000, seat: { vesselId: null, queued: null, clockId: null, relevantSeq: null, lastInputSeq: 0 } } as never);
+      const ok = s.sent.some((m) => m.type === 'welcome') && s.threw === null;
+      s.close(1000, 'bye');
+      return ok;
+    };
+    expect(await welcomed()).toBe(true);
+    const HOSTILE: unknown[] = [...PROTO, '', LONG, ...NUMBERS, ...WRONG];
+    // Each form: what goes before it on the socket (a good hello, or a good hello and auth), the message, its fields.
+    const forms: { name: string; before: ClientMessage[]; make: () => ClientMessage; fields: Path[] }[] = [
+      { name: 'hello', before: [], make: () => hello(), fields: [['protocol'], ['build'], ['defsHash'], ['cpuScore'], ['resume']] },
+      { name: 'hello (resume)', before: [], make: () => hello({ session: 'tok-x', relevantSeq: null }), fields: [['resume', 'session'], ['resume', 'relevantSeq']] },
+      { name: 'auth', before: [hello()], make: () => auth, fields: [['accountId'], ['signature']] },
+      { name: 'auth (resume)', before: [hello({ session: 'tok-x', relevantSeq: null })], make: () => auth, fields: [['accountId'], ['signature']] },
+      { name: 'ping', before: [hello(), auth], make: () => ({ type: 'ping', seq: 1 }), fields: [['seq']] },
+      { name: 'timeSync', before: [hello(), auth], make: () => ({ type: 'timeSync', seq: 1, clientMs: 1_900_000_000_000 }), fields: [['seq'], ['clientMs']] },
+    ];
+    let codec = 0;
+    let carried = 0;
+    let closed = 0;
+    let threw = 0;
+    let letInByNothing = 0;
+    const rows: string[] = [];
+    for (const f of forms) {
+      for (const at of f.fields) {
+        for (const value of HOSTILE) {
+          const m = set(f.make(), at, value);
+          let bytes: Uint8Array;
+          try {
+            bytes = encodeFrame([m]);
+          } catch {
+            codec++;
+            continue;
+          }
+          carried++;
+          const s = hostileSocket();
+          g.accept(s as never, '203.0.113.201');
+          // (What goes before it, in a frame of its own; a session that authenticated is welcomed first, so a ping and a time sync come where a client's do.)
+          if (f.before.length > 0) {
+            s.raw(encodeFrame(f.before));
+            await settle();
+            const open = toShard.filter((x) => x.t === 'open').at(-1);
+            if (f.before.some((x) => x.type === 'auth') && open) g.fromShard({ t: 'opened', session: open.session!, ok: true, liveClock: LIVE, upMs: 1000, seat: { vesselId: null, queued: null, clockId: null, relevantSeq: null, lastInputSeq: 0 } } as never);
+          }
+          s.raw(bytes);
+          await settle();
+          if (s.threw !== null) threw++;
+          // (An account named by a prototype's key, the empty string or a 64 kB string is NEVER welcomed.)
+          const welcomedNothing = m.type === 'auth' && at[0] === 'accountId' && s.sent.some((x) => x.type === 'welcome');
+          if (welcomedNothing) letInByNothing++;
+          if (s.closed !== null) closed++;
+          rows.push(`${f.name} ${at.join('.')} = ${typeof value === 'string' && value.length > 40 ? `"${value.slice(0, 12)}..." (${value.length})` : JSON.stringify(value) ?? String(value)}: ${s.threw ? `THREW ${s.threw}` : s.closed ? `closed ${s.closed.code}` : `answered ${[...new Set(s.sent.map((x) => x.type))].join(',') || '-'}`}`);
+          if (s.closed === null) s.close(1000, 'bye');
+          // THE GATEWAY STILL WELCOMES A FRESH SOCKET AFTER EVERY ONE.
+          expect(await welcomed(), `${f.name} ${at.join('.')}`).toBe(true);
+        }
+      }
+    }
+    const line = `[hostile] the session layer: ${forms.length} message forms, ${codec + carried} hostile messages: ${codec} refused by the codec at the client, ${carried} carried to the gateway (${closed} of their sockets closed by it); thrown out of a handler ${threw}; welcomed on a name of nothing ${letInByNothing}; a fresh socket welcomed after every one`;
+    console.log(line);
+    if (process.env['HOSTILE_OUT']) fs.appendFileSync(process.env['HOSTILE_OUT'], ['', line, ...rows].join('\n'));
+    expect(threw, rows.filter((r) => r.includes('THREW')).slice(0, 8).join('\n')).toBe(0);
+    expect(letInByNothing).toBe(0);
+    expect(verified.every((a) => typeof a === 'string')).toBe(true);
+  }, 300_000);
+});

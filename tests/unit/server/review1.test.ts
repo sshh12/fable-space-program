@@ -143,8 +143,9 @@ describe('review 1, findings 10 and 11: the door', () => {
     expect(() => settingsFromEnv({ ...ENV, OPERATOR_SWITCH: 'on', RAILWAY_ENVIRONMENT_NAME: 'production' })).toThrow(/names itself "production"/);
     expect(() => settingsFromEnv({ ...ENV, OPERATOR_SWITCH: 'on', ENVIRONMENT: 'Production' })).toThrow(/names itself "production"/);
     expect(settingsFromEnv({ ...ENV, OPERATOR_SWITCH: 'on', RAILWAY_ENVIRONMENT_NAME: 'rehearsal' }).operatorSwitch).toBe(true);
-    // (A production process also needs `TRUSTED_PROXIES` since review 2's finding 3: tests/unit/server/address.test.ts.)
-    expect(settingsFromEnv({ ...ENV, RAILWAY_ENVIRONMENT_NAME: 'production', TRUSTED_PROXIES: 'edge' }).operatorSwitch).toBe(false);
+    // (A production process also needs `TRUSTED_PROXIES` since review 2's finding 3, tests/unit/server/address.test.ts, and
+    // its operator's token since finding 5, tests/unit/server/review2.test.ts.)
+    expect(settingsFromEnv({ ...ENV, RAILWAY_ENVIRONMENT_NAME: 'production', TRUSTED_PROXIES: 'edge', OPS_TOKEN: '0123456789abcdef' }).operatorSwitch).toBe(false);
     // (Finding 15: what was a number in server/ is a setting of the deployment, with the value it had.)
     const s = settingsFromEnv({ ...ENV });
     expect([s.shipsEveryS, s.padGroundMarginM, s.admissionQueue.retryMs, s.socketsBeforeWelcome, s.socketsBeforeWelcomePerAddress, s.isolateSilenceMs, s.drainMaxS]).toEqual([10, 600, 5000, 256, 16, 5000, 40]);

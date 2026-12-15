@@ -4,15 +4,19 @@
  *
  *  1. refuses to run unless `pg_dump`'s major equals the server's (the image installs the PGDG
  *     postgresql-client-18 beside Node for this);
- *  2. reads the change marker `meta.change_seq` and skips when it has not moved since the newest dump (an
- *     empty universe uploads nothing although its lease row is rewritten every 5 s). The schema is
- *     server-persistence's (wave 5); a database without a `meta` table has no marker, which is logged, and
- *     every due run dumps;
+ *  2. reads the change marker `<lobby>.meta.change_seq` and skips when it has not moved since the newest dump (an
+ *     empty universe uploads nothing although its lease row is rewritten every 5 s). THE PLAN IS THE SCHEMA's
+ *     (server/db/dump.ts `dumpPlan`, review 2 of server-persistence, finding 6: this job asked `to_regclass('meta')`
+ *     on the database's default search path and excluded unqualified parents, in a database whose tables are
+ *     `lobby.*` - it found no marker and dumped at every due run): every name qualified with the lobby's schema
+ *     (`LOBBY_SCHEMA`, read as the game role reads it: server/config.ts `lobbySchemaOf`). A lobby before its
+ *     first start has no `meta`, which is logged, and every due run dumps;
  *  3. keeps to the upload budget (1.5 GB a day by default): the interval is the shortest of 1, 2, 3, 4, 6, 8,
  *     12 and 24 hours at which a day of dumps of the newest dump's size fits the budget, and a run inside
  *     that interval, or one whose upload would pass today's budget, is skipped;
- *  4. dumps everything except the data of island_jrnl, island_ckpt and usage_hour with `pg_dump -Fc` and
- *     uploads it as dumps/<UTC time>-<marker>.dump;
+ *  4. dumps the lobby's schema with the plan's `pg_dump` arguments (custom format; the rows of the journal and
+ *     the checkpoints left out WITH THEIR PARTITIONS, those of usage_hour) and uploads it as
+ *     dumps/<UTC time>-<marker>.dump; the plan's restore order puts it back (`RESTORE_ORDER`);
  *  5. prunes: keeps the newest 24, the newest of each of the last 14 UTC days and the newest of each of the
  *     last 8 ISO weeks, and deletes every other key under dumps/ (buckets have no lifecycle rules).
  *
@@ -24,11 +28,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { DeleteObjectCommand, ListObjectsV2Command, PutObjectCommand, type S3Client } from '@aws-sdk/client-s3';
 import pg from 'pg';
+import { lobbySchemaOf } from '../../server/config';
+import { dumpPlan, readMarker, type DumpPlan } from '../../server/db/dump';
 import { bucketFromEnv, s3For, type BucketConfig } from '../packs/bucket';
 import type { RoleContext, RoleHandle, RoleModule } from './types';
 
 export const DUMP_PREFIX = 'dumps/';
-export const EXCLUDED_DATA = ['island_jrnl', 'island_ckpt', 'usage_hour'];
 const INTERVALS = [1, 2, 3, 4, 6, 8, 12, 24];
 
 export interface DumpObject {
@@ -132,7 +137,12 @@ export function pgDumpMajor(bin: string): number {
   return Number(m[1]);
 }
 
-export async function runDump(o: { databaseUrl: string; bucket: BucketConfig; pgDump: string; budget: number; now: () => number; log: RoleContext['log'] }): Promise<number> {
+/** The plan the job follows for the lobby its environment names (the game role's own reading of `LOBBY_SCHEMA`). A schema's name that is no plain identifier is refused at the start. */
+export function dumpJobPlan(env: Record<string, string | undefined>): DumpPlan {
+  return dumpPlan(lobbySchemaOf(env));
+}
+
+export async function runDump(o: { databaseUrl: string; plan: DumpPlan; bucket: BucketConfig; pgDump: string; budget: number; now: () => number; log: RoleContext['log'] }): Promise<number> {
   const client = s3For(o.bucket);
   const db = new pg.Client({ connectionString: o.databaseUrl, connectionTimeoutMillis: 10_000 });
   await db.connect();
@@ -144,22 +154,18 @@ export async function runDump(o: { databaseUrl: string; bucket: BucketConfig; pg
       o.log.error('dump-refused', { reason: `pg_dump is ${dumpMajor}, the server is ${serverMajor}` });
       return 3;
     }
-    const meta = await db.query(`select to_regclass('meta') as t`);
-    if ((meta.rows[0] as { t: string | null }).t === null) marker = null;
-    else {
-      const r = await db.query<{ value: string }>(`select value::text as value from meta where key = 'change_seq'`);
-      marker = r.rows[0]?.value ?? '0';
-    }
+    // (The marker in the lobby's own schema: server/db/dump.ts `readMarker`, the plan's two statements.)
+    marker = await readMarker(db, o.plan.schema);
   } finally {
     await db.end();
   }
   const dumps = await listDumps(client, o.bucket);
   const d = decide(marker, dumps, o.now(), o.budget);
-  if (marker === null) o.log.warn('dump-no-marker', { note: 'no meta table: the skip rule has no change marker' });
+  if (marker === null) o.log.warn('dump-no-marker', { schema: o.plan.schema, note: `no ${o.plan.schema}.meta (a lobby before its first start): the skip rule has no change marker` });
   if (d.run) {
     const file = path.join(os.tmpdir(), `fsp-dump-${process.pid}.dump`);
     const t0 = performance.now();
-    const args = ['-Fc', '--no-owner', '--no-privileges', ...EXCLUDED_DATA.flatMap((t) => ['--exclude-table-data', t]), '-f', file, o.databaseUrl];
+    const args = o.plan.pgDumpArgs(file, o.databaseUrl);
     const code = await new Promise<number>((resolve) => {
       const p = spawn(o.pgDump, args, { stdio: ['ignore', 'ignore', 'pipe'] });
       let err = '';
@@ -193,7 +199,8 @@ const dumpRole: RoleModule = {
     if (!bucket) throw new Error('dump: the DUMPS_* bucket variables are needed');
     if (bucketFromEnv('PACKS', ctx.env)) throw new Error('dump: this process holds the packs credential; the dump role must hold only the dumps credential');
     const budget = Number(ctx.env.DUMP_BUDGET_BYTES_PER_DAY ?? 1.5e9);
-    const done = runDump({ databaseUrl: url, bucket, pgDump: ctx.env.PG_DUMP ?? 'pg_dump', budget, now: () => Date.now(), log: ctx.log });
+    const plan = dumpJobPlan(ctx.env);
+    const done = runDump({ databaseUrl: url, plan, bucket, pgDump: ctx.env.PG_DUMP ?? 'pg_dump', budget, now: () => Date.now(), log: ctx.log });
     return { done, health: () => ({ ok: true }), drain: async () => undefined };
   },
 };

@@ -123,11 +123,15 @@ describe('the gateway session', () => {
     const actions = s.drain();
     expect(actions.filter((a) => a.kind === 'forward')).toHaveLength(n);
     expect(s.dropped.command).toBe(3);
+    // (A COUNTED kind floods the window - since request server-persistence-27 the window counts what the directory counts, and
+    // what stops time, a hold, is never dropped: tests/unit/net/timeWindow.test.ts.)
     const t = online();
-    t.messages(Array.from({ length: rules.limits.timeMessages + 2 }, (_, i): ClientMessage => ({ type: 'time', cmdId: i + 1, tick: 10, request: { kind: 'hold', on: true } })));
+    t.messages(Array.from({ length: rules.limits.timeMessages + 2 }, (_, i): ClientMessage => ({ type: 'time', cmdId: i + 1, tick: 10, request: { kind: 'jumpToTick', tick: 20 } })));
+    expect(t.dropped.time).toBe(2);
+    t.messages([{ type: 'time', cmdId: 98, tick: 10, request: { kind: 'hold', on: true } }]);
     expect(t.dropped.time).toBe(2);
     t.tick(rules.limits.timeMessageWindow * 1000 + 1, 0);
-    t.messages([{ type: 'time', cmdId: 99, tick: 10, request: { kind: 'hold', on: false } }]);
+    t.messages([{ type: 'time', cmdId: 99, tick: 10, request: { kind: 'jumpToTick', tick: 20 } }]);
     expect(t.dropped.time).toBe(2);
     const u = online();
     u.messages(Array.from({ length: rules.limits.subscriptionsPerSecond + 4 }, (): ClientMessage => ({ type: 'subscribe', change: { relevantDistance: 1 } })));

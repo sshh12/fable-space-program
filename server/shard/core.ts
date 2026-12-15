@@ -292,6 +292,13 @@ export class ShardCore {
   private readonly hostCmds = new Map<string, Map<number, number>>();
   /** Per account, the host's number of each lever sample the island took -> the client's own number of it (the newest `HOST_SEQS_KEPT`). */
   private readonly hostSeqs = new Map<string, Map<number, number>>();
+  /**
+   * THE ACCOUNTS WITH NO SESSION, by the up-time their last one ended (`lost`, not taken over): THEIR `hostSeqs` AND
+   * `hostCmds` GO ONCE THE RECONNECT GRACE HAS PASSED WITH NONE BACK (`forgetGone`; review 2's finding 9: they were kept for
+   * ever, up to 300 entries each, for every account that ever flew). A drop the universe tells after that names an input of
+   * a session that can no longer be resumed: nobody is there to be told it.
+   */
+  private readonly accountsGone = new Map<string, number>();
   /** Acknowledgements withdrawn before they were told (`session:seq`), and per session the client's numbers that were told acknowledged (the newest). */
   private readonly withdrawn = new Set<string>();
   private readonly acksTold = new Map<number, Set<number>>();
@@ -734,11 +741,26 @@ export class ShardCore {
     this.sessions.delete(m.session);
     this.acksTold.delete(m.session);
     if (this.byAccount.get(s.accountId) === s) this.byAccount.delete(s.accountId);
+    if (!this.byAccount.has(s.accountId)) this.accountsGone.set(s.accountId, this.time.upMs());
     // Declared at once unless another session of the account took this one over (U16; D84, D89): the latches
     // and the grace begin, a waiting launch request is passed over.
     this.dir.lost(m.session, m.over);
     if (m.over) return;
     this.host.settle();
+  }
+
+  /** The host-number maps of accounts with no session past the reconnect grace go (`accountsGone`); an account back in time is no longer gone. */
+  private forgetGone(up: number): void {
+    if (this.accountsGone.size === 0) return;
+    const graceMs = this.rules.disconnect.reconnectGrace * 1000;
+    for (const [accountId, at] of this.accountsGone) {
+      if (this.byAccount.has(accountId)) this.accountsGone.delete(accountId);
+      else if (up - at >= graceMs) {
+        this.hostSeqs.delete(accountId);
+        this.hostCmds.delete(accountId);
+        this.accountsGone.delete(accountId);
+      }
+    }
   }
 
   private seat(s: Session, reqId: number, result: SeatResult): void {
@@ -1326,6 +1348,7 @@ export class ShardCore {
       if (m.t === 'open' || m.t === 'seed') this.carried.add(m.t);
       this.carryOut(m);
     }
+    this.forgetGone(up);
     // (What waited for the ground of a site: in arrival order, after what arrived in this pass.)
     for (const fn of this.ready.splice(0)) {
       this.carried.add('ground');
@@ -1496,6 +1519,7 @@ export class ShardCore {
       totals: { ...this.totals, passes: this.passes },
       ground: { awake: this.ground.awake, sites: this.ground.heldSites(), wakes: this.ground.counts.wakes, rests: this.ground.counts.rests, lastWakeMs: this.ground.counts.lastWakeMs, lastRestMs: this.ground.counts.lastRestMs, lastSiteMs: this.ground.counts.lastSiteMs, sitesRefused: this.ground.counts.sitesRefused, waiting: this.groundWaits },
       terrain: this.terrainAccount(),
+      kept: { hostSeqs: this.hostSeqs.size, hostCmds: this.hostCmds.size, accountsGone: this.accountsGone.size },
     };
     this.say({ t: 'metrics', metrics });
     this.passMs = [];

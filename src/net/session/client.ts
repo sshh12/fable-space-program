@@ -42,7 +42,7 @@ import { addSample, estimateClock, upAnchorMoved, type SyncEstimate, type SyncSa
 import type { CloseInfo } from '../transport/types';
 import { CLOSE } from '../transport/types';
 import { InputWindow } from './inputs';
-import { backoffMs, RateWindow } from './limits';
+import { backoffMs, RateWindow, TimeWindow } from './limits';
 
 export type ClientPhase = 'idle' | 'connecting' | 'hello' | 'signing' | 'auth' | 'online' | 'backoff' | 'refused' | 'takenOver' | 'closed';
 
@@ -154,10 +154,11 @@ export class ClientSession {
     this.cfg = { protocol: cfg.protocol ?? WIRE_PROTOCOL_VERSION, build: cfg.build, defsHash: cfg.defsHash, cpuScore: cfg.cpuScore, accountId: cfg.accountId, random: cfg.random, rules: cfg.rules ?? DEFAULT_UNIVERSE_RULES };
     this.subscriptionRate = new RateWindow(this.cfg.rules.limits.subscriptionsPerSecond, 1000);
     const l = wireLimits(this.cfg.rules);
-    this.pace = { command: new RateWindow(l.commandsPerSecond, 1000), time: new RateWindow(l.timeMessages, l.timeMessageWindow * 1000), seat: new RateWindow(l.seatRequestsPerSecond, 1000) };
+    // (The time requests counted as the directory counts them: what slows or stops time never, the ladder as one walk; ./limits.ts `TimeWindow`, request server-persistence-27.)
+    this.pace = { command: new RateWindow(l.commandsPerSecond, 1000), time: new TimeWindow(l.timeMessages, l.timeMessageWindow * 1000), seat: new RateWindow(l.seatRequestsPerSecond, 1000) };
   }
 
-  private readonly pace: { command: RateWindow; time: RateWindow; seat: RateWindow };
+  private readonly pace: { command: RateWindow; time: TimeWindow; seat: RateWindow };
 
   // ------------------------------------------------------------------------------------- the driver
 
@@ -660,8 +661,8 @@ export class ClientSession {
       this.deliverRefusal({ id, message, sent: false }, `The request is invalid: ${(e as Error).message}`);
       return id;
     }
-    const window = message.type === 'command' ? this.pace.command : message.type === 'time' ? this.pace.time : this.pace.seat;
-    if (!window.admit(this.now)) {
+    const admitted = message.type === 'time' ? this.pace.time.admit(message.request, this.now) : (message.type === 'command' ? this.pace.command : this.pace.seat).admit(this.now);
+    if (!admitted) {
       this.deliverRefusal({ id, message, sent: false }, 'Too many requests: wait a moment.');
       return id;
     }

@@ -210,6 +210,8 @@ export interface ShardMetrics {
    */
   ground: { awake: boolean; sites: string[]; wakes: number; rests: number; lastWakeMs: number; lastRestMs: number; lastSiteMs: number; sitesRefused: number; waiting: number };
   terrain: { tiles: number; bytes: number; charged: number; budget: number; memoBytes: number; bodies: Record<string, { state: string; bytes: number }> } | null;
+  /** What the shard keeps per account (review 2's finding 9: each bounded by the reconnect grace past the account's last session): accounts with a map of lever samples, of commands, and accounts whose last session ended within the grace. */
+  kept: { hostSeqs: number; hostCmds: number; accountsGone: number };
 }
 
 /** What a shard says. */

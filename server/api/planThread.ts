@@ -49,6 +49,8 @@ export interface PlanThreadStats {
   requests: number;
   answered: number;
   unavailable: number;
+  /** Requests the thread had not answered within the bound (`requestTimeoutMs`): each ended the thread (review 2, finding 13). */
+  timedOut: number;
   /** What the thread's start took: the definition library read and the body system made, ms (the last start). */
   loadMs: number;
   /** The thread's own time per request, ms: the longest, and all of it. */
@@ -64,11 +66,19 @@ const unavailable = (why: string): PlanAnswer => ({ status: 503, body: JSON.stri
 
 export class PlanThread {
   private worker: Worker | null = null;
+  /** The thread a request's bound is ending (its waiters are answered when it has exited). */
+  private ending: Worker | null = null;
   private nextId = 1;
   private readonly waiting = new Map<number, (answer: PlanAnswer) => void>();
-  readonly stats: PlanThreadStats = { started: 0, requests: 0, answered: 0, unavailable: 0, loadMs: 0, threadMaxMs: 0, threadTotalMs: 0, mainMaxMs: 0, mainTotalMs: 0, cache: null };
+  readonly stats: PlanThreadStats = { started: 0, requests: 0, answered: 0, unavailable: 0, timedOut: 0, loadMs: 0, threadMaxMs: 0, threadTotalMs: 0, mainMaxMs: 0, mainTotalMs: 0, cache: null };
 
-  constructor(private readonly opts: { defsDir: string; capacity?: number; heapLimitMb?: number; now?: () => number }) {}
+  /**
+   * `requestTimeoutMs`: A COMPUTATION THAT DOES NOT END STOPS PLANNING FOR NOBODY (review 2 of this package, finding 13: one
+   * request that did not end stopped planning for everybody). A request the thread has not answered within it (10 s by
+   * default; the thread answers one request after another, so the bound counts from when the thread had it) ENDS THE
+   * THREAD: every request that waits is answered 503 (plan locally), and the next request starts a new thread.
+   */
+  constructor(private readonly opts: { defsDir: string; capacity?: number; heapLimitMb?: number; now?: () => number; requestTimeoutMs?: number }) {}
 
   get running(): boolean {
     return this.worker !== null;
@@ -130,7 +140,21 @@ export class PlanThread {
     }
     const worker = this.worker ?? this.start();
     const id = this.nextId++;
-    const answered = new Promise<PlanAnswer>((resolve) => this.waiting.set(id, resolve));
+    // (The bound counts from when the thread can have it: the requests before it in its queue get their own bounds first.)
+    const bound = (this.opts.requestTimeoutMs ?? 10_000) * (this.waiting.size + 1);
+    const answered = new Promise<PlanAnswer>((resolve) => {
+      const timer = setTimeout(() => {
+        if (!this.waiting.has(id) || this.worker !== worker || this.ending === worker) return;
+        this.ending = worker;
+        this.stats.timedOut++;
+        void worker.terminate();
+      }, bound);
+      timer.unref?.();
+      this.waiting.set(id, (answer) => {
+        clearTimeout(timer);
+        resolve(answer);
+      });
+    });
     worker.postMessage({ id, body, scope } satisfies ToThread);
     this.timed(t0);
     return answered;

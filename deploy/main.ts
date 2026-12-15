@@ -9,7 +9,8 @@
  * It starts each named role from the role manifest and hands it the shared services: the logger, the egress
  * meter (one per process), the build identity, the process's HTTP router on PORT and, where the packs
  * credential and a pack-sets source are configured, the pack-list service. /healthz answers 200 only when
- * every role of the process is healthy. Every response that no role meters on a route of its own counts
+ * every role of the process is healthy, /readyz only when every role serves now; both name each role's state
+ * and how long it has stood in it (deploy/fault.ts). Every response that no role meters on a route of its own counts
  * against the `public` egress budget (2 GB a day; then 429 until 00:00 UTC).
  *
  * Stopping: SIGTERM (Railway) drains every role until RAILWAY_DEPLOYMENT_DRAINING_SECONDS from the signal,
@@ -22,6 +23,7 @@ import { isMainThread, workerData } from 'node:worker_threads';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readBuildIdentity } from './buildInfo';
+import { healthDocument, installFaultHandlers, type FaultDoor } from './fault';
 import { bucketFromEnv } from './packs/bucket';
 import { createPackListService, mirrorFromEnv, packSetsFromDir, PACK_SETS_FILE, readPackSetsFile, type PackListService } from './packs/packList';
 import { EgressMeter, shellBudgetsFromEnv } from './roles/egress';
@@ -37,6 +39,8 @@ const build = readBuildIdentity(self);
 const workerKind = isMainThread ? null : (workerData as { kind?: string } | null)?.kind ?? null;
 const roles = workerKind ? [] : parseRoles(env.ROLES);
 const log = createLogger({ roles: roles.map((r) => r.name).join(','), build: build.buildId });
+/** The roles' own ends for a fault, as each starts (deploy/fault.ts: an uncaught exception or rejection goes through them). */
+const doors: FaultDoor[] = [];
 
 function packListService(): PackListService | null {
   const bucket = bucketFromEnv('PACKS', env);
@@ -77,7 +81,9 @@ async function main(): Promise<void> {
       },
       services: { packList },
     };
-    handles.push({ name: m.name, h: await m.mod.start(ctx) });
+    const h = await m.mod.start(ctx);
+    handles.push({ name: m.name, h });
+    if (h.fault) doors.push((why, fields) => h.fault!(why, fields));
   }
 
   let stopping = false;
@@ -96,11 +102,11 @@ async function main(): Promise<void> {
         const p = (req.url ?? '/').split('?')[0]!;
         // Every response no role meters itself counts against the public budget (a hard stop: 429 past it).
         if (!meteredBy.some((f) => f(p)) && !admitPublic(egress, req, res, p)) return;
-        if (p === '/healthz') {
-          // Public: whether each role is healthy, nothing of its detail (errors stay in the log).
-          const parts = handles.map(({ name, h }) => ({ name, ok: h.health().ok }));
-          const ok = parts.every((x) => x.ok);
-          json(res, ok ? 200 : 503, { ok, buildId: build.buildId, roles: parts });
+        if (p === '/healthz' || p === '/readyz') {
+          // Public: whether each role is healthy (/healthz, the platform's check) or serving (/readyz), its state and how
+          // long it has stood in it; nothing of its detail (errors stay in the log). deploy/fault.ts `healthDocument`.
+          const d = healthDocument(handles.map(({ name, h }) => ({ name, health: () => h.health() })), build.buildId, p === '/healthz' ? 'health' : 'ready');
+          json(res, d.status, d.body);
           return;
         }
         if (p === '/_ctl/stop' && req.method === 'POST' && env.STACK_CONTROL_TOKEN && req.headers['x-stack-token'] === env.STACK_CONTROL_TOKEN) {
@@ -137,6 +143,9 @@ async function main(): Promise<void> {
 
 if (workerKind === 'derating-worker') void import('./bench/derating');
 else if (workerKind === null) {
+  // A THROW NOTHING CAUGHT is one line in the log and the end of the process through the roles' own door (review 2 of
+  // server-persistence, finding 5 (c); deploy/fault.ts).
+  installFaultHandlers({ proc: process, log, doors: () => doors, exit: (code) => process.exit(code) });
   main().catch((e: unknown) => {
     log.error('fatal', { error: (e as Error).message });
     process.exit(1);

@@ -103,6 +103,8 @@ export interface AccountLimitsOptions {
   /** How many slow hashes of recovery codes run at once, and how many more may wait (beyond: 429). */
   slowHashesAtOnce: number;
   slowHashesWaiting: number;
+  /** How many users may wait on the spare connection when a proof's keys are asked for (review 2, finding 11): beyond, the query is refused at once (absent: no bound). */
+  authQueueMax?: number;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -215,14 +217,19 @@ export class Accounts {
 
   private async keysOf(accountId: string): Promise<{ callsign: string; keys: Uint8Array[] } | null> {
     if (!UUID.test(accountId)) return null;
-    const rows = await this.db.use('spare', async (c) =>
-      (
-        await c.query<{ callsign: string; public_key: Buffer }>(
-          `select a.callsign, k.public_key from account a join credential k on k.account_id = a.id
-            where a.id = $1::uuid and k.kind = 'deviceKey' and k.revoked_at is null`,
-          [accountId],
-        )
-      ).rows,
+    // (Bounded: past `authQueueMax` users waiting on the spare connection this query is refused at once, `DbBusy`, and the
+    // handshake is answered busy - review 2's finding 11; the connection's statement timeout bounds the query itself.)
+    const rows = await this.db.use(
+      'spare',
+      async (c) =>
+        (
+          await c.query<{ callsign: string; public_key: Buffer }>(
+            `select a.callsign, k.public_key from account a join credential k on k.account_id = a.id
+              where a.id = $1::uuid and k.kind = 'deviceKey' and k.revoked_at is null`,
+            [accountId],
+          )
+        ).rows,
+      this.limits.authQueueMax !== undefined ? { queueMax: this.limits.authQueueMax } : {},
     );
     return rows.length === 0 ? null : { callsign: rows[0]!.callsign, keys: rows.map((r) => new Uint8Array(r.public_key)) };
   }

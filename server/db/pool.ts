@@ -19,11 +19,30 @@ export interface DbOptions {
   appName: string;
   /** A connection of `purpose` ended without being closed here (Postgres restarted, the network went). */
   onLost?: (purpose: Purpose, error: Error | null) => void;
+  /**
+   * A STATEMENT TIMEOUT PER PURPOSE, ms (review 2 of this package, finding 11: no statement had one, and one that waited on
+   * `spare` - a lock on the lease's row - stopped every login). Set on the connection when it opens; a purpose not named
+   * has none (the lease's session, and the writer, whose waits the durability watch bounds and turns into a freeze).
+   */
+  statementTimeoutMs?: Partial<Record<Purpose, number>>;
+}
+
+/** `Db.use` with a bound on the waiting users of a connection refused this one: the connection is that busy. */
+export class DbBusy extends Error {
+  constructor(
+    readonly purpose: Purpose,
+    readonly waiting: number,
+  ) {
+    super(`db: the ${purpose} connection has ${waiting} users waiting`);
+    this.name = 'DbBusy';
+  }
 }
 
 interface Held {
   client: pg.Client;
   tail: Promise<unknown>;
+  /** Users waiting for their turn or in it. */
+  waiting: number;
 }
 
 export class Db {
@@ -58,7 +77,9 @@ export class Db {
     await client.connect();
     // (The schema may not exist yet: the search path names it all the same, and the lease holder creates it.)
     await client.query(`set search_path to ${this.schema}, public`);
-    const h: Held = { client, tail: Promise.resolve() };
+    const timeout = this.opts.statementTimeoutMs?.[purpose];
+    if (timeout !== undefined && timeout > 0) await client.query(`set statement_timeout = ${Math.round(timeout)}`);
+    const h: Held = { client, tail: Promise.resolve(), waiting: 0 };
     return h;
   }
 
@@ -88,15 +109,30 @@ export class Db {
     return opening;
   }
 
-  /** Run `fn` on the one connection of `purpose`, after whoever uses it now. */
-  async use<T>(purpose: Purpose, fn: (c: pg.Client) => Promise<T>): Promise<T> {
+  /**
+   * Run `fn` on the one connection of `purpose`, after whoever uses it now. With `queueMax`, A USER THAT WOULD FIND
+   * `queueMax` OTHERS WAITING OR IN THEIR TURN IS REFUSED AT ONCE (`DbBusy`; review 2's finding 11: every handshake's query
+   * queued on `spare` without a bound); without it, it waits its turn.
+   */
+  async use<T>(purpose: Purpose, fn: (c: pg.Client) => Promise<T>, o: { queueMax?: number } = {}): Promise<T> {
     const h = await this.get(purpose);
+    if (o.queueMax !== undefined && h.waiting >= o.queueMax) throw new DbBusy(purpose, h.waiting);
+    h.waiting++;
     const run = h.tail.then(
       () => fn(h.client),
       () => fn(h.client),
     );
     h.tail = run.catch(() => undefined);
+    const done = (): void => {
+      h.waiting--;
+    };
+    run.then(done, done);
     return run;
+  }
+
+  /** Users waiting for the connection of `purpose` or in their turn (0 when it is not open). */
+  waiting(purpose: Purpose): number {
+    return this.held.get(purpose)?.waiting ?? 0;
   }
 
   /** Whether the connection of `purpose` is open now. */

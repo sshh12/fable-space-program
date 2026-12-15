@@ -56,7 +56,7 @@ import type { CloseInfo } from '../transport/types';
 import { CLOSE } from '../transport/types';
 import { budgetClassOf, DownstreamBudget, OUTCOME_TIER, type BudgetAccount, type BudgetOptions } from './budget';
 import { InputBuffer } from './inputs';
-import { RateWindow } from './limits';
+import { RateWindow, TimeWindow } from './limits';
 
 export type ServerPhase = 'awaitHello' | 'challenged' | 'verifying' | 'resuming' | 'online' | 'closed';
 
@@ -87,15 +87,18 @@ type LimitedKind = RateLimitedMessage['what'] | 'ping' | 'timeSync';
  */
 export class AccountLimits {
   readonly windows: Record<LimitedKind, RateWindow>;
+  /** The `time` messages' window, which counts what the directory counts (./limits.ts `TimeWindow`; request -27): `windows.time` is its counted part. */
+  readonly time: TimeWindow;
   /** Up-time (ms) of the last resume catch-up granted beyond the input rate (one per input-buffer span). */
   lastCatchUpMs = -Infinity;
 
   constructor(rules: Pick<UniverseRules, 'limits'>) {
     const l = wireLimits(rules);
+    this.time = new TimeWindow(l.timeMessages, l.timeMessageWindow * 1000);
     this.windows = {
       input: new RateWindow(l.inputsPerSecond, 1000),
       command: new RateWindow(l.commandsPerSecond, 1000),
-      time: new RateWindow(l.timeMessages, l.timeMessageWindow * 1000),
+      time: this.time.counted,
       seat: new RateWindow(l.seatRequestsPerSecond, 1000),
       names: new RateWindow(l.nameRequestsPerSecond, 1000),
       subscribe: new RateWindow(l.subscriptionsPerSecond, 1000),
@@ -105,6 +108,16 @@ export class AccountLimits {
       ping: new RateWindow(l.pingsPerSecond, 1000),
       timeSync: new RateWindow(l.timeSyncsPerSecond, 1000),
     };
+  }
+
+  /**
+   * Whether these windows are the same as new ones at `nowMs` (the gateway's wall clock) and `upMs` (up-time): every window
+   * empty, and the last catch-up a whole input-buffer span ago. A host may forget such an account's windows once it has no
+   * socket (review 2 of server-persistence, finding 9): a reconnect then gets what it would have had.
+   */
+  idle(nowMs: number, upMs: number): boolean {
+    for (const w of Object.values(this.windows)) if (w.emptyAt() > nowMs) return false;
+    return upMs - this.lastCatchUpMs >= WIRE_CONSTANTS.inputBufferMs;
   }
 }
 
@@ -144,7 +157,7 @@ export type AuthResult =
 /** The host's answer to `resume` (which carries the signature as well as the token). */
 export type ResumeResult =
   | { ok: true; accountId: string; callsign: string; session: string; liveClock: ClockState; serverMs: number; upMs: number; seat: ResumedSeat; limits?: AccountLimits; budget?: BudgetAccount }
-  | { ok: false; reason?: 'resume' | 'auth'; text: string };
+  | { ok: false; reason?: 'resume' | 'auth' | 'rateLimited'; text: string; retryAfterMs?: number | null };
 
 /** What the host must check before it answers: the signature of nonce || serverId || build by the account's device key. */
 export interface IdentityProof {
@@ -340,7 +353,7 @@ export class ServerSession {
   resumeResult(r: ResumeResult): void {
     if (this.phase !== 'resuming') return;
     if (!r.ok) {
-      this.refuse(r.reason ?? 'resume', r.text);
+      this.refuse(r.reason ?? 'resume', r.text, r.retryAfterMs ?? null);
       return;
     }
     if (r.limits) this.account = r.limits;
@@ -616,8 +629,10 @@ export class ServerSession {
         return;
       case 'command':
       case 'time': {
-        // The rate first: a request repeated past the limit is not answered from memory either.
-        if (!this.account.windows[m.type].admit(this.now)) return this.noteDrop(m.type, 1, [m.cmdId]);
+        // The rate first: a request repeated past the limit is not answered from memory either. (A time request is counted
+        // as the directory counts it: what slows or stops time never, the ladder climbed key by key as one walk; request -27.)
+        const admitted = m.type === 'time' ? this.account.time.admit(m.request, this.now) : this.account.windows.command.admit(this.now);
+        if (!admitted) return this.noteDrop(m.type, 1, [m.cmdId]);
         if (this.repeat(m.cmdId)) return;
         // ARCHITECTURE 26: a stamp beyond clock(up) + roundTripAllowance is refused. A late request is re-timed
         // by the universe, never refused for being late (6.2), so there is no lower bound here.

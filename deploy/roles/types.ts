@@ -82,7 +82,13 @@ export interface RoleContext {
 }
 
 export interface RoleHealth {
+  /** Fit to stand where it stands (the platform's health check, `/healthz`). */
   ok: boolean;
+  /** Serving now (`/readyz`; review 2 of server-persistence, finding 5 (b)). Absent: the same as `ok`. */
+  ready?: boolean;
+  /** The role's state and the seconds it has stood in it, where it has states (server/health.ts). */
+  state?: string;
+  forS?: number;
   detail?: Record<string, unknown>;
 }
 
@@ -93,6 +99,8 @@ export interface RoleHandle {
    * another process). `deadlineMs` is when the platform will kill the process.
    */
   drain(reason: string, deadlineMs: number): Promise<void>;
+  /** The role's own end for a fault the entry caught (an uncaught exception or rejection: deploy/fault.ts), where it has one. */
+  fault?(why: string, fields: Record<string, unknown>): void;
 }
 
 export interface RoleModule {

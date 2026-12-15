@@ -236,4 +236,24 @@ describe('the planning endpoint on the live library: the same answers as the cli
       await thread.stop();
     }
   }, 120_000);
+
+  it('A COMPUTATION THAT DOES NOT END STOPS PLANNING FOR NOBODY (review 2 of server-persistence, finding 13): a request the thread has not answered within its bound ends the thread - it and the one waiting behind it are answered 503 - and the next request starts a new thread and is answered', async () => {
+    // (A bound of 50 ms: the thread's own start, the library read, is longer than that, so the first request stands for one that does not end.)
+    const opts = { defsDir: path.join(process.cwd(), 'data', 'defs'), requestTimeoutMs: 50 };
+    const thread = new PlanThread(opts);
+    try {
+      const heavy = encodePlan(requests()['THE MOST: proximity (4,096 samples over a day)']!);
+      const [first, behind] = await Promise.all([thread.handle(heavy, 'acc-1'), thread.handle(heavy, 'acc-2')]);
+      expect([first.status, behind.status]).toEqual([503, 503]);
+      expect(JSON.parse(first.body)).toMatchObject({ ok: false, error: { name: 'PlanningUnavailable' } });
+      expect(thread.stats).toMatchObject({ started: 1, timedOut: 1, unavailable: 2 });
+      expect(thread.running).toBe(false);
+      opts.requestTimeoutMs = 60_000;
+      const back = await thread.handle(heavy, 'acc-1');
+      expect(back.status).toBe(200);
+      expect(thread.stats).toMatchObject({ started: 2, timedOut: 1 });
+    } finally {
+      await thread.stop();
+    }
+  }, 120_000);
 });

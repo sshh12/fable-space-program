@@ -1008,6 +1008,26 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
     expect(order.slice(1)).toEqual(Array.from({ length: MEMBERS - 1 }, (_, i) => MEMBERS - 1 - i));
   });
 
+  it('THE NEAREST POSITION FIRST (request server-persistence-25, the lead\'s line (c) of 2026-12-15): two members, the FAR one\'s position offered first, under a budget that binds - the NEAR one\'s leaves first (within a round, `OUTCOME_ROUND_MS`; a form offered a round earlier keeps its turn, so that no member waits behind nearer ones for ever: the lead\'s decision 1 (b) of 2026-12-01)', () => {
+    const FAR = 300;
+    const NEAR = 10;
+    const three = (tick: number): Key => ({ type: 'islandKey', island: ISLAND, tick, vessels: [0, FAR, NEAR].map((dx, k) => ({ ...keyVessel, slot: k, acc: null, pos: { x: keyVessel.pos.x + dx, y: keyVessel.pos.y, z: keyVessel.pos.z } })) });
+    // (The mechanics of "THE ORDER LIVES IN THE SESSION LAYER" below: 3 kB/s, no burst, two whole members of 2.5 kB each.)
+    const sent: Sent[] = [];
+    const gw = withholding({ bytesPerSecond: 3000, burstSeconds: 0 }, (s) => sent.push(s), false);
+    gw.session.setOwnSlot(0);
+    gw.at(1000);
+    gw.session.setKeyMembers([idOf(0), idOf(1), idOf(2)]);
+    gw.push(three(120));
+    // THE FAR MEMBER's POSITION OFFERED FIRST, then the near one's.
+    gw.push(outcome(1, 128, 2500));
+    gw.push(outcome(2, 128, 2500));
+    sent.length = 0;
+    for (let t = 1033; t <= 20_000; t += 33) gw.at(t);
+    expect(names(sent).filter((n) => n.startsWith('outcome:')).map((n) => Number(n.slice(8)))).toEqual([2, 1]);
+    // (A form offered a ROUND earlier keeps its turn - "THE OWN CRAFT IS FIRST WHENEVER IT COMES" below shows a round's order.)
+  });
+
   it('THE OWN CRAFT IS FIRST WHENEVER IT COMES (the client\'s measure: its own craft\'s outcome 85 ticks behind a backlog): twenty-nine pieces\' outcomes of EARLIER rounds wait under a budget that binds; the own craft\'s outcome, offered a second later, is the next one out, ahead of all of them; and a craft\'s goes before any debris\' of an earlier round', () => {
     const sent: Sent[] = [];
     const gw = withholding({ bytesPerSecond: 2000, burstSeconds: 0 }, (s) => sent.push(s), false);

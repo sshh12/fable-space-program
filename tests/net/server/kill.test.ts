@@ -66,6 +66,7 @@ import { describe, expect, it } from 'vitest';
 import { TICKS_PER_SECOND } from '@/core/contracts/net';
 import { hashLibrary } from '@/core/defs/hash';
 import { loadLibrary, repoRoot } from '../../../tools/sim/realWorld';
+import { docFromText } from '../../../server/doc';
 import { WireClient } from './client';
 import { replayStore } from './replay';
 import { ops, recordScript, SCENARIO, ScriptPlayer, type Ops } from './script';
@@ -162,6 +163,12 @@ interface StoreView {
   pads: { site_id: string; pad_id: string; vessel_id: string; account_id: string | null; state: number; tick_to: number | null }[];
   removed: string[];
   openIslands: string[];
+  /**
+   * THE PADS BOOKED BEFORE THEIR SEAT (request universe-directory-45 way (a), the shard's side since dbb12ed3): an interval of
+   * a pad's timetable in phase 'warming', the account's, no vessel - a launch held first in the queue while the ground warms.
+   * Kept in the directory's `interval` documents (no `pad_slot` row is written before the seat).
+   */
+  bookings: { key: string; accountId: string | null }[];
 }
 
 /** What the store holds, read beside the game process (the tables of 15.2 that are derived copies for SQL, and the checkpoints). */
@@ -175,7 +182,11 @@ async function storeView(): Promise<StoreView> {
     const pads = await q<StoreView['pads'][number]>('select site_id, pad_id, vessel_id, account_id, state, tick_to from lobby.pad_slot');
     const removed = (await q<{ vessel_id: string }>('select vessel_id from lobby.vessel_removed')).map((r) => r.vessel_id);
     const open = await q<{ island_id: string; open: boolean }>('select distinct on (island_id) island_id, (state is not null) as open from lobby.island_ckpt order by island_id, ord desc');
-    return { vessels, crafts, pads, removed, openIslands: open.filter((r) => r.open).map((r) => r.island_id).sort() };
+    const bookings = (await q<{ key: string; body: string }>(`select key, body from lobby.directory_doc where tbl = 'interval'`))
+      .map((r) => ({ key: r.key, doc: docFromText(r.body) as { phase?: string; accountId?: string | null } | null }))
+      .filter((r) => r.doc?.phase === 'warming')
+      .map((r) => ({ key: r.key, accountId: r.doc!.accountId ?? null }));
+    return { vessels, crafts, pads, removed, openIslands: open.filter((r) => r.open).map((r) => r.island_id).sort(), bookings };
   } finally {
     await c.end();
   }
@@ -426,9 +437,13 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
             const intervals = store.pads.filter((p) => p.account_id === actor!.accountId);
             const onPad = crafts.length === 1 ? store.vessels.find((v) => v.id === crafts[0]!.vessel_id)?.pad ?? null : null;
             const whole = crafts.length === 1 && intervals.length === 1 && onPad === `${actorPad!.site}/${actorPad!.pad}` && intervals[0]!.vessel_id === crafts[0]!.vessel_id;
-            const absent = crafts.length === 0 && intervals.length === 0;
-            point.outcome = whole ? 'whole' : absent ? 'absent' : 'HALF';
-            if (!whole && !absent) fail(`the reservation is neither whole nor absent: ${crafts.length} craft, ${intervals.length} pad interval(s), on ${onPad}`);
+            // BOOKED (since dbb12ed3, request universe-directory-45): the launch's pad booked and its ground warming when the
+            // process died - no craft and no seat yet, the account's 'warming' interval in the store. A transition of its
+            // own, whole: the restored directory tells its host the pad again and seats the launch at the host's word.
+            const booked = crafts.length === 0 && intervals.length === 0 && store.bookings.filter((b) => b.accountId === actor!.accountId).length === 1;
+            const absent = crafts.length === 0 && intervals.length === 0 && !booked;
+            point.outcome = whole ? 'whole' : booked ? 'booked' : absent ? 'absent' : 'HALF';
+            if (!whole && !absent && !booked) fail(`the reservation is neither whole, booked nor absent: ${crafts.length} craft, ${intervals.length} pad interval(s), on ${onPad}, ${store.bookings.length} booking(s)`);
             if (seen.answered?.ok && !whole) fail('the reservation was answered before the kill and is not there after it');
           }
           /** The claim as the restored universe holds it, before any client is back: the pilot is aboard the island, or is not. */
@@ -483,7 +498,9 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
           if (kind === 'reservation') {
             const w = actor!.of('welcome').at(-1)!;
             const seatedNow = w.resumed?.vesselId ?? null;
-            if ((point.outcome === 'whole') !== (seatedNow !== null)) fail(`the reservation is ${String(point.outcome)} in the store and the resumed session's seat is ${seatedNow ?? 'none'}`);
+            // (Whole: seated at the kill and after it. Booked: seated after the restart, while the pilot was away, once the restored
+            // host had warmed the pad's ground again - the resumed session finds that seat. Absent: no seat.)
+            if ((point.outcome === 'whole' || point.outcome === 'booked') !== (seatedNow !== null)) fail(`the reservation is ${String(point.outcome)} in the store and the resumed session's seat is ${seatedNow ?? 'none'}`);
             // (A spawn that was not answered is sent again by the session layer after the resume: answered once, then.)
             const answered = await until('the answer to the reservation', () => actor!.answerTo(reqId) !== null, 12_000, 50).then(() => true, () => false);
             if (!answered) fail('the reservation was never answered: not before the kill and not when the session sent it again');

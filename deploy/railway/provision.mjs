@@ -99,6 +99,59 @@ function domainOf(serviceId, name) {
   return c.serviceDomainCreate.domain;
 }
 
+/**
+ * THE OPERATOR's TOKEN (review 2 of server-persistence, finding 5 (a)): a `game` that names itself production refuses to
+ * start without one (server/config.ts), and without one /ops, /ops.json and /metrics answer 404. It is the operator's, so it
+ * is never generated here where nobody could read it again once sealed: it comes from the provisioner's own environment
+ * (`OPS_TOKEN`, at least 16 characters, sent to Railway on stdin like every variable and never printed), else the one the
+ * service already holds is kept; with neither, provisioning stops and says so. Sealed with the other secrets (`seal`).
+ */
+function opsTokenFor(gameId) {
+  const given = process.env.OPS_TOKEN;
+  if (given !== undefined && given !== '') {
+    if (given.length < 16) throw new Error('OPS_TOKEN must be at least 16 characters');
+    return given;
+  }
+  if (Object.hasOwn(varsOf(gameId) ?? {}, 'OPS_TOKEN')) return null;
+  throw new Error("provisioning game needs the operator's token: set OPS_TOKEN (at least 16 characters, kept in your password store) in this shell's environment; it is sent to Railway on stdin and never printed");
+}
+
+/**
+ * THE LOBBY's EPOCH (`LOBBY_EPOCH_TICK`: needed, no default - server/config.ts): the tick the lobby's clocks count from. A
+ * lobby keeps the value it was first given (the runbook never changes one that is set); a new one gets the value the local
+ * stack and every suite run with.
+ */
+export const LOBBY_EPOCH_TICK = '112588900000';
+
+/** Where the tiles the shard reads are mounted in `game` (a volume of the service; the image's `TILES_DIR`). */
+export const TILES_MOUNT = '/app/tiles';
+
+/**
+ * THE GAME SERVICE's VARIABLES (review 2 of server-persistence, finding 2: the runbook set neither LOBBY_EPOCH_TICK, which
+ * the process refuses to start without, nor the operator's token or the trusted proxies a production process needs now):
+ * every variable `game` reads that has no default fit for production. `DEFS_DIR` and `TILES_DIR` are the image's own
+ * (deploy/Dockerfile). `opsToken` null: the service keeps the one it holds; `epochTick` null: likewise.
+ */
+export function gameVariables({ shellDomain, databaseUrl = '${{postgres.DATABASE_URL}}', opsToken, epochTick = LOBBY_EPOCH_TICK, packs }) {
+  return {
+    ROLES: 'game',
+    PORT: '8080',
+    DATABASE_URL: databaseUrl,
+    RAILWAY_DEPLOYMENT_DRAINING_SECONDS: '45',
+    ADMISSION_CAP: '20',
+    MIRROR_BASE: `https://${shellDomain}/p/`,
+    MIRROR_MODE: 'slices',
+    // The one source of truth of the slice size: the pack list states it and slice URLs carry it (/p/<hash>/<S>/<n>).
+    MIRROR_SLICE_BYTES: String(256 * 1024),
+    // THE PLATFORM's EDGE IS THE ONLY PEER of either service (review 2's finding 3): the per-address limits count the hop the
+    // edge appends to X-Forwarded-For (server/address.ts `requestAddress`); a production process refuses to start without it.
+    TRUSTED_PROXIES: 'edge',
+    ...(epochTick !== null ? { LOBBY_EPOCH_TICK: epochTick } : {}),
+    ...(opsToken !== null && opsToken !== undefined ? { OPS_TOKEN: opsToken } : {}),
+    ...(packs ? bucketVars('PACKS', packs) : {}),
+  };
+}
+
 const bucketVars = (prefix, c) => ({
   [`${prefix}_BUCKET`]: c.bucketName,
   [`${prefix}_ENDPOINT`]: c.endpoint,
@@ -151,21 +204,16 @@ function provisionServices() {
   const shellDomain = domainOf(shellId, 'shell');
   const packs = bucketCreds('packs');
   const dumps = bucketCreds('dumps');
-  setVars(gameId, {
-    ROLES: 'game',
-    PORT: '8080',
-    DATABASE_URL: '${{postgres.DATABASE_URL}}',
-    RAILWAY_DEPLOYMENT_DRAINING_SECONDS: '45',
-    ADMISSION_CAP: '20',
-    MIRROR_BASE: `https://${shellDomain}/p/`,
-    MIRROR_MODE: 'slices',
-    // The one source of truth of the slice size: the pack list states it and slice URLs carry it (/p/<hash>/<S>/<n>).
-    MIRROR_SLICE_BYTES: String(256 * 1024),
-    // THE PLATFORM's EDGE IS THE ONLY PEER of either service (review 2's finding 3): the per-address limits count the hop the
-    // edge appends to X-Forwarded-For (server/address.ts `requestAddress`); a production process refuses to start without it.
-    TRUSTED_PROXIES: 'edge',
-    ...bucketVars('PACKS', packs),
-  });
+  const gameHas = varsOf(gameId) ?? {};
+  setVars(gameId, gameVariables({ shellDomain, opsToken: opsTokenFor(gameId), epochTick: Object.hasOwn(gameHas, 'LOBBY_EPOCH_TICK') ? null : LOBBY_EPOCH_TICK, packs }));
+  // THE TILES THE SHARD READS: a volume of the service at the image's TILES_DIR (review 2's finding 2). FILLING IT - the
+  // tile tree of the launch bodies - is an operator's job that is NOT BUILT: until it is, `game` starts on Railway with an
+  // empty tree and its ground refuses (the local proof mounts the baked tree: docs/handoff/server-persistence.md).
+  const gameVol = vols.project.volumes.edges.some((e) => e.node.volumeInstances.edges.some((v) => v.node.serviceId === gameId));
+  if (!gameVol) {
+    gql(`mutation($i:VolumeCreateInput!){ volumeCreate(input:$i){ id } }`, { i: { projectId: PROJECT, environmentId: ENVIRONMENT, serviceId: gameId, mountPath: TILES_MOUNT } });
+    console.log(`game: volume created at ${TILES_MOUNT}`);
+  }
   setVars(shellId, {
     ROLES: 'shell',
     PORT: '8080',
@@ -234,7 +282,7 @@ function opsDelete() {
  * and the ops jobs reference in turn; it is sealed only after a deployment proved that a reference to a sealed
  * variable resolves (`seal-probe`, platform-delivery hand-off).
  */
-const SEALED = { game: ['PACKS_SECRET_ACCESS_KEY'], shell: ['PACKS_SECRET_ACCESS_KEY'], dump: ['DUMPS_SECRET_ACCESS_KEY'], postgres: ['POSTGRES_PASSWORD'] };
+const SEALED = { game: ['PACKS_SECRET_ACCESS_KEY', 'OPS_TOKEN'], shell: ['PACKS_SECRET_ACCESS_KEY'], dump: ['DUMPS_SECRET_ACCESS_KEY'], postgres: ['POSTGRES_PASSWORD'] };
 
 /** Which secret variables are sealed (names only). */
 export function sealState() {
@@ -243,7 +291,7 @@ export function sealState() {
   const d = gql('query($id:String!){ environment(id:$id){ variables(first:500){ edges{ node{ name isSealed serviceId } } } } }', { id: ENVIRONMENT });
   return d.environment.variables.edges
     .map((e) => e.node)
-    .filter((n) => /SECRET|PASSWORD/.test(n.name))
+    .filter((n) => /SECRET|PASSWORD|TOKEN/.test(n.name))
     .map((n) => ({ service: byId[n.serviceId] ?? n.serviceId, name: n.name, sealed: n.isSealed }));
 }
 
