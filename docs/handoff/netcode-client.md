@@ -6,6 +6,41 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 22 (2026-12-15): THE ENTRY THAT DOES NOT COMPLETE, FINDING 11, THE COMPARISON's REMAINING KINDS - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 18:15Z 1737775f (item 1) PROVEN ON ITS EXPORT (`b20/proof.sh 1737775f unit rig`, logs `b20/logs/{unit,rig}-*-1737775f.log`): THE
+  UNIT SUITE 50 FILES, 408 PASSED, 2 SKIPPED, 0 RED, EACH STREAM; THE RIG's FOUR FILES 15 PASSED EACH STREAM (on the server's
+  dbb12ed3, a launch `spawnQueued` before its seat: nothing of the rig's moved). THE ENTRY's WHOLE ROW ON IT (`b22/logs/entry-
+  {stated,compact}-1737775f.*`), STATED: rtt0 / 50 / 150 / 300 / 150-stalls / 300-stalls ALL COMPLETED, 0 resyncs, 0 reversals,
+  0 settled ticks unexplained (65,438 / 65,406 / 33,731 / 65,387 / 33,653 / 65,357 compared), 0 corrections beyond tolerance
+  but at rtt300-stalls, whose 7 (the largest 1,107 mm) all fall inside a stall's second (0 outside); COMPACT THE SAME, FLIGHT BY
+  FLIGHT (the same counts and the same 7 inside stalls; 0 resyncs, 0 reversals, 0 unexplained). THE ROW HOLDS ON EACH STREAM. ITEM 2
+  (FINDING 11) ON THE OVERLAY OF 1737775f (`b22/chain2.out`, logs `b22/logs/ov-i2*`): THE CASES' TWIN RED (laid alone over
+  1737775f, each stream) - SEED 1023: the picture's clock and the replica's back once, ..081 -> ..074 at 15,422 ms (members 0:
+  the replay of the outcome that ended the island's last member), seed 231 none; THE SWEEP at d = 1 already: the replica's tick
+  1 > 1 > 0 > 0 > 0 ticks past the end (back to it) on each ring and copier. WITH THE CURE: seed 1023 and 231 0 back each
+  stream; the sweep's first form held a wrong expectation of mine (that the empty island goes on with the frames: it STANDS -
+  restated so, the line unchanged: never lower than it stood). (18:20Z: my cpu jobs stood behind another lane's gpu-quiet waiter,
+  two cpu slots free and nothing started, 24 minutes: said, not touched.) 18:55Z ITEM 2 ON THE OVERLAY, EACH STREAM: seeds 1023
+  and 231 0 back (1,439 / 1,440 frames; the island emptied once in each); THE SWEEP on both rings and both copiers: at every
+  offset from 1 to 720 ticks the replay applies the destroy, the island holds nobody and the replica stands where it stood
+  (`d 720: 720 > 720 > 720 > 720 > 720`), from 721 on the ring does not reach - the island is asked for and nothing goes back;
+  THE UNIT SUITE 51 FILES, 414 PASSED, 2 SKIPPED, 0 RED, EACH STREAM. COMMITTING ITEM 2 (replica.ts, netSession.ts,
+  pictureClock.test.ts, replica.test.ts).
+  ANSWERS ASKED OF ITEMS 3 AND 6, FROM THE CODE AND BUILDER 21's PROBES (no probe of mine yet; a cause is said where a probe shows
+  it): F4 - WHAT THE PILOT SEES in the ticks between the directory's `latchEnd` (..037590) and the resume's island (..038420): her
+  engine burning on the latched lever in her picture (the session flies the latch while the link is down: `controlTick`) where
+  the server closed it, and at the resume her craft put back by what the extra burn moved it (one correction, `enter`). THE
+  PICTURE SHOULD NOT FLY A LEVER THE SERVER's OWN RULE CLOSES: the latch's end is a rule (`disconnect.lossTimeout` + `soloLatchTime`,
+  or `sharedThrottleLatch` / `sharedRotationLatch` in a shared island), and the session knows when its last frame went out - it
+  can close the levers itself at that tick, a prediction like the clock's word, replaced by the server's carried input when the
+  resume's island brings it (left: the two detections' difference, a one-way trip and the ping's grain). NOT BUILT. The
+  comparison's kind for those ticks (a tick at or after the stamp of a carried input that never reached the session, up to the
+  island sent at the resume, its member any field, ceiling the outage's ticks): NOT BUILT; F4 stays held as edges5a's open
+  finding (`OPEN_RECONNECT` 94). ITEM 6, F2 (request contact-docking-24): THE CLIENT CAN HOLD IT, NOT CURE IT - what differs is
+  what the island decides (when a copy is off and an outcome is owed, `outcomePending`; what a replica that took the frame's pose
+  is), and a predicting island decides only what follows from inputs it applies at the same tick and from state it holds to the
+  bit: nothing of the client may decide it in the island's place. It is held now at its measure, named (`inContact` beyond the
+  island's tolerance), in docking.test, seatSweep and commandAddress (`OPEN_DOCK`; compact 99-100 a dock flight on the rig): that
+  ceiling is the hold until contact-docking-24 is answered.
 - 17:45Z COMMITTING ITEM 1's CURE (netSession.ts, replica.ts, tests/unit/client/stageOnItsWay.test.ts). ITS OVERLAY ON 5f13c42f
   (not a proof; `b22/chain1*.out`, `b22/i1unit.out`, logs `b22/logs/ov-i1*`): THE CASE's TWIN RED (the case alone over 5f13c42f,
   each stream): margin -591.7 ms at the press, 26 presses for the drogues while the first was on its way, 51 frames with the stage

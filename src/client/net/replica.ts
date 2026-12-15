@@ -1287,8 +1287,34 @@ export class PredictingReplica {
     return { rebound: this.inputsRetired.rebound + (now?.rebound ?? 0), refusedAtStamp: this.inputsRetired.refusedAtStamp + (now?.refusedAtStamp ?? 0) };
   }
 
+  /**
+   * THE REPLICA's TICK: its island's - BUT AN ISLAND THAT HOLDS NO MEMBER STANDS WHERE THE REPLICA STOOD, NEVER LOWER (`emptyAt`).
+   * It is the picture's clock (`TimeView.myTick`), and a replica's clock never goes back.
+   */
   get tick(): number {
-    return this.island ? this.island.tick : 0;
+    const island = this.island;
+    if (!island) return 0;
+    return island.members.length === 0 && this.emptyAt > island.tick ? this.emptyAt : island.tick;
+  }
+
+  /**
+   * WHERE AN ISLAND THAT HOLDS NO MEMBER STANDS when that is past its own tick (review 2's finding 11; builder 22). Such an island
+   * stands (`run`: nothing in it moves, and its ground is not asked for), and a replay or an island sent again that leaves it
+   * empty stood it at the tick its last member ended - below the tick the replica had stood at and the picture had drawn, by
+   * what the replica had predicted past that end (seed 1023 at rtt300-stalls: an outcome at ..074 that ended the island's last
+   * member was replayed with the replica at ..081, and the picture's clock went back 7 ticks). It stands where the replica
+   * stood (`standEmpty`); -Infinity: nowhere past its island's tick, or the island holds a member.
+   */
+  private emptyAt = -Infinity;
+
+  /** After a replay or an island sent that brought the replica back to `stoodAt`: an island left with no member stands there, never lower (`emptyAt`); one that holds a member stands at its own tick. */
+  private standEmpty(stoodAt: number): void {
+    const island = this.island;
+    if (island === null || island.members.length > 0) {
+      this.emptyAt = -Infinity;
+      return;
+    }
+    if (island.tick < stoodAt) this.emptyAt = Math.max(this.emptyAt, stoodAt);
   }
 
   // ------------------------------------------------------------------------------------ what arrives
@@ -1301,7 +1327,8 @@ export class PredictingReplica {
    */
   enter(message: { island: number; islandId: string; epoch: number; tick: number }, bytes: Uint8Array): Correction | null {
     const before = this.island ? this.posesNow() : null;
-    const stoodAt = this.island ? this.island.tick : message.tick;
+    // (Where the replica stood, an island that holds no member where it stands: `tick`.)
+    const stoodAt = this.island ? this.tick : message.tick;
     const island = decodeIsland(this.deps, bytes, { mode: 'predict' });
     if (island.tick !== message.tick) {
       // (Never the replica's: it is let go as scratch, the island that is held keeps its ground.)
@@ -1405,6 +1432,7 @@ export class PredictingReplica {
     this.onGrid(island.tick);
     this.ring.set(island.tick, this.copier.ofBytes(bytes));
     this.ringAt.set(island.tick, this.nowMs);
+    this.emptyAt = -Infinity;
     this.applyAt(island.tick);
     if (before === null) {
       this.frontier = island.tick;
@@ -1414,6 +1442,7 @@ export class PredictingReplica {
     // Back to the tick that was drawn (never beyond: a replica that stood behind the island is where the island is).
     const from = island.tick;
     this.run(Math.max(stoodAt, from), true);
+    this.standEmpty(Math.max(stoodAt, from));
     this.reap();
     this.frontier = Math.max(this.frontier, island.tick);
     // An island that stands AFTER the tick that was drawn is another instant (the pilot's clock jumped, or the
@@ -2206,7 +2235,8 @@ export class PredictingReplica {
       this.dirty = Infinity;
       this.causes.clear();
       this.wreck = new Set();
-      const stoodAt = island.tick;
+      // (Where the replica stood: an island that holds no member stands there and not lower, `emptyAt`.)
+      const stoodAt = this.tick;
       const before = this.posesNow();
       if (this.restore(from)) {
         this.stats.rollbacks++;
@@ -2214,6 +2244,8 @@ export class PredictingReplica {
         this.stats.deepest = Math.max(this.stats.deepest, stoodAt - this.island!.tick);
         this.stats.replayTicks += stoodAt - this.island!.tick;
         this.run(stoodAt, false);
+        // (A replay that ended the island's last member stood at its end: the replica stands where it stood - review 2's finding 11.)
+        this.standEmpty(stoodAt);
         correction = this.correctionAgainst(before, from, causes, wreck);
       }
     }
@@ -2252,6 +2284,8 @@ export class PredictingReplica {
     this.island = this.hold(this.copier.restore(this.ring.get(at), held));
     // (Another island object in its place: the one that was held is let go as scratch, `retire`.)
     if (this.island !== held) this.retire(held);
+    // (The state of `at` is its own: where an empty island stands is said again by the replay that follows, `standEmpty`.)
+    this.emptyAt = -Infinity;
     // (A stand before a foreseen outcome was made on the state that is replayed now: it is looked at again.)
     if (this.standing !== null) {
       this.standing = null;
@@ -2557,7 +2591,9 @@ export class PredictingReplica {
       // it moves, and there is no ground to ask for. Its last member's departure let the island's body go; advanced on, its
       // ground gate asked for it again (an authority that serves the home body lazily: the gate asks for it whoever is
       // aboard). It is empty only when the pilot's craft is gone - the server ends her island's stream with what ended it and
-      // closes an island that holds nobody - and it stands at that tick until an island is sent again (`enter`).
+      // closes an island that holds nobody - and it stands at that tick until an island is sent again (`enter`). (A replay that
+      // ended its last member stood it at that member's end, below where the replica stood: the replica's tick stays where it
+      // stood, `emptyAt` - review 2's finding 11.)
       if (island.members.length === 0) return;
       if (island.terrainHeld()) return;
       // NO ADVANCE SPINS (`LANDINGS_PER_RUN`): where the cut would land the island more often than that in one call, it
@@ -2908,6 +2944,7 @@ export class PredictingReplica {
     if (this.island) this.keepInputCounts(this.island);
     this.island?.dispose();
     this.island = null;
+    this.emptyAt = -Infinity;
     const twin = this.twin;
     this.twin = null;
     if (twin) this.slots.scratch(() => twin.dispose());

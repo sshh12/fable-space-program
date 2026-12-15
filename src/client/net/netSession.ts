@@ -858,8 +858,10 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     const island = this.island;
     const clock = this.clockNow();
     const rate = clock ? clock.rate : 1;
-    const liveTick = this.liveClock ? this.tickOf(this.liveClock, this.upNow()) : island.tick;
-    const offset = island.tick - liveTick;
+    // (The replica's tick: an island that holds no member stands where the replica stood, never lower - review 2's finding 11.)
+    const myTick = this.replica.tick;
+    const liveTick = this.liveClock ? this.tickOf(this.liveClock, this.upNow()) : myTick;
+    const offset = myTick - liveTick;
     const index = Math.max(0, WARP_LEVELS.findIndex((x) => x === rate));
     const maxRate = this.ownClock ? this.ownClock.maxRate : 1;
     let maxIndex = 0;
@@ -867,7 +869,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     const refusal = this.terrainRefusal();
     const limit = this.heldFlag && refusal ? { kind: 'held' as const, text: terrainRefusalText(refusal), vesselIds: [], accountIds: [] } : (clock?.limitedBy ?? null);
     const time: TimeView = {
-      myTick: island.tick,
+      myTick,
       liveTick,
       rate: this.heldFlag ? 0 : rate,
       maxRate,
@@ -1199,7 +1201,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         break;
       }
       const integrating = island.mustIntegrate();
-      const before = island.tick;
+      // (The replica's tick: where an island that holds no member stands, `PredictingReplica.tick`.)
+      const before = this.replica.tick;
       const control = before % CONTROL_TICK_STEPS === 0;
       const onTime = this.onTime(before, goalF);
       if ((control || !integrating) && onTime) {
