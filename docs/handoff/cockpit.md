@@ -2,7 +2,27 @@
 
 ## ROUND STATE (round of 2026-12-15, after the mission critic's faults 1 and 6; the lead's list: item 1 the windows, item 2 the panel)
 
-- NOW (19:22Z; 31c5b640 wrote 19:27Z, a time not read from the clock - corrected): RUN B2 FLOWN ON C3 (pages of 4197570f, 9 passed in 6.9 min): THE JUDGE's SHEET IS
+- NOW (20:22Z): C4 COMMITTED (f826e1c6: the annunciator's caps matte, lens roughness 0.45 - the lead's correction of
+  2(a): today's mission, out/screens/mission-menu/06-earth-orbit-cockpit.png, showed 12 of 18 UNLIT caps as pale
+  blank plates, the glossy lens's mirror image of the bright cabin; on C3's pages in run B2's orbit-game view all 18
+  read). RUNNING, in this order (the chains c3.sh / c4.sh in the builder's scratch): the cost on HEAD's pages
+  (cockpit.perf.spec, gpu-quiet, two runs; waiting for the quiet machine), windows.spec's typecheck and commit (the
+  lead's sheet, WINDOWS_MOMENTS=sheet: today's mission | after | the chase view), C4's unit suite on its export, the
+  app's seat views (app.spec app-leo-seat, app-lunar-surface-seat: the caution panel in the game), the lead's
+  sheet, the image gate on C4's pages (out/screens/cockpit/gate4). IF THEY ARE NOT FLOWN WHEN THIS IS READ, the
+  commands: `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs --commit=f826e1c6 -- npx vitest run tests/unit/cockpit src/core/defs tools/dev/boundaries.test.ts tests/unit/flight-ui`;
+  `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/cockpit/app.spec.ts --project=functional --workers=1 -g "app-leo-seat$|app-lunar-surface-seat"`;
+  `BASELINE_ACTUAL_DIR=out/screens/cockpit/gate4 node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/shell/baselines.record.spec.ts --project=functional`;
+  `node tools/dev/heavy.mjs --class=gpu-quiet -- npx playwright test tests/browser/cockpit/cockpit.perf.spec.ts --project=perf`.
+- THE IMAGE GATE ON C3's PAGES (pages of c4a647ee; out/screens/cockpit/gate3; compared, not recorded): MINE -
+  sweep-cockpit-leo 921,275 px (max 231, whole frame), sweep-app-cockpit 850,366 (max 242, whole frame),
+  lunar-surface-cockpit 781,710 (max 107, whole frame); the cabin through its window from outside: leo-day 43 (max
+  44, x 631..657, y 350..373), leo-terminator 66 (max 44, x 570..721, y 298..466), leo-night 76 (max 5, x 457..757,
+  y 284..380). reentry-peak-heating 41,730 (max 143, x 0..912, y 71..632): the SHEATH and its wake (vfx round 3's,
+  in those pages; on C2's pages it was the window's 62 px alone). NOT MINE, as on C2's: pad-noon, pad-sunset,
+  shoreline, lunar-touchdown, sweep-app-pad. The other 19 the same, to the bit. C4 moves the cockpit's three views
+  and the lamps seen through the window again (the caps' roughness): gate4 is the one to re-record from.
+- (19:22Z) RUN B2 FLOWN ON C3 (pages of 4197570f, 9 passed in 6.9 min): THE JUDGE's SHEET IS
   out/screens/cockpit/windows/runB2-c3/sheet-two-exposures.png (chase | the game's one exposure on those pages | the
   two exposures with stand-ins; eight moments) and runB2-c3/sheet-layers.png. Pane centres, game | after: the
   mission's orbit 132 / 153 | 8 / 8 (black space, a faint image of the cabin); the Earth in the windows 179 / 141 |
