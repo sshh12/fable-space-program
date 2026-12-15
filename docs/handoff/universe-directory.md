@@ -20,6 +20,20 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F23 (2026-12-15): THE WORK BOUND's WEIGHTS BY THE LEAD's ANSWER IN lead-26 (THREE FITS, THE MEDIANS), B TURNED ON (THE PENDING CHANGE A DECISION AT ONCE WITHDRAWS), SEED 1696, REQUEST -45, THE RESTORE LANE. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **AT F23's STOP (2026-12-15 ~09:20Z; context spent). ITEM 1: NOTHING OF THE WEIGHTS COMMITTED - the three fits do not hold the
+  lines (tables below; the lead's decision). ITEM 2 = 8b1bf1a3, PROVEN (tests/universe 933/0 red, the golden flight, the gate
+  with shared hosts and directories 1-1,000 0 failed); server-persistence-24 part 2 RELEASED. ITEM 3 = 777e176b (the fuzzer's
+  model). REQUEST -50 = 29f372af (+ 2803e142, carried-report restated): the golden flight on 29f372af 38 of 39,
+  d534fd6218d2189d at 596,915 steps; tests/universe on 29f372af 933 passed 1 red (the case 2803e142 restates). RUNNING AT THE
+  STOP, NOT YET READ - THE NEXT BUILDER READS THEM FIRST: `bash out/scratch/universe-directory/f23/chainC5.sh` (on 2803e142's
+  export, one job at a time: tests/universe, the island gate with shared hosts 1-1,000, the lane without them 1501-2000 - it
+  holds seed 1696 - and ITEM 5, the restore lane with shared hosts 501-750 and 751-1,000; f23/C5-chain.log and C5-*-summary.log,
+  C5-*.report). (The first chain, C3 on 29f372af, ran its suite and the golden flight and stopped at its gate step, which never
+  took a slot - the lead's gpu-quiet jobs queued ahead - its shell gone by 09:15Z; C5 replaces its remaining steps.) IF C5 HOLDS:
+  request -50 is resolved by 29f372af + 2803e142 and C5's jobs (its status line), item 5 is done. THE NEXT JOBS, IN ORDER: read
+  C5; the lead's word on lead-26 (then f22/c2-fit.diff or its successor, -44's restated lines - the probe
+  f23/p-ordinary.test.ts flies (a) and (b) on a shared host under any weights - step-work.test.ts, p-host); request -51 after
+  contact-docking-23 item 1 (its dated section); item 4, request -45 (the design below).**
 - **ITEM 2 = 8b1bf1a3 (B TURNED ON IN THE RIG). ITS PROOFS ON ITS EXPORT (`bash out/scratch/universe-directory/f23/chain.sh B2
   8b1bf1a3 universe mission gate`, class cpu, one job at a time, 08:33-08:53Z): tests/universe 933 passed, 3 skipped, 0 red;
   THE GOLDEN FLIGHT 38 of 39, d534fd6218d2189d at 596,915 steps, the one red the tile lines; THE ISLAND GATE WITH SHARED HOSTS -
