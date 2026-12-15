@@ -2,6 +2,29 @@
 
 ## ROUND 3 STATE (2026-12-15; read first, the first lines are always true)
 
+- (17:31Z) WIP FLIGHT 2 FLOWN (iteration; vfx-r3-wip2, class gpu-shared, 17:24-17:28Z after 22 min in the line, log
+  out/scratch/vfx/logs/r3-wip2.log). ITEM 1 (out/scratch/vfx/r3w2-moon-sheet.png): ON THE GROUND (lever 12 %) AND AT 3 m A
+  BRIGHT STREAMING VEIL HIDES THE GROUND ABOUT THE FEET, radial streaks round it, a band brightening toward the horizon; AT
+  10 m a streaked veil the ground shows through; AT 30 m a trace; 0.5 s after the cut no sheet; AT LIFT-OFF foil scraps
+  sparkle out over a radial sheet of dust (glints too big and white: toned down since, glint 1.5-5, size 2-12 cm). The
+  lab's FakeSim strip (sun as the gate's, the camera looking DOWN-SUN) showed hardly a veil: the grains scattered forward
+  only; since then the sheet has a backward lobe too (two Henyey-Greenstein lobes, as lunar grains do; the Apollo crews saw
+  the sheet looking down-sun). ITEM 2: THE GAS BY ONE SOURCE BRIGHTNESS A PART, ITS DEPTH GOING WITH ITS EMISSION
+  (out/scratch/vfx/r3w2-entry-sheet.png): from the side as before, the back shell lit pink by the sheath's tube light,
+  from inside the wake by day and by night the ring and the capsule kept, no white-out. ITEM 2's BEFORE IN THE GAME
+  (HEAD 46f4a083; qa-entry-day, the pilot, the mission's stops; out/scratch/vfx/r3-entry-before-sheet.png, pictures
+  out/screens/vfx/r3/46f4a083/): PEAK HEATING 60.1 km, M32.2, 2.44 MW/m2, the sun 39 deg up; PEAK G 54.7 km, M24.3, 892
+  kW/m2 (the mission's: 54.6 km, M24.4, 905 kW) - TODAY's CODE DOES NOT WHITE OUT THERE: from 20/40/80 m behind the
+  capsule (trailerCam 'prograde') the back in a bright ring and the wake a luminous beam beside it; EV 15.11 from the
+  core's 16/60/120 m (daylight), 16.77 and 15.85 from 40 and 80 m behind; the default framing at peak heating (8.4 m) EV
+  18.65 - 3.5 stops under the daylight: the sheath fills the frame and the meter's rules 4/7 hold its layer at the cap,
+  which leaves the hull black. THE SHEATH TELLS THE METER, from behind: one hint, the layer's luminance 93,044 cd/m2,
+  coverage 6.1 / 1.6 / 1.1 % at 20 / 40 / 80 m, its region THE WHOLE FRAME (a corner of its box behind the eye). 'prograde'
+  is the inertial path: the eye stood beside the wake, not in it - the spec now also takes 'surfacePrograde' (through the
+  air: ON the wake's axis). QUEUED 17:31Z: WIP FLIGHT 3 (vfx-r3-wip3, `bash out/scratch/vfx/r3-wip3.sh 25d3fd21 c1b5e8d3
+  74677784 b67e4812`, log out/scratch/vfx/logs/r3-wip3.log): ITEM 1's COMMIT CANDIDATE 25d3fd21 LOADED (the start spec:
+  every pipeline; the strip), item 2 in the game before | WIP with the eye on the wake's axis, items 3 and 4 in the lab
+  before | WIP (scratch data out/scratch/vfx/plumes-34.json). Checks on the working tree: typecheck clean, 218 of 218.
 - (17:02Z) WIP FLIGHT 1 FLOWN (iteration only; job vfx-r3-wip1, class gpu-shared, 16:51-16:58Z, log
   out/scratch/vfx/logs/r3-wip1.log; WIP object 272593c9 on no branch, out/scratch/vfx/wip.sh): ITEM 1 - the new sheet in
   the game (out/scratch/vfx/r3w1-moon-sheet.png, before = r3-diag1 | WIP): on the ground at the lever's 12 % and at 3 m a
