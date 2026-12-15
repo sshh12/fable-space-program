@@ -6,6 +6,28 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 20 (2026-12-15): THE PACKAGE's LINES UNDER THE COMPARISON's LAW ON A COMMIT, FINDING 2 ON THE ISLAND's COMMIT, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 12:01Z COMMITTED fca6bf4b (src/client, the harness's Bot, the case, request universe-directory-54): RULING 3(a) - the client
+  resolves no own input's craft (above); RULING 3(c) - `NetStats.ownInputs` {rebound, refusedAtStamp, differs, differWords};
+  F8 CURED - replica.ts `queueAhead` (an own input given off the cut is given to the island's queue BEFORE the rails advance that
+  passes it; `queueGiven` gave it after the landing at its stamp, where the island applied it at once): on the tree her
+  undock flights read 0 UNEXPLAINED for both pilots at every period, AND BUILDER 19's F7 (the stamp tick of her own undock) IS
+  GONE WITH IT. ITEM 1, THE RIG's DOCKING LINES ON acf72049 (`b19/logs/rigdock-*-acf72049.log`), EACH STREAM 2 RED, both of
+  F8's kind: docking.test's three commands `hashes 1 of 436 differ` (F7 on the rig, first `i1@112588898564`: "the pair a member
+  of the server's island only"), relaunch.test 1 unexplained (`i4@112624183840`: the island's `seats<>.controls.throttle 0 | 1`,
+  the wake tick); the two pilots (F2 under OPEN_DOCK's 600: stated 172 first `i1@112588904017`, compact 377 first
+  `i1@112588904014`; F5 16 from `i1@112588898573`) and both seat sweeps green. THE CASE ON THE TREE (`b20/logs/case-wt-*.log`, not
+  a proof): STATED - every switch the server's at every settled tick in all 8 flights; the dock's unexplained are F2 alone (Ann
+  43-49, Bob 26-41); compact - Ann's F2 100 a dock flight, AND F9 (NEW, open, held): Bob's own `rcs(false)` stamped the tick after
+  the hard dock (..905177) is refused by his replica while it does not yet hold the merge (his station alone: 'No command
+  authority') and is NOT APPLIED AGAIN once it does (`b20/probes/dockCmds.test.ts`: Ann's replica and the server apply it to the
+  assembly) - his assembly fires RCS from `i2@112588905180`, 580 unexplained (every 3 and 7), 6 and 14 naming a switch. THE
+  SERVER's FALSE WORD (request universe-directory-54 FILED): her undock, every 5 - her `fineControl` stamped ..898760 is told
+  "The craft left its island before the command was applied" by the universe's host (`dropQueued` via `renamed`) while the
+  server's island applies it to her ferry by her seat; the session counts it (`ownInputs.differs` 1) and asks for the island
+  once. SLIP: one `sed -i` on the case file before its first commit (an uncommitted file of mine; the Edit tool from then on).
+  QUEUED behind the lines chain (`b20/proof-fca6bf4b.out`): `bash out/scratch/netcode-client/b20/proof.sh fca6bf4b unit rig red`
+  (the unit suite each stream; docking/seatSweep/relaunch/commandAddress on the rig each stream; THE RED BEFORE: the case laid
+  over 2803e142, the parent of 0b2e11a2) then the tick-by-tick set on acf72049.
 - 11:54Z ITEM 1, THE FIRST LINES ON acf72049's EXPORT (`b19/logs/unit-{stated,compact}-acf72049.log`): THE CLIENT's UNIT SUITE
   47 FILES - STATED 396 PASSED, 2 SKIPPED, 0 RED (529bd4a1: 395 / 1 red); COMPACT 396 PASSED, 2 SKIPPED, 0 RED (529bd4a1: 391 / 5
   red). 33a9aa2f and acf72049 PROVEN on their export. (OPEN_DOCK's 160 and hardFall's compact atOperation 130 / 65 are builder
