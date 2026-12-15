@@ -14,10 +14,24 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   REFERENCES ALONG THE SURF since builder 5's last two commits (4a744df7, bcd720b2) and are not re-recorded until the
   pool behind Ka Lae's shore rocks (a flat white patch with a hard outline, foam-kalae-noon-coast-100m.png lower right)
   is cured: those three reading different is the sea's, known - do not hunt it.
-- NOW (20:06Z): THE PATCH's NEXT FORM COMMITTED, 4b652081 (an impact's foam a film wholly from 0.45 of its reach); job
-  b6-c4 (page on the tree): no error; ocean unit 187 of 187 with boundaries on 4b652081's export. QUEUED: job b6-d2
-  (gpu-shared, 20:06Z; logs/b6-d2-after.log): `bash out/scratch/second-site/b6/d.sh 4b652081 sunset,noon,chase-low`;
-  then the sheet again with after = out/screens/ocean/splashdown/4b652081/. ITEM 2's PROFILE NOT RUN: job b6-f1 (gpu-quiet) waited 18:05-19:45Z and never
+- NOW (20:17Z): THE SEA STANDS AT 764c3bf7 (its ocean exactly 2279b738's); the ocean unit suite on its export queued
+  (cpu). NOTHING ELSE OF MINE QUEUED OR RUNNING (d2 stopped by its id before it started). THE LEAD's CORRECTION (received
+  20:13Z): item 1(a) - the near view's foam sheet - rested on the pictures of 2026-12-03 and is WITHDRAWN; the impact's
+  patch as accepted from the far view STANDS; the judge is the game's chase camera AS IT NOW FRAMES the splash (capsule
+  with canopies, from about 120 m until the craft is 'splashed', then 8 m) and the crown spec's view beside it. KEPT
+  (2279b738): the rim's lace removed (THE FIVE BLOBS, 1(b)); the foot's churn thick only against the hull, its coverage
+  falling through the lace (THE FLAT PATCH AT THE HULL's FOOT, 1(b)); an impact's film fading at the lace's edge (a
+  coverage that falls to nothing through lace: the game's +10 s near view); the pool's shelter (5357f3cc); ocean-26's
+  lights. DROPPED: 4b652081 (the patch a film beyond 0.45 of its reach: a change to the accepted patch), never flown,
+  taken back by 764c3bf7. THE SHEET: out/screens/ocean/splashdown/b6-sheets/splash-before-after-2279b738.png (after =
+  2279b738 = today's sea) and splash-zoom-before-after-2279b738.png. NEXT, IN ORDER: (1) item 2's profile, gpu-quiet, in a
+  quiet hour: `node tools/dev/heavy.mjs --class=gpu-quiet -- bash out/scratch/second-site/b6/f1.sh 764c3bf7 "home pad"`
+  (then "lunar lift-off"); (2) ocean-26's proof: `node tools/dev/heavy.mjs --class=gpu-shared -- bash out/scratch/
+  second-site/b6/g1.sh 5357f3cc 764c3bf7` (the effects' arms on e-plume-night, before | after, lights on | off); (3) the
+  shelter's cost: `node tools/dev/heavy.mjs --class=gpu-quiet -- bash out/scratch/second-site/b6/k1.sh 5357f3cc 1f14cb18`;
+  (4) the game by day: `... --class=gpu-shared -- bash out/scratch/second-site/b6/d.sh 1f14cb18 chase-day` and `...
+  764c3bf7 chase-day`; (5) the pool's residue at its far tip; (6) request terrain-render-17's cure (r1 below).
+  ITEM 2's PROFILE NOT RUN: job b6-f1 (gpu-quiet) waited 18:05-19:45Z and never
   started (the gate lets later jobs go while a stack is up or a slot has been held over twenty minutes, and shared jobs
   kept starting: never a quiet machine); I stopped it (my own, by its id, before it had started) to finish item 1. ITS
   COMMAND, for a quiet hour: `node tools/dev/heavy.mjs --class=gpu-quiet -- bash out/scratch/second-site/b6/f1.sh
