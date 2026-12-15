@@ -100,7 +100,8 @@ describe('UniverseHost: the island lifecycle behind the effects (6.1)', () => {
     rg.run(5);
     const rows = rg.host.journalOf(islandId, checkpoint.journalIndex);
     const timers = rows.filter((r) => r.kind === 'input' && (r.input as { kind: string }).kind === 'timer').map((r) => (r.input as { timer: string }).timer);
-    expect(timers).toEqual(['socketLost', 'latchEnd', 'socketBack']);
+    // (The socket lost and back are told to no island since request universe-directory-50: they change no state of it.)
+    expect(timers).toEqual(['latchEnd']);
     expect(rows.some((r) => r.kind === 'advance')).toBe(true);
     expect(rows.some((r) => r.kind === 'step')).toBe(true);
     const replayed = replayJournal(rg.host.islandDeps, checkpoint.bytes, rows);

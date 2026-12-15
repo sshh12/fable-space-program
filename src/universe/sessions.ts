@@ -202,7 +202,13 @@ export function socketLost(u: UniverseCore, accountId: string, restart = false):
   // that is held for a host that is gone, 15.4: it does not move, and the latch of a flight that stands would be
   // stamped at the tick it is restored at, into a burn its pilot may be back at by then. The grace runs.)
   const held = island !== null && ((restart && island.heldFor.has('pilots')) || island.heldFor.has('host')) && !ruleOff('restart.latch');
-  timerInput(u, pilot, 'socketLost');
+  // (THE ISLAND IS NOT TOLD OF A SOCKET LOST, nor of one back, `socketBack` - request universe-directory-50, universe F23: since
+  // the island's codec 9, 857877c1, the two `timer` inputs change no state of it - the seat's tick of an outage left the island,
+  // nothing read it - and each cost a journal row, an `input` operation to every session of the island and a step at its tick
+  // (the kind steps 'always'), a landing off the canonical cut's grid in the flight of every other pilot aboard. What the outage
+  // does to the island comes as its own inputs, when it is due: the latch's end, the dead-man timers, the grace's end - sent
+  // as before. Switch `U16.socketQuiet`.)
+  if (ruleOff('U16.socketQuiet')) timerInput(u, pilot, 'socketLost');
   if (isSolo(u, pilot, rec, island)) {
     if (!ruleOff('U16.latch') && !held) u.arm(`latch:${accountId}`, u.up + d.soloLatchTime * 1000, LOST_TIMER, accountId, 'latchEnd');
     if (clock.kind === 'private' && clock.rate > 1 && !ruleOff('U16.hold')) {
@@ -284,7 +290,8 @@ export function socketBack(u: UniverseCore, accountId: string): void {
   pilot.lastInputUpMs = u.up;
   for (const key of ['grace', 'latch', 'deadRot', 'deadThr']) u.disarm(`${key}:${accountId}`);
   padSocketBack(u, accountId);
-  timerInput(u, pilot, 'socketBack');
+  // (Not told to the island: `socketLost` above.)
+  if (ruleOff('U16.socketQuiet')) timerInput(u, pilot, 'socketBack');
   // (15.4: the island that was held for this pilot after a restart steps again when nobody else is awaited.)
   releasePilotHold(u, islandOf(u, pilot.vesselId !== null ? u.vessel(pilot.vesselId) : null));
   const clock = pilot.clockId !== null ? u.clockOf(pilot.clockId) : null;

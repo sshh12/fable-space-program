@@ -262,14 +262,14 @@ describe('U14: forecast chains', () => {
 });
 
 describe('U16: disconnect and logout', () => {
-  rule(['U16.latch', 'U19.upTime'], 'solo island: latched 10 s, then the latch ends as a stamped input; the timers run on up-time and do not run while the universe is down', async () => {
+  rule(['U16.latch', 'U19.upTime', 'U16.socketQuiet'], 'solo island: latched 10 s, then the latch ends as a stamped input; the timers run on up-time and do not run while the universe is down; the socket lost and back are told to no island (they change no state of it since its codec 9: request universe-directory-50)', async () => {
     const rg = await rig();
     ship(rg, 'a', 'ann', circular(rg.mu, 30_000_000));
     fly(rg, 'ann', 'a');
     rg.effects();
     rg.u.socketLost('ann');
     const island = rg.u.islandOf('a')!;
-    expect(pick(rg.effects(), 'islandInput').map((e) => e.input)).toEqual([expect.objectContaining({ kind: 'timer', timer: 'socketLost', accountId: 'ann', vesselId: 'a' })]);
+    expect(pick(rg.effects(), 'islandInput').map((e) => e.input), 'the socket lost: no input of the island').toEqual([]);
     rg.wait(rg.u.rules.disconnect.soloLatchTime - 0.5);
     expect(pick(rg.effects(), 'islandInput')).toEqual([]);
     // An outage: the wall clock moves, up-time does not; nothing fires.
@@ -283,7 +283,7 @@ describe('U16: disconnect and logout', () => {
     // Back inside the grace: the open timers close.
     rg.u.socketBack('ann');
     expect(rg.u.isArmed('grace:ann')).toBe(false);
-    expect(pick(rg.effects(), 'islandInput').map((e) => e.input)).toEqual([expect.objectContaining({ kind: 'timer', timer: 'socketBack' })]);
+    expect(pick(rg.effects(), 'islandInput').map((e) => e.input), 'the socket back: no input of the island').toEqual([]);
   });
 
   rule('U16.hold', 'a socket lost at 10,000,000x holds the private clock at max(last stamped tick, committed head): nothing runs on for years', async () => {

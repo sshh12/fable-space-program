@@ -67,7 +67,6 @@ import {
   ROTATION_WARP_LIMIT,
   setFromCom,
   TerrainPolicy,
-  ISLAND_CODEC_VERSION,
   type AddOptions,
   type AdvanceReport,
   type AppliedOp,
@@ -273,6 +272,9 @@ export const workBetween = (from: WorkCounts, to: WorkCounts, w: WorkWeights): n
 };
 
 const NO_WORK: WorkCounts = [0, 0, 0, 0, 0, 0];
+
+/** The island codec version that brought the word 'committed' of a reservation (request universe-directory-37): a checkpoint of an earlier one holds a committed copy as 'none' (`sayCommitted`). */
+const COMMITTED_SINCE_VERSION = 4;
 
 /** The work an island has done since it was made (or decoded), in units of cost (`workBetween`): read as differences. */
 export const workOf = (island: Island, w: WorkWeights): number => workBetween(NO_WORK, workCounts(island), w);
@@ -1300,9 +1302,12 @@ export class UniverseHost {
       this.unwrittenFars.clear();
       // (Over a directory that lived on: its first look tells the directory where each island stands, `followBack`.)
       if (only !== null) this.following = new Set(only);
-      // (Every island restored here from a checkpoint written before the word 'committed' is held against the
-      // directory's commits once it is replayed: `sayCommitted`.)
-      const older = found.filter((f) => islandBytesVersion(f.bytes) < ISLAND_CODEC_VERSION && this.islands.has(f.id)).map((f) => f.id);
+      // (Every island restored here from a checkpoint written before the word 'committed' - island codec version 4 - is
+      // held against the directory's commits once it is replayed: `sayCommitted`. Until F23 the line read "before the
+      // version in force", which since version 5 took every older checkpoint for one of version 3 and told an island of
+      // version 4 to 8 its commits again - the double word the comment below says it must not give; request
+      // universe-directory-50, item 2.)
+      const older = found.filter((f) => islandBytesVersion(f.bytes) < COMMITTED_SINCE_VERSION && this.islands.has(f.id)).map((f) => f.id);
       if (older.length > 0) this.committedAgain = new Set(older);
     } finally {
       this.restoring = false;
