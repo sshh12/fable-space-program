@@ -2,12 +2,31 @@
 
 ## ROUND 4 STATE (2026-12-15; the lead's rulings for round 4, docs/requests/planet-render-2.md)
 
-- **NOW (always true; 12:02Z):** started 11:59Z on HEAD 2c7ce9e4 (my paths unchanged since round 3's last commit
-  4fed5e49). Read: the rules, round 3's state, review 1, rulings planet-render-1 and -2, the montages and round 3's
-  sheets. NEXT: the acceptance spec's new cases for every line of rulings 1 and 2, flown RED on round 3's pages; then
-  ruling 1 for Jupiter (the per-channel transform under the 0.97 ceiling, the hues, the crescent).
+- **NOW (always true; 12:40Z):** started 11:59Z on HEAD 2c7ce9e4 (my paths unchanged since round 3's last commit
+  4fed5e49). THE SPEC's NEW CASES committed (4edc6d05) and FLOWN RED ON ROUND 3's PAGES (below). Ruling 1 built in
+  the tree (the map un-printed by one transform per channel, fitted in the map worker; the knee gone from the
+  contract and the loader; the four decks' data), its unit tests green, the type check clean; its page check on the
+  working tree running; NOT YET COMMITTED.
 - **PICTURES FOR THE LEAD's EYES:** none yet.
 - **RULE SLIPS:** none.
+- **THE RED RUN (pages of 9a9c68d1, which hold round 3's code and 4edc6d05's spec; gpu-shared, 5.6 min;
+  out/screens/planet-render/r4/red-r3/, log out/scratch/planet-render/r4/red-r3.log): 10 cases red, 6 green.** Ruling 1
+  (R1 jupiter): the ceiling as the status states it 0.90 (green; round 3's detail multiplies after it, up to 1, which
+  the status does not see); THE LIGHT: centre I/F 0.785 / 0.780 / 0.631 = 1.125 / 1.116 / 1.091 of the table (R, G RED
+  over 1.1; B green), p(550) 0.496 (green); BELT / ZONE 0.980 / 0.640 / 0.513 (line 0.85 / 0.75 / 0.60: R RED, G and B
+  green; PIA04866's 0.487 / 0.413 / 0.248: 2.01 / 1.55 / 2.07 of it); THE ZONE (the picture's brightest row) R/G 1.005,
+  G/R 0.995, B/G 0.764 (green), but in the HDR R/G 0.813 / 0.836 (RED); NO CYAN: the disc's bluest block B/R 1.037
+  (green), at 2 radii 1.084 and 1.5 radii 1.059 (RED); THE BELT's OKLab hue 64.9 deg against PIA04866's 71.34 (6.4 off:
+  GREEN - the salmon is in its lightness 0.81 against 0.57 and chroma 0.067 against 0.030, which the line does not
+  hold); the limb 0.831 / 0.614 / 0.413 (planet-render-1's line, PIA02873 0.719 / 0.483 / 0.317: RED). F12 the
+  crescent 0.939 (RED). Ruling 2: NO COLOUR OF ITS OWN (share of 8-px blocks farther than OKLab 0.02 from every colour
+  of the map alone from three times the altitude, line 1 %): 0 % at 3,000 km, 0.09 % at 1,000, 2.2 % at 300 (RED at
+  300 km only - round 3's grain is a modulation of a few per cent along the belts' tint, mostly within the map's
+  colours: the measure is weak, said so); STRONGEST WHERE THE PLANET SHEARS (fine contrast at the 21.5 N jet's flank over
+  the equator's, 3,000 km, line 1.5): 6.29 / 3.34 % = 1.88 (GREEN on round 3: its stretch and its contrast map already
+  differ there). F4 Uranus' stains (the reddest block over the disc's R/G, line 1.25): 1.19 at phase 0, 1.26 at 30
+  (RED). The rest as round 3's final run: F1 Jupiter and Saturn green, Uranus red, Neptune green, the approach red
+  (residual), the pass green; F2 green; F5, F4, F7, F9, F11 red.
 
 ## ROUND 3 STATE (2026-12-15; the lead's rulings on review 1, docs/requests/planet-render-1.md)
 
