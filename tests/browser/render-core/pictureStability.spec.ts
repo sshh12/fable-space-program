@@ -984,7 +984,8 @@ async function whiteDiagnosis(page: Page, tag: string): Promise<void> {
     ['as-is', async () => {}],
     ['no-flare', (off) => page.evaluate((o) => void window.__test!.setCinema!({ flare: o ? false : null }), off)],
     ['no-bloom', (off) => page.evaluate((o) => void (globalThis as unknown as { __core: CoreHandle }).__core.setStages({ bloom: !o }), off)],
-    ['look4', (on) => setLook(page, on ? 4 : 3)],
+    // (Round 5: look 4 is the game's since e19f04d5; the other arm is look 3, and the page is left on look 4.)
+    ['look3', (on) => setLook(page, on ? 3 : 4)],
   ];
   for (const [name, set] of configs) {
     await set(true);
