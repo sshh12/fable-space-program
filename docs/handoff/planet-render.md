@@ -2,15 +2,14 @@
 
 ## ROUND 4 STATE (2026-12-15; the lead's rulings for round 4, docs/requests/planet-render-2.md)
 
-- **NOW (always true; 12:52Z):** started 11:59Z on HEAD 2c7ce9e4 (my paths unchanged since round 3's last commit
+- **NOW (always true; 13:21Z):** started 11:59Z on HEAD 2c7ce9e4 (my paths unchanged since round 3's last commit
   4fed5e49). THE SPEC's NEW CASES committed (4edc6d05) and FLOWN RED ON ROUND 3's PAGES (below). RULING 1 COMMITTED
-  (37bdda6e; two page loads of the working tree before it, for the shader rule and my tuning - their numbers are not
-  reported); its acceptance run on 37bdda6e queued (`R4_TAG=r1-a`, log out/scratch/planet-render/r4/r1-a.log). RULING 2
-  BUILT IN THE TREE, NOT COMMITTED (it waits for ruling 1's run and pictures): src/render/giants/weather.ts (the curl
-  flow, the shear's strength, the vortices, their shader twins), the deck shader's deckWeather / deckVortices, the
-  contract's and loader's `detail` (largestKm, share, calm, turnoverHours, vortices), the decks' `$weather` data; unit
-  suites 177 of 177 (tests/unit/giants with weather.test.ts, src/core/defs, the boundaries), the type check clean.
-  NEXT: ruling 1's figures and sheets; ruling 2's page check, commit, its acceptance run and sheets; the cost job.
+  (37bdda6e) and measured on its commit (run r1-a, below). RULING 2 COMMITTED WITH RULING 1's CURES (ed9de20c: the
+  weather, the vortices; the aim taken up by one factor, no cyan, a short channel flat), after page loads of the
+  working tree for the shader rule (wt-3, wt-4: numbers not reported); unit suites 177 of 177, the type check clean.
+  ITS FULL ACCEPTANCE RUN ON ed9de20c RUNNING (`R4_TAG=r2-a`, log out/scratch/planet-render/r4/r2-a.log). NEXT: its
+  figures and sheets; the cost job (gpu-quiet, detail.perf.spec.ts); the image gate in two jobs (BASELINE_ONLY halves);
+  the golden flight and the unit suites on an export (the loader changed).
 - **PICTURES FOR THE LEAD's EYES (ruling 1 as first committed; pages of 94763ed6, which hold 37bdda6e; run r1-a):**
   out/screens/planet-render/r4/r1-a/sheets/ - sbs-jupiter-disc.png (round 3 | ruling 1 | PIA02873 | PIA04866): WHAT I
   SEE - the salmon is gone, the belts read tan to grey-tan and the Great Red Spot orange; the zones cream; but the disc
