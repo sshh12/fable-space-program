@@ -38,3 +38,19 @@ her craft left the island, the island closed). One way: the queued list keyed by
 stamp by the island's own seat (`Island.seatOf`), or the island's own refusal at the stamp (`InputCounters.refusedAtStamp`
 counts it; a word for it would be the island's to add). A case: the flight above, `ownInputs.differs` 0 and no resync, on the
 harness and the rig.
+
+## 2026-12-15, universe F25: BUILT IN b3f3032c (the cure, its case, its twin red)
+`UniverseHost.dropQueued` (switch `ack.seatAddress`): an input the host told 'queued' whose vessel id leaves the island's rows -
+renamed by a dock or an undock (`renamed`), or leaving while her seat is in ANOTHER member (`moveOut`, a hand-over, a removal,
+`toItsRow`) - is NOT dropped when its pilot holds a seat in the island (`Island.seatOf`, read where the host calls it: after the
+island's dock or undock, before it takes a departing vessel out). It stays queued, kept under the member her seat is in now - so
+that the departure of THAT member, or her leaving the helm (`dropUnhelmed`), still says 'dropped' - and the island applies it at
+its stamp. 'dropped' stays for an input whose pilot has no seat left in the island (her seat left with the vessel; the island
+closed: ./input-route.test.ts `ack.dropped`, unchanged). THE CASE tests/universe/seat-address.test.ts, your smallest flight at
+the universe's level: the mated pair as an assembly (`a~t-dock-tandem~<tick>`, as your flight has it - assembled whole the pair
+bears its first craft's id and Ann's ferry keeps it at the undock: no rename) on a SHARED host, Ann seated, her undock stamped 24
+ticks ahead, and her `fineControl` taken naming the pair, stamped 8 ticks after the undock: answered 'queued', and NEVER 'dropped'
+- her ferry has fine control (the island applied it at its stamp, in the member her seat is in); the pair's row a tombstone.
+Its twin (`ack.seatAddress` off) red: told 'queued' then 'dropped'. FOR THE CLIENT (builder 21): your commandAddress.test.ts
+"through her own undock ... every 5 control ticks" on b3f3032c or later should read `ownInputs.differs` 0 there - yours to fly.
+Marked resolved by its proof on b3f3032c's export (the hand-off, F25).

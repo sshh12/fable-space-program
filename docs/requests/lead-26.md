@@ -135,3 +135,41 @@ F23 named three causes and each has its answer. The fit is made again by them; t
    line, not a dropped scene.
 5. F23's probe f23/p-ordinary.test.ts (which flies -44's (a) and (b) on a shared host under any weights) becomes the
    case of answer 5 above.
+
+## universe F25 (2026-12-15): YOUR FIRST ANSWER's 5(a), (b), (c) FLOWN - THE WEIGHTS f82c6ce7, THE CURE AND THE CASE b3f3032c
+Flown on a SHARED host in passes of A CONTROL TICK of up-time (the shard's: it sleeps to the next control-tick boundary between
+passes; review 4's p-host flew 100 ms), the rules in force; out/scratch/universe-directory/f25/p-ordinary.test.ts (F23's probe
+with each pass's due tick read), p-bucket.test.ts (each step's units and the bucket per pass).
+- ON f82c6ce7 (the weights alone): (b) THE WRECK OF TENS WAS BEHIND IN 6 OF 450 PASSES AT 833 - each 1 or 2 ticks short for ONE
+  pass, its pilot TOLD ("Behind: this island cannot hold real time"), 16 ticks behind the live clock at the end; (a) the seven
+  collisions behind once (2 ticks, told), the fifteen in 17 passes. THE NOTICE HAD NO THRESHOLD: the first pass an island ends
+  short of its due tick puts it behind (U18) and tells its pilots. WHY: an island stepped only while its bucket covered its LAST
+  step's cost, so after one dear step it stood with work in hand (the wreck: a step of 1,258 units after steps of 430; the
+  seven collisions: a weld burst of 2,579 in a pass of 3,332), and the bucket is capped at a pass's allowance.
+- THE CURE (b3f3032c, src/universe/host.ts `run`): THE BUCKET LENDS ONE STEP (switch `host.work.lend`: the island steps while
+  its bucket holds anything; the law stays - in any window of passes its work is within their allowances and one step), and
+  ONE PASS SHORT FOR ITS BUCKET IS LATE, NOT BEHIND (`host.work.late`): on its clock, nobody told, the next pass brings it to its
+  due tick; short at the end of two passes in a row it is behind and its pilots are told, as before. THAT IS THE NOTICE's
+  THRESHOLD NOW: two passes short in a row - two control ticks, 67 ms, on the server; a late island stands at most a pass's
+  ticks short. No number was added to the rules.
+- THE CASE tests/universe/ordinary-contact.test.ts (its twins `host.work.late` and `host.work.lend` red):
+  (a) AT 833 - the one collision and its wreck, the dockings of one to four ferries, the bump, the lander to rest and standing,
+  the pad, the seven collisions: behind in 0 passes, told nothing (the seven once late for one pass, 2 ticks). NOT MET, NAMED:
+  THE FIFTEEN COLLISIONS (135 members) behind in 7 of 360 passes (12 s), each at most 2 ticks short, 24 ticks behind the live
+  clock at the end, told once - for about a second their steps cost some 1,000 units each, over a tick's 833: by the rules'
+  cost that island cannot hold real time. AT 208 - the dockings, the lander, the pad: 0. NAMED: the one collision behind in 17 of
+  900 passes (2 ticks short at most, 38 ticks behind at the end of 30 s), the bump 52 of 360 (3, 192), the seven 101 of 360 (6,
+  850), the fifteen 118 of 360 (8, 1,096); each told once. YOUR DECISION; the case holds each figure with a ceiling a little
+  above it.
+  (b) THE WRECK OF TENS AT 833 (mean step 316 units, its dearest 1,582 in this flight): short of its clock in 0 of 450 passes -
+  the most ticks behind 0, back on its clock at once, never behind, its pilot never told. Held: at most a control tick short, at
+  most one pass in a row, behind 0, told 0.
+  (c) THE NUMBER (step-cost.test.ts): 9 craft hold, 10 fall behind - THE SAME ON EVERY MACHINE (the bound counts). What it
+  costs: 9 craft 344 units = 344 us a step on the DEVELOPMENT CORE (4.1 % of a tick), 861 us on the REFERENCE CLASS (10.3 %); 10
+  craft 1,093 = 1.09 ms (13.1 %) and 2.73 ms (32.8 %: over the quarter of 2,083 us). The capacity document's sentence: request
+  server-persistence-26 (the document is that package's), exact words.
+- step-work.test.ts restated to (b): every call within its allowance and one step, the dearest; told ONCE and on a clock of
+  her own at the end (it read the clock's held text after the last pass, which since late passes depends on where the passes
+  fall). step-cost's collision at a pair sub-step of 1,000 units: behind in 97 of 300 (more than half before; the line holds
+  that the bound follows the weights).
+PROOFS ON b3f3032c's EXPORT and the review's p-host on it: the hand-off, section F25 (this request's status line names them).
