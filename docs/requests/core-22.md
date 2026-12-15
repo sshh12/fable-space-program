@@ -148,3 +148,18 @@ request is dropped:
 WHAT THE COCKPIT DOES WHEN THIS IS IN: writes `MATERIAL_INTERIOR` for every G-buffer pixel it draws, its light in RT5
 at `frame.cabinExposure` (its gain `frame.cabinExposure / frame.exposure`), and draws what it adds over the outside in
 `drawTransparent` (the panes' film) at `frame.exposure`. With the switch off the two are equal and its gain is 1.
+
+## THE CORE's SIDE IS IN (round picture-stability 9, 2026-12-15, 19:09Z): commit f76e4219
+
+Built as the answer above says, nothing else differs. The switch is OFF in the game; on a page: `coretwo=1` (or
+`coredebug=1` and `__core.setStages({ meterTwoExposures: true })`); in a run's page server: `VITE_CORE_TWO=1`.
+`exposureInfo()` reports `twoExposures`, `cabinEv100`, `cabinTargetEv100`, `outsideShare`. Loaded before the commit on the
+integration lab at the orbit by day (FakeSim lowOrbit rolled 180, the seat at [0, 20]; HARNESS_SERVE=worktree, my desk
+only): the chase EV 15.18; the seat with one exposure EV 4.35, the panes 179 / 141 (far gain 0.004); with two, the frame at
+EV 15.02 and the panes 83 / 60 - the Earth as the chase view shows it (your run A: 90 / 66) - and THE CABIN BLACK, because
+the cockpit still writes MATERIAL_STANDARD: to the meter every pixel is the outside (`outsideShare` 1.00) and the cabin's
+light is written at the frame's exposure. THE COCKPIT's SIDE IS WHAT REMAINS (as point 2 and the answer's last paragraph say):
+`MATERIAL_INTERIOR` for every G-buffer pixel the cockpit draws, its light at `frame.cabinExposure`. The proof on the five
+moments (orbit by day and by night, the pad, the Moon, the entry's peak heating) runs on a commit that holds both sides:
+tests/browser/render-core/twoExposures.spec.ts (chase | one exposure | two, the panes' luma, the head turned across a
+window's edge) - say here when yours is committed.
