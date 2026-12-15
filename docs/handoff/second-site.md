@@ -4,6 +4,15 @@ Builder of the packages `terrain-render` (src/render/terrain) and `ocean` (src/r
 `second-site` (2026-12-08). Requests: `terrain-render-14` (the ground at Madrakah), `ocean-23` (the shelf sea),
 then `terrain-render-13` if context carries. The first lines (STATE) are always true.
 
+## STATE OF BUILDER 4 (round terrain-sea 4, from 2026-12-15 05:15Z; read first, the first lines are always true)
+
+- NOW (05:25Z): ITEM 1 - job b4-k1 QUEUED (class gpu-quiet, waiting for the machine): the ocean's budget test alone on
+  pages of dd5e7a3a with src/render/ocean as in 254be65b (before) | dd5e7a3a (after: every ocean commit of builder 3,
+  the probe out), `bash out/scratch/second-site/b4/k1.sh dd5e7a3a`, log `out/scratch/second-site/logs/b4-k1-budget.log`.
+  WHY j8 RAN THE WRONG SPEC (found reading at.mjs): it runs Playwright through a shell that joins the arguments
+  unquoted, so `-g "GPU budget"` was `-g GPU` plus a file filter `budget` (and j7's `-g "ocean GPU budget"` ran the
+  profile too); k1 greps `ocean.GPU.budget`. Items 2-4 not started. Tree clean in my paths.
+
 ## STATE OF BUILDER 3 (read first; the first lines are always true)
 
 - FINAL (2026-12-14, after the spend-limit cut of 12-08 21:52Z; context spent): TREE CLEAN in my paths, nothing
