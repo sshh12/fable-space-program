@@ -2,6 +2,28 @@
 
 ## ROUND 3 STATE (2026-12-15; read first, the first lines are always true)
 
+- (17:02Z) WIP FLIGHT 1 FLOWN (iteration only; job vfx-r3-wip1, class gpu-shared, 16:51-16:58Z, log
+  out/scratch/vfx/logs/r3-wip1.log; WIP object 272593c9 on no branch, out/scratch/vfx/wip.sh): ITEM 1 - the new sheet in
+  the game (out/scratch/vfx/r3w1-moon-sheet.png, before = r3-diag1 | WIP): on the ground at the lever's 12 % and at 3 m a
+  bright veil hides the ground about the feet, radial streaks round it; at 10 m faint; at 30 m a trace; 0.5 s after the
+  cut no sheet (the old law still drew one); the spokes too coarse (a sunburst). ITEM 2 - the vfx lab's entry
+  (out/scratch/vfx/r3w1-wake-sheet.png): BEFORE, from inside the wake at 20/40/80 m by day and by night the lab shows the
+  capsule's back in a bright ring (the skirt seen end-on) - NO WHITE-OUT in the lab today; the first WIP form (each part
+  tau0 deep across, its depth independent of its heat) MADE ONE BY NIGHT: the cooled skirt downstream became an absorbing
+  tube that hid the hot ring, and the night meter's aim (RENDER_API 13 rule 7) exposed the dim core about the eye to
+  white - so the depth must go with the emission (cold gas hides nothing). By the side the tube light LIT THE BACK SHELL
+  orange-pink (fault 8). THE STRIP FAILED ON ENOSPC: THE C: DRIVE WAS FULL (739 MB free of 1.9 TB at ~16:58Z; 19-20 GB at
+  17:01Z; rule 13d asks 25 GB) - not mine to clean: my exports are 234 MB each under out/scratch/at-head (151 there, at-head
+  prunes after 12 h). CHANGED SINCE (uncommitted, checks green on the working tree: typecheck, 216 of 216 unit cases, job
+  vfx-r3-check2): the sheet's streaks finer and longer, depth 0.3 a unit of work, reach to 2 km (the far sheet
+  brightens toward the horizon); the gas: ONE source brightness a part (its hottest gas across, over reentry.opticalDepth
+  0.75: plasma.ts `plasmaSources`), its depth j / S; THE LIFT-OFF's BURST (director.ts: a separation within 12 m of
+  airless ground flings 360 scraps of gold and silver foil - chips whose kind extra makes them mirrors - and 1,400
+  grains flat outward; unit cases tests/unit/vfx/liftoff.test.ts). Item 3 begun in code only (actuation.ts `ValveClock`:
+  a thruster's opening is a puff; clusters.ts, feature.ts) - not in any WIP yet. QUEUED 17:02Z: WIP FLIGHT 2 (vfx-r3-wip2,
+  class gpu-shared, `bash out/scratch/vfx/r3-wip2.sh 6401c3f1 46f4a083`, log out/scratch/vfx/logs/r3-wip2.log): the lab's
+  entry, the game's moon and a lift-off, the strip on the WIP; and ITEM 2's BEFORE IN THE GAME on HEAD's pages - qa-entry-day
+  at the peak heating and the peak g from the core's three cameras and from inside the wake at 20/40/80 m.
 - (16:47Z) ITEM 1: WHY THE FLIGHT SHOWS NO DUST - FOUND (job vfx-r3-diag1, class gpu-shared, 16:42-16:44Z, log
   out/scratch/vfx/logs/r3-diag1.log, pictures out/screens/vfx/dev/r3-diag-*.png; pages of HEAD 89567efd, which hold
   every commit of mine - nothing of mine in src since b3df5e47). THE EFFECTS DRAW THE SHEET AND THE GRAINS AT EVERY
