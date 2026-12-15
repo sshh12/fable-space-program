@@ -20,6 +20,13 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F25 (2026-12-15): THE WORK BOUND's FLOWN LINES (lead-26, the lead's first answer 5: (a), (b), (c)), REVIEW 4's N2 (THE FOLLOW-BACK IN A WRECK AFTER A HOST DIES BETWEEN BATCHES), REQUEST -54, REQUEST -51 WAY (b). A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 15:04Z: THE CODE IS NOW 80270d6b (b3f3032c + two cures). b3f3032c ITSELF IS NOT 0 RED ON ITS EXPORT: tests/universe
+  958 passed, 2 red (f25/G1-u-summary.log, 14:57-15:01Z) - step-bound's 200 craft (a window of passes 131,453 units against
+  130,746 allowed: the refill kept up to the island's last step's cost, and the lent step on top of it made two) and rate-lead's
+  withdrawn change (one pass short at 8 units a tick left Ann's island late, not behind). CURED in 80270d6b: a bucket that lends
+  its step is kept up to a pass's allowance (the law is then exactly a window's allowances and one step); the rate-lead case
+  falls behind in two short passes. The chain on b3f3032c was stopped after its first step. RUNNING: `bash out/scratch/
+  universe-directory/f25/chain.sh G2 80270d6b` (the same jobs; f25/G2-chain.log).**
 - **2026-12-15 14:58Z: THE CODE COMMIT IS b3f3032c (items 1, 2 and 3: the bucket lends a step and one pass short is late; THE
   LAW of a restored island, `UniverseHost.flyTo`; -54's `dropQueued`). ITS PROOFS RUNNING ON ITS EXPORT, one job at a time:
   `bash out/scratch/universe-directory/f25/chain.sh G1 b3f3032c` (tests/universe; the golden flight; the gate with shared hosts
