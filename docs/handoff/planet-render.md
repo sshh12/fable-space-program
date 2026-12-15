@@ -71,6 +71,16 @@
   the nadir; >= 1.5 % overhead; Saturn >= 1.2 % at 30 deg). The cost job (gpu-quiet, on ed9de20c's pages: before the
   fade's change and the relief) is waiting for the quiet slot; the page check, the commit and the run of (1) and (3)
   follow it.
+- **THE COST, ONE gpu-quiet JOB (pages of 354ae770, which hold ed9de20c - the weather with the octaves fading at two
+  to four pixels, no relief - and the core's new display curve; the gate: "gpu-quiet STARTS BESIDE cpu[2] (held for more
+  than 45 min: taken as hung), the machine's load 30.3 % over the last polls - NOT CALM after 2 min at the head of the
+  line (the load is not the gate's jobs)"; log out/scratch/planet-render/r4/cost.log, rows
+  out/screens/planet-render/r4/perf-weather.json; 2560 x 1440, ballast 6.9 ms; off | on | off | on):** Jupiter's deck
+  filling the frame from 1,000 km, the giants' passes p50 / p99 0.082 / 0.085 | 0.457 / 0.465 | 0.082 / 0.085 | 0.462 /
+  0.469 ms - THE LINE 0.45 ms p99 NOT MET by 0.015 to 0.019 ms (round 3 0.83 to 0.89, round 2 0.086); the frame p99 8.48 |
+  8.91 | 8.48 | 8.93 ms (9.3: met). The limb from 3,000 km: 0.045 | 0.219 | 0.045 | 0.220 ms, frame 8.49 | 8.47 | 8.06 |
+  8.76. The fade from eight pixels to four (in the tree) drops one octave's fetch at every footprint; the relief adds no
+  fetch: NOT MEASURED.
 - **THE ROUND's MAIN MISS, ITS CAUSE (for the lead): CLOSE TO THE DECK THE WEATHER HAS NOTHING TO STIR.** The ruling's
   law (a pixel shows the map's colour at a displaced place; zones' middles calm) holds, and within it a map resolved to
   144 km holds almost no colour difference within the few hundred km a frame from 3,000 km or less shows: the fine
