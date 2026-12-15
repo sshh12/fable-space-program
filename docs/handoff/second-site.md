@@ -6,12 +6,20 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 
 ## STATE OF BUILDER 4 (round terrain-sea 4, from 2026-12-15 05:15Z; read first, the first lines are always true)
 
-- NOW (05:25Z): ITEM 1 - job b4-k1 QUEUED (class gpu-quiet, waiting for the machine): the ocean's budget test alone on
-  pages of dd5e7a3a with src/render/ocean as in 254be65b (before) | dd5e7a3a (after: every ocean commit of builder 3,
-  the probe out), `bash out/scratch/second-site/b4/k1.sh dd5e7a3a`, log `out/scratch/second-site/logs/b4-k1-budget.log`.
-  WHY j8 RAN THE WRONG SPEC (found reading at.mjs): it runs Playwright through a shell that joins the arguments
-  unquoted, so `-g "GPU budget"` was `-g GPU` plus a file filter `budget` (and j7's `-g "ocean GPU budget"` ran the
-  profile too); k1 greps `ocean.GPU.budget`. Items 2-4 not started. Tree clean in my paths.
+- NOW (05:35Z): ITEM 1 - job b4-k1 QUEUED (class gpu-quiet, waiting behind another builder's gpu-quiet run): the
+  ocean's budget test alone on pages of dd5e7a3a with src/render/ocean as in 254be65b (before) | dd5e7a3a (after: every
+  ocean commit of builder 3, the probe out), `bash out/scratch/second-site/b4/k1.sh dd5e7a3a`, log
+  `out/scratch/second-site/logs/b4-k1-budget.log`. WHY j8 RAN THE WRONG SPEC (found reading at.mjs): it runs Playwright
+  through a shell that joins the arguments unquoted, so `-g "GPU budget"` was `-g GPU` plus a file filter `budget` (and
+  j7's `-g "ocean GPU budget"` ran the profile too); k1 greps `ocean.GPU.budget`.
+- ITEM 2 READY: k2 (splash pair at +0.2/+1/+3/+6/+10 s, B20 on dd5e7a3a; class gpu) and k3 (exact + pops; gpu-shared) =
+  builder 3's j6 split under 20 min (`out/scratch/second-site/b4/k2.sh`, `k3.sh`); splash.spec takes +6 s (e2e98f7f).
+- ITEM 3 WRITTEN, NOT COMMITTED (waits for the ocean unit suite, which may not run beside a gpu-quiet job): src/render/
+  ocean foamMap.ts, shaders/surfaceWgsl.ts, oceanFeature.ts; spec second-site.spec.ts. FOUND: BUILDER 3's 10 s SEQUENCE
+  COULD NOT SHOW A WHITECAP AGE - every frame-exact picture ran the ocean's resetTemporal (the foam map started anew
+  each picture) and the time offset never reached the foam map's dt (a held page: dt 0) - "they pop in and sit there" is
+  in part the hook's; cured in both (the sea's clock moved a frame at a time, histories kept through the captures).
+- THE POOL (Ka Lae): no proposal built before item 1 says whether the probe was the cost.
 
 ## STATE OF BUILDER 3 (read first; the first lines are always true)
 
