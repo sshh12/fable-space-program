@@ -1,5 +1,13 @@
 # planet-render: hand-off
 
+## ROUND 3 STATE (2026-12-15; the lead's rulings on review 1, docs/requests/planet-render-1.md)
+
+- **NOW (always true):** started 08:26Z on HEAD 25f208e6 (my paths unchanged since round 2's end 8c90a06c; between
+  them only the core's meter moved, picture-stability 5). Read: the rules, this file, review 1 whole with its
+  montages, the lead's request planet-render-1, ARCHITECTURE 18.6. Nothing of round 3 is built or committed yet.
+- **NEXT:** the acceptance spec (the review's lines as cases in tests/browser/giants/), flown red on round 2's pages;
+  then item 1 (the deck's detail below the texel).
+
 ## ROUND 2 (2026-12-08; the lead's decisions D1-D4 on round 1's findings)
 
 - **STATE (always true):** committed: item 1 (D1, D2) 44d125d1, e33bb478, 4848b971 (the last two after the first
