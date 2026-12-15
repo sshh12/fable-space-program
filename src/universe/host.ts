@@ -3282,9 +3282,27 @@ export class UniverseHost {
       this.tell('born', h.id, a.vesselId, a.fromVesselId);
     }
     // THE ROWS FOLLOW A WELD (`AdvanceReport.merged`; request universe-directory-26): after the vessels born in this
-    // advance have their rows (a piece may be welded into one of them), in the island's order (a piece welded into
-    // a piece that is welded on is a chain of the lineage).
-    if (report.merged && report.merged.length > 0 && !ruleOff('host.welds')) for (const w of report.merged) this.welded(h, w.vesselId, w.intoVesselId);
+    // advance have their rows (a piece may be welded into one of them), in the island's order.
+    // EACH INTO THE VESSEL THAT HOLDS ITS PARTS AT THE END OF THE REPORT (review 4 of contact-docking, finding N1; switch
+    // `host.weldChain`): within one advance a piece may be born, take pieces and be welded on itself - it never had a
+    // row, and a piece that had one, welded into it, was handed to the directory with that `into`: the weld was refused
+    // and the row stood for good, a vessel of the island that is no member. The chain is followed through the report's
+    // own later welds to its end; where that holder is gone in the same report and never had a row, the piece's parts
+    // went with it: its row goes as the holder did ('destroyed').
+    if (report.merged && report.merged.length > 0 && !ruleOff('host.welds')) {
+      const into = new Map(report.merged.map((w) => [w.vesselId, w.intoVesselId] as const));
+      for (const w of report.merged) {
+        let holder = w.intoVesselId;
+        if (!ruleOff('host.weldChain')) for (let guard = 0; into.has(holder) && guard < report.merged.length; guard++) holder = into.get(holder)!;
+        const standing = this.u.vessels.get(holder);
+        if (!ruleOff('host.weldChain') && !island.member(holder) && (!standing || standing.status === 'tombstone')) {
+          const row = this.u.vessels.get(w.vesselId);
+          if (row && row.status !== 'tombstone') this.u.remove(w.vesselId, 'destroyed', true);
+          continue;
+        }
+        this.welded(h, w.vesselId, holder);
+      }
+    }
     for (const d of report.departures) {
       if (d.reason !== 'burnedUp' && d.reason !== 'impact' && d.reason !== 'destroyed') continue;
       const fate: HostFate = { vesselId: d.vesselId, name: d.name, vessel: d.vessel, bodyId: d.bodyId, ut: d.ut, reason: d.reason, latitude: d.latitude, longitude: d.longitude, from: 'island' };

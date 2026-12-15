@@ -750,6 +750,20 @@ async function sequence(seed: number, rg: HostRig, shared: Pick<Model, 'denials'
       throw new Error(`island fuzz seed ${seed}, operation ${i} (${op[0]}): ${(error as Error).message}\n${m.log.slice(-25).join('\n')}\nrefusals so far: ${refused}`, { cause: error });
     }
   }
+  // AT THE END OF THE FLIGHT, THE DIRECTORY AND THE ISLANDS (review 4 of contact-docking, finding N1, the reviewer's own check,
+  // universe F24): every row that names an island of the host is a member of it, and every member has its row there - or is
+  // a copy the directory's record of the island lists (U4: a passive vessel's row names no island).
+  for (const [islandId, h] of rg.host.islands) {
+    for (const mem of h.island.members) {
+      const row = rg.u.vessels.get(mem.vessel.id);
+      if (rg.u.islands.get(islandId)?.copies.has(mem.vessel.id) && row && row.status !== 'tombstone') continue;
+      if (!row || row.islandId !== islandId) throw new Error(`island fuzz seed ${seed}, at the end: member "${mem.vessel.id}" of ${islandId} - its row ${row ? `says island ${row.islandId} (${row.status})` : 'is none'}\n${m.log.slice(-25).join('\n')}`);
+    }
+  }
+  for (const [id, row] of rg.u.vessels) {
+    if (row.islandId === null || !rg.host.islands.has(row.islandId) || rg.host.islands.get(row.islandId)!.island.member(id)) continue;
+    throw new Error(`island fuzz seed ${seed}, at the end: the row "${id}" (${row.status}) says island ${row.islandId} - no such member\n${m.log.slice(-25).join('\n')}`);
+  }
   count(m.counts, 'operations', OPS);
   count(m.counts, 'vessels', m.ever.size);
   rg.u.flush();

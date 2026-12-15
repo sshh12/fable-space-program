@@ -30,12 +30,21 @@ describe('the directory\'s rows follow a weld of debris (request universe-direct
     rg.parked('beta', null, 60, undefined, FERRY, -150);
     const { islandId } = rg.seat('ann', 'alpha');
     const welds: MergedFragment[] = [];
+    /** Each welded piece's holder AT THE END OF ITS REPORT: its `into`, followed through that report's later welds (review 4 of contact-docking, N1). */
+    const holderAtEnd = new Map<string, string>();
     /** The welded pieces that had a row when the island said so. */
     const hadRow = new Set<string>();
     rg.host.listener = {
       ...rg.host.listener,
       advanced: (id: string, report: AdvanceReport) => {
-        if (id === islandId && report.merged) welds.push(...report.merged);
+        if (id !== islandId || !report.merged) return;
+        welds.push(...report.merged);
+        const into = new Map(report.merged.map((w) => [w.vesselId, w.intoVesselId] as const));
+        for (const w of report.merged) {
+          let holder = w.intoVesselId;
+          for (let guard = 0; into.has(holder) && guard < report.merged.length; guard++) holder = into.get(holder)!;
+          holderAtEnd.set(w.vesselId, holder);
+        }
       },
     };
     // (Asked before the host follows the report: `ops` is told before the births and the welds are entered.)
@@ -66,8 +75,10 @@ describe('the directory\'s rows follow a weld of debris (request universe-direct
       const row = rg.u.vessels.get(id)!;
       expect(row.status, id).toBe('tombstone');
       expect(isRetired(row), `${id} is the row of a piece a weld ended`).toBe(true);
-      // (The vessel its parts went into: the one weld of that id.)
-      expect(row.mergedInto, id).toBe(welds.find((w) => w.vesselId === id)!.intoVesselId);
+      // (The vessel that holds its parts at the end of the report of its one weld: its `into`, or where that report's later
+      // welds put it - universe F24, review 4 of contact-docking's N1; until then the `into` alone, and a piece welded into
+      // one born and welded on in the same report kept a row that was no member.)
+      expect(row.mergedInto, id).toBe(holderAtEnd.get(id));
       expect(row.crafts, id).toEqual([]);
       // ITS LINEAGE ENDS AT A VESSEL OF THE ISLAND, OR AT ONE THAT WAS DESTROYED SINCE (a piece welded into a stage
       // that hit the ground a second later: whatever pointed at the piece now points at nothing, which is true).
