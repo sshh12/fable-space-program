@@ -2,7 +2,22 @@
 
 ## ROUND 9 (builder of round 9, 2026-12-15; the lead's list: item 1 request core-22 (an interior view has two exposures), item 2 request core-23 as ruled (the giants' deck tells its lit surface; rule 10's seat at sunny 16 + 0.767), item 3 rule 11 (b) (every exterior emitter dimmed), item 4 the critic's deep-space exposures and the stars (review-1 items 15, 9), item 5 the atmosphere suite's one red)
 
-STATE (the newest line is the truth): step 4 (19:54Z) - j7 FLOWN (gpu-shared, 19:49-19:53Z, pages of 68e9c2a5 holding both
+STATE (the newest line is the truth): step 5 (20:28Z) - ITEM 3 FLOWN (j3, class gpu, 20:18-20:21Z, pages of 9078d202 holding
+f76e4219; logs/j3-night.log; out/screens/picture-stability-9/j3-night/): c7-night-lights with the effects' own word, the
+rule off | on (b): THE CHASE CAMERA 15.012 | 14.931 (at rest; the steam's hint on 21 % of the frame is the scene and is
+not dimmed, the flame's 1.1 % is), FROM THE GROUND AT 2.8 km 15.397 | 13.453 (NOT AT REST in 30 s by the spec's rule - the
+target still moving by hundredths: 15.406 / 13.475; round 8's replay of (b) 13.523), AT 10 km 15.022 | 12.979 (at rest;
+replay 12.956). Looked at: 2.8km-after - the stack with its orange stage, the red-white towers, the water tower and the
+steam's billows in the flame's light. The sheet (before | after, the ground views cropped about the pad) is made in j4a:
+out/screens/picture-stability-9/j3-night/sheet-night-lights-b.png. THE THREE CABIN VIEWS OF THE GATE, THE SWITCH OFF (j3's
+second part, 20:21-20:27Z, out/screens/picture-stability-9/gate-cockpit/): lunar-surface-cockpit 781,710 px, sweep-cockpit-leo
+921,272, sweep-app-cockpit 849,866 - the whole frame, as the cockpit's own C2 / C3 move them (its gate on C2's pages:
+776,700 / 914,446 / 841,677); lunar-surface-cockpit is the cockpit's own gate3 actual (pages of c4a647ee, which hold my
+commits too) to the pixel. The gate cannot tell my commits from the cockpit's there (no run of the commit before mine
+with C3); by the code nothing of mine acts in a cabin with the switch off (the history's alpha only, the meter's pass with
+its mode 0, rules 10-12 not in an interior view, no MATERIAL_INTERIOR written yet). QUEUED (20:28Z): j4a (gpu-shared: the
+night sheet, the gate's half a with VITE_CORE_TWO=1).
+Step 4 (19:54Z) - j7 FLOWN (gpu-shared, 19:49-19:53Z, pages of 68e9c2a5 holding both
 code commits; logs/j7-deep.log). ITEM 2's SHEET for the lead's eyes: out/screens/picture-stability-9/giants/
 sheet-giants-seat.png (round 5's meter EV | its third column | the meter's EV now, per view; looked at: the third and the
 fourth column the same picture). ITEM 4, THE CRAFT ALONE IN DEEP SPACE (deepSpace.spec.ts, out/screens/picture-stability-9/
