@@ -325,10 +325,10 @@ export interface RingRenderDef {
   /**
    * The lit face's I/F where opaque by radius, per channel (650 / 550 / 444 nm): entry i at inner + (i + 0.5) / n x
    * (outer - inner) of `BodyDef.rings[0]`, n as `opticalDepth`'s (planet-render round 3; request lead-27 and core-18:
-   * the core's ringshine reads it beside `opticalDepth`). WRITTEN BY THE BODY GENERATOR from `photometry` and the strip,
-   * never by hand.
+   * the core's ringshine reads it beside `opticalDepth`). WRITTEN BY THE BODY GENERATOR from `photometry` and the strip
+   * (tools/bodies/lib/ringLit.mjs, into render/<id>.rings-lit.json, a $ref of the ring file), never by hand.
    */
-  litIF?: Vec3Tuple[];
+  litIF: Vec3Tuple[];
 }
 
 export interface BodyRenderDef {

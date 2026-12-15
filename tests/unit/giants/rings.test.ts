@@ -2,7 +2,12 @@
  * The ring strip's mip chain (planet-render round 2, item 2): premultiplied, the opacity averaged (one minus the
  * mean transmittance), and the half floats it is written in.
  */
+import fs from 'node:fs';
+import path from 'node:path';
+import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
+import { loadDefs } from '@/core/defs/loader';
+import { fsDefSource } from '@/core/defs/fsSource';
 import { halfTexels, litFaceIF, ringColours, ringMipCount, ringMips, ringsHint, toHalf, type RingPhotometry } from '@/render/giants/rings';
 
 describe('the ring strip', () => {
@@ -40,6 +45,27 @@ describe('the ring strip', () => {
     expect(toHalf(2 ** -24)).toBe(1);
     expect(toHalf(1 + 2 ** -10)).toBe(0x3c01);
     expect(Array.from(halfTexels(new Float32Array([1, 0.5])))).toEqual([0x3c00, 0x3800]);
+  });
+});
+
+describe('RingRenderDef.litIF, the body generator\'s table (request lead-27), against the renderer\'s own ringColours', () => {
+  it('is the opaque I/F that ringColours gives on the strip, averaged over each entry', async () => {
+    const defs = await loadDefs(fsDefSource());
+    const saturn = defs.bodies['saturn']!;
+    const rings = saturn.render.rings!;
+    const png = PNG.sync.read(fs.readFileSync(path.resolve('data/defs/render/saturn/saturn-rings.png')));
+    const alpha = Array.from({ length: png.width }, (_, i) => png.data[i * 4 + 3]! / 255);
+    const c = ringColours(alpha, png.width, saturn.rings![0]!.innerRadius / 1000, saturn.rings![0]!.outerRadius / 1000, saturn.rings![0]!.opticalDepthScale, rings.photometry, rings.phase);
+    const lit = rings.litIF!;
+    expect(lit.length).toBe(rings.opticalDepth.length);
+    const per = png.width / lit.length;
+    for (let k = 0; k < lit.length; k += 7) {
+      for (let ch = 0; ch < 3; ch++) {
+        let s = 0;
+        for (let i = k * per; i < (k + 1) * per; i++) s += c[i * 3 + ch]!;
+        expect(lit[k]![ch]!).toBeCloseTo(s / per, 3);
+      }
+    }
   });
 });
 

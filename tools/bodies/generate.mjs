@@ -25,6 +25,7 @@ import { buildLibrary } from './lib/build.mjs';
 import { formatJson } from './lib/format.mjs';
 import { REPO_ROOT } from './lib/http.mjs';
 import { LOBBY_EPOCH_UT } from './lib/orbits.mjs';
+import { ringLitFiles } from './lib/ringLit.mjs';
 import { loadBake, loadLive, loadSources } from './lib/sources.mjs';
 
 /** Where the body files and the terrain sections are written (the names are of the time they stood under data/staged). */
@@ -44,6 +45,8 @@ export function generateFiles() {
   files.set(`${STAGED_BODIES}/radii.json`, formatJson({ description: 'Radii of the staged bodies, m: meanRadius = BodyDef.radius (the datum sphere), equatorialRadius and polarRadius = pck00011 a and c, radiiAbc = the pck00011 triaxial radii. Cross-checked by planet-bake and bodies-activation.', bodies: lib.radii }));
   files.set(PROVENANCE, formatJson({ generatedBy: 'tools/bodies/generate.mjs', lobbyEpochUt: LOBBY_EPOCH_UT, paths: lib.paths, provenance: lib.provenance }));
   files.set(FIXTURE, fixtureSource(lib));
+  // The rings' lit-face I/F by radius (RingRenderDef.litIF, a $ref from render/<id>.rings.json): lib/ringLit.mjs.
+  for (const [rel, table] of ringLitFiles(lib.bodies, REPO_ROOT)) files.set(rel, `${JSON.stringify(table)}\n`);
   return files;
 }
 

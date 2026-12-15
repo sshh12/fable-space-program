@@ -430,7 +430,7 @@ function validateDeckAndRings(b: BodyDef): void {
       } else if (!g.scaleOf || typeof g.scaleOf.region !== 'string' || !finite(g.scaleOf.factor) || g.scaleOf.factor <= 0) fail(`render.rings.photometry: region ${g.name}: iF or scaleOf is required`);
     }
     const lit = rings.litIF;
-    if (lit !== undefined && (!Array.isArray(lit) || lit.length !== t.length || !lit.every((v) => Array.isArray(v) && v.length === 3 && v.every((x) => finite(x) && x >= 0)))) fail('render.rings.litIF must hold one I/F triple (>= 0) per entry of opticalDepth');
+    if (!Array.isArray(lit) || lit.length !== t.length || !lit.every((v) => Array.isArray(v) && v.length === 3 && v.every((x) => finite(x) && x >= 0))) fail('render.rings.litIF (the body generator\'s table) must hold one I/F triple (>= 0) per entry of opticalDepth');
   }
 }
 
