@@ -9,8 +9,15 @@
   core-15 3343f5cb with its tests ad98eb5d. IMAGE GATE on core-14 (pages of f4c167a4, which hold everything up to
   e33bb478): 30 of 33, the three coast views differing along the surf line only as in round 1 (pad-noon 8,972 px,
   box x 0..833 y 100..448; pad-sunset 6,189 px, x 0..742 y 185..470; shoreline 23,949 px, x 0..1279 y 121..626;
-  out/screens/planet-render/r2/baselines/). Image gate on core-15: queued. D4 part 2 (the absorber rename) waits
-  for it. Pictures in out/screens/planet-render/r2/ (round 1's in out/screens/planet-render/ are the BEFORE); the
+  out/screens/planet-render/r2/baselines/). IMAGE GATE on core-15 (pages of 54fcde69, which hold 3343f5cb and
+  4848b971): 25 of 33 - the same three coast views (8,970 / 6,188 / 23,936 px, round 1's counts, the surf line)
+  and five views with the HUD (sweep-hud-leo, sweep-map-translunar, sweep-separation-debris, sweep-lunar-orbit,
+  sweep-rails-warp: 3.4 % of their pixels, boxes in the HUD's panels, x 10..193 y 10..266, sweep-hud-leo x
+  10..811 y 10..691), which flight-ui's HUD commits 74f0c864 and 1cf8d271 landed between my commit and those pages
+  (out/screens/planet-render/r2/baselines-core15/). THE ACCOUNT WAS CUT at about 21:52Z on 2026-12-08 with D4 part 2
+  (the absorber rename) half-made in the tree: complete in all 20 files, type-checked, not yet committed. Resumed
+  2026-12-14: committed whole as 7381211b (its paths type-check, its suites 218 of 218); its image gate not yet
+  run. Pictures in out/screens/planet-render/r2/ (round 1's in out/screens/planet-render/ are the BEFORE); the
   sheets by out/scratch/planet-render/r2/sheets.py; ring crops by ringcrops.py there.
 - **D1 as built:** the map balanced to `render.meanColor` (kept), then one factor k so that the planet's I/F at the
   disc's centre at full phase (the deck through the shell, plane-parallel at mu = mu0 = 1; the centre = the map's
