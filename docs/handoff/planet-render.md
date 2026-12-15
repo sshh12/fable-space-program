@@ -2,9 +2,33 @@
 
 ## ROUND 5 STATE (2026-12-15; the lead's rulings for round 5, docs/requests/planet-render-3.md)
 
-- **NOW (always true; 16:38Z): THE IMAGE GATE QUEUED** (two halves in one chain, gpu-shared, logs
-  out/scratch/planet-render/r5/gate-a.log, gate-b.log; the actuals out/screens/planet-render/r5/gate-a, gate-b), on the
-  pages of HEAD at its start (they hold 77e5a2c1, my last code commit; the lead's recording bdbdf4c0 is in).
+- **NOW (always true; 17:39Z): THE ROUND STOPS HERE, everything committed (last code commit 77e5a2c1; my paths clean
+  but for nothing).** Items 1 to 5 flown; E's restatement flown (its lines red, below); item 6 not begun.
+  NEXT, IN ORDER: (1) THE LEAD's CHOICE OF B's COLUMN (out/screens/planet-render/r5/before/sheet-B-exposure.png), then
+  Saturn's bands measured again under it (round 4: 0.881 against 0.78 on the display; in light the review suspected
+  the print) - if still over, a belt-zone aim in Saturn's un-printing (its `beltZone` is null: the map's own contrast).
+  (2) CORE-19's RING SIDE - the core's side is committed (03397631): in feature.ts `ringScene` the sets
+  `['transparency', 'atmosphereLuts']`, in RING_WGSL `#include "far_atmosphere"`, and where the ring point's distance
+  is over `aerialSliceToDistance(AERIAL_SLICES)` take T = `farShellTransmittance(transmittanceLut, rel,
+  u32(ring.info.x))`, s = `shellScatterAt(in.pos.xy)`; where a channel of T is under 1 and s.a is 1 the colour is
+  `vec4f(T * col + alpha * s.rgb, alpha)` in place of `applyAtmosphere`, else as now (core-19's dated section of
+  round 8, steps 1-3); one page on the tree, the commit, the rings over the limb's haze from 10,000 / 1,000 / 300 km.
+  (3) THE FINE CONTRAST of the near views (below: the lines not met but at 300 km with the sun 30 deg up): the relief
+  and its colour are the near view's only structure now; a stronger relief or colour, or the fine-contrast measure
+  taken at the scales the relief now starts at (16 px), is the lead's to choose from the near sheet. (4) Neptune's
+  cloud rule (E: the 1.25 rule finds no cloud at phase 0; the cream patches it misses are the stain line's reds).
+  (5) The crescent (0.892 against 0.85), the rings near their plane (F11's unlit face).
+- **THE IMAGE GATE (pages of eef2ca92 and 8a77a399, which hold 77e5a2c1; the lead's references bdbdf4c0 on 354ae770;
+  gpu-shared 13.3 + 14.5 min; logs out/scratch/planet-render/r5/gate-a.log, gate-b.log; actuals
+  out/screens/planet-render/r5/gate-a, gate-b): 27 of 33 compare clean** - every LEO, translunar, lunar and ocean-climb
+  view exact (lunar-touchdown and the four toleranced sweeps within their tolerance); THE SIX THAT DIFFER: pad-noon
+  (607 px, up to 14 levels), pad-sunset (240 px, up to 24), shoreline (7,266 px, up to 99), sweep-cockpit-leo (920,503
+  px), sweep-app-cockpit (846,926 px), sweep-app-pad (88 % of its pixels). NONE IS A GIANTS' COMMIT's: the giants
+  feature draws only frame bodies without a surface, and no giant is one in these views; the commits since the
+  recording that touch them are the sea's (4a744df7, bcd720b2, 1f14cb18: the three coast views) and the app's and the
+  effects' (dcf46772 flight-ui "the craft at the default framing", 0421518e, eedb945c: the three cabin and app views).
+  Attributed by what the commits touch, NOT by a run without them. No Earth or Moon view moved by a giants' commit, as
+  far as that attribution holds.
 - **THE PROOFS ON 77e5a2c1's EXPORT:** the giants', bodies' and definitions' unit suites 256 of 256 (unit-77e5a2c1.log);
   THE GOLDEN FLIGHT 38 of 39, the one red the tile-identity line that waits for the project's owner - the spec's
   step-count and state-hash assertions, which stand before it, pass: 596,915 steps, d534fd6218d2189d
