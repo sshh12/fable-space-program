@@ -2,6 +2,20 @@
 
 ## STATE OF ROUND 2 (2026-12-15; read first, the first lines are always true)
 
+- (15:41Z) THE IMAGE GATE, HALF A FLOWN (vfx-r2-gate-a, class gpu-shared, 14:58-15:06Z, log out/scratch/vfx/logs/
+  r2-gate-a.log, actuals out/screens/vfx/r2-gate; compare only, BASELINE_EXACT_TRIES=1; pages of HEAD 32e4dea3, which
+  hold every commit of mine; the references ON DISK are the lead's 10b re-record of this afternoon on 354ae770's pages -
+  which hold a793cf81 (the lead's own note) and not 0421518e / eedb945c; the manifest's last COMMIT is still 58524713):
+  15 of 17 at 0 px (ascent-cloud-deck, ascent-10km, ascent-40km among them); pad-noon 607 px up to 14, box x 0..731
+  y 214..297, and pad-sunset 240 px up to 24, box x 2..729 y 210..308 - BOTH ALONG THE COAST's SURF LINE in the upper
+  left (out/screens/vfx/r2-gate/pad-noon.diff.png): the sea's, not mine (no effect is drawn in those views). HALF B
+  QUEUED since 15:06Z (behind the lead's lead-mission-menu-32e4dea3, gpu, from 15:07Z): `node tools/dev/heavy.mjs
+  --class=gpu-shared --label=vfx-r2-gate-b -- bash out/scratch/vfx/gate.sh b > out/scratch/vfx/logs/r2-gate-b.log 2>&1`
+  - it holds reentry-peak-heating, which item 3's sheath (0421518e) should move.
+  THE PERIOD OF B11, BY THE CORE's MENDED METER (request core-20 resolved in 51aa7810, the core's round 8, re-reading
+  my 18 arms among 28 records): a period of EIGHT frames wherever the jitter runs, none with it frozen, NONE OF TWO in
+  any record.
+
 - (14:38Z) ITEM 3's COST FLOWN (job vfx-r2-cost3, class gpu-quiet, 14:36-14:38Z, log out/scratch/vfx/logs/r2-cost3.log;
   THE GATE's LINE: "gpu-quiet STARTS BESIDE cpu[2] (held for more than 45 min: taken as hung), the machine's load 16.5 %
   over the last polls - NOT CALM after 2 min at the head of the line (the load is not the gate's jobs)"): the perf
