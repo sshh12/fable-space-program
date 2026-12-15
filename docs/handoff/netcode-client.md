@@ -6,6 +6,25 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 21 (2026-12-15): THE THREE REDS, FINDING 2 RED-THEN-GREEN ON A COMMIT, F9, EVERY LINE AGAIN, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 16:22Z THE ENTRY's NEW REDS BISECTED (`b21/entryBisect.sh`, logs `b21/logs/entry-stated-<sha>.*`): acf72049 clean; fca6bf4b and
+  aac7ecd0 (my parent) rtt50 3 / rtt150 2 resyncs ("an own command differs: own sas stamped ..396060 ... left its island": 3(c) at
+  once), one correction beyond tolerance each (108 mm) and rtt300-stalls NOT COMPLETED; 4a998369 and 7bbfad8b as c0ff4a8c (the
+  resyncs gone, the corrections 15 / 27 mm, rtt300-stalls not completed) PLUS rtt0's resync - MINE: traced (`b21/probes/
+  entryMark.test.ts`): THE ENTRY's COAST IS A CRUISE AT 1,000x; her three commands of its control tick are told 'dropped' (the
+  craft went to the directory's rails: the word TRUE), and 4a998369's `judgeDropped`, run at the END of an advance, took them out
+  after an advance of 2,002 ticks: the replay reached behind the ring (`MARK refused at ..396028, the island at ..398030`). THE
+  CURE, in the working tree: an ended stream is judged at the word itself where the replica already knows it and at the START of
+  every advance (before its replay and its run), whatever is pending. Between acf72049 and fca6bf4b no other lane's code commit
+  but contact's ab122ae1 (a case): the 108 mm and rtt300-stalls are fca6bf4b's - first suspect the same three dropped commands,
+  never taken out there (3(c) at once kept them); flown again with the cure (below). ALSO IN THE WORKING TREE: REQUEST
+  netcode-client-19 (the lead's, at the end of my list; written now while the gate was mine): `enter` records the `rate` inputs
+  the island sent holds in its queue (`enteredRates`, `noteRate`), the word of such a tick is held against it as carried
+  (`rateWords.entered`), and the word's own prediction is not given at that tick beside it; the case tests/unit/client/
+  forkRate.test.ts (Ann alone asks 2x and back; the rig must read `entered` > 0). RUNNING (`b21/chain4.sh <HEAD>`, not a proof):
+  the case's twin red over c0ff4a8c on the rig; the cure over HEAD (which holds the universe's 80270d6b, request -54's cure): the
+  rig (forkRate, commandAddress) and the harness (cruise, relaunch, commandAddress, forkRate) each stream; the entry flights.
+  SLIP: at 16:18Z I started `entryBisect.sh aac7ecd0 fca6bf4b` with a shell `&` while my first bisect's last job still ran - two
+  gated jobs of mine stood in the gate together for under a minute (the first ended as the second's job took its slot); said.
 - 16:07Z ITEM 3 FLOWN ON c0ff4a8c's EXPORT (`b19/lines.sh c0ff4a8c flights rig rigdock landings`, logs and reports
   `b19/logs/*-c0ff4a8c.*`; table `node out/scratch/netcode-client/b21/flightsTable.mjs acf72049 c0ff4a8c`), old = builder 20's
   acf72049 under the same law | new. THE 18 SOLO FLIGHTS, UNEXPLAINED: 1 tick in 11 of 36 runs | 0 IN EVERY RUN, BOTH STREAMS (all
