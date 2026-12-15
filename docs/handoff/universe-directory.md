@@ -99,8 +99,16 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   slot - and was launched again); both ran, at once for part of the time, both 0 failed.
 - THE ACCOUNT'S SPEND LIMIT CUT F21 AT ABOUT 21:52Z ON 2026-12-08; RESUMED 2026-12-14. In the tree then:
   src/universe/clock.ts (`pending: null` in `clockState`) and messages.ts (`ahead` of a carried input) modified - NOT
-  F21's: protocol 11's lines of the client's builder 17 (they name request universe-directory-49); untouched. The
-  restore lane with shared hosts 1-1,000 on a5d87181 (the last commit of code): UNDER WAY (f21/sr1..4, 250 a job).
+  F21's: protocol 11's lines of the client's builder 17 (they name request universe-directory-49); untouched.
+- **AT F21's STOP (context spent): THE RESTORE LANE WITH SHARED HOSTS IN PROCESS ON a5d87181 (the last commit of code),
+  SEEDS 1-500: 3,000 KILLS AND RESTORES, 19,994 OPERATIONS COMPARED, 0 SEQUENCES DIFFER** (sr1: 1-250, 1,495 kills, 9,994
+  operations; sr2: 251-500, 1,505, 10,000). SEEDS 501-1,000 NOT FLOWN (queue `gate.mjs sr3 --athead a5d87181 --env
+  HOST_RIG_SHARED=1 --env FUZZ_ISLAND_FROM=501 --env FUZZ_ISLAND_RESTORE_SEQUENCES=250 restoreIslands`, then 751). sr1's
+  job was red on one line beside the lane: host-restore.test.ts's away body, "tile iapetus/height/3/3/4/7: ENOENT ...
+  (the manifest promises this tile)" - the export of a5d87181 reads today's data/tiles through its link, which the
+  planets' work has changed since; sr2's job flew that line green. NOT DONE: item 4 (above), item 5 (the reviewer's
+  p-host probe, f20/p-host.test.ts: not flown), request -48 item 3, seed 1696's trace. The tree is clean in src/universe
+  and tests/universe of F21's work (clock.ts and messages.ts hold protocol 11's lines, not F21's).
 - **ITEM 4 (request -45, a pad's hold before the seat): NOT BUILT - context.** What F21 read and would build: the hold of
   a pad is today the interval booked AT the seat (pads.ts books it and calls `takeSeat`, which opens the island at
   once; the `padHold` timer is armed from `seatedUpMs`). OF THE REQUEST'S TWO WAYS, (a) KEEPS ONE TRUTH: the pad's
