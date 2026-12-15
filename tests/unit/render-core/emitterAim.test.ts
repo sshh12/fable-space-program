@@ -1,6 +1,6 @@
 /**
  * RULE 7 UNDER THE HUE-TRUE SHOULDER (round picture-stability 4, item 3; post/exposure.ts EMITTER_AIM_*): by night a large
- * emitter's exposure is aimed so that the 98th percentile of its drawn luminance stands at 8 pre-exposed (the shoulder's
+ * emitter's exposure is aimed so that the 98th percentile of its drawn luminance stands at 4 pre-exposed (the shoulder's
  * top); by day the scene's exposure stands; off unless the meter's input asks for it. On the night entry's recorded
  * input (fixtures/meterRecords.json, entryPeakHeating) with a drawn histogram laid over it.
  */
@@ -43,7 +43,7 @@ describe('rule 7 aims a large emitter\'s drawn light at the shoulder\'s top by n
     expect(drawnPercentile(new Array<number>(HISTOGRAM_BINS).fill(0), n, 0.98)).toBeNull();
   });
 
-  it('by night the target puts that percentile at 8 pre-exposed; without the switch rule 7 is as before', () => {
+  it('by night the target puts that percentile at 4 pre-exposed (a drawn share over 1 %: the whole weight); without the switch rule 7 is as before', () => {
     const base = night();
     const h = drawnSheath(base.sampleCount);
     const without = meterExposure({ ...base, histogramDrawn: h }).targetEv100;
