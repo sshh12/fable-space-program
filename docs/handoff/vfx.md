@@ -2,6 +2,20 @@
 
 ## STATE OF ROUND 2 (2026-12-15; read first, the first lines are always true)
 
+- (13:47Z) ITEM 1 WHOLE. THE LOOK FLOWN (job vfx-r2-look, class gpu, 13:43-13:45Z, log out/scratch/vfx/logs/r2-look.log;
+  tests/browser/vfx/b11look.spec.ts, the vfx lab's pad by day at 1280 x 720, the game's loop): BEFORE = a793cf81 with
+  the effects of the round's start 85178894 (object 592e4fb6), AFTER = a793cf81. ON PAGES THAT DO NOT HOLD 354ae770 (the
+  display curve of this afternoon): judged under look 4. Sheets: out/screens/vfx/b11-look/sheet-day-liftoff-still-
+  before-after.png, sheet-day-steam-still-before-after.png; the twelve consecutive frames: out/screens/vfx/b11-look/
+  <592e4fb6|a793cf81>/<day-liftoff|day-steam>-strip.png and -strip-crop.png. I LOOKED: the flame in the mount crisp and
+  the same in every one of the twelve frames before and after - nothing smeared (the cure holds no history); the clouds'
+  billows and outlines alike; at 150 m the right cloud's inner edge by the trench is a soft gradient after where it was
+  a dark gap and a wisp before (the combine's cut mixed by depth). NEXT, IN THE LEAD's ORDER: items 2 and 3 on one WIP
+  load (objects of HEAD 2475c9a1, which holds 354ae770: volumes.ts - the spray's ratio view the spray's alone; plasma.ts
+  - the sheath's noise brighter streaks on a glow), then their job out/scratch/vfx/j23.sh (class gpu), the image gate
+  (compare only), then REQUEST vfx-17 (the flame's hint says it lights the scene and tells its region; the lead's word of
+  13:47Z: at the end of the list, its commit named here for the core's round 8).
+
 - (13:39Z) ITEM 1's COST FLOWN (job vfx-r2-cost, class gpu-quiet, 13:35-13:38Z, log out/scratch/vfx/logs/r2-cost.log;
   THE GATE's LINE: "gpu-quiet STARTS BESIDE cpu[2] (held for more than 45 min: taken as hung), the machine's load 17.2 %
   over the last polls - NOT CALM after 2 min at the head of the line (the load is not the gate's jobs)"): the vfx perf
@@ -19,8 +33,9 @@
   e-plume-night on pages of a793cf81 (AFTER) and of a793cf81 with src/render/vfx as in 2c7ce9e4 (BEFORE, commit object
   e9701457 by out/scratch/vfx/at.mjs's swap), before, after, before, after. Events of 16 px+ a 100 frames, T16 | T32:
     WHAT THE EFFECTS DRAW (their lights not handed to the frame): BEFORE 44.6 | 28.9 -> AFTER 24.2 | 12.4 (-46 % | -57 %);
-      the jitter's phase share 0.13 | 0.13 -> 0.10 | 0.11; mod 2 0.06 | 0.04 -> 0.03 | 0.03; detrended lag 2 -0.10 | -0.12
-      -> -0.08 | -0.01: no period of two frames before or after.
+      (Counts of events only: whether the blinks have a period is the core's to say - request core-20, taken by the
+      core's round 8, which re-reads these records with the meter's period mended; until its section is in, no
+      period is claimed here. My own reading, out/scratch/vfx/b11-analyse.cjs, is in the request.)
     THE GAME AS IT IS (lights on): BEFORE 982.5 | 114.1, AFTER 1,088.9 | 128.7 - the sea's glitter of the flame's light
       (95 % of it; request ocean-26) is not the effects' drawing and the cure does not touch it; the arms' spread of that
       part is +-10 % (base 968.9 | 102.2 on 2c7ce9e4, WIP 1 base 1,015.3 | 114.4).
@@ -48,9 +63,10 @@
   (it takes its phase away): the sea's and the towers' shading of a point light - not the effects'. (ii) THE EFFECTS'
   OWN BLINKS (the lights arm) ARE HALF THE JITTER's (44 -> 17, 26 -> 13; phase 0.13 -> chance): a flat band of the
   flame's foot and of the cloud's foot along the ground for one frame (lights/e-plume-night-top1-f824-*.png); none of
-  noise, boil, stagger, denoise, updepth moves them beyond the arms' spread. (iii) NO PERIOD OF TWO FRAMES IN ANY ARM
-  (mod 2 at most 0.10; detrended lag 2 -0.19..+0.05); the all-off arm is at chance for every phase: the list is
-  complete for what is locked to the frame's number - the jitter's cycle, through the depths the effects cut by.
+  noise, boil, stagger, denoise, updepth moves them beyond the arms' spread. (iii) ALL OFF: 23.2 | 14.3 events, the
+  count of the jitter frozen with the lights off (16.7 | 13.4): what the switches leave is the motion of the scene.
+  (THE PERIOD: the lead's word received 13:47Z - counts of events only until the core's round 8 has re-read these records
+  with the blink meter's period mended, request core-20; the "phase share" figures in these lines are my own reading.)
   NOW: a WIP iteration of the cure of (ii) (the flame's march cut by the share of its 2 x 2 pixels that see so far;
   the cloud's combine and the composite continuous in the depths; the ice from every tank) on WIP object f4033a4e
   (iteration only: log r2-wip-cure1.log).
