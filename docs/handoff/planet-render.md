@@ -2,13 +2,11 @@
 
 ## ROUND 5 STATE (2026-12-15; the lead's rulings for round 5, docs/requests/planet-render-3.md)
 
-- **NOW (always true; 15:05Z): JOB wt-1 WAITS FOR THE GPU** (gpu-shared, both slots held by others): the page check
-  on the working tree (`HARNESS_SERVE=worktree`: the shader's compile, and pictures for my eyes only - nothing of it is
-  reported) with A's disc case and Jupiter's near views; log out/scratch/planet-render/r5/wt-1.log. THE CODE OF A, C AND
-  D IS WRITTEN AND NOT COMMITTED (src/render/giants weather.ts, shaders.ts, feature.ts, detail.ts, photometry.ts,
-  mapWorker.ts, mapStats.ts; the four render/*.deck.json; the loader's largestKm line and the contract's doc lines of
-  `detail` under lead-27's leave; the unit tests): the giants', bodies' and definitions' unit suites 256 of 256 on the
-  tree. NEXT: wt-1 compiles and looks right -> the code commit -> the after-run on it:
+- **NOW (always true; 16:06Z): THE CODE OF A, C AND D IS COMMITTED - 77e5a2c1** (after two pages on the tree, wt-1 and
+  wt-2, compiled and drew; their pictures were for my eyes only: on them 1,000 and 300 km were marbled with no polygon
+  and no stair, 7,150 km grainy until the relief's fade moved an octave out, the overhead deck nearly blank until D's
+  colour went four times stronger - both changes in the commit, with Jupiter's relief 0.04 -> 0.06). JOB "after" QUEUED
+  on its pages (gpu-shared; log out/scratch/planet-render/r5/after.log):
   `R_TAG=after node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/giants/acceptance.spec.ts --project=functional -g "A jupiter: a belt|F1 jupiter|R2 jupiter|F7 neptune"`
   -> the sheets (`python -I out/scratch/planet-render/r5/sheets.py a after before`, `... near after
   C:/dev/fable-space-game/out/screens/planet-render/r4/r2-b`) -> the unit suites and the golden flight on the commit's
