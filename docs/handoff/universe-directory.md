@@ -20,6 +20,13 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F26 (2026-12-15): INDEPENDENT REVIEW 3 (docs/qa/v2/universe-directory.review-3.md, NOT READY, thirteen findings) BY THE LEAD's RULINGS, REQUEST -55. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 17:37Z, 58e5730c's PROOFS ON ITS EXPORT SO FAR (`chain.sh C1 58e5730c p12`, class cpu, one job at a time):
+  tests/universe 1,005 PASSED, 3 SKIPPED, 0 RED (f26/C1-u-summary.log, 17:15Z); THE GOLDEN FLIGHT 38 OF 39, d534fd6218d2189d AT
+  596,915 STEPS, the one red the tile lines (C1-m-summary.log, 17:18Z); THE ISLAND GATE WITH SHARED HOSTS AND DIRECTORIES 1-1,000:
+  0 FAILED, U5 pairs 382, with the restated pilot invariant (C1-sh-fuzzIslands.report, 17:35Z). RUNNING: the restore lane 501-750
+  and 751-1,000, then the F12 probe. IN THE TREE, NOT COMMITTED: F8 (src/universe/pads.ts: the plan linear per class, the resting
+  rows once a plan, one plan a call; a place told by a visible step, switch `queue.visibleStep`; case tests/universe/
+  review3-queue.test.ts) - its pre-commit run waits for the chain.**
 - **2026-12-15 17:13Z, THE FIRST CODE COMMIT IS 58e5730c; ITS PROOFS ARE RUNNING ON ITS EXPORT, NOT IN YET.** Made with its suite green
   on HEAD d60dea0d + exactly its files (f26/P5: typecheck OK, boundaries 93/93, tests/universe 1,005 passed, 3 skipped, 0 red).
   It holds F1, F2 (directory half), F3, F4 (path 2), F5 (a)(c), F6 (a)-(d), F7, F9, F10, F11 (unlink, cooldowns, heard), F13 (a):
