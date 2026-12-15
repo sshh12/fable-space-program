@@ -216,13 +216,14 @@ async function boot(): Promise<void> {
    * lowest first. The geometry is the real one: the parts of the vessel, moved.
    */
   const buildModel = (id: string): DisplayModel => {
-    const vehicle = defs.vehicles[id]!;
     const own = id === displayId && first ? first : partsOf(id);
     const lift = stackLow - own.low;
     const parts = own.parts;
     if (lift !== 0) for (const p of parts) p.localPos = { ...p.localPos, y: p.localPos.y + lift };
     const pieceOf = new Map<string, number>();
     let v = assembleVessel(defs, id);
+    // The craft's own vehicle as assembled (its stages and name), not a look-up in the table of vehicles.
+    const vehicle = v.crafts[0]!.vehicle;
     let next = 0;
     const baseId = (pid: string): string => pid.split('#')[0]!;
     try {
