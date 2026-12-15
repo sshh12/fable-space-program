@@ -2,6 +2,19 @@
 
 ## STATE OF ROUND 2 (2026-12-15; read first, the first lines are always true)
 
+- (16:03Z) THE ROUND's LIST IS FLOWN; NOTHING OF MINE IS QUEUED OR UNCOMMITTED. THE IMAGE GATE, HALF B (vfx-r2-gate-b,
+  class gpu-shared, 15:55-16:03Z, log out/scratch/vfx/logs/r2-gate-b.log; pages of HEAD f4b026a0, references on disk
+  the lead's 10b of 354ae770's pages): 14 of 16 clean (parachute-descent, splashdown, sweep-separation-debris and
+  sweep-app-pad - max 20 at 0.015 %, within its tolerance - among them). DIFFER: REENTRY-PEAK-HEATING 38,725 px up to 47
+  levels (mean 0.086, p99.9 20), box x 0..903, y 71..611 - VERY PROBABLY MINE, 0421518e (the sheath's streaks on a
+  glow): the sheath is the one emitter that tells the meter its region, so its drawing moves the exposure and with it
+  the sea and the clouds a level or two over half the frame; the sheath itself looks alike at this size
+  (out/screens/vfx/r2-gate/sheet-reentry-peak-heating-ref-actual.png). Not separated from the render commits after
+  354ae770 that claim no pixel here (atmosphere 6331422c, core 03397631, 3728e918). FOR THE LEAD TO LOOK AT AND
+  RE-RECORD. SHORELINE 4,636 px up to 72, box x 0..1278, y 302..568: the coast's surf, the sea's (as pad-noon, pad-sunset
+  in half a). So the gate names ONE checkpoint my commits move: reentry-peak-heating (a793cf81's moves are in the 10b
+  references already, the lead's note).
+
 - (15:41Z) THE IMAGE GATE, HALF A FLOWN (vfx-r2-gate-a, class gpu-shared, 14:58-15:06Z, log out/scratch/vfx/logs/
   r2-gate-a.log, actuals out/screens/vfx/r2-gate; compare only, BASELINE_EXACT_TRIES=1; pages of HEAD 32e4dea3, which
   hold every commit of mine; the references ON DISK are the lead's 10b re-record of this afternoon on 354ae770's pages -
