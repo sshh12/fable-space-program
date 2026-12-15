@@ -8,7 +8,8 @@
  * with the change, on the universe's 95d260b8.)
  *
  * THE SCENE is the review's 200 pieces each LAUNCHED AS A CRAFT (tools/sim/pileCost.ts `PILE_SCENES=review`;
- * nothing may be welded: about 3,500 units of work a step against the rules' 69 a tick), entered BY VALUE into the
+ * nothing may be welded: about 2,540 units of cost a step against the rules' 833 a tick - request universe-directory-49 C;
+ * it was about 3,500 of F17's count against 69), entered BY VALUE into the
  * shard's host 60 m ahead of Ann's ship along its track, as the universe's tests/universe/step-bound.test.ts
  * enters it beside its pilot (its lattice, drift and spin). Ann's ship is a parked capsule of the operator's
  * seeding step on a circular orbit of 400 km; she attaches to it. Bob launches from a pad of Ka Lae and flies
@@ -202,7 +203,8 @@ function law(f: Flown): { broken: string | null; step: number } {
     sum.push(sum[i]! + given[i]!);
   }
   for (let i = 0; i < f.measured.length; i++) {
-    for (let j = i + 1; j <= f.measured.length; j++) if (work[j]! - work[i]! > sum[j]! - sum[i]! + step) return { broken: `passes ${i} to ${j - 1}: work ${work[j]! - work[i]!} against ${sum[j]! - sum[i]!} given and a step of ${step}`, step };
+    // (+1e-6: the work is in the rules' units of cost, sums of weighed counts in floating point.)
+    for (let j = i + 1; j <= f.measured.length; j++) if (work[j]! - work[i]! > sum[j]! - sum[i]! + step + 1e-6) return { broken: `passes ${i} to ${j - 1}: work ${work[j]! - work[i]!} against ${sum[j]! - sum[i]!} given and a step of ${step}`, step };
   }
   return { broken: null, step };
 }
@@ -215,10 +217,12 @@ const says = (f: Flown): string => {
 };
 
 describe('the rules\' bound of an island\'s step on the server (request server-persistence-17)', () => {
-  it('THE REVIEW\'S 200 CRAFT IN ONE PILE BESIDE ANN, BOB FLYING FROM A PAD: Bob\'s island at its due tick after every pass; the pile\'s island steps once in many passes (in any window of N passes its work is at most N allowances and one step), is behind, and Ann is told in her session\'s stream; THE TWIN, `host.work.rules` off: the pile stepped to its due tick every pass and the law red', async () => {
+  it('THE REVIEW\'S 200 CRAFT IN ONE PILE BESIDE ANN, BOB FLYING FROM A PAD, THE BOUND IN COST (833 units a tick, a unit a microsecond of a step on the development core; the pile\'s step weighs more than two ticks\' allowance): Bob\'s island at its due tick after every pass; the pile\'s island steps at most once a pass of four ticks (in any window of N passes its work is at most N allowances and one step), is behind, and Ann is told in her session\'s stream; THE TWIN, `host.work.rules` off: the pile stepped to its due tick every pass and the law red', async () => {
     const on = await flight(false);
     console.log(`the shard's host bounded: ${says(on)}`);
-    expect(on.perTick, 'the rules\' number in force').toBe(69);
+    // (Restated by the universe's builder F22 with the lead's leave, the server's lane having no builder: request
+    // universe-directory-49 C restated the default from 69 of F17's count to 833 in units of cost.)
+    expect(on.perTick, 'the rules\' number in force: 833 units of cost a tick').toBe(833);
     // BOB ON TIME: never behind, and after every pass at his due tick - or, while his island is on rails (on his pad
     // before the stage), short of it by less than a stride of the canonical cut (4 ticks at rate 1), which a shared
     // host also lands its islands on (the universe's fde74d64: "on time, not behind").
@@ -232,9 +236,15 @@ describe('the rules\' bound of an island\'s step on the server (request server-p
     expect(new Set(on.measured.map((c) => c.pile?.id)).size).toBe(1);
     const { broken, step } = law(on);
     expect(broken).toBeNull();
-    // NO FLOOR OF A STEP A PASS: a step of the pile is more than ten passes' allowance, and it steps no oftener than once in five passes.
-    expect(step).toBeGreaterThan(10 * Math.max(...allowances(on)));
-    expect(on.measured.reduce((n, c) => n + c.pile!.steps, 0)).toBeLessThan(on.measured.length / 5);
+    // THE PILE IS HELD BY ITS COST (request universe-directory-49 C): a step of the pile weighs more than two ticks' allowance
+    // (about 2,540 units by the rules' weights), so it makes at most one step in a pass of four ticks: fewer steps than half
+    // the ticks its passes asked. (Under F17's count and 69 a tick it weighed more than ten passes' allowance and stepped
+    // once in many passes.)
+    void step;
+    const pileStep = Math.max(...on.measured.map((c) => (c.pile!.steps > 0 ? c.pile!.work / c.pile!.steps : 0)));
+    expect(pileStep, 'the pile\'s step in units of cost').toBeGreaterThan(2 * on.perTick);
+    const asked = on.measured.reduce((n, c) => n + Math.max(0, c.pile!.due - c.pile!.before), 0);
+    expect(on.measured.reduce((n, c) => n + c.pile!.steps, 0), `the pile's steps against the ${asked} ticks its passes asked`).toBeLessThan(asked / 2);
     // BEHIND BY THE RULE, AND ANN IS TOLD.
     expect(on.measured.some((c) => c.pile!.behind)).toBe(true);
     expect(on.liveLag).toBeGreaterThan(MEASURED);
