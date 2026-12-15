@@ -2,13 +2,25 @@
 
 ## ROUND 5 (builder of round 5, 2026-12-15; the lead's list: the cabin by day, the aim by night on, the readback's cadence, the sunset splashdown)
 
-STATE (the newest line is the truth): step 0 (06:24Z) - read: PACKAGE_RULES, round 4 whole, RENDER_API 13 and 13.1, STATUS
-1-16. NOTHING OF MINE IS COMMITTED OR QUEUED YET. The lead's re-record of the gate on e19f04d5 (lead-record-look4) waits
-for the gpu slot behind another package's gpu-shared job; every compare of the gate reads 31 different until it lands.
-Found while reading: RENDER_API 13.1's list of the meter's rules ends at 6 ("the scale ends at EV100 18": 21 since round
-2); the code's rules 6, 7 and 8 (post/exposure.ts, the METER2 text) are not in RENDER_API. The cabin's new rule is
-written as rule 9 in both. Next: item 1 (the cabin's brightest tenth) and item 2 (the aim on) in code with unit tests,
-then the jobs.
+STATE (the newest line is the truth): step 1 (06:50Z) - ITEM 1 COMMITTED (1dbd9e34: the meter's rule 9, the cabin's
+brightest tenth at or under 0.6 pre-exposed, stage meterCabinTenth ON; RENDER_API 13.1 rule 9 by the lead's leave) and
+ITEM 2 COMMITTED (9947b3c1: the stage meterEmitterAim ON). Replays (out/scratch/picture-stability-5/cabinTenth.ts,
+checkpointsReplay.ts, on round 3's 33 recorded checkpoint inputs): rule 9 moves sweep-cockpit-leo EV 3.92 -> 4.39 (its
+tenth 0.835 -> 0.600 pre-exposed; round 4's bin-centre replay said 4.41) and nothing else; the aim moves no checkpoint
+(reentry-peak-heating is sunlit: the aim's weight 0; no night view holds an emitter). FOUND: the aim needs the drawn
+histogram, which only an emitter that tells its region has - TODAY THE ENTRY'S SHEATH ALONE (vfx/plasma.ts); the plumes
+tell none (round 4's j4 records of the night plume: no drawn sample), so the night lift-off cannot be aimed - to be shown
+on pages (j2). Item 3's replay with the game's meter of this round (cadence5.ts on round 3's f-sunrise-moon and
+e-plume-night): every 3 / mapped 2 late moves the 1-s changes by +0.009 / -0.016 EV and 0.000, the exposure frame by
+frame by 0.098 EV at most - within round 4's bound (0.05 / 0.15). NOW: the render-core unit suite on 9947b3c1's export
+(cpu), then j1 (gpu: the cabin checkpoints off | on, the cabin through a sunrise, the fairing jettison), j2 (gpu: the
+night plume pairs aim off | on, the night lift-off), j3 (gpu-quiet: the perf A/B), j4 (gpu: the sunset splashdown),
+the gate (after the lead's record). Scripts: out/scratch/picture-stability-5/j1-cabin.sh .. j4-splash.sh. The fixture
+tests/unit/render-core/fixtures/cabinRecords.json was written by out/scratch/picture-stability-5/packCabin.ts (a new
+file, from round 3's record).
+Step 0 (06:24Z) - read. Found while reading: RENDER_API 13.1's list of the meter's rules ends at 6 ("the scale ends at
+EV100 18": 21 since round 2); the code's rules 6, 7 and 8 (post/exposure.ts, the METER2 text) are not in RENDER_API. The
+cabin's new rule is written as rule 9 in both.
 
 ## ROUND 4 (builder of round 4, 2026-12-08; the lead's decision: the display curve gets a shoulder, nothing under the knee moves)
 
