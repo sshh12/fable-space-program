@@ -654,7 +654,12 @@ export function planClock(u: UniverseCore, clock: ClockRec, atTick?: number, lea
         islandInput(u, island, { ...stamp(island, pending.tick), kind: 'rate', rate: pending.rate });
         kept.push([pending.tick, pending.rate]);
       }
-      island.rateAt = kept.length > 0 ? kept.sort((a, b) => a[0] - b[0]) : undefined;
+      // (None left: the member GOES, it is not set to undefined - a record keeps a key's place among its members, its document
+      // does not write an undefined one, and a directory restored from that document put the member back after those added
+      // since: the island's document then read its members in another order than the one that never stopped, the same
+      // content in other bytes. The island fuzzer's restore lane, seed 526 with shared hosts, on 2803e142; universe F24.)
+      if (kept.length > 0) island.rateAt = kept.sort((a, b) => a[0] - b[0]);
+      else delete island.rateAt;
       continue;
     }
     // A CHANGE THAT WAS PENDING AND IS NOT ANY MORE IS WITHDRAWN, AND ITS QUEUED INPUT DOES NOT ACT AT ITS STAMP: whether a

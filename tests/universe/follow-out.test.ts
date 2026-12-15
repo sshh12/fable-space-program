@@ -147,10 +147,17 @@ describe('a session follows its island out when the island has ended its pilot\'
     expect(controlTick).toBeGreaterThan(tick);
     const through = f.said.filter((s) => Number(s.split(' ')[0]) <= controlTick);
     expect(through.some((s) => / destroy alpha$/.test(s))).toBe(true);
-    expect(through.some((s) => Number(s.split(' ')[0]) === controlTick), 'an operation stamped with the control tick that follows').toBe(true);
-    // HANDED: the island's log through that control tick, entry for entry, in two passes; then she is in no island.
+    // RESTATED BY universe F24 (2026-12-15) FOR contact-docking's 06b35ea5 (request contact-docking-23 item C: the outcomes of a
+    // step told AT ITS TICK): the outcome of the other craft in the step that destroyed hers was stamped with the control tick
+    // that follows (..016 here), and is stamped with the destroy's own tick from 06b35ea5 (..015; red here on c3f3338b's
+    // export, green on 0b2e11a2's). Either way it is the island's word after her craft is gone, and she is handed it.
+    expect(through.some((s) => / outcome beta$/.test(s)), 'the outcome of the step that destroyed her craft, in what she is handed').toBe(true);
+    // HANDED: the island's log through that control tick, entry for entry; then she is in no island.
     expect(f.handed.get('ann')).toEqual(through);
-    expect(f.passesAfter).toEqual([f.gone!.pass, f.gone!.pass + 1]);
+    // (From the pass her craft was found gone, and never past the pass of the control tick that follows: two passes while the
+    // step's outcome waited for that control tick, one since 06b35ea5 tells it at its own tick - F24's restatement above.)
+    expect(f.passesAfter[0]).toBe(f.gone!.pass);
+    expect(f.passesAfter.every((p) => p === f.gone!.pass || p === f.gone!.pass + 1), `handed in passes ${JSON.stringify(f.passesAfter)}`).toBe(true);
     expect(f.entersAfter).toBe(0);
     // The pilot who has a vessel is handed the island's log, whole and in order, as before.
     expect(f.handed.get('bob')).toEqual(f.said);
