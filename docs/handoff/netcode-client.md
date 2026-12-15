@@ -34,6 +34,15 @@ STATE (the newest line is the truth; times `date -u` at the moment of writing):
   rest); `holdComparison` (every kind's ceiling stated per flight); the server's bytes kept per hashed tick (`ServerTicks`), its
   outcomes (`OutcomeLog`); `PredictingReplica.opsAt`, `entryTick` (reads). tests/unit/client/hardFall.test.ts (the pile at 20, 22,
   26 m on a link at burst 0) and harness/holds.ts (the budget's hold, measured); out/scratch/.../b19/probes/budgetDock.test.ts.
+- 09:16Z typecheck:paths of the package's paths on the working tree, gated: CLEAN (`b19/logs/tc-wt.log`). ALSO WRITTEN (item 1's
+  and item 2's cases, not committed): tests/unit/client/lostOps.test.ts (a lost outcome and a lost carried input move a line the
+  flights hold at 0), relaunch.test.ts (the review's touchdown, stand of 10 s and lift-off, by member; `cannotRail` said),
+  edges5a.test.ts (finding 5a's two flights: the neighbour's warp, a reconnect in a burn). TWO SLIPS OF MINE, said: (1) the first
+  typecheck was killed by my own `timeout 600` round the chain while it WAITED in the gate's line (the line stood behind two quiet
+  jobs; nothing ran); (2) I edited `b19/chain.sh` once while that chain was running it (it was killed before it read on).
+  RUNNING: `bash out/scratch/netcode-client/b19/chain.sh d400f835 ov-unit ov-rig ov-budget` - THE OVERLAY of this round's files on
+  HEAD d400f835 (which holds contact's 0b2e11a2): the unit suite each stream, docking + seatSweep on the rig each stream (item 0's
+  trace), the budget probe each stream; then the ceilings are set from what comes out and the law is committed.
 
 ## BUILDER 18 (2026-12-15): REVIEW 2 BY THE LEAD's RULINGS (request netcode-client-17) - RUNNING STATE, read this first; it overrides every section below where they differ
 
