@@ -34,8 +34,14 @@
  *     island of a shared host can differ from the island that was lost; check 1b holds a restore to a restore - the
  *     replay outside runs the same restore - and cannot see that): from half a second before the point's target to the
  *     kill the suite reads the flight's island as the process that is about to die states it (`/ops.json`, every
- *     `TWIN_EVERY_MS`: its tick and hash between two passes), and where a read fell on the restore's tick the restored
- *     island's hash must be that one. (A twin a second of flight LATER is not to be had here: the island that was
+ *     `TWIN_EVERY_MS`: its tick, its journal's place and its hash between two passes), and where a read fell on the
+ *     restore's tick AT THE RESTORE's PLACE IN THE JOURNAL (`IslandLine.seq`: the next row's number) the restored
+ *     island's hash must be that one. AN ISLAND AT A TICK IS NOT ONE STATE (builder 20, on seed 5 of d4545ae2: a claim
+ *     point's attach gives the island its seat input BETWEEN two passes, at the tick it stands at; the store's last
+ *     durable row was that input, so the restore stood at that tick WITH it, and the read at that tick before it was
+ *     another state of the same tick - until builder 20 the check keyed its reads by the tick alone and called that a
+ *     restore that is not the island). A read at the restore's tick at another place in the journal is kept beside the
+ *     point (`twin.tickOnly`), not judged. (A twin a second of flight LATER is not to be had here: the island that was
  *     killed does not fly on, and what flies on is a restore; the universe's restore lane flies one in process.)
  *  2. AT MOST 250 ms ARE RE-RUN: the restored tick of the ascending island is no more than 250 ms (and the commit
  *     that was under way) behind the last frame its client was sent, and never before a tick the client was
@@ -102,8 +108,10 @@ const TWIN_EVERY_MS = 20;
 
 /** THE NEVER-KILLED TWIN (check 1c): the flight's island as the process that is about to die states it, by tick. */
 interface Twin {
-  /** The island's hash at each pass end read (`/ops.json`: the island between two passes), by its tick. */
-  at: Map<number, string>;
+  /** The island's hash at each pass end read (`/ops.json`: the island between two passes), by its tick and its journal's place: `<tick>#<seq>`. */
+  at: Map<string, string>;
+  /** The journal places read at each tick (a tick read at more than one place: rows written while the island stood there). */
+  seqs: Map<number, Set<number>>;
   reads: number;
   /** A read in flight when the process died (it fails with the process). */
   cut: number;
@@ -116,6 +124,7 @@ function startTwin(vesselId: string): Twin {
   let on = true;
   const t: Twin = {
     at: new Map(),
+    seqs: new Map(),
     reads: 0,
     cut: 0,
     error: null,
@@ -128,7 +137,12 @@ function startTwin(vesselId: string): Twin {
       try {
         const o = await ops();
         const i = o.islands?.find((x) => x.members.includes(vesselId));
-        if (i) t.at.set(i.tick, i.hash);
+        if (i) {
+          t.at.set(`${i.tick}#${i.seq}`, i.hash);
+          const s = t.seqs.get(i.tick) ?? new Set<number>();
+          s.add(i.seq);
+          t.seqs.set(i.tick, s);
+        }
         t.reads++;
       } catch (e) {
         // (After `stop`, the read the kill cut; before it, a fault of the read, which the point fails on.)
@@ -368,8 +382,9 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
           // 1b. THE ISLAND'S STATE: each island the new process restored stands at the tick AND THE HASH of the store's
           // last durable checkpoint replayed through its journal outside the process.
           if (replayed) {
-            const theirs = (after.ready?.islands ?? []).map((i) => `${i.islandId}@${i.tick}#${i.hash}`).sort();
-            const ours = replayed.islands.map((i) => `${i.islandId}@${i.tick}#${i.hash}`).sort();
+            // (By tick, journal's place and hash: the two restores replayed the same rows.)
+            const theirs = (after.ready?.islands ?? []).map((i) => `${i.islandId}@${i.tick}/${i.seq}#${i.hash}`).sort();
+            const ours = replayed.islands.map((i) => `${i.islandId}@${i.tick}/${i.seq}#${i.hash}`).sort();
             point.replayAgrees = JSON.stringify(theirs) === JSON.stringify(ours);
             if (!point.replayAgrees) fail(`the new process restored ${theirs.join(', ')}; the store replayed outside it gives ${ours.join(', ')}`);
           }
@@ -378,10 +393,13 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
           // died stated at that tick (a pass's end it was read at, check 1c above), by hash. Where no read fell on the
           // restore's tick the point has no twin, said in its line.
           if (mine) {
-            const live = tw.at.get(mine.tick);
-            point.twin = { reads: tw.reads, ticksRead: tw.at.size, cut: tw.cut, error: tw.error, readFrom: tw.at.size ? Math.min(...tw.at.keys()) : null, readTo: tw.at.size ? Math.max(...tw.at.keys()) : null, atRestoreTick: live !== undefined, same: live === undefined ? null : live === mine.hash };
+            const live = tw.at.get(`${mine.tick}#${mine.seq}`);
+            // (Reads at the restore's tick at ANOTHER place in the journal: another state of that tick, kept and not judged.)
+            const tickOnly = [...(tw.seqs.get(mine.tick) ?? [])].filter((s) => s !== mine.seq).map((s) => ({ seq: s, hash: tw.at.get(`${mine.tick}#${s}`)!, sameHash: tw.at.get(`${mine.tick}#${s}`) === mine.hash }));
+            const ticks = [...tw.seqs.keys()];
+            point.twin = { reads: tw.reads, ticksRead: tw.seqs.size, cut: tw.cut, error: tw.error, readFrom: ticks.length ? Math.min(...ticks) : null, readTo: ticks.length ? Math.max(...ticks) : null, restoredSeq: mine.seq, atRestoreTick: live !== undefined, same: live === undefined ? null : live === mine.hash, tickOnly };
             if (tw.error !== null) fail(`the twin's read of /ops.json failed while the process was alive: ${tw.error}`);
-            if (live !== undefined && live !== mine.hash) fail(`THE RESTORE IS NOT THE ISLAND THAT WAS KILLED: at the restore's tick ${mine.tick} the process that died stated the island's hash ${live}, the restored island's is ${mine.hash}`);
+            if (live !== undefined && live !== mine.hash) fail(`THE RESTORE IS NOT THE ISLAND THAT WAS KILLED: at the restore's tick ${mine.tick} and its journal's place ${mine.seq} the process that died stated the island's hash ${live}, the restored island's is ${mine.hash}`);
           }
           if (!mine) fail('the ascending island was not restored');
           else if (!seatedAtKill) {
@@ -542,8 +560,11 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
     }
     // THE NEVER-KILLED TWIN (check 1c): the points whose restore's tick was read before the kill, and how many of those differ.
     {
-      const t = points.map((p) => p.twin as { atRestoreTick: boolean; same: boolean | null } | undefined).filter((x): x is NonNullable<typeof x> => x !== undefined);
-      summary.twin = { points: t.length, atRestoreTick: t.filter((x) => x.atRestoreTick).length, same: t.filter((x) => x.same === true).length, differ: t.filter((x) => x.same === false).length };
+      const t = points.map((p) => p.twin as { atRestoreTick: boolean; same: boolean | null; tickOnly: { sameHash: boolean }[] } | undefined).filter((x): x is NonNullable<typeof x> => x !== undefined);
+      // (`tickOnly`: points with a read at the restore's tick at another place in the journal - another state of that
+      // tick - and of those reads, how many stated the restored hash all the same.)
+      const other = t.flatMap((x) => x.tickOnly);
+      summary.twin = { points: t.length, atRestoreTick: t.filter((x) => x.atRestoreTick).length, same: t.filter((x) => x.same === true).length, differ: t.filter((x) => x.same === false).length, tickOnly: { points: t.filter((x) => x.tickOnly.length > 0).length, reads: other.length, sameHash: other.filter((x) => x.sameHash).length } };
     }
     summary.outcomes = points.reduce<Record<string, number>>((acc, p) => {
       const k = `${String(p.kind)}:${String(p.outcome ?? '-')}`;

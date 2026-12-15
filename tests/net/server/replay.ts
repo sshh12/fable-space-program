@@ -31,7 +31,7 @@ export interface Replayed {
   /** The store's head when it was read. */
   seq: number;
   /** Every open island as the replay restored it: where the next process must stand. */
-  islands: { islandId: string; tick: number; hash: string; members: string[] }[];
+  islands: { islandId: string; tick: number; hash: string; seq: number; members: string[] }[];
   restoredInexact: string[];
   /** Vessels that are members of two islands, and vessels that are a member of an island AND stored by value outside every island. */
   inTwoIslands: string[];
@@ -83,7 +83,7 @@ export async function replayStore(defs: DefLibrary, schema = 'lobby'): Promise<R
   for (const l of lines) for (const id of l.members) seen.set(id, (seen.get(id) ?? 0) + 1);
   return {
     seq: stored.seq,
-    islands: lines.map((i) => ({ islandId: i.islandId, tick: i.tick, hash: i.hash, members: i.members })).sort((a, b) => (a.islandId < b.islandId ? -1 : 1)),
+    islands: lines.map((i) => ({ islandId: i.islandId, tick: i.tick, hash: i.hash, seq: i.seq, members: i.members })).sort((a, b) => (a.islandId < b.islandId ? -1 : 1)),
     restoredInexact: ready.restoredInexact,
     inTwoIslands: [...seen].filter(([, n]) => n > 1).map(([id]) => id).sort(),
     inAnIslandAndByValue: [...stored.dyn.keys()].filter((id) => seen.has(id)).sort(),

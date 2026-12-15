@@ -145,6 +145,13 @@ export interface IslandLine {
   clockId: string;
   tick: number;
   hash: string;
+  /**
+   * WHERE IN ITS JOURNAL IT STANDS: the `seq` of its next journal row (`HostedIsland.seq`; restored, the row after the
+   * last one replayed). AN ISLAND AT A TICK IS NOT ONE STATE: a row written while it stands at that tick (an input the
+   * host gives it between two passes: a seat, a command, a carried input queued ahead) changes it without moving its
+   * tick - two lines name one island only where tick AND seq are the same (builder 20: the kill suite's twin).
+   */
+  seq: number;
   members: string[];
   behind: boolean;
   held: boolean;

@@ -630,7 +630,7 @@ export class ShardCore {
       const members = h.island.members.map((m) => m.vessel.id);
       const pilots: IslandLine['pilots'] = [];
       for (const p of this.port.pilots.values()) if (p.vesselId !== null && members.includes(p.vesselId)) pilots.push({ accountId: p.accountId, connected: p.connected });
-      out.push({ islandId: h.id, clockId: h.clockId, tick: h.island.tick, hash: h.island.hash(), members, behind: h.behind, held: (this.port.islands.get(h.id)?.heldFor.size ?? 0) > 0, pilots });
+      out.push({ islandId: h.id, clockId: h.clockId, tick: h.island.tick, hash: h.island.hash(), seq: h.seq, members, behind: h.behind, held: (this.port.islands.get(h.id)?.heldFor.size ?? 0) > 0, pilots });
     }
     return out;
   }

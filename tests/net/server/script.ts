@@ -39,7 +39,8 @@ export interface Ops {
   defsHash: string;
   lease: { token: string | null };
   connections: number;
-  ready: { restored: boolean; restoreMs: number; outageMs: number; islands: { islandId: string; tick: number; hash: string }[]; restoredInexact: string[] } | null;
+  /** (`seq` of an island: its journal's place, `IslandLine.seq`: an island at a tick is one state only at one place.) */
+  ready: { restored: boolean; restoreMs: number; outageMs: number; islands: { islandId: string; tick: number; hash: string; seq: number }[]; restoredInexact: string[] } | null;
   /** The recoveries of a database that went away under the live directory (15.4): how many, the last one, the one under way. */
   recovery?: { count: number; last: { why: string; freezeMs: number; attempts: number; token: string; previous: string | null; batchesKeptAtTheLoss: number; batchesWrittenAfter: number; batchesTheDatabaseAlreadyHeld: number; durableSeq: number; frozenLiveTick: number | null; frozenIslands: { id: string; tick: number; hash: string }[] } | null; now: { why: string; attempts: number; forMs: number } | null };
   store: { transactions: number; batches: number; rows: number; bytes: number; journalRows: number; journalBytesRaw: number; journalBytesStored: number; checkpoints: number; checkpointBytesStored: number; durableSeq: number; commitP50: number | null; commitP99: number | null };
@@ -48,7 +49,7 @@ export interface Ops {
   shard: ShardMetrics | null;
   memory: { rssBytes: number; heapUsedBytes: number; arrayBuffersBytes: number };
   cpu: { user: number; system: number };
-  islands: { islandId: string; tick: number; hash: string; held: boolean; behind: boolean; members: string[]; pilots: { accountId: string; connected: boolean }[] }[] | null;
+  islands: { islandId: string; tick: number; hash: string; seq: number; held: boolean; behind: boolean; members: string[]; pilots: { accountId: string; connected: boolean }[] }[] | null;
   universe: {
     liveTick: number;
     upMs: number;
