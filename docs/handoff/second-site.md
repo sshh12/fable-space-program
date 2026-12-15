@@ -6,14 +6,31 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 
 ## STATE OF BUILDER 6 (round terrain-sea 6, from 2026-12-15 15:58Z; read first, the first lines are always true)
 
-- NOW (15:58Z): started on bcd720b2's lane (the ocean's last code commit); nothing of mine queued or running; tree clean
-  in my paths. Looked at, before anything else: the game's chase camera in the whole mission (out/screens/mission/17-
+- FOR EVERY BUILDER's COMPARE OF THE IMAGE GATE (the lead, 16:00Z): pad-noon, pad-sunset and shoreline DIFFER FROM THEIR
+  REFERENCES ALONG THE SURF since builder 5's last two commits (4a744df7, bcd720b2) and are not re-recorded until the
+  pool behind Ka Lae's shore rocks (a flat white patch with a hard outline, foam-kalae-noon-coast-100m.png lower right)
+  is cured: those three reading different is the sea's, known - do not hunt it.
+- NOW (16:12Z): the foam's term switches written (OCEAN_PROFILE_SKIP whitecaps .. surfCrest; tests/browser/ocean/
+  foamTerms.ts; splashdown.spec arms chase-low / chase-day = THE GAME's chase camera; second-site.spec group foamterms),
+  typecheck clean; job b6-c1 (the page load on the tree before the shader commit, gpu-shared) queued 16:09Z. Not yet
+  committed. Lead's additions of 16:00Z taken: the Ka Lae pool flown with the same switches; request ocean-26 (the sea's
+  glitter of the flame's light, B11) is my item 3, before the owed logs' follow-ups.
+- AT THE START (15:58Z): on bcd720b2's lane (the ocean's last code commit). Looked at, before anything else: the game's chase camera in the whole mission (out/screens/mission/17-
   splashdown-splash-plus-{0.2s,1s,3s,10s}-chase.png, pages of 32e4dea3) - at +0.2 s a flat white disc with a petalled
   outline round the capsule; at +1 s a flat sheet with a hard lobed outline over the lower half of the frame; at +3 s a
   pale sheet with dark holes with hard outlines past the frame's edges; at +10 s flat pale patches with hard outlines
   scattered over the sea to the frame's edges; and the crown spec's scene on bcd720b2 (b5-splash-after5/noon-0.833s,
   -1.000s.png): five flat white blobs in a ring in front of the capsule and a flat white patch at the hull's foot
   inside a teal ring. The lead's chain (out/scratch/lead/sea5-owed.sh) is flying r1 at 15:58Z; b1, q1, p1 behind it.
+- THE LEAD's r1 (request terrain-render-17, ended 16:05Z, exit 0; logs/lead5-r1-idle.log; builder 5's question: which
+  commit made ascent-cloud-deck's terrain busy for tens of seconds, and which part of it): ascent-cloud-deck idle after
+  29.0 / 27.3 / 27.9 s on cfb93dac's parent (04f046a4), 67.9 / 65.6 / 80.2 s on cfb93dac, 57.8 / 71.8 / 63.6 s on HEAD
+  (62cca1c4). THE PART AT WORK IS THE GROUND COVER, NOTHING ELSE (stream queued / loading / uploading 0 throughout):
+  on 04f046a4 426 chunks unbuilt at the wait's start and 28 after 5 s; on cfb93dac 860 drain to 0 by 45 s, on HEAD 838
+  to 63 by 35 s - about 17 chunks a second. WHY (read in cover.ts, cfb93dac): before it a frame built WHOLE chunks until
+  0.5 ms had passed (a dense chunk overshot by milliseconds: about 2 ms a frame on average on this page); since it the
+  walk of a chunk's candidates stops at the frame's 0.5 ms deadline, so the same work takes four times the frames. IN MY
+  PATHS: the cure is mine (after item 1; it shares its bound with item 2's line).
 - THE LEAD's ORDER (15:58Z): (1) the splashdown as the player sees it - find the TERM by switches per term of the
   foam's coverage on one commit's pages, cure the cause, judge in the game's chase camera at +0.2 / +0.5 / +1 / +3 /
   +10 s by a low sun and at noon with the far view beside it, one sheet before | after; (2) the terrain's main-thread
