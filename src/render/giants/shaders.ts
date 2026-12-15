@@ -133,6 +133,19 @@ fn deckDetail(lon: f32, lat: f32, footprint: f32, amp: f32) -> vec3f {
   var a = amp;
   var d = 0.0;
   var warp = vec2f(0.0);
+  // Two octaves above the first (four and twice its scale) only curl the map's lookup: the map's own belt edges and
+  // spots wave and festoon at the scales the map holds but softly.
+  var sc = s * 4.0;
+  var xc = x * 0.25 + deck.detail2.zxy;
+  for (var k = 0u; k < 2u; k++) {
+    let fade = saturate(log2(sc / footprint) - 1.0);
+    if (fade > 0.0) {
+      let n = (textureSampleLevel(noiseVol, noiseSampler, fract(xc * ${(1 / NOISE_CELLS).toFixed(6)}), 0.0) - 0.5) * 8.0;
+      warp += (fade * deck.detail.w * 0.5 * sc) * n.yz;
+    }
+    xc = DETAIL_TURN * xc * 2.0;
+    sc *= 0.5;
+  }
   for (var k = 0u; k < ${DETAIL_MAX_OCTAVES}u; k++) {
     let fade = saturate(log2(s / footprint) - 1.0);
     if (fade <= 0.0) { break; }
