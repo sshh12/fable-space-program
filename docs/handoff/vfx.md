@@ -2,13 +2,43 @@
 
 ## STATE OF THE ROUND (2026-12-15; read first, the first lines are always true)
 
-- NOW (05:44Z): round started (builder of the package after a month without one; requests vfx-15 then vfx-14, nothing
-  else). Read: PACKAGE_RULES, vfx-15 with the lead's answer, vfx-14, this file's head and sections 8 and 10, STATUS
-  1-14, the vehicle package's nozzleHeat.ts and its clock in vesselFeature.ts. No code changed yet; my paths clean.
-- ITEM 1 (vfx-15, a plume only while the simulation applies its force): designing. Per vessel the snapshot already
-  says it: `VesselSnapshot.translationMode === 'rails'` (src/sim/view/host.ts: an island member in 'rails' or 'armed',
-  a far object on its conic) - no request needed.
-- ITEM 2 (vfx-14, the crown reads as flame): not started.
+- NOW (06:05Z): ITEM 1 BUILT AND COMMITTED (80b6ac9f), its proof QUEUED: job r1-after (class gpu)
+  `node tools/dev/heavy.mjs --class=gpu -- bash out/scratch/vfx/r1.sh 80b6ac9f after`, log
+  out/scratch/vfx/logs/r1-after.log; then r1-before (`... r1.sh 80b6ac9f before d4bb304c`: pages of 80b6ac9f with
+  src/render/vfx as in d4bb304c). Item 2 being written meanwhile (not committed). My paths otherwise clean.
+- ITEM 1 (vfx-15): src/render/vfx/actuation.ts. (1) A vessel ON RAILS draws nothing of its engines and thrusters (no
+  plume, residual, light, meter hint, trail, pad cloud, dust) - PER VESSEL from the snapshot, which already says it:
+  `VesselSnapshot.translationMode === 'rails'` (src/sim/view/host.ts: an island member in 'rails' or 'armed', a far
+  object on its conic) - no request needed; `warp.onRails` is not read (it is the viewer's clock, and the fake session
+  states it whenever the throttle is closed). (2) `ShutdownClock`: a residual flame fades by the universe's seconds
+  since the cut (instant = `SimSnapshot.ut` less the stated `shutdownAge` where the cut is first seen; never less than
+  the simulation's count; kept on rails too). Unit tests 7 (159 with the package's). Proof spec
+  tests/browser/vfx/rails.spec.ts.
+  ONE CLOCK, TWO COPIES - TO THE LEAD: the vehicle package's nozzle heat (src/render/vehicle/vesselFeature.ts) takes
+  its time as `snapshot.ut - lastUt` each frame and cools the wall from the frame its `firing` (thrust > 0 or
+  throttleActual > 0.02) reads false; it keeps no "seconds since the cut" of its own. The effects keep the cut's
+  instant per engine. Both read the same source (`SimSnapshot.ut`), but the derivation "an engine's cut as an instant
+  on the universe's clock, kept per part key through rails" is now in src/render/vfx only, and the vehicle's 'firing'
+  reads module states that rails freeze too (a throttleActual over 0.02 frozen by rails would keep its wall hot; not
+  seen: rails are refused under thrust). PROPOSAL: one copy in src/core/access (beside snapshotAccess.ts, the
+  presentation's shared readers): `EngineCutClock` (observe(snapshot) once a frame; `secondsSinceCut(vessel, part,
+  module)`; `appliesForce(vessel)`), used by both packages - or, better, the simulation's own instant (point 4 of the
+  answer: the cut as a `ut`) the day the golden flight is re-recorded. I moved nothing of the vehicle's.
+  POINT 3 (a thruster over 0 on a tick off rails where the simulation did not fire it): NOT FOUND by reading. In the
+  integrated step (src/sim/dynamics/integrator.ts) `applyActuators` writes every thruster's level on every step and
+  the force of that step is the sum of those levels (src/sim/control/allocation.ts 222-253); a held vessel's levels
+  are zeroed there (`controllable` = no hold); a craft falls asleep only with `vessel.thrust === 0`, RCS included
+  (integrator.ts, the sleep test). The one place off rails where module states stand still is the REDUCED TIER
+  (debris in an air, stepped at 2 Hz by stepVesselReduced, which touches no module; the view states it 'integrated'):
+  its engines' shutdownAge stands - covered by (2); its RCS levels are those it was handed over with (debris holds no
+  command: 0 by the code; not flown). A near-tier vessel of another pilot is also a far object 'integrated' in the
+  view: what its module states say is the netcode's, not judged here.
+- ITEM 2 (vfx-14, the crown reads as flame): reading done (splash.ts sheet + mist, the droplets and mist particles,
+  the ocean's whiteCard/foamMeasure). CAUSE, stated: the crown's source radiance is albedo x (E_sun x lit x glare +
+  ambient) / pi with lit up to 1.35 (relief) and glare up to 2.6 (a forward term that does not fall off with the
+  angle to the sun as a phase does), i.e. up to 3.5 white cards before the ambient, and that ambient counts the sky
+  twice (`vfxProbeAmbient` = sky x 0.5 + env, and env.sh9 already holds the sky); the sheet's optical depth 3.2 across
+  makes it opaque at every grazing view, its tears are smoothsteps of 0.07 on noise (hard outlines). Being written.
 - PICTURES FOR THE LEAD: none yet.
 
 Visual effects as one `RenderFeature`: engine plumes (ray-marched analytic jets with shock cells), exhaust

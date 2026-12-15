@@ -20,7 +20,7 @@
  * while the RCS fired), not the mission's flight: the browser mission reaches the Moon's sphere exit after 38 minutes,
  * over a job of the gate.
  *
- * Pictures: out/screens/vfx/rails/<AT_COMMIT, else 'head'>/.
+ * Pictures: out/screens/vfx/rails/<VFX_RAILS_TAG, else AT_COMMIT, else 'head'>/.
  *   VFX_RAILS=flight,moment VFX_RAILS_WITHOUT=1 node tools/dev/heavy.mjs --class=gpu -- \
  *     npx playwright test tests/browser/vfx/rails.spec.ts --project=functional
  */
@@ -31,7 +31,7 @@ import { PNG } from 'pngjs';
 import { assertDiscreteGpu, expect, openPage, saveScreenshot, test, waitIdle } from '../harness';
 
 const parts = (process.env.VFX_RAILS ?? '').split(',').filter(Boolean);
-const TAG = process.env.AT_COMMIT ?? 'head';
+const TAG = process.env.VFX_RAILS_TAG ?? process.env.AT_COMMIT ?? 'head';
 const DIR = `vfx/rails/${TAG}`;
 
 test.skip(parts.length === 0, 'set VFX_RAILS=flight,moment');
