@@ -6,6 +6,21 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 21 (2026-12-15): THE THREE REDS, FINDING 2 RED-THEN-GREEN ON A COMMIT, F9, EVERY LINE AGAIN, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 14:13Z COMMITTED c0ff4a8c: THE RIG's FAULT CURED (item 1). THE CAUSE, TRACED (`b21/probes/enterLoses.test.ts` on the rig,
+  `b21/logs/probe-enterLoses-stated-39cb05f4.log`; my 14:02Z guess named it, a first attempt that only let `inQueue` go did not
+  cure it): the island the resync brought at ..898789 HELD ANN's LIGHTS TOGGLE STAMPED ..898797 IN ITS QUEUE (the server's copy,
+  its seq 54) while its answer had not come (the shard WRITES, THEN TELLS: `cmd 55 ok applied ..797` reached her at ..819), and
+  `enter` kept her unanswered entry and queued it again (seq 55): her replica applied the toggle twice at ..797 ("lights true",
+  then "lights false"), the server once. THE CURE: `enter` takes an own command the entered island holds in its queue (same stamp,
+  same command, each queued input once) as the island's (`ReplicaStats.ownHeldAtEnter`), and lets every kept input be given to
+  the new island's queue again (`inQueue`, as `restore` does). OVERLAY ON 39cb05f4 (not a proof; `b21/logs/ov-enter2-rig-*.log`):
+  commandAddress ON THE RIG 9/9 EACH STREAM (4a998369: 4/9) - the undock every 5: 0 unexplained, `ownHeldAtEnter` 1, her switches
+  at the end the server's; the dock flights 0 ticks naming a switch of finding 2's, 1 (stated) / 2 (compact) F2-driven a flight.
+  (The harness overlay `ov-enter1-h` was flown with the `inQueue` change alone: cruise, relaunch, commandAddress 13/13 each
+  stream; the commit's own proof is the unit suite on its export, running.) RUNNING (`b21/chain3.sh c0ff4a8c`, out
+  `b21/chain3-c0ff4a8c.out`): `b20/proof.sh c0ff4a8c unit rig`, the wire's suites, `b20/proof.sh c0ff4a8c ticks`,
+  `b19/lines.sh c0ff4a8c flights rig rigdock landings` - one gated job at a time. Then item 4's probes (written:
+  `b21/probes/{f2twin,f4seat,f5ref,f3warp,fall82,f11clock}.test.ts`, run by `b21/chain2.sh <sha>`).
 - 14:02Z ITEM 1's PROOF ON 4a998369's EXPORT (`b20/proof.sh 4a998369 unit rig red`, logs `b20/logs/*-4a998369.log`): THE UNIT SUITE
   48 FILES, 405 PASSED, 2 SKIPPED, 0 RED, EACH STREAM (fca6bf4b: 402 / 3 red) - THE THREE REDS GREEN. FINDING 2's RED BEFORE (the
   case over 2803e142, the parent of contact's 0b2e11a2; harness): 7 of 9 RED each stream - Bob through the dock every 3 / 5 / 7 /
