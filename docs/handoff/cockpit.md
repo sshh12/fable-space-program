@@ -1239,6 +1239,11 @@ The round's running state is the ROUND STATE at the head of this file; this sect
   out/screens/cockpit/windows/sheet-layers.png and sheet-two-exposures.png.
 
 ### 14.2 The panel
+- Unlit annunciator caps (C4, the lead's correction of 2(a): every lamp in every state): the lamps' lens paint is
+  matte, `lens` roughness 0.14 -> 0.45 (a day-readable black-out cap). Today's mission (out/screens/mission-menu/
+  06-earth-orbit-cockpit.png, pages of 32e4dea3) showed 12 of the 18 caps as pale blank plates: the glossy lens's
+  sharp mirror image of the bright cabin (half-pale, half-dark caps where the image's edge crosses them) over its grey
+  lettering.
 - Lit annunciator caps (`LEGEND_PLATE` 0.3 of the lamp's luminance, `LEGEND_INK_BLOCK` 0.94, the ink's coverage x
   `LEGEND_INK_GAIN` 1.8 since C3: bold paint, thin strokes filtered at a distance went pale): the coloured plate
   glows, its painted lettering stays dark (it was lit lettering at 1.0 on a lit field at 0.3: both clipped).
