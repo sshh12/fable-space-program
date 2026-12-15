@@ -20,6 +20,16 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F24 (2026-12-15): REQUEST -51 (ONE ANSWER TO "WHERE IS BOB"), THE WORK BOUND's WEIGHTS BY THE LEAD's SECOND ANSWER IN lead-26 (WHEN `heldSteps` IS COMMITTED), REQUEST -45 WAY (a), C5's RESULTS. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 13:56Z: D3 COMPLETE - EVERY LINE ON 9c586d49's EXPORT (review 4's N1): tests/universe 945 passed, 3 skipped, 0 red
+  (weld-chain in it); the golden flight 38 of 39, d534fd6218d2189d at 596,915 steps; THE ISLAND GATE WITH SHARED HOSTS 1-1,000
+  WITH THE NEW END-OF-FLIGHT CHECK: 0 FAILED; the restore lane with shared hosts 501-1,000: 0 differ (f24/D3-*). E1 - tests/universe
+  ON 4ec96ff7's EXPORT (HEAD with contact's 0b2e11a2, 06b35ea5, fb907dd0, eea6fa04, 7d197a60; the lead's "once on HEAD"): 945
+  passed, 3 skipped, 0 RED (f24/E1-u-summary.log). REQUEST -53 RESOLVED by it. THE LEAD's DECISION ON THE TABLES (13:40Z): COMMIT
+  THE MEDIANS - in the tree, not committed yet: net.ts's six defaults (8.977 / 1.836 / 0 / 18.372 / 0 / 3.968) and their comment
+  (the job lines, the medians, the ratios, the two scenes as accepted by the lead, the held step's own weight for the next protocol
+  step), net.test.ts's weights line, host.ts (`heldSteps` by `workPerFreeStep`, switch `host.work.held`), the case
+  step-held.test.ts, step-cost.test.ts restated (the ratios figures; the ordinary dearest step within a tick; THE NUMBER 9 / 10).
+  RUNNING: those suites on the tree (W1, f24/W1-summary.log) before the commit; the definitions' hash before: c5079d53286f5dfd.**
 - **2026-12-15 13:10Z, ITEM 2 - THE THREE FITS BY THE LEAD's SECOND ANSWER DO NOT HOLD THE LINES OF ITS ANSWER 4: NOTHING OF THE
   WEIGHTS IS COMMITTED (the counting of `heldSteps` was taken back out of the tree before 9c586d49; the text is in this STATE's
   11:00Z line). FOR THE LEAD, THE THREE TABLES (f24/fit-1..3.log, the analysis f24/fit4-analysis.txt: `FIT_TERMS=step,free,pair,

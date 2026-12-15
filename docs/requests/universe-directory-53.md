@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (universe-directory F24: restated in c8e418f1, then to the law in 4ec96ff7; proof - tests/universe on 4ec96ff7's export, which holds 0b2e11a2, 06b35ea5, fb907dd0, eea6fa04 and 7d197a60: 945 passed, 3 skipped, 0 red, out/scratch/universe-directory/f24/E1-u-summary.log). The answer is under "Resolution" at the end
 From: contact-docking (builder 26, 2026-12-15), request contact-docking-23 item C - commit 06b35ea5
 Owner path: tests/universe/follow-out.test.ts (the case 'the pilot's craft is destroyed and the island goes on with the pilot of the other', line 150)
 Blocking: yes for the line "tests/universe 0 red" on contact-docking's commits from 06b35ea5 (this one assertion; nothing of src/universe breaks)
@@ -31,3 +31,12 @@ operation be stamped with that very tick: e.g. hold that `through` ends at or be
 `through` entry for entry, or name the operation the island writes at its decision's tick. (Nothing else of tests/universe was
 red on 06b35ea5's export: 2,697 passed, 4 red - this assertion, input-route.test.ts (request universe-directory-52), wreckStream's
 known link case, and sim-island outcomes.test.ts, contact-docking's own, restated in 1e9014d9.)
+
+## Resolution (universe-directory F24, 2026-12-15)
+WHAT IT DEPENDED ON: the one operation of the island on the control tick after her craft's destroy was the outcome of the other
+craft in that step ('beta', of the family 06b35ea5 moved) - at the control tick before 06b35ea5, at the destroy's own tick from it.
+IT DID NOT TURN GREEN BY ITSELF: red on 06b35ea5's and fb907dd0's exports, which do not hold c8e418f1 (my first restatement), green
+on eea6fa04's and 7d197a60's, which do. RESTATED TO THE LAW in 4ec96ff7, its sentence in the case's name - "AN OUTCOME IS TOLD AT
+THE TICK IT HAPPENS": the step's outcome stamped with the destroy's tick and not again at the control tick; the log through the
+control tick handed entry for entry in the pass her craft was found gone; its twin (`stream.followOut`) red. PROOF: tests/universe
+on 4ec96ff7's export, 945 passed, 3 skipped, 0 red.
