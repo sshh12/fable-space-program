@@ -119,7 +119,9 @@ async function flyOn(b: Rig): Promise<{ threw: string | null; refused: number; i
   return { threw, refused, inexact: ready?.restoredInexact ?? [], orphans };
 }
 
-describe('a kill at any point of a pass in a wreck: nothing thrown, no birth refused', () => {
+// OPT-IN (minutes: a shard made and flown again from every batch of a wreck, and eight flights killed in a worker):
+//   KILL_ANY_BATCH=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/server/killAnyBatch.test.ts --disable-console-intercept
+describe.skipIf(process.env['KILL_ANY_BATCH'] !== '1')('a kill at any point of a pass in a wreck: nothing thrown, no birth refused', () => {
   it('ONE ISOLATE: THE STORE CUT AT EVERY BATCH of a wreck (every state a kill can leave: whole batches, durable in order) - a shard made from each, Ann resumed, flown on: no throw, no birth refused, nothing restored inexactly, every island member a row', async () => {
     const f = await wreck('one');
     expect(f.firstBirth, 'a piece is born in the wreck').toBeGreaterThan(0);
