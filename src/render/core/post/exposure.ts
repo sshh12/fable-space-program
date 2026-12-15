@@ -623,9 +623,20 @@ export interface MeterInput {
    * the game.
    */
   cabinTenth?: boolean;
-  /** Unoccluded illuminance of the star at the camera (lux) and the fraction of its disc visible there. */
+  /**
+   * Illuminance of the star at the camera (lux) and the fraction of its disc visible there. The renderer gives the
+   * illuminance AFTER THE AIR on the way (`atmosphereTransmittanceAlong`, `sunThroughAir`), which is 0 where a solid body
+   * stands between the camera and the star - a camera in a planet's shadow has no sun here.
+   */
   sunIlluminance: number;
   sunVisibility: number;
+  /**
+   * THE SUN THAT LIGHTS A TOLD SURFACE (rule 10; request core-21, round picture-stability 8): the star's illuminance at the
+   * camera's distance from it with nothing in the way - no body, no air - lux. A told sunlit surface outside every
+   * atmosphere (Saturn's rings) is lit by it wherever the camera stands, in a planet's shadow too. The renderer states it
+   * in a frame with a told surface (`lit`) only. Absent: `sunIlluminance` (round 6's rule 10 and every recorded input).
+   */
+  sunUnoccluded?: number;
   /** True when a sunlit body or vessel is inside the view frustum (from the snapshot, CPU). */
   litObjectInView: boolean;
   kind: ViewKind;
@@ -818,10 +829,16 @@ export interface MeterResult {
  *    AT THE CAMERA; a sunlit transparent told with `addLitHint` (Saturn's rings) is lit by the unoccluded sun wherever the
  *    camera stands. So, where the meter's input asks for the incident-light bound, the told surfaces in that sun's beam
  *    (luminance at SUNLIT_SURFACE of a white card in it and more, over SUNLIT_EVIDENCE_FROM to _FULL of the frame) hold
- *    the exterior target no darker than sunny 16 of the unoccluded sun (`sunIlluminance`) + INCIDENT_MARGIN_EV - also from
- *    inside a planet's shadow, where the bound at the camera has no weight (the rings alone: EV 9.54 -> 8.63, as with the
- *    camera in the sun). Not at twilight where the sky counts, not where one emitter fills the frame (rule 4), never in a
- *    cabin; only ever brighter; without a told surface nothing changes.
+ *    the exterior target no darker than sunny 16 of the unoccluded sun + INCIDENT_MARGIN_EV - also from inside a planet's
+ *    shadow, where the bound at the camera has no weight (the rings alone: EV 9.54 -> 8.63, as with the camera in the sun).
+ *    THE UNOCCLUDED SUN IS THE SUN AT THE SURFACE, NOT THE LIGHT AT THE CAMERA (request core-21, round picture-stability 8;
+ *    `MeterInput.sunUnoccluded`): the star's illuminance at the camera's distance with no body and no air in the way - for
+ *    the rings within 0.3 % of the sun at the rings from 37 radii (0.5 % from Iapetus's orbit); for a told surface inside an air it
+ *    would stand too high, which makes the bound weaker, never wrong. Round 6 took `sunIlluminance`, which the renderer
+ *    gives after the solid body: 0 lux in a planet's shadow, so every told surface was "in the beam" of no sun and the
+ *    bound was sunny 16 of nothing - the rule itself sent the target to EV_MIN and the rings burned white with the stars
+ *    up. No sun at all (0 lux): no rule. Not at twilight where the sky counts, not where one emitter fills the frame (rule
+ *    4), never in a cabin; only ever brighter; without a told surface nothing changes.
  */
 export const METER2_EMITTER_OWN_STOPS = 1;
 export const METER2_EMITTER_OWN_FULL = 0.15;
@@ -1316,14 +1333,17 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
   }
 
   // Rule 10 (request core-17, the lead's decision of 2026-12-15): a told sunlit surface brings the incident-light bound of
-  // the sun that lights it - the unoccluded sun - whatever light stands at the camera (from inside a planet's shadow its
-  // lit rings are held as they are with the camera in the sun).
-  if (m.incidentBound === true && look2 && m.lit && m.lit.length > 0) {
-    const card = m.sunIlluminance / Math.PI;
+  // the sun that lights it - the unoccluded sun at the surface (`sunUnoccluded`: request core-21, round 8) - whatever light
+  // stands at the camera (from inside a planet's shadow its lit rings are held as they are with the camera in the sun).
+  // Where no sun lights it (0 lux) there is no bound: until round 8 the renderer's sun after the solid body, 0 lux in a
+  // planet's shadow, put every told surface "in the beam" of no sun and the bound at sunny 16 of nothing (EV_MIN).
+  const litSun = m.sunUnoccluded ?? m.sunIlluminance;
+  if (m.incidentBound === true && look2 && m.lit && m.lit.length > 0 && litSun > 0) {
+    const card = litSun / Math.PI;
     let inBeam = 0;
     for (const h of m.lit) if (h.luminance >= SUNLIT_SURFACE * card && h.coverage > 0) inBeam += Math.min(1, h.coverage);
     const weight = smooth(SUNLIT_EVIDENCE_FROM, SUNLIT_EVIDENCE_FULL, inBeam) * (1 - skyWeight) * (1 - smooth(METER2_EMITTER_SCENE_FROM, METER2_EMITTER_SCENE_FULL, emitterShare));
-    const evMax = sunny16Ev(m.sunIlluminance) + INCIDENT_MARGIN_EV;
+    const evMax = sunny16Ev(litSun) + INCIDENT_MARGIN_EV;
     if (weight > 0 && ev > evMax) {
       const by = (evMax - ev) * weight;
       ev += by;

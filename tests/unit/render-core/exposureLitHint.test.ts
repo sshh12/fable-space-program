@@ -105,4 +105,36 @@ describe('a sunlit transparent told to the meter (request core-17): lit geometry
     const cabin = { kind: 'interior' as const, histogramNear: frame([[0.6, 2]]).histogram as number[], histogram: frame([[0.6, 2]]).histogram as number[] };
     expect(meterExposure(frame([], { ...shadow, ...cabin, lit: [{ luminance: A_RING, coverage: 0.3 }] })).incident).toBe(0);
   });
+
+  it("rule 10 by the sun AT THE SURFACE (request core-21, round 8): inside the planet's shadow the renderer's sun at the camera is 0 lux - the unoccluded sun holds the lit face, the unlit face is metered by its mean, nothing falls to the floor", () => {
+    // What the renderer gives inside Saturn's shadow: the sun after the solid body, 0 lux, none of its disc; and, in a frame
+    // with a told surface, the star with nothing in the way (`sunUnoccluded`).
+    const shadow = { sunIlluminance: 0, sunVisibility: 0 };
+    const unoccluded = { ...shadow, sunUnoccluded: SATURN_SUN };
+    // THE THREE VIEWS OF THE REQUEST (the giants' lab, out/screens/planet-render/r4/r2-a/measures.json F5-saturn): the unlit
+    // face told at 11.1 cd/m^2 on 2.8 % of the frame (37 radii), 11.8 on 3.1 % (15), 5.7 on 4.9 % (6) - before this round
+    // EV_MIN (the rule's bound at sunny 16 of 0 lux), the frame falling by dark adaptation (-3.96, -4.67, -5.39 settled).
+    for (const [luminance, coverage] of [[11.1, 0.028], [11.8, 0.031], [5.7, 0.049]] as const) {
+      const told = meterExposure(frame([], { ...unoccluded, lit: [{ luminance, coverage }] }));
+      // The review's line: EV 4 to 8.5. The unlit face (a fortieth of a white card) is no evidence of the beam: the told
+      // surface is the lit thing of a dark frame and is metered by its mean (about mid-grey), as core-17 says.
+      expect(told.targetEv100, `${luminance} cd/m^2 on ${coverage}`).toBeGreaterThan(4);
+      expect(told.targetEv100).toBeLessThan(8.5);
+      expect(told.incident).toBe(0);
+      expect(Math.abs(told.targetEv100 - (Math.log2(luminance / (0.18 * EXPOSURE_K)) - Math.min(0.8, (Math.log2(luminance / (0.18 * EXPOSURE_K)) - 4) * 0.08)))).toBeLessThan(0.1);
+      // The surface stands under the display curve's knee (0.7 pre-exposed): it does not burn.
+      expect(luminance * exposureFromEv100(told.targetEv100)).toBeLessThan(0.7);
+      // Without its sun's number (`sunUnoccluded` absent: a sun of 0 lux) there is no bound, and no fall: the same target.
+      expect(ev(frame([], { ...shadow, lit: [{ luminance, coverage }] }))).toBeCloseTo(told.targetEv100, 9);
+    }
+    // THE LIT FACE from inside the shadow: held by the incident-light bound of the unoccluded sun, as with the camera in the sun.
+    const inSun = ev(frame([], { lit: [{ luminance: A_RING, coverage: 0.3 }] }));
+    const lit = meterExposure(frame([], { ...unoccluded, lit: [{ luminance: A_RING, coverage: 0.3 }] }));
+    expect(lit.targetEv100).toBeCloseTo(inSun, 9);
+    expect(lit.targetEv100).toBeCloseTo(sunny16Ev(SATURN_SUN) + INCIDENT_MARGIN_EV, 9);
+    expect(lit.incident).toBeCloseTo(1, 9);
+    // The camera in the sun above the air: `sunUnoccluded` is `sunIlluminance` there, and nothing moves.
+    expect(ev(frame([], { sunUnoccluded: SATURN_SUN, lit: [{ luminance: A_RING, coverage: 0.3 }] }))).toBe(inSun);
+    expect(ev(frame([], { ...unoccluded }))).toBe(ev(frame([], { ...shadow })));
+  });
 });

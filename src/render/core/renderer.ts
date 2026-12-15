@@ -1230,7 +1230,9 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       // stage `meterLightsAssumed`, round picture-stability 7: the brightest exterior hint is taken for one that lights
       // the scene - the plume's flame on the night lift-off's pages, as request vfx-17 asks the effects to say.)
       emissive: stages.meterLightsAssumed ? assumeLights(emissiveHints) : emissiveHints,
-      ...(litHints.length > 0 ? { lit: litHints } : {}),
+      // A told sunlit surface (rule 10) and the sun that lights it: the star at the camera's distance with nothing in the way
+      // (request core-21, round picture-stability 8: `sunAtCamera` is 0 lux in a planet's shadow).
+      ...(litHints.length > 0 ? { lit: litHints, sunUnoccluded: sun.illuminance } : {}),
     }, Math.min(realDt, 0.1));
     emissiveHints = [];
     litHints = [];

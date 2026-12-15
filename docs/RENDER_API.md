@@ -1148,8 +1148,13 @@ the HDR target at EV 15 (invisible in sunlight) and 0.25 at EV 10.
   into the histogram, not the near one). Where it is drawn over geometry, both count. Without a hint nothing changes,
   to the bit. With the camera itself in a shadow (no sun at the camera) the rules under the sun do not hold there, and
   rule 10 of section 13.1 holds the told surface by the incident-light bound of the unoccluded sun that lights it (the
-  rings alone from inside Saturn's shadow at EV 8.63, as with the camera in the sun). Unit tests
-  `tests/unit/render-core/exposureLitHint.test.ts`.
+  rings alone from inside Saturn's shadow at EV 8.63, as with the camera in the sun). THAT SUN IS THE CORE's, NOT YOURS
+  TO SEND (request core-21, round picture-stability 8): the star's illuminance at the camera's distance with no body and no
+  air in the way (`MeterInput.sunUnoccluded`, stated in a frame with a told surface); for a surface outside every
+  atmosphere it is the sun at the surface (Saturn's rings: within 0.3 % from 37 radii, 0.5 % from Iapetus's orbit). A told surface
+  dimmer than a quarter of a white card in that sun (the rings' unlit face from inside the shadow, a fortieth of it) is no
+  evidence of the beam: the frame is metered by its mean, the told surface about mid-grey (on the request's three hints
+  alone EV 4.7 to 5.6). You send nothing new. Unit tests `tests/unit/render-core/exposureLitHint.test.ts`.
 - TAA / TAAU: Halton(2, 3) jitter of 8 samples (8 / scale^2 when upscaling, at most 32) in `frame.proj`;
   the resolve runs at display resolution (jitter-aware 3 x 3 reconstruction, closest-depth velocity,
   5-tap Catmull-Rom history, YCoCg variance clip), RCAS sharpening in the tonemap pass. Write correct RT3
@@ -1549,11 +1554,19 @@ is untouched):
    lit by the unoccluded sun wherever the camera stands. So, where the meter's input asks for the incident-light bound,
    the told surfaces in that sun's beam (luminance at `SUNLIT_SURFACE` of a white card in it and more, over
    `SUNLIT_EVIDENCE_FROM` to `_FULL` of the frame) hold the exterior target no darker than sunny 16 of the unoccluded
-   sun (`sunIlluminance`, after the air but not the occluder) + `INCIDENT_MARGIN_EV` - also from inside a planet's
-   shadow, where the bound at the camera has no weight: the rings alone go from EV 9.54 (their mean) to 8.63, as with
-   the camera in the sun. Not at twilight where the sky counts, not where one emitter fills the frame (rule 4), never in
-   a cabin; it only ever brightens; without a told surface nothing changes (every recorded input to the bit).
-   `ExposureInfo.incident` / `incidentEv` include it. Unit tests `tests/unit/render-core/exposureLitHint.test.ts`.
+   sun + `INCIDENT_MARGIN_EV` - also from inside a planet's shadow, where the bound at the camera has no weight: the
+   rings alone go from EV 9.54 (their mean) to 8.63, as with the camera in the sun. THE UNOCCLUDED SUN IS THE SUN AT THE
+   SURFACE, NOT THE LIGHT AT THE CAMERA (the lead's ruling, built in round picture-stability 8 for request `core-21`;
+   `MeterInput.sunUnoccluded`): the star's illuminance at the camera's distance with no body and no air in the way, which
+   the renderer states in a frame with a told surface. Round 6 took `sunIlluminance`, which the renderer gives after the
+   solid body - 0 lux in a planet's shadow - so every told surface stood "in the beam" of no sun and the bound was sunny 16
+   of nothing: the rule itself sent the target to `EV_MIN` and the rings burned white with the stars up (EV -3.96, -4.67,
+   -5.39 settled and still falling from 37, 15 and 6 radii). Now from there the rings' unlit face (a fortieth of a white
+   card: no evidence of the beam) is metered by its mean, about mid-grey; with no sun at all (0 lux) there is no rule. For
+   a told surface inside an air the unoccluded sun stands too high: the bound is weaker, never wrong. Not at twilight
+   where the sky counts, not where one emitter fills the frame (rule 4), never in a cabin; it only ever brightens; without
+   a told surface nothing changes (every recorded input to the bit). `ExposureInfo.incident` / `incidentEv` include it.
+   Unit tests `tests/unit/render-core/exposureLitHint.test.ts`.
 11. *An emitter that lights a scene may clip by two stops* (lead decision of 2026-12-15 on round picture-stability 6's sheet
    of the night lift-off, j3-night/sheet-night-stops.png; round picture-stability 7, item 3; `EMITTER_LIGHTS_STOPS`,
    `emitterLightsWeight`, `withEmitterLights`; `EmissiveHint.lights`, `MeterInput.emitterLights`). From the ground at
