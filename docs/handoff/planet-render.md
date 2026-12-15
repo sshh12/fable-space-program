@@ -17,12 +17,13 @@
   the published light leaves no room for PIA04866's belts. Karkoschka 1998's measured albedo spectra (PDS
   ESO-J/S/N/U-SPECTROPHOTOMETER-4-V2.0, 1995low.tab, SHA-256 d8071e07..., integrated with the CIE 1931 functions
   (the CIE's file, MD5 as the CIE publishes) under a 5772 K sun into linear sRGB channels: tools/bodies/giant-colours.mjs,
-  not yet committed) give Jupiter p = 0.534 / 0.533 / 0.444 (R / G / B; its render.meanColor has the same
+  `node tools/bodies/giant-colours.mjs`; Saturn 0.554 / 0.483 / 0.326, Uranus 0.347 / 0.546 / 0.594, Neptune 0.264 /
+  0.476 / 0.596) give Jupiter p = 0.534 / 0.533 / 0.444 (R / G / B; its render.meanColor has the same
   chromaticity, R/G 1.00); with Ge et al. 2019's Minnaert k (0.999 / 0.97 / 0.95) the disc-centre I/F is about
   0.80 / 0.78 / 0.64; through Jupiter's shell (down 0.96 / 0.94 / 0.86, its own I/F 0.02 / 0.04 / 0.07) THE DECK's MEAN
   ALBEDO OVER THE DISC's CENTRE MUST BE 0.84 / 0.87 / 0.80 - within a tenth of the 0.9 ceiling on AVERAGE. A per-channel
   transform fitted to PIA04866's belt / zone (0.49 / 0.41 / 0.25) on the map's zonal rows needs zones of albedo 1.2 to
-  1.4 to carry that mean: under the 0.9 ceiling the fit (src/render/giants/unprint.ts, not committed) makes the light
+  1.4 to carry that mean: under the 0.9 ceiling the fit (out/scratch/planet-render/r3/unprint.ts, scratch: not in the source tree) makes the light
   0.58 of the target (p(550) about 0.31 against the line's 0.538 +-10 %); and NO per-channel power reaches the light
   under the ceiling: the flattest the fit can make the map (belt / zone 0.86 / 0.74 / 0.63) carries 0.88 of it, with
   the 99.9th percentile of the map's blue at the ceiling - round 2's pastel (its soft ceiling pressing most of the map
