@@ -20,6 +20,23 @@
   renamed it; found by my cost job at 10:03Z. Another builder's browser run that took its snapshot in those four minutes
   and opened such a page may have failed for it. Also: 1ff93acc had two indexed reads that failed the strict type check
   (runtime unaffected), cured in b4679ea9.
+- **THE COST PAIR, ONE gpu-quiet JOB (pages of c37e7ded, which hold af2427cd: item 1 whole with its patches; the gate
+  says "STARTS BESIDE cpu[2] (held for more than 45 min: taken as hung) - NOT CALM", the machine's load 19.1 %; log
+  out/scratch/planet-render/r3/cost-2.log, rows out/screens/planet-render/r3/perf-detail.json):** 2560 x 1440, ballast
+  6.9 ms, the arms off / on / off / on. Jupiter's deck filling the frame from 1,000 km: the giants' passes p50 / p99 0.082
+  / 0.086 and 0.083 / 0.086 ms without the detail, 0.820 / 0.830 and 0.881 / 0.893 ms with it (+0.74 to +0.81 ms);
+  the frame p99 8.96 | 9.28 and 8.43 | 9.56 ms. THE LEAD's LINE (frame p99 with the deck filling it not over 9.3 ms):
+  MET IN THE FIRST PAIR (9.28), NOT IN THE SECOND (9.56) - NOT MET. The limb from 3,000 km: giants 0.043 -> 0.187-0.201
+  ms, frame 8.26 | 8.33 and 7.82 | 8.66. The detail is two flow phases of up to sixteen trilinear 3D fetches a pixel;
+  not optimised this round (next: a 32^3 volume that stays in cache, the octaves faded from three pixels, the coarse
+  octaves shared between the phases). The first cost job (pages of 23362357) did not measure: the broken shader.
+- **LEAD-27 GRANTED AND BUILT (18145b91):** DeckRenderDef.detail, RingRenderDef.photometry in the contract, checked by
+  the loader (its suite, tests/unit/bodies, tests/unit/giants 339 of 339 in the tree; `generate --check` 60 files up to
+  date: the typed fixture holds only the $refs); RingRenderDef.litIF DECLARED, OPTIONAL, NOT YET WRITTEN - the body
+  generator does not yet write it from the photometry and the strip (next). THE DEFINITIONS' HASH (hashLibrary of each
+  export with its own loader): 8b2078ac821ebfbb at 9110dea2^ (round 2's end 8c90a06c: 89b74b7d8b1cc2d0, others' commits
+  between) -> 91099d1047a9c384 at 18145b91; every definition commit between is mine (9110dea2, 1ff93acc, b35f2623 had
+  none, 8ea9edce). The unit suites and the golden flight on the export of HEAD: below when flown.
 - **ITEM 1 ON b35f2623 (pages of 06b35ea5, gpu-shared; out/screens/planet-render/r3/item13-b/, sheets in its sheets/):**
   Jupiter fine contrast 3.73 / 3.71 / 3.42 / 3.93 / 3.69 % at 1.25 r, 1.1 r, 3,000, 1,000, 300 km (line >= 3: MET; round
   2 0.60 / 0.51 / 0.51 / 0.51 / 0.51). Saturn 1.27 / 1.23 / 1.17 / 1.28 / 1.33 (line >= 1.2: 3,000 km SHORT by 0.03 -
