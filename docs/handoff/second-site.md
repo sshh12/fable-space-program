@@ -6,9 +6,14 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 
 ## STATE OF BUILDER 4 (round terrain-sea 4, from 2026-12-15 05:15Z; read first, the first lines are always true)
 
-- NOW (06:30Z): the cure of item 1 and item 3 written together in my tree, the ocean unit suite queued (cpu, waiting
-  behind another builder's gpu-quiet); then ONE commit, then job k1c (gpu-quiet, near scenes): B dd5e7a3a | X 111db274
-  (= B with the cure alone, a variant) | Y the commit (cure + item 3) - the cure's effect and item 3's cost in one job.
+- NOW (06:45Z): COMMITTED f5baee34 = item 1's cure + item 3 (whitecaps' roller, swell against rock, the sea clock in
+  the sequences), ocean unit 184 of 184 with boundaries, NOT YET FLOWN. QUEUED, one after the other
+  (`bash out/scratch/second-site/b4/chain.sh f5baee34 dd5e7a3a` after k1c; logs `logs/b4-k*.log`, `logs/b4-chain.log`):
+  k1c (gpu-quiet, near scenes: B dd5e7a3a | X 111db274 = B with the cure alone | Y f5baee34: the cure's effect and item
+  3's cost), k2 (gpu: the splashdown 254be65b's ocean | f5baee34 at +0.2/+1/+3/+6/+10 s -> `out/screens/second-site/
+  b4-splash-{before,after}/`; B20 on f5baee34 -> `b3-b20-f5baee34/`), k3 (gpu-shared: exact + pops on f5baee34), k4 / k5
+  (gpu: the foam pictures and three 10 s sequences, after f5baee34 | before = f5baee34 with surfaceWgsl.ts and
+  foamMap.ts as in dd5e7a3a -> `out/screens/second-site/b4-foam-<sha8>/`; sheets by `b4/sheets.py` and b3's `sheets.py`).
 - ITEM 1, THE TERM FOUND - job b4-k1b (gpu-quiet, 06:06-06:14Z, `logs/b4-k1b-terms.log`; near scenes alone,
   OCEAN_BUDGET_NEAR=1 of 29904296), near pass p50 splashdown | coast 60 m, ms: A 254be65b's ocean 0.778 | 1.021; B the
   round's (dd5e7a3a) 1.012 | 1.356; C = B with the three debug views of the foam's measure (whiteCard, foamRadiance,
