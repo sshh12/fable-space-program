@@ -48,7 +48,8 @@ describe('a state form that a session\'s budget let go, at the shard', () => {
     await rig.run(0.2);
     rig.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'Stack' } });
     await rig.run(0.5);
-    const seat = rig.last('seat')!;
+    // (A launch is booked before its seat and seated by the directory's effect - request universe-directory-45 way (a).)
+    const seat = rig.seat(1, 1)!;
     expect(seat.result).toMatchObject({ ok: true });
     const own = (seat.result as { vesselId: string }).vesselId;
     const sent = (): ServerMessage[] => rig.messages.get(1) ?? [];

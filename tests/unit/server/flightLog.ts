@@ -96,7 +96,9 @@ export async function flyLog(a: Rig): Promise<{ rigs: Rig[]; frozen: Extract<Fro
   const run = async (r: Rig, seconds: number): Promise<void> => {
     for (let n = Math.round(seconds * 30); n > 0; n--) await pass(r);
   };
-  const seatsOf = (r: Rig): string[] => r.said.filter((m): m is Extract<FromShard, { t: 'seat' }> => m.t === 'seat').map((m) => (m.result as { vesselId?: string }).vesselId ?? '');
+  // (Each launch is booked before its seat and seated by the directory's effect in its session's frames - request
+  // universe-directory-45 way (a): `Rig.seat` reads it.)
+  const seatsOf = (r: Rig): string[] => [1, 2].map((n) => (r.seat(n, 1)?.result as { vesselId?: string } | undefined)?.vesselId ?? '');
 
   // Two pilots, each on a pad of the site.
   for (const [n, pad, vehicle] of [[1, 'lc-1', 'meridian-lunar'], [2, 'lc-2', 'meridian-lunar']] as const) {

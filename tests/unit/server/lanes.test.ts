@@ -56,7 +56,8 @@ async function flight(o: { rules?: UniverseRules; batch?: number; late?: { seq: 
   a.tell({ t: 'open', session: 1, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: false });
   a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'Lanes' } });
   await a.run(0.5);
-  expect(a.last('seat')!.result).toMatchObject({ ok: true });
+  // (A launch is booked before its seat and seated by the directory's effect - request universe-directory-45 way (a).)
+  expect(a.seat(1, 1)!.result).toMatchObject({ ok: true });
   const t0 = await a.liveTick();
   const stamps = new Map<number, number>();
   /** When each sample is handed over, in ticks after the seat's tick. */

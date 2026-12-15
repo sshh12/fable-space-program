@@ -253,8 +253,10 @@ describe('the shard on two threads: the universe and the join on this thread, th
     expect(never.acked.length).toBe(never.sent);
     expect(never.enters).toBe(1);
     // THE DIRECTORY STOOD: the island was fenced (a new epoch) and held for the next host with its pilot aboard,
-    // nothing of it was closed, the session kept (no socket lost, nothing opened again).
-    expect(killed.gone!.gone.held.map((g) => [g.islandId, g.pilots])).toEqual([['i1', ['acc-1']]]);
+    // nothing of it was closed, the session kept (no socket lost, nothing opened again). (THE ISLAND THE PILOT FLEW IN before
+    // the kill, by the line taken then - the directory's number for it, not the case's: it was i1 until a launch was booked
+    // before its seat, request universe-directory-45 way (a), and is i2 since.)
+    expect(killed.gone!.gone.held.map((g) => [g.islandId, g.pilots])).toEqual([[killed.before!.islandId, ['acc-1']]]);
     expect(killed.gone!.gone.held[0]!.epoch).toBeGreaterThan(1);
     expect(killed.gone!.gone.closed).toEqual([]);
     expect(killed.gone!.sessions).toBe(1);
@@ -342,7 +344,8 @@ describe('the shard on two threads: the universe and the join on this thread, th
   it('A WORKER KILLED WITH A PASS UNDER WAY THAT CARRIES THREE SAMPLES: the directory is not left waiting, another isolate takes the island from what was written, the session is sent it whole, the flight goes on under its pilot, AND EVERY SAMPLE IS ANSWERED ONCE: those of the dying pass are in the island that comes back (acknowledged by the directory), flown again from the frame that carried them, or told dropped', async () => {
     const never = await flight('never');
     const killed = await flight('midPass');
-    expect(killed.gone!.gone.held.map((g) => [g.islandId, g.pilots])).toEqual([['i1', ['acc-1']]]);
+    // (The island the pilot flew in before the kill, by its line: see the case above.)
+    expect(killed.gone!.gone.held.map((g) => [g.islandId, g.pilots])).toEqual([[killed.before!.islandId, ['acc-1']]]);
     expect(killed.gone!.sessions).toBe(1);
     expect(killed.said.tookOver).toBe(1);
     // THE LINE: no sample waits for ever. Three were handed to the pass the worker died in.

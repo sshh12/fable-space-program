@@ -217,7 +217,9 @@ describe('expiry on the staging rules with an injected wall clock, through a sha
     const spawn = { type: 'spawn', request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'Eleven' } } as const;
     a.client(1, { ...spawn, reqId: 1 });
     await a.run(0.5);
-    const refused = a.last('seat')!.result as { ok: boolean; reason: string };
+    // (A refusal is the shard's answer to the call; a launch that is let is booked and seated by the directory's effect -
+    // request universe-directory-45 way (a): `seat` reads either.)
+    const refused = a.seat(1, 1)!.result as { ok: boolean; reason: string };
     expect(refused.ok).toBe(false);
     expect(refused.reason).toMatch(/abandon/i);
     st = await a.state();
@@ -227,7 +229,7 @@ describe('expiry on the staging rules with an injected wall clock, through a sha
     expect(a.last('cmd')).toMatchObject({ cmdId: 2, ok: true });
     a.client(1, { ...spawn, reqId: 3 });
     await a.run(0.5);
-    expect(a.last('seat')).toMatchObject({ reqId: 3, result: { ok: true } });
+    expect(a.seat(1, 3)).toMatchObject({ reqId: 3, result: { ok: true } });
   });
 
   it('THE PRESSURE RULE: above the start of pressure the ships of single-session accounts that left go before any launch is refused, with reason `pressure`, down to the threshold; nobody inside its floor goes', async () => {
@@ -267,7 +269,7 @@ describe('expiry on the staging rules with an injected wall clock, through a sha
     await a.run(0.2);
     a.client(99, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'New' } });
     await a.run(0.5);
-    expect(a.last('seat')).toMatchObject({ reqId: 1, result: { ok: true } });
+    expect(a.seat(99, 1)).toMatchObject({ reqId: 1, result: { ok: true } });
   });
 
   it('UP-TIME TIMERS DO NOT RUN ACROSS A 40 s OUTAGE: a pad held for a pilot who has not flown and a session\'s reconnect grace end by up-time, 40 s of wall time later than a wall clock would end them; the outage is in the store', async () => {
@@ -280,7 +282,7 @@ describe('expiry on the staging rules with an injected wall clock, through a sha
     await a.run(0.2);
     a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'Held' } });
     await a.run(0.5);
-    const craft = (a.last('seat')!.result as { vesselId: string }).vesselId;
+    const craft = (a.seat(1, 1)!.result as { vesselId: string }).vesselId;
     // E's socket is lost at about 1 s of up-time: its grace ends at about 121 s.
     a.tell({ t: 'lost', session: 2, over: false });
     await a.run(9);

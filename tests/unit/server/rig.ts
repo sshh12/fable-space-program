@@ -111,6 +111,16 @@ export interface Rig {
   state(): Promise<ShardState>;
   liveTick(): Promise<number>;
   last<T extends FromShard['t']>(t: T): Extract<FromShard, { t: T }> | undefined;
+  /**
+   * THE SEAT A SESSION WAS GIVEN, whichever way it came (request universe-directory-45 way (a), the universe's d793d042): a
+   * launch on a pad is BOOKED before its seat - the session is told `spawnQueued` at position 1 with 0 s while the ground
+   * under the pad warms - and SEATED a pass or more later, by the directory's effect, as a `seatResult` in the session's
+   * frames; a seat the shard answers in the call (an attach, a refusal, a launch on a directory that books nothing) is the
+   * link's `seat`. The latest for `reqId` (any request when absent), a frame's before the link's; undefined: none yet.
+   */
+  seat(session: number, reqId?: number): Extract<FromShard, { t: 'seat' }> | undefined;
+  /** What the session was told of its launch while it waited (`spawnQueued` in its frames), the latest for `reqId`. */
+  queued(session: number, reqId?: number): Extract<ServerMessage, { type: 'spawnQueued' }> | undefined;
   /** A core made from what the store holds now, `outageS` of wall time later: the process died and came back (no up-time passed). */
   restart(outageS: number, o?: RigOptions): Promise<Rig>;
   /**
@@ -123,6 +133,20 @@ export interface Rig {
    * without it the clock is not moved.
    */
   kill(how?: { midPass?: boolean; outageS?: number }): Promise<{ gone: HostGone; sessions: number; alone: number }>;
+}
+
+/** `Rig.seat` over what a rig keeps (the link's words, each session's frames): exported for the rigs of their own that some cases keep. */
+export function seatOf(said: readonly FromShard[], messages: ReadonlyMap<number, readonly ServerMessage[]>, session: number, reqId?: number): Extract<FromShard, { t: 'seat' }> | undefined {
+  const list = messages.get(session) ?? [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i]!;
+    if (m.type === 'seatResult' && (reqId === undefined || m.reqId === reqId)) return { t: 'seat', session, reqId: m.reqId, result: m.result };
+  }
+  for (let i = said.length - 1; i >= 0; i--) {
+    const m = said[i]!;
+    if (m.t === 'seat' && m.session === session && (reqId === undefined || m.reqId === reqId)) return m;
+  }
+  return undefined;
 }
 
 export async function makeRig(stored: StoredUniverse | null, o: RigOptions = {}): Promise<Rig> {
@@ -278,6 +302,15 @@ export async function makeRig(stored: StoredUniverse | null, o: RigOptions = {})
     liveTick: async () => Math.ceil((await out.state()).liveTick),
     last(t) {
       for (let i = said.length - 1; i >= 0; i--) if (said[i]!.t === t) return said[i] as never;
+      return undefined;
+    },
+    seat: (session, reqId) => seatOf(said, messages, session, reqId),
+    queued(session, reqId) {
+      const list = messages.get(session) ?? [];
+      for (let i = list.length - 1; i >= 0; i--) {
+        const m = list[i]!;
+        if (m.type === 'spawnQueued' && (reqId === undefined || m.reqId === reqId)) return m;
+      }
       return undefined;
     },
     restart: (outageS, more = {}) => makeRig(store, { ...o, ...more, startAtMs: clock[0]!, wallSkewMs: skew + outageS * 1000, storedInputs: inputs }),

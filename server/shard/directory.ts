@@ -412,7 +412,11 @@ export class DirectoryCore implements DirectoryDoor {
     // the lead after it is decided (the clock's word states `pending`, each island's `rate` input is queued at its tick
     // and carried with `ahead`), and a decision that takes effect at once withdraws it (src/universe/clockPlan.ts
     // `planClock`). `restoreUniverse` makes the directory from the same deps.
-    const deps = { defs, system: createBodySystem(defs), rules: this.rules, time: this.time, storage: this.storage, epochTick: this.deps.settings.epochTick, shared: true };
+    // ITS HOST WARMS A PAD's GROUND BEFORE A CRAFT IS BUILT ON IT (request universe-directory-45 way (a), the universe's
+    // d793d042): a launch books its pad - an interval of its own, before the seat - and waits first in the queue until the
+    // host's `warmPad` (the shard's `warmPadGround`) says the ground under it is ready; a restored directory tells its host
+    // every booked pad again.
+    const deps = { defs, system: createBodySystem(defs), rules: this.rules, time: this.time, storage: this.storage, epochTick: this.deps.settings.epochTick, shared: true, warmsPads: true };
     this.universe = this.stored ? restoreUniverse(deps, this.stored) : new Universe(deps);
     this.stored = null;
     this.docs = new DirectoryDocuments(this.universe);

@@ -37,7 +37,6 @@ import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { workOf, type UniverseHost } from '@/universe/host';
 import { switchRulesOff } from '@/universe/ruleSwitch';
-import type { FromShard } from '../../../server/link/messages';
 import { debrisOf, shedPieces } from '../docking/wreckScenes';
 import { setup } from '../sim-island/helpers';
 import { loadLibrary } from '../session/fixtures';
@@ -118,7 +117,8 @@ async function flight(boundOff: boolean): Promise<Flown> {
     for (let k = 0; k < 6; k++) await step();
     a.client(2, { type: 'subscribe', change: { padSites: [SITE] } }, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: SITE, pad: 'lc-1', slot: { kind: 'live' }, name: 'Bob' } });
     for (let k = 0; k < 15; k++) await step();
-    const seat = a.said.find((m): m is Extract<FromShard, { t: 'seat' }> => m.t === 'seat' && m.session === 2);
+    // (A launch is booked before its seat and seated by the directory's effect - request universe-directory-45 way (a).)
+    const seat = a.seat(2, 1);
     bobVessel = (seat?.result as { vesselId?: string } | undefined)?.vesselId ?? '';
     expect(bobVessel, 'Bob is seated on his pad').not.toBe('');
 

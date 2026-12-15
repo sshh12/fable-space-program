@@ -20,9 +20,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { ClientMessage } from '@/core/contracts/net';
+import type { ClientMessage, ServerMessage } from '@/core/contracts/net';
 import { DEFAULT_CHECKPOINT_CADENCE } from '@/core/contracts/universe';
-import { encodeFrame } from '@/net';
+import { decodeFrame, encodeFrame, HandleTableIn } from '@/net';
 import { repoRoot } from '../../../tools/sim/realWorld';
 import type { FromShard } from '../../../server/link/messages';
 import { ShardHost } from '../../../server/shard/host';
@@ -44,17 +44,27 @@ const set = (m: ClientMessage, at: Path, value: unknown): ClientMessage => {
 describe('the hostile sweep against the product\'s isolate', () => {
   it('EVERY MESSAGE KIND THE SHARD CARRIES, EVERY FIELD WITH EACH HOSTILE VALUE: the isolate never says fatal and answers after every one; what names what is not is refused with a reason', async () => {
     const said: FromShard[] = [];
+    const handles = new HandleTableIn();
     const waiters: { want: (m: FromShard) => boolean; resolve: (m: FromShard | null) => void }[] = [];
     const host = new ShardHost({
       init: { name: 'game', defsDir: path.join(repoRoot, 'data', 'defs'), tilesDir: path.join(repoRoot, 'data', 'tiles'), tileStoreBytes: 256 * 1024 * 1024, rules: 'default', rulesFile: null, epochTick: 112_588_900_000, cadence: { ...DEFAULT_CHECKPOINT_CADENCE }, idleHeartbeatS: 30, idleReleaseS: 600, readyAheadS: 60, trailingBatchTicks: 30, shipsEveryS: 10, padGroundMarginM: 600, compactOutcomes: false, withholdPoses: false },
       flushMs: 8,
       heapLimitMb: 1024,
       onMessage: (m) => {
-        said.push(m);
-        if (m.t === 'batch') host.send({ t: 'durable', seq: m.batch.seq }, true);
-        for (const w of waiters.splice(0)) {
-          if (w.want(m)) w.resolve(m);
-          else waiters.push(w);
+        // (A launch is booked before its seat - request universe-directory-45 way (a) - and seated by the directory's effect, a
+        // `seatResult` in the session's frame: read here as the link's `seat` is.)
+        const list: FromShard[] = [m];
+        if (m.t === 'server') {
+          const d = decodeFrame(m.frame, { source: 'server', handles });
+          if (d.ok) for (const x of d.messages as ServerMessage[]) if (x.type === 'seatResult') list.push({ t: 'seat', session: m.session, reqId: x.reqId, result: x.result });
+        }
+        for (const x of list) {
+          said.push(x);
+          if (x.t === 'batch') host.send({ t: 'durable', seq: x.batch.seq }, true);
+          for (const w of waiters.splice(0)) {
+            if (w.want(x)) w.resolve(x);
+            else waiters.push(w);
+          }
         }
       },
       onExit: () => undefined,

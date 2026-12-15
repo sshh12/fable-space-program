@@ -129,6 +129,7 @@ describe('the dump of a lobby: its content, restored', () => {
     b.tell({ t: 'open', session: 2, accountId: 'acc-2', callsign: 'BEA', token: 'tok-2', resume: false });
     b.client(2, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-2', slot: { kind: 'live' }, name: 'After' } });
     await b.run(1);
-    expect(b.last('seat')!.result, 'a launch on the restored lobby').toMatchObject({ ok: true });
+    // (A launch is booked before its seat - request universe-directory-45 way (a) - and seated by the directory's effect in the session's frames.)
+    expect(b.seat(2, 1)!.result, 'a launch on the restored lobby').toMatchObject({ ok: true });
   });
 });

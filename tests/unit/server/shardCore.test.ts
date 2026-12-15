@@ -19,6 +19,7 @@ import type { CensusAnswer, FromShard, IslandLine, LiveAnswer, StatusAnswer, ToS
 import { pack, unpack } from '../../../server/pack';
 import { ShardCore } from '../../../server/shard/core';
 import { flatTerrain, loadLibrary } from '../session/fixtures';
+import { seatOf } from './rig';
 
 const EPOCH = 112_588_900_000;
 /** The stick of the fate case's flight, of 127: enough to come down clear of the pad's pieces. */
@@ -42,6 +43,8 @@ interface Rig {
   /** The live clock's tick at the last pass, rounded up to a whole tick. */
   liveTick(): Promise<number>;
   last<T extends FromShard['t']>(t: T): Extract<FromShard, { t: T }> | undefined;
+  /** The seat a session was given, a booked launch's `seatResult` in its frames or the link's `seat` (./rig.ts `Rig.seat`; request universe-directory-45 way (a)). */
+  seat(session: number, reqId?: number): Extract<FromShard, { t: 'seat' }> | undefined;
 }
 
 /** The flat stand-in, with every hold the shard asks of it and lets go of written down (`loadBody`, `loadDisc`, `release`). */
@@ -147,6 +150,7 @@ async function rig(stored: StoredUniverse | null, startAtMs = 0, storedInputs: M
       for (let i = said.length - 1; i >= 0; i--) if (said[i]!.t === t) return said[i] as never;
       return undefined;
     },
+    seat: (session, reqId) => seatOf(said, messages, session, reqId),
   };
   out.tell({ t: 'start', stored, buildChanged: false, inputs: [...storedInputs.values()] });
   await core.pass();
@@ -165,7 +169,10 @@ describe('the shard core', () => {
     expect(a.last('opened')).toMatchObject({ ok: true, seat: { vesselId: null } });
     a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'Союз-7' } });
     await a.run(0.5);
-    const seat = a.last('seat')!;
+    // A LAUNCH IS BOOKED BEFORE ITS SEAT (request universe-directory-45 way (a)): told it waits first in the queue with no
+    // wait named while the ground under its pad warms, then seated by the directory's effect (`seatResult` in its frames).
+    expect((a.messages.get(1) ?? []).find((m) => m.type === 'spawnQueued')).toMatchObject({ reqId: 1, position: 1, etaSeconds: 0 });
+    const seat = a.seat(1)!;
     expect(seat.result).toMatchObject({ ok: true });
     const vesselId = (seat.result as { vesselId: string }).vesselId;
     let lines = await a.islands();
@@ -300,8 +307,9 @@ describe('the shard core', () => {
     a.tell({ t: 'open', session: 1, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: false });
     a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'A' } });
     await a.run(0.5);
-    expect(a.last('seat')!.result).toMatchObject({ ok: true });
-    const vesselId = (a.last('seat')!.result as { vesselId: string }).vesselId;
+    // (A booked launch is seated by the directory's effect: `seat` reads it in the session's frames.)
+    expect(a.seat(1)!.result).toMatchObject({ ok: true });
+    const vesselId = (a.seat(1)!.result as { vesselId: string }).vesselId;
     const discs = rec.calls.filter((c) => c.startsWith('disc shard/pad:'));
     expect(discs.length).toBe(defs.sites['ka-lae']!.pads.length);
     expect(discs.every((c) => c.startsWith('disc shard/pad:ka-lae/'))).toBe(true);
@@ -341,7 +349,7 @@ describe('the shard core', () => {
     expect(a.last('opened')).toMatchObject({ ok: true });
     a.client(2, { type: 'spawn', reqId: 2, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-2', slot: { kind: 'live' }, name: 'B' } });
     await a.run(0.5);
-    expect(a.last('seat')).toMatchObject({ reqId: 2, result: { ok: true } });
+    expect(a.seat(2)).toMatchObject({ reqId: 2, result: { ok: true } });
     expect(rec.calls.slice(mark).filter((c) => c.startsWith('disc shard/pad:ka-lae/')).length).toBe(defs.sites['ka-lae']!.pads.length);
   }, 300_000);
 
@@ -357,15 +365,15 @@ describe('the shard core', () => {
     a.tell({ t: 'open', session: 1, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: false });
     a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'A' } });
     await a.run(0.5);
-    expect(a.last('seat')).toMatchObject({ reqId: 1, result: { ok: false } });
-    expect((a.last('seat')!.result as { reason: string }).reason).toMatch(/^Terrain memory is full: /);
+    expect(a.seat(1, 1)).toMatchObject({ reqId: 1, result: { ok: false } });
+    expect((a.seat(1, 1)!.result as { reason: string }).reason).toMatch(/^Terrain memory is full: /);
     await a.run(1.2);
     expect(a.last('metrics')!.metrics.ground).toMatchObject({ sites: [], sitesRefused: 1, waiting: 0 });
     expect(await a.islands()).toEqual([]);
     refuse = false;
     a.client(1, { type: 'spawn', reqId: 2, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'A' } });
     await a.run(0.5);
-    expect(a.last('seat')).toMatchObject({ reqId: 2, result: { ok: true } });
+    expect(a.seat(1, 2)).toMatchObject({ reqId: 2, result: { ok: true } });
   }, 120_000);
 
   /**
@@ -437,7 +445,7 @@ describe('the shard core', () => {
       a.tell({ t: 'open', session: 1, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: false });
       a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'A' } });
       await a.run(0.5);
-      expect(a.last('seat')!.result).toMatchObject({ ok: true });
+      expect(a.seat(1)!.result).toMatchObject({ ok: true });
       // Full throttle and the first stage, fourteen seconds up WITH THE STICK HELD OVER, the throttle closed: the craft
       // comes down AWAY FROM ITS PAD and is destroyed. (Request server-persistence-6: since the island resolves
       // contact between vessels, a stack that falls straight back strikes the clamps it left on the pad, and
@@ -587,7 +595,7 @@ describe('the shard core', () => {
     a.tell({ t: 'open', session: 1, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: false });
     a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'A' } });
     await a.run(0.5);
-    const vesselId = (a.last('seat')!.result as { vesselId: string }).vesselId;
+    const vesselId = (a.seat(1)!.result as { vesselId: string }).vesselId;
 
     // With a pilot seated on a pad: the presence, the lobby's facts, every pad of every site, the census of the pad's body.
     const live = await ask<LiveAnswer>('live');
@@ -656,9 +664,10 @@ describe('the shard core', () => {
       await a.run(0.2);
       a.client(n, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad, slot: { kind: 'live' }, name: `Near ${n}` } });
       await a.run(0.5);
-      expect(a.last('seat')!.result).toMatchObject({ ok: true });
+      expect(a.seat(n)!.result).toMatchObject({ ok: true });
     }
-    const seats = a.said.filter((m): m is Extract<FromShard, { t: 'seat' }> => m.t === 'seat').map((m) => (m.result as { vesselId: string }).vesselId);
+    // (Each launch booked, then seated by the directory's effect in its own session's frames.)
+    const seats = [1, 2].map((n) => (a.seat(n)!.result as { vesselId: string }).vesselId);
     expect(new Set(seats).size).toBe(2);
     const before = new Map([...a.messages].map(([n, list]) => [n, list.length]));
     await a.run(3);
