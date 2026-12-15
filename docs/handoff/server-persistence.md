@@ -1,5 +1,54 @@
 # server-persistence: hand-off (RUNNING STATE; builder 20 of several; a successor continues from the list below, then section 6)
 
+**BUILDER 20 AT ITS STOP, 15:22Z (the newest line; nothing of this builder's runs: chain4 and its orphaned measurement
+stopped by me at 15:21Z; every path of this package committed but scratch). FOR THE CLIENT's BUILDER 19: `shared: true`
+IS 5836f1e9 - a change of rate at or below the physics warp takes effect 0.4 s of up-time after it is decided, the word
+`pending` ahead (the 12:10Z line); flown on the stack (14:16Z line): the word and the replica right, and request
+netcode-client-19 (914f9993): a pilot's FIRST change forks her ship onto a private clock, the rate input comes inside the
+`islandEnter`, and the replica counts the word unmatched and asks for the island again (third flight, ed65338e: her second
+change, on her own clock, was carried - stamped at the word's tick, `ahead` 453 - and followed).
+- ITEM 1 (before any change): the unit suite 384 / 3 red / 2 skipped of 389 on 0f7237d8 (builder 19: 375 / 3 / 2 of 380;
+  the same three: two an export's own - CURED 2a7f0ed0 - and wreckStream's link case); decodeSweep's :224 made to hold the
+  compare after decoding (2a7f0ed0); THE KILL SUITE 0-19 on d4545ae2 19 of 20 (seed 5, the old twin: an island at a tick is
+  not one state) and with the exact twin (fa570d9e: `IslandLine.seq`) 60 OF 60; THE RESTORE LANE (the universe's, shared
+  hosts, seeds 1-250 on 0f7237d8) 3 SEQUENCES DIFFER - 31 (an island document's row: the class F24 cured at c8e418f1),
+  54 (island i5's hash after a setRate), 249 - the universe's; NOT re-flown on a commit holding c8e418f1 (queued, stopped).
+- ITEM 2: 5836f1e9. ITS PROOFS: the unit suite on its export 384 / 3 red (wreckStream x3: its link case and two new ones
+  green on fa570d9e - the file flies the client's harness's own server, so NOT this commit's; the commit between that moved
+  them NOT FOUND: the bisect over 7bf04878, 9c586d49, eea6fa04, 7d197a60 was queued and stopped); THE KILL SUITE 60 OF 60;
+  the flight log the same 1,398 words before (7bf04878) and after, one isolate and two threads (its rate request changes
+  no rate); bound on vs off: the same words to every session, 418 vs 350 store batches (the bound's bucket in the islands'
+  documents since F20's f6b0e7be); the two-pilot rate flight as above.
+- THE LEAD's N2 QUESTION: answered from the code (the 13:15Z section below); its case on its export (29a83fd5,
+  `KILL_ANY_BATCH=1`): 101 KILLS at every batch from five before the first birth to the end, 0 THROWN, 0 BIRTHS REFUSED,
+  0 restored inexactly, 0 members without a row. NOT A FINDING; NO REQUEST.
+- ITEM 3: NOT MEASURED ON THE PRODUCT's SHARD. The pile on the rig under the budget's tap (b20/burstPile.test.ts with
+  b20/budgetTap.ts, b20/vitest.tap.config.ts) ran 43 minutes without ending (a 10 s watch on the tree ran over 10 minutes
+  too); stopped. The two-pilot dock under the tap: not run. THE CLIENT's MEASURE IS THERE (request server-persistence-25,
+  the harness's server with the product's session layer, burst 0): the pile at 20 m 252 whole outcomes, 25 delivered, 197
+  replaced, 30 never, median 825 ms, p90 3,758 ms; the dock 218 / 42 delivered (Ann), 176 replaced, longest 5,675 ms (Bob
+  7,408 ms, replaced). THE PROPOSAL (from the code of src/net/session/budget.ts; for the lead's decision, not built):
+  (a) THE OUTCOME THAT ENDS A FOLLOWING IS A RELIABLE RECORD: the island marks the last outcome it reports of a member
+  while it follows it through a contact (after it its word of the member is null and the replica holds the member to the
+  bit) - `closing` on the stream's operation; the budget then keeps it as it keeps a state form: in the operations' lane in
+  the order offered, NEVER REPLACED (a later outcome of the member starts a new turn) and never let go by the backlog rule,
+  and paid as a carried input is - bucket, structure reserve, loan, and past the loan's cap with what must precede it
+  (`forceCarried`'s rule): it leaves in the flush of its offer. Cost: one whole member per following's end, a handful a
+  flight (1 to 3 kB each). (b) EVERY OTHER WHOLE OUTCOME OF A FOLLOWED MEMBER stays latest-wins under the outcomes' floor
+  (25 % of 6 kB/s = 1.5 kB/s, shared by every member by rank): the replica holds such a member within the contact
+  tolerance, so its intermediate states are not compared - but the client must not settle a tick an unsent outcome will
+  change (request netcode-client-16). (c) Not proposed: raising the floor (a dock's members in contact offer a whole
+  outcome each a control interval; no floor share carries that at 6 kB/s).
+- ITEM 4: built (5cbd4c6a) and TAKEN BACK (ed65338e): 21 server cases read a spawn's seat at once; kept as
+  b20/item4-5cbd4c6a.diff.
+- ALSO SEEN, NOT MINE: tests/unit/net/protocol11.test.ts "THE RULES' NEW FIELDS travel" red since the universe's f82c6ce7
+  (the lead's new work weights: it pins 4.6 / 1.8 / 0 / 19.3 / 0 / 0); a stack entered at the host by value passed
+  through Ann's ferry at 15 and 30 m/s with no contact (killAnyBatch's first scene, not traced).
+- NEXT, IN ORDER (each one heavy job at a time): `bash out/scratch/server-persistence/b20/chain4.sh 8add94dd` after editing
+  out its first three steps (done) - the pile and the dock under the tap need a pile flight that ends (try PILE_WATCH_S=5,
+  or the dock first); the wreckStream bisect; the restore-lane seeds 31, 54, 249 on a commit holding c8e418f1; item 4 from
+  its diff with the server cases restated to a booked launch's `seatResult`.**
+
 **BUILDER 20's STATE LINE, 14:16Z. ITEM 2's KILL SUITE (holds 5836f1e9): 60 OF 60 - 0-19 on 29a83fd5, 20-39 on
 98339675, 40-59 on 0ecf9322; re-run at most 200 ms (none over 250); twins at the restore's tick and journal place 26, all
 the same; two points read the restore's tick at the next journal place, each another hash (seeds 17 and one of 40-59).
