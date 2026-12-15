@@ -47,7 +47,33 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   COULD NOT SHOW A WHITECAP AGE - every frame-exact picture ran the ocean's resetTemporal (the foam map started anew
   each picture) and the time offset never reached the foam map's dt (a held page: dt 0) - "they pop in and sit there" is
   in part the hook's; cured in both (the sea's clock moved a frame at a time, histories kept through the captures).
-- THE POOL (Ka Lae): no proposal built before item 1 says whether the probe was the cost.
+- THE POOL (Ka Lae), PROPOSAL, NOT BUILT: item 1 shows THE PROBE WAS NOT THE COST (the round's pass with it, 8cfdcfc7
+  in j7, read 1.016 ms; without it, dd5e7a3a, 1.012 to 1.027 in k1 / k1b / k1c; the whole +0.23 was the three measure
+  views). So: put back 19c98964's `oceanSurfEnclosed` as it was - what marks water as enclosed is the terrain's own drawn
+  depth (the depth copy the near pass reads already): ground over the sea 12 and 30 m away every way round (along the
+  swell both ways, across it both ways; stopping at the first open way); a shore, a platform awash, a beach have a way
+  out, a pool behind a rim has none. No dataset, no bake. To be flown as a pair (near scenes, gpu-quiet) before it stays.
+- ITEM 4 (terrain-render-13), NOT STARTED - THE DESIGN CHECKED AGAINST THE CODE (quadtree.ts `select`/`visit`): the
+  incremental walk fits. A camera selection's walk records per visited node a snapshot (observers, frustum planes, eye
+  direction and horizon angle, K, the cap's level) and the SLACK of every decision in its subtree: |d - range| of each
+  split and child test (d is 1-Lipschitz in each observer's place; ranges scale with K, the relief floor only raises
+  them), the frustum tests' plane distances (|dist + r|, |dist + r + guard|, NEAR_KEEP) with their sphere's distance
+  from the eye (a turn of the planes moves a test by at most its distance times the turn), the horizon tests' angles.
+  A subtree is CLEAN when it wanted nothing, faded nothing, met no deferred tile and no eager descent. The next frame
+  REPLAYS a clean subtree whose slack the observers' movement, the planes' turn, the horizon's change and K's change
+  have not used up: its items copied (they are contiguous in the walk's order), its nodes restamped (lastTouched,
+  neededFrame, cap = the frame's fractional cap, capFrame, lastCovered, selectedFrame, itemStart shifted), no distance,
+  frustum or horizon test made; everything else is walked as now. Invalidation: applyBake / release / dropChildren
+  clear the cache of the node, its ancestors and (derive) its descendants; mixed caps, a resume, a gap of a frame or a
+  changed cap level walk everything. PROOF: a unit test flying the same random camera path (moves, turns, K eased,
+  tiles arriving and evicted) through two trees, full walk and incremental: items, wanted (order and priorities),
+  fading, deferWake and every node's stamps equal to the bit each frame. THE UPLOADS: the terrain writes its tiles
+  outside the frame's one byte budget (RENDER_API 10.1 asks a feature to `takeUploadBytes`); a tile is 0.4-0.66 MB but
+  its page time is the 31 mip passes' encoding (~0.9 ms a tile after builder 2's cure), so 2 MiB a frame (three tiles)
+  is ~3 ms of the page: the byte figure does not bound this path's time - the figure to give the lead with the flight's
+  `upMips` and bytes per pass. Next command for the pair: `FLIGHT_PHASES="home pad" node out/scratch/second-site/b2/at.mjs
+  "<before>,<after>" -- tests/browser/terrain/flight.perf.spec.ts --project=perf` through `--class=gpu-quiet` (each arm
+  ~2 min; the name part "home pad" matches the ascent alone: "ascent" also matches the lunar lift-off).
 
 ## STATE OF BUILDER 3 (read first; the first lines are always true)
 
