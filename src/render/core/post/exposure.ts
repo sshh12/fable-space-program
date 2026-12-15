@@ -409,13 +409,18 @@ export function drawnEmitter(histogramDrawn: ArrayLike<number> | undefined, samp
  * as the rules under the sun do not hold (1 - their weight) - rule 7 no longer only floors the exposure: it AIMS it so
  * that the EMITTER_AIM_PERCENTILE of the emitter's DRAWN luminance (the drawn histogram's samples within
  * DRAWN_RANGE_STOPS of its level: the emitter as the eye sees it) stands at EMITTER_AIM_PRE_EXPOSED (on look 4's shoulder
- * 8 times sunlit white, 248 of 255: two per cent of the sheath at the shoulder's top, the rest with its gradation
- * under it), by rule 7's own weight (the share of the frame the emitter covers). BY DAY the scene's exposure stands (the
- * weight of the rules under the sun takes the aim away) and the shoulder carries the sheath. Off unless the meter's
- * input asks for it (`MeterInput.emitterAim`).
+ * 4 times sunlit white, 246 of 255: two per cent of the sheath at the shoulder's top, the rest with its gradation
+ * under it), by a weight in the logarithm of the DRAWN share of the frame from EMITTER_AIM_SHARE_FROM to _FULL (the
+ * night entry's sheath is drawn over 2.9 % of the frame at 16 m and 0.2 % at 60 m, where its hint, the body's ellipse,
+ * says 10 % and 1.1 %: rule 7's own weight, from 10 % of the frame, would not see it). BY DAY the scene's exposure
+ * stands (the weight of the rules under the sun takes the aim away) and the shoulder carries the sheath. Off unless the
+ * meter's input asks for it (`MeterInput.emitterAim`). (First built at 8 pre-exposed by rule 7's weight: on the night
+ * entry it moved nothing, 19.63 -> 19.61 at 16 m.)
  */
 export const EMITTER_AIM_PERCENTILE = 0.98;
-export const EMITTER_AIM_PRE_EXPOSED = 8;
+export const EMITTER_AIM_PRE_EXPOSED = 4;
+export const EMITTER_AIM_SHARE_FROM = 0.0005;
+export const EMITTER_AIM_SHARE_FULL = 0.01;
 /** The `q` quantile (by count) of the drawn emitter's samples within DRAWN_RANGE_STOPS of its level, cd/m^2 (null: nothing drawn). */
 export function drawnPercentile(histogramDrawn: ArrayLike<number> | undefined, sampleCount: number, q: number): number | null {
   const drawn = drawnEmitter(histogramDrawn, sampleCount);
@@ -1186,8 +1191,9 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
     // (Round picture-stability 4, item 3: by night the drawn emitter's hottest part aimed at the shoulder's top.)
     const night = 1 - sunlitOutside;
     if (m.emitterAim === true && night > 0) {
+      const drawn = drawnEmitter(m.histogramDrawn, m.sampleCount);
       const hot = drawnPercentile(m.histogramDrawn, m.sampleCount, EMITTER_AIM_PERCENTILE);
-      if (hot !== null) ev += (Math.log2(hot / (EXPOSURE_K * EMITTER_AIM_PRE_EXPOSED)) - ev) * large * night;
+      if (drawn && hot !== null) ev += (Math.log2(hot / (EXPOSURE_K * EMITTER_AIM_PRE_EXPOSED)) - ev) * shareWeight(drawn.share, EMITTER_AIM_SHARE_FROM, EMITTER_AIM_SHARE_FULL) * night;
     }
   }
 
