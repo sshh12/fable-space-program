@@ -20,6 +20,34 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F24 (2026-12-15): REQUEST -51 (ONE ANSWER TO "WHERE IS BOB"), THE WORK BOUND's WEIGHTS BY THE LEAD's SECOND ANSWER IN lead-26 (WHEN `heldSteps` IS COMMITTED), REQUEST -45 WAY (a), C5's RESULTS. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **2026-12-15 11:17Z, THE LEAD's MESSAGE (review 4 of contact-docking, f8644531: READY with one fault of mine, before -45):
+  N1 CURED IN 9c586d49 (code; its proofs on its export after D2: `bash out/scratch/universe-directory/f24/chain2.sh D3 9c586d49`
+  - tests/universe, the golden flight, the gate 1-1,000 WITH THE NEW END-OF-FLIGHT CHECK, the restore lane 501-1,000).** THE
+  FAULT, red again on today's code by the reviewer's own flight (tests/universe/weld-chain.test.ts before the change: seed 47514
+  'fd~ascent-stage', 102947 'fb~lyra-d~2' - a row naming island i2, no such member): a piece with a row welded into a piece born
+  and welded on in the same report was handed to the directory with an `into` that never had a row - refused, the row stood.
+  THE CURE (`UniverseHost.absorb`, switch `host.weldChain`): each weld's `into` followed through the report's own later welds to
+  its holder at the report's end; a holder gone in the same report with no row - the piece's row goes as it did ('destroyed').
+  THE CASE weld-chain.test.ts (6 craft, budget 12, the reviewer's seeds 47514, 102947, 158380; every welded piece with a row a
+  tombstone naming its end holder; at the end every row naming an island its member and every member its row; the chain flown;
+  twin red). THE LANE's END-OF-FLIGHT CHECK in fuzz-islands.test.ts (every row naming a host's island its member; every member
+  its row there, or a copy the island's record lists - U4 copies of passive rows; without that clause it fired on lawful copies
+  in 6 of the first 12 seeds). RESTATED: weld-rows.test.ts (the end holder, not the `into` alone). The lane 1-24 green with it.
+  N2, MY HALF FROM THE CODE: YES, A DIRECTORY CAN HAVE ABSORBED A REPORT WHOSE JOURNAL IS NOT YET WRITTEN, AND THE PRODUCT REACHES
+  IT WHEN A HOST ISOLATE DIES WHILE ITS DIRECTORY LIVES (15.4). THE ORDER: the host absorbs a report in the call that advanced
+  the island (`UniverseHost.absorb`: the directory's rows are changed at once through the port - births, welds, ends - and the
+  directory's writes of them wait in its pending batch); the island's steps are not a row each: they are a RUN kept in the
+  host's memory (`HostedIsland.stepRun`) and handed to the writer (`u.write`, a `step` row) only before the island's next row
+  or when a batch is cut (`hostWrites.write` -> `flushRun`). In ONE process a batch holds both or neither. With a host isolate
+  that dies, what it had not batched is withdrawn (`UniverseCore.withdraw`, hostGone's rule 4) while what the directory took
+  from its reports stays in the directory's records - so the store's islands are behind the directory's records, exactly the
+  reviewer's hand-made state. WHAT OF THE UNIVERSE ASSUMES THE WRITE: nothing assumes it happened - hostGone's rule 5
+  (`restoredIslands`: the directory follows the restored island BACK, `UniverseCore.setBack`, the one place a head decreases;
+  rows born after the batch rolled back; members gone after it entered again) is written for that state. So the reviewer's 4
+  flights that threw "head of X would decrease (U1)" and the 192 refused births are A FAULT OF THAT FOLLOW-BACK IN A WRECK (a
+  path that moves a head outside `setBack`, or a report of the restored host taken before its `restored` call) - NOT TRACED
+  YET; by the reviewer's own line the review is NOT READY until it is (a restored island, a wreck in progress, the kill without
+  a flush, no throw out of a pass). The server's builder 20 answers for the store's side.
 - **2026-12-15 10:55Z: D2 ON c8e418f1's EXPORT - tests/universe 943 PASSED, 3 SKIPPED, 0 RED (f24/D2-u-summary.log; the run
   172.5 s, 10:49-10:52Z after the gate's line); the golden flight, the gate 1-1,000 and the restore lane 501-1,000 next in it.
   C5 ENDED (10:40Z): its restore lane 751-1,000 on 2803e142 also 1 failed, SEED 817 - THE SAME FAULT (island i10's document,
