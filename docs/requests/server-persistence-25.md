@@ -153,3 +153,35 @@ place, WHAT A PILOT SEES, flown with the burst spent on the compact stream (the 
 A line not met is a finding with its flight. A rate window of its own for `resync` (review 2's finding 8, the part not
 built) needs a rules field and joins the next protocol step's list; until then the seat window's two a second stands and
 each is charged in full.
+
+## 2026-12-15, server-persistence builder 22: the four lines flown (19:41Z)
+
+FLOWN on 63d9e61b's export (which holds f9cb3138's records and the pad's booking, dbb12ed3), as builder 21's p4b flights were:
+the pile from 20 m (burst 0) and the two-pilot dock (tests/unit/client/docking.test.ts "Ann's ferry on Bob's station",
+NET_SERVER=rig, burst AND structure reserve spent), each on the stated and the compact stream (NET_CONTACT; THE SERVER's
+DEFAULTS NOT CHANGED). The measure: out/scratch/server-persistence/b22/measure.ts (builder 21's, with (a), (b), (d) added);
+the chain b22/chainM.sh; the lines b22/m-63d9e61b.lines, the whole b22/m-{pile,dock}-{stated,compact}-63d9e61b.json.
+
+(a) THE OWN CRAFT NEVER LATE - NOT MET, A FINDING. Measured as the pilot gets it: each outcome of her own craft, OR A NEWER ONE
+OF IT THAT REPLACED IT, leaves in the take (the flush) after its offer. Compact: the dock 111 of 124 (Ann, the longest 33 ms)
+and 102 of 105 (Bob; one was never carried, neither it nor a newer one, before the flight ended); the pile 49 of 76, the
+longest 633 ms. Stated: the dock 11 of 113 (Ann, the longest 1,267 ms) and 19 of 104 (Bob, 733 ms); the pile's first flight
+counted only the outcome itself (4 later, 93 replaced while waiting). THE CAUSE IS IN THE BUDGET's OWN RULE, read, not yet
+traced: an own POSITION is latest-wins like any position (a newer one takes its place AND ITS AGE, src/net/session/budget.ts
+`offerOperation`), and with the burst and the reserve spent it waits for the loan's cap behind the records it must follow -
+"never held behind another member's outcome nor for the bucket" holds for its records (0 late, below), not for its positions
+at a spent loan. For the lead: is the own craft's POSITION a record of its pilot (one a flush, paid as a carried input), or is
+a wait at the loan's cap acceptable for it? Not changed by me.
+(b) THE DISTANCE DRAWN of a member in contact within 30 m of the own craft, at every drawn frame while the island is handed -
+MET on both streams: the dock 0.0023 m (Ann) and 0.0033 m (Bob) on each stream (line 0.05 m); the pile 0.0417 m compact,
+0.0487 m stated (line 1 m).
+(c) THE NEAREST POSITION FIRST - MET, with its case (tests/unit/net/outcomeOrder.test.ts "THE NEAREST POSITION FIRST", in
+63d9e61b): two members, the far one's position offered first, a budget that binds: the near one leaves first. WITHIN A ROUND
+(`OUTCOME_ROUND_MS`, 100 ms): a form offered a round earlier keeps its turn (the lead's decision 1 (b) of 2026-12-01).
+(d) THE PICTURE THE SERVER's WITHIN A SECOND OF THE CONTACT's END. The picture: from a second after each member's last report
+in contact, 0.0000 m on every flight that has such frames (both docks, both streams; the compact pile). The records: the
+compact pile let 29 state forms go, ALL 29 superseded by a later whole form of their member that left, the longest 1,100 ms
+counted FROM THE LET-GO FORM's OFFER (an upper bound: the letting go comes later than the offer); the compact dock let 2 go
+(Bob's budget), 1 superseded in 333 ms, 1 of the station (t-dock-tandem-2) never superseded by a whole form before the flight
+ended - its picture all the same 0.0000 m. The stated stream lets none go (it has no state forms).
+THE RECORDS (point 1, builder 21's line): 0 late, 0 never, 0 replaced on every flight (b22/m-63d9e61b.lines, the RECORDS lines).
