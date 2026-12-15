@@ -2,6 +2,14 @@
 
 ## ROUND 3 STATE (2026-12-15; read first, the first lines are always true)
 
+- (18:00Z) THE LEAD's WORD (from the core's round 8): THE SLIVER AT THE GROUND's LIP IS THE EFFECTS' - the night lift-off's
+  last own blinks (24.2 | 12.4 events of 16 | 32 px a hundred frames) are 30 | 15 with the temporal resolve's history and
+  245 | 144 without it: the resolve already rejects nine in ten, what passes are slivers several pixels tall (the largest
+  55 x 8 px along the lip) - MY HALF-RESOLUTION UPSAMPLE AT THE GROUND's LIP on some jitter phases (period 8). THE ORDER
+  NOW: items 1, 2, THEN THIS (the count at T16 | T32 with the lights off within the arms' spread of "all off", 23.2 |
+  14.3), then the jets (3), the flame at altitude (4). The night lift-off's exposure needs nothing of me (the core's
+  round 9 builds rule 11's side; vfx-17 stands, the steam's hint stays without `lights`). STILL WAITING: item 1's judge
+  (after arm), first in the GPU line since 17:46Z.
 - (17:48Z) ITEM 1 COMMITTED: 8c5bfa98 (director.ts, dust.ts, particles.ts, data.ts, plumes.json; unit cases dust.test.ts,
   liftoff.test.ts; the judge's spec moments.spec.ts) - LOADED BEFORE THE COMMIT on 25d3fd21, the same files on HEAD
   b67e4812 (job vfx-r3-wip3, 17:39-17:44Z: the start spec 4 of 4 - 26 pipelines made, a broken shader caught - and the
@@ -1523,3 +1531,24 @@ inside the pad cloud by day (one tan fill; its sheet's sanity check fails on tha
 horizon, haze above the Moon's horizon and the grey-out of the hover, the blurred bowl and the puffs that hung
 for five seconds, the airbrushed lobe of the entry, grey blobs round the hull at lift-off, grain in the
 solid-motor fans at altitude, neon legs on the Moon, the vacuum burn over its budget.
+
+## 11. Round 3 of 2026-12-15 (the mission's pictures; the round's STATE at the head of this file is the record)
+
+What changed in code, data and specs, for the next owner (the STATE says what was flown and seen):
+
+- ITEM 1, THE LUNAR DUST BY THE APOLLO DESCENT FILMS (commit 8c5bfa98). `director.ts` `dustWork(pressure, onset)`: how
+  hard a jet works loose ground - its thrust (the simulation's: the sheet ends with the jet) over 2 pi h^2 where it meets
+  the ground, against `particles.dust.onsetPressure` (2 Pa), `sqrt(q / onset) - 1`. `dust.ts` `dustSheetDepthAt(depth,
+  r0, fall, r)` (depth at the scoured spot's edge, `r0 / r x e^(-(r - r0) / fall)` outward) and `dustSheetReach(...)`
+  (drawn out to `sheetMinDepth`, at most `sheetMaxReach`); the sheet's veil is no longer capped at one half; the grains
+  scatter forward and back (two Henyey-Greenstein lobes). Data `particles.dust`: `onsetPressure`, `rate` (grains a
+  second a unit of work), `rateMaxWork`, `sheetDepthPerWork`, `sheetMaxDepth`, `sheetFall`, `sheetMinDepth`,
+  `sheetMaxReach` (removed: `maxHeightRe`, `sheetDepth`, `sheetMinReach`, `sheetReachRadii`). THE LIFT-OFF FROM
+  AIRLESS GROUND: a `decoupled` event in a surface domain without air, its plane within `particles.foil.maxHeight` of
+  the ground, flings gold and silver foil (chips whose `EmitterDesc.aux` is their glint: `particles.ts`) and dust flat
+  outward; data `particles.foil`. Unit cases `tests/unit/vfx/dust.test.ts`, `liftoff.test.ts`.
+- THE JUDGE's SPEC `tests/browser/vfx/moments.spec.ts` (skipped unless `VFX_MOMENTS` names its parts): `moon` (the game,
+  qa-powered-descent, the mission's pilot and picture stops), `strip` (the lab's FakeSim lander at 10 m, twelve
+  frames), `entry` (qa-entry-day, or `VFX_ENTRY_SCENARIO=qa-entry` by night: the core's three chase cameras and the eye
+  behind the capsule - 'prograde' - and on the wake's axis - 'surfacePrograde'). Run through out/scratch/vfx/at.mjs on
+  the pages of named commits; pictures out/screens/vfx/r3/<sha8>/.
