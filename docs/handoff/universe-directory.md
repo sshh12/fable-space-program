@@ -78,6 +78,34 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   the island did what it should. Proofs on 777e176b's export: `bash out/scratch/universe-directory/f23/chainC3.sh 777e176b`
   (tests/universe; the island gate with shared hosts 1-1,000; the lane WITHOUT shared hosts 1501-2000, which holds 1696;
   then item 5, the restore lane with shared hosts 501-750 and 751-1000), queued behind 8b1bf1a3's.
+- **THE LEAD's TWO ADDITIONS OF TODAY, PLACED AFTER ITEMS 1 AND 2 (item 3 was done by then):** REQUEST -50 = 29f372af (code):
+  (1) THE SOCKET's TWO TIMERS GO - 'socketLost' and 'socketBack' change no state of the island since its codec 9 and each cost
+  a journal row, an input operation to every session aboard and a step at its tick (a landing off the canonical cut's grid in
+  every other pilot's flight); the latch's end, the dead-man timers and the grace's end are sent as before (switch
+  `U16.socketQuiet`, twin rules-u12-u19's U16 case; host.test.ts's journal line ['latchEnd']); (2) host.ts's restore line and
+  its comment agree: `sayCommitted` holds islands of checkpoints BEFORE VERSION 4 (`COMMITTED_SINCE_VERSION`) - "before the
+  version in force" told an island of versions 4 to 8 its commits twice; no case of (2) (every store this build writes is of
+  version 9). Its proofs: the chain C3 below, on 29f372af's export. REQUEST -51: NOT BUILT, PLACED BEFORE ITEM 4 - its
+  dated section says what remains the directory's once contact-docking-23 item 1 seats by craft (the undock rule puts a pilot
+  whose seat the island has not applied yet in the keeper piece; (1) place him by the craft his seat input names, kept on his
+  record; (2) undo and tell a seat the island refuses; the case at those offsets); not small, and (1) alone would move the
+  directory's word while the island still refuses: after contact's item 1. FOR THE LEAD's QUESTION: the island's codec 9
+  (857877c1) and the sleep and wake told at their tick (7a2cd117) are in 8b1bf1a3, on whose export tests/universe is 933
+  passed, 3 skipped, 0 red (f23/B2-u-summary.log): nothing of the journal, the restore lane or my fixtures had to follow.
+- **ITEM 4 (request -45, way (a)): NOT BUILT - the context of this round did not carry it.** THE DESIGN AS READ FROM THE CODE,
+  for the next builder: today `pads.spawn` books the interval and seats in one call (`seatOnPad`: `addVessel`, `book`,
+  `takeSeat`, which opens the island). Way (a): on a directory of a shared universe (`u.shared`; a `LocalSession` seats at once
+  as today - the golden flight cannot move) a free pad is BOOKED as an interval of its own BEFORE THE SEAT - a phase before
+  'reserved' in src/universe/timetable.ts (`PadInterval.phase`), no vessel and no row yet, the account and the request on it,
+  written with the pad (`writeInterval`), its hold the rules' `pads.reservationHold` - and the spawn is answered as a queued
+  request at the head of the rules' own queue (`QueueEntry`, `tellQueue`; position 0, its `LaunchDelay` reason the ground
+  being prepared - the contract's `LaunchDelay.kind` has no such kind ('padOccupied' | 'stayExtended' | 'padWithdrawn'): a
+  request to the lead, or a null reason meanwhile); an effect tells the host the pad (`Effect`, new kind,
+  src/universe/records.ts) and the host asks `HostOptions.warmPad(pad)` (new) at every pass until it answers warm, then calls
+  the directory, which seats on the booked interval (`seatOnPad` without a second booking) and answers `seatResult` seated as
+  a served queue entry is. A cancel, a session gone or the hold's end free the booking (`endInterval`), the shard leaves the
+  surface to the terrain's own rule. The server's dated section in request -45 then names `warmPad` (a slice of 1,024
+  vertices a pass, as 6c12b057 warms) and the case of the request (five pilots flying, a sixth on a cold pad).
 - **ITEM 1: THE THREE RUNS DO NOT HOLD THE LINES - NOTHING OF THE WEIGHTS IS COMMITTED; THE THREE TABLES ARE THE LEAD's
   (below). The defaults stay F20's (b0f14cee: 4.6 / 1.8 / 0 / 19.3 / 0 / 0, `workPerContactPair` on `contactPairs`); f22/c2-fit.diff
   is not applied; -44's restated lines, step-work.test.ts and p-host on the weights wait for the lead's word.**
