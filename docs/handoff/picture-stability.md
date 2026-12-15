@@ -2,6 +2,33 @@
 
 ## ROUND 4 (builder of round 4, 2026-12-08; the lead's decision: the display curve gets a shoulder, nothing under the knee moves)
 
+LOOK 4 IS THE GAME'S DISPLAY CURVE IN COMMIT e19f04d5 (2026-12-15) - THE IMAGE GATE IS TO BE RE-RECORDED ON ITS PAGES.
+
+STATE (the newest line is the truth): step 6 - (1) e19f04d5: DEFAULT_LOOK 4, looks 5/6 deleted, look 3 on a
+measurement page only; render-core unit 399/399. (2) THE CABIN BY DAY, NAMED (sweep-cockpit-leo; round 3's recorded
+input replayed, out/scratch/picture-stability-4/cabinMeter.ts): an interior view is metered on the geometry within
+8 m (99.9 % of the frame: panel, walls, the displays' faces - they are cabin geometry with emission), keyed by its
+LOG-MEAN to mid-grey (3.25 cd/m^2 -> 0.179 pre-exposed, EV 3.92); the window's Earth is not in it (outside 0 %) and
+the bright-area rule does not act (the sun patches are under its 1 %). The many near-black pixels - display
+backgrounds, recesses - pull the log-mean down, so the camera opens and everything the sun or the floods light
+rises: the cabin's p90 stands at 0.85 pre-exposed, the sunlit right panel face at 248 (look 3) / 237 (look 4), the
+walls 217-225, while the console face in shade is 130-149. A camera in a sunlit cabin keys the light: the lit paint
+a light mid-tone under the knee, the window's world allowed over. PROPOSAL (not built, not flown): the interior key
+holds the cabin's brightest tenth (near p90) at or under 0.6 pre-exposed by a smooth weight on top of the log-mean
+key (a floor on the EV, never opening): replayed on the recorded inputs sweep-cockpit-leo 3.92 -> 4.41 (+0.49 EV),
+sweep-app-cockpit and lunar-surface-cockpit unchanged (their near p90 0.18 and 0.10; the lunar surface in the window
+is far geometry and keeps its level). The displays' request to the cockpit (a display's white never over the
+panel's white card) is NOT written: it waits for the cabin's exposure to be right. (3) ITEM 3 FLOWN (j5, pages of
+the commit after 05906362; out/screens/picture-stability-4/j5-entry/): with 14c7a5c6's aim the night entry at 16 m
+goes EV 19.63 -> 17.42 and at 60 m 19.16 -> 18.32 (the replay's numbers); look 4 + aim at 16 m shows the sheath's
+hottest part warm white with its darker streaks and an orange rim where look 3 showed a grey-pink mist
+(c4-entry-night-16m-look3.png | -look4-aim.png). Still behind the stage meterEmitterAim (off). (4) ITEM 5 (j5):
+B11's period-2 blinks are NOT the resolve's jitter and NOT the volume filter - on fresh pages of one commit, the
+night lift-off's events of 16 px+ a 100 frames: as it is 149.8 (period 2, r 0.94), jitter frozen 75.5 (period 2,
+r 0.98), volume filter off 82.7 (period 2, r 0.95). Next to look at: the effects' work staggered over alternate
+frames (vfx.misc.x, the frames in which simulated time advanced: smoke.ts 165/221 and plumes.ts 330 select on its
+parity). (5) ITEM 4 NOT FLOWN: the knobs (292d809b) and the cadence's replay only. Context: nearly spent.
+
 ITEM 1, FOR THE LEAD'S EYES (the newest line is the truth): THE SHEETS OF ALL 33 CHECKPOINTS ARE MADE (j1a, j1b;
 pages of dfb1823b and of the commit after it, both with every commit of mine): out/screens/picture-stability-4/
 curve-sheets/sheet-look4-1..6.png (REFERENCE | NEW, six a sheet; on each: against the reference, and THE CURVE ALONE -
