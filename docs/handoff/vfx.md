@@ -2,6 +2,26 @@
 
 ## STATE OF ROUND 2 (2026-12-15; read first, the first lines are always true)
 
+- (14:18Z) ITEMS 2 AND 3 FLOWN (job vfx-r2-j23, class gpu, 14:10-14:17Z, log out/scratch/vfx/logs/r2-j23.log; pages of
+  eedb945c - WHICH HOLD 354ae770, the curve 10b - and of eedb945c with the effects of a793cf81 (objects 819488ab,
+  81264d44)). ITEM 2: the crown spec, radiance / card largest | p99.9 - sunset +1 s 0.950 | 0.942 before, 0.942 | 0.942
+  after; +0.2 s 0.878 -> 0.869; noon after 0.381; no pixel over the card; THE SOFT LINE GREEN; request vfx-14 RESOLVED
+  (the 1.51 did not come back in the before arm either: the sea under the crown changed since the morning - which of it
+  and a793cf81 removed the 10 px is not separated; the ratio view is exact now). ITEM 3 (request vfx-16): WHAT DREW THE
+  MOTTLE: the sheath is purely additive - the dark patches were HOLES IN ITS EMISSION: the shock layer's noise
+  multiplied the glow by down to 0.15, the sheath's and wake's streamers were a product of three noise scales down to a
+  fiftieth of their mean; cured in 0421518e (streaks on a glow: the layer's dips held to a quarter of its rises, the
+  streamers 0.44 + 0.5 x the product). THE LAB's ENTRY BEFORE | AFTER (tests/browser/vfx/b11look.spec.ts LOOK_VIEWS):
+  out/screens/vfx/b11-look/sheet-night-entry-front-still-before-after.png (16 m ahead and aside, night),
+  sheet-night-entry-still-before-after.png, sheet-day-entry-still-before-after.png; twelve consecutive frames
+  <81264d44|eedb945c>/<view>-strip.png, -strip-crop.png. I LOOKED: by night, before, the face of the sheath carries
+  dark grey-brown blotches between bright streaks (the request's mottle, from 16 m); after, a smooth warm glow with
+  fainter streaks, no dark patch, the capsule's back shell seen through; by day alike, smoother; the twelve frames flow
+  (no boil, no flicker). NOT FLOWN: the core's c4-entry cameras at 60 m and 120 m in the game. NOW: item 3's cost
+  (vfx-r2-cost3, class gpu-quiet, reentry scene, queued 14:17Z); then the image gate (compare only) after the lead's
+  re-record of 10b (record-10b-2/-3 were still to run at 14:10Z; its first job's pages 354ae770 hold a793cf81, not
+  0421518e or eedb945c).
+
 - (13:53Z) REQUEST vfx-17 IS IN COMMIT eedb945c (for the core's round 8: the night lift-off's before | after on it) - the
   plume's hint says it lights the scene (EmitterHint.lights -> addEmissiveHint's fifth argument) and tells its region
   (the flame's box, volumes.ts cylinderRegion through boxRegion); the steam's hint tells NEITHER - the lead's message
