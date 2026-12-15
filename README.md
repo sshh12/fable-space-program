@@ -33,28 +33,28 @@ all in one continuous world with no loading screens.
 
 ## Where it stands
 
-**≈ 60% complete**, as of December 6, 2026.
+**≈ 60% complete**, as of December 15, 2026.
 
-The original game is built. You can launch, make orbit, land on the Moon, return and splash down in one session, and that full flight has been verified end to end in a real browser. The expansion to a shared multiplayer solar system is about half built.
+The original game is built. You can launch, make orbit, land on the Moon, return and splash down in one session. On December 8 that full flight was flown again from the game's menu in a real browser: all 17 milestones, a lunar touchdown 1.84 m from its target and a splashdown inside the recovery zone. The expansion to a shared multiplayer solar system is about half built.
 
 | Track | Progress | % | Status |
 |---|---|--:|---|
-| **Earth → Moon → home** | <img src="docs/media/progress/90.svg" width="140" alt="90%"> | 90% | Flies end to end in Chrome. Visual polish rounds continue. |
-| **Menu, settings & app shell** | <img src="docs/media/progress/80.svg" width="140" alt="80%"> | 80% | Menu and automatic graphics settings are done. App integration is in progress. |
-| **Solar system** | <img src="docs/media/progress/65.svg" width="140" alt="65%"> | 65% | Ephemeris, 25 planet bakes and interplanetary navigation are done. Planet renderers exist as prototypes. |
-| **Fleet & launch sites** | <img src="docs/media/progress/50.svg" width="140" alt="50%"> | 50% | 8 vehicles and 2 spaceports exist as data. Models for the full fleet aren't started. |
-| **Multiplayer** | <img src="docs/media/progress/40.svg" width="140" alt="40%"> | 40% | The protocol and island simulation are done. The server, netcode, docking and persistence are in active build. |
-| **Launch readiness** | <img src="docs/media/progress/15.svg" width="140" alt="15%"> | 15% | Asset delivery and hosting are built. Deployment, load tests and multi-client acceptance are next. |
-| **Overall** | <img src="docs/media/progress/60.svg" width="140" alt="about 60%"> | **~60%** | 31 of 47 work packages closed, 7 in active build, 9 not started. |
+| **Earth → Moon → home** | <img src="docs/media/progress/90.svg" width="140" alt="90%"> | 90% | Flies end to end in Chrome. The headless reference flight's state hash has held through the simulation changes since December 6. Visual polish rounds continue. |
+| **Menu, settings & app shell** | <img src="docs/media/progress/85.svg" width="140" alt="85%"> | 85% | Menu and automatic graphics settings are done; the whole menu test suite passed on December 8 (68 of 68). App integration is in progress. |
+| **Solar system** | <img src="docs/media/progress/70.svg" width="140" alt="70%"> | 70% | Ephemeris, 25 planet bakes and interplanetary navigation are done. The game now draws the four giant planets, with a second round of work on them in progress. The other solid bodies, Mars among them, are not drawn yet. |
+| **Fleet & launch sites** | <img src="docs/media/progress/75.svg" width="140" alt="75%"> | 75% | All 8 vehicles have models, and all 25 pads at the 2 spaceports have their launch hardware. Fixes continue. |
+| **Multiplayer** | <img src="docs/media/progress/45.svg" width="140" alt="45%"> | 45% | The island simulation is done and the wire protocol is at version 11. The client and the server have flown an ascent, an entry, a touchdown and a two-pilot docking together in one process with no unexplained differences. The server, netcode, docking and persistence are still in build and review. |
+| **Launch readiness** | <img src="docs/media/progress/15.svg" width="140" alt="15%"> | 15% | Asset delivery and hosting are built. A faster first-load asset pack is measured locally but not deployed. Deployment, load tests and multi-client acceptance are next. |
+| **Overall** | <img src="docs/media/progress/60.svg" width="140" alt="about 60%"> | **~60%** | 31 of 47 work packages closed, 9 in active build, 7 not started. |
 
 <details>
 <summary><b>What's left</b></summary>
 <br>
 
-1. **Finish the multiplayer core** that is in active build: the server and persistence, the netcode client, the universe directory, and docking and collisions.
+1. **Finish the multiplayer core** that is in active build: the server and persistence, the netcode client, the universe directory, and docking and collisions. On December 8 the server's kill-and-restore tests passed 60 of 60, and in 1,000 seeded runs every restored island matched the one that was killed. Docking and collisions have had three independent reviews: the third found them not ready, and all of its findings but one have been built since. A second independent review of the netcode client is under way.
 2. **Play together:** the multiplayer map and HUD, then the real-client joint gate (the real client against the real server).
-3. **Content:** renderers for the other planets, and models for the whole fleet and every pad.
-4. **Polish:** each rendering area is scored against real photography. They currently score 5.5–7.6 out of 10 against a bar of 8. Cold start also needs work: the latest run reached the title screen in 9.8 s against an 8 s target.
+3. **Content:** finish the second round on the giant planets, then draw the other solid bodies: Mars, the other moons, Pluto and the rest.
+4. **Polish:** each rendering area is scored against real photography. They currently score 5.5–7.6 out of 10 against a bar of 8. Open items include a new display curve so the brightest highlights (the entry plasma, the pad lamps) stop clipping to flat white, whitecaps on the open sea, and an engine nozzle that glows white with the engine off. Cold start now meets its target locally: on a quiet machine at 50 Mbit/s, with a candidate asset pack that is not deployed yet, the title screen appeared in 5.57–5.64 s against an 8 s target.
 5. **Ship:** deploy, load-test at front-page traffic, run multi-client acceptance tests, then pass the final gate.
 
 </details>
@@ -65,7 +65,7 @@ The original game is built. You can launch, make orbit, land on the Moon, return
 
 The game is being built by a team of Claude Code agents. A lead plans work packages from [`PROMPT.txt`](PROMPT.txt), builders take one package each, and independent reviewers check the work. Every package lands with tests, a hand-off document in [`docs/handoff/`](docs/handoff/) and a pass through a reference-image gate. The live checkpoint is [`docs/STATUS.md`](docs/STATUS.md).
 
-**2,500+ commits since November 9, 2026** · **~233k lines of TypeScript** · **680+ test files** · **22k lines of Python bake tools**
+**3,300+ commits since November 9, 2026** · **~247k lines of TypeScript** · **840+ test files** · **22k lines of Python bake tools**
 
 </details>
 
@@ -171,7 +171,7 @@ A menu that runs over the live Earth, and dives straight down to the pad when yo
 <table>
 <tr>
 <td width="50%" valign="top"><img src="docs/media/menu-title.jpg" width="100%" alt="Title screen over the live Earth"><br><sub><b>Title screen</b>, rendered live, not a video.</sub></td>
-<td width="50%" valign="top"><img src="docs/media/menu-choose-craft.jpg" width="100%" alt="Choose a craft screen with the rocket on the pad"><br><sub><b>Choose a craft.</b> Δv and the destinations it can reach.</sub></td>
+<td width="50%" valign="top"><img src="docs/media/menu-choose-craft-fleet.jpg" width="100%" alt="Choose a craft screen listing eight craft, with the Azimuth Pathfinder on its pad"><br><sub><b>Choose a craft.</b> Eight craft in three families, each with its Δv, thrust and burns.</sub></td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/media/menu-choose-pad.jpg" width="100%" alt="Choose a pad screen with two spaceports"><br><sub><b>Choose a pad.</b> Two spaceports with live pad availability.</sub></td>
@@ -210,7 +210,7 @@ A menu that runs over the live Earth, and dives straight down to the pad when yo
 ### Preview: beyond the Moon
 
 > [!NOTE]
-> All 32 bodies are already in the simulation on real orbits, and you can reach them. Their renderers are still prototypes, so these frames use flag-gated prototype renderers.
+> All 32 bodies are already in the simulation on real orbits, and you can reach them. The game's own renderer now draws the four giant planets, with a second round of work on them in progress, but not yet Mars or the other solid bodies. These frames use flag-gated prototype renderers.
 
 <table>
 <tr>
@@ -235,7 +235,7 @@ A menu that runs over the live Earth, and dives straight down to the pad when yo
 | **Ocean** | FFT wave cascades with foam, sun glint and splashdown spray. |
 | **Terrain** | Streamed tiles baked from real elevation and imagery for Earth's launch regions and the whole Moon, delivered as content-addressed tile packs. |
 | **Simulation** | Deterministic TypeScript on a fixed 1/120 s tick. Patched conics with SOIs, on-rails coasting, integrated burns, drag and reentry heating. Vessels are trees of craft joined by dock links. |
-| **Data-driven** | Bodies, parts, vehicles, sites and scenarios are JSON definitions (235 files). Adding new ones needs no engine changes. |
+| **Data-driven** | Bodies, parts, vehicles, sites and scenarios are JSON definitions (281 files). Adding new ones needs no engine changes. |
 | **Multiplayer** *(in build)* | Server-authoritative islands of nearby craft, a versioned wire protocol and Postgres persistence. Designed to run on Railway and Modal. |
 | **Testing** | Vitest unit suites, a headless full-mission flight checked against a golden hash, Playwright in Chrome with real WebGPU, and a reference-image gate. |
 
