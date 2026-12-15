@@ -483,6 +483,41 @@ fn atmosphereSunTransmittance(lut: texture_2d_array<f32>, bodyIndex: u32, r: f32
 }
 `;
 
+/**
+ * The chunk 'far_atmosphere' (request core-19, round picture-stability 7; RENDER_API section 9): the frame body's shell
+ * between the eye and a point BEYOND the aerial-perspective volume's range (3,277 km) - a ring behind a giant's limb. The
+ * includer has the chunk 'atmosphere_common' (it includes it) and passes its 'atmosphere.transmittanceLut' (the scene
+ * binding set 'atmosphereLuts'). Nothing of the game includes it yet: no pixel can move by it.
+ */
+export const FAR_ATMOSPHERE_WGSL = /* wgsl */ `
+#include "atmosphere_common"
+/// Transmittance per channel of frame body i's shell along the eye's ray up to a camera-relative point that lies OUTSIDE
+/// the shell (request core-19: a ring). An eye inside the shell: the whole way out along the ray (the point is beyond the
+/// top). An eye outside it: the ray crosses the shell in front of the point only where its closest approach to the
+/// body's centre comes between the eye and the point and lies under the shell's top - then the whole crossing's, from the
+/// transmittance table at the eye (atmosphereSunTransmittance moves an eye above the shell to the ray's entry: exact
+/// from the table) - and 1 elsewhere (a ring in front of the limb, or seen against space). The body's sphere space for a
+/// body with a shape; 1 for a body without an atmosphere table. The in-scatter of that crossing is the atmosphere
+/// feature's (request atmosphere-clouds-16): with it the blend's source is alpha x (T x ring + S).
+fn farShellTransmittance(lut: texture_2d_array<f32>, posRelCam: vec3f, i: u32) -> vec3f {
+  let b = frame.bodies[i];
+  let rt = b.prevCenter.w;
+  if (rt <= 0.0 || i32(b.fixedX.w) < 0) { return vec3f(1.0); }
+  let eye = bodyToSphere(i, -b.center.xyz);
+  let seg = bodyToSphere(i, posRelCam);
+  let len = length(seg);
+  if (len <= 0.0) { return vec3f(1.0); }
+  let d = seg / len;
+  let r = length(eye);
+  let mu = dot(eye, d) / max(r, 1.0);
+  if (r > rt) {
+    let closest = -dot(eye, d);
+    if (closest <= 0.0 || closest >= len || dot(eye, eye) - closest * closest >= rt * rt) { return vec3f(1.0); }
+  }
+  return atmosphereSunTransmittance(lut, i, r, mu);
+}
+`;
+
 export const SHADOWS_WGSL = /* wgsl */ `
 #include "frame"
 // Requires the including module to declare (see sceneBindings 'shadow'):

@@ -55,3 +55,23 @@ fn farAtmosphere(posRelCam: vec3f, bodyIndex: u32) -> FarAtmosphere   // struct 
   and the ring falls to T of its value across the haze band.
 Not built: the in-scatter needs the atmosphere feature's word (src/render/atmosphere is not the core's), and the round
 went to the display curve and the requests 17 and 15 first. The lead has this section; the next core round takes it.
+
+## 2026-12-15, core (round picture-stability 7, item 2): THE CORE's HALF BUILT (T); THE IN-SCATTER REQUESTED (S)
+
+FOR THE GIANTS' BUILDER, what the core now offers (commit in the core's hand-off, ROUND 7; RENDER_API section 9, the item
+"BEYOND THE VOLUME'S RANGE"):
+- THE CHUNK `far_atmosphere`: `farShellTransmittance(transmittanceLut, posRelCam, bodyIndex) -> vec3f`, per channel the
+  frame body's shell along the eye's ray up to a point OUTSIDE the shell (every ring point): the whole crossing where the
+  ray's closest approach to the body comes between the eye and the point under the shell's top (a ring behind the limb),
+  the whole way out from an eye inside the shell, 1 elsewhere (a ring in front of the limb or against space) and for a
+  body without an atmosphere table. Exact from the transmittance table (it calls `atmosphereSunTransmittance`, which
+  moves an eye above the shell to the ray's entry); the body's sphere space for a shaped body.
+- WHAT YOU DO: in RING_WGSL add the scene binding set `'atmosphereLuts'` (it declares `transmittanceLut`) and
+  `#include "far_atmosphere"`, and multiply the ring's premultiplied colour by `farShellTransmittance(transmittanceLut,
+  ringPosRelCam, bodyIndex)` where `applyAtmosphere`'s volume does not reach (beyond 3,277 km; nearer, the volume as now).
+  With T alone the ring falls to T of its value across the haze band (the request's first line). The glow (the second
+  line: not darker where a ring stands behind it) needs S, the crossing's in-scatter: REQUESTED of the atmosphere,
+  docs/requests/atmosphere-clouds-16.md (a screen texture of what its shell composite adds along each pixel's ray; then
+  your source is alpha x (T x ring + S) where T < 1).
+- NO PIXEL MOVED: no pipeline of the game includes the chunk (unit tests/unit/render-core/farAtmosphere.test.ts); it was
+  compiled on a page (tests/browser/render-core/ringshine.spec.ts, `__core.compileErrors`, no error).

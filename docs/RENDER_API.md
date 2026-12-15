@@ -684,6 +684,26 @@ the frame bodies, one sample for each ringed body whose plane the sun ray from t
 ringed body returns 1 at once. The CPU twin is `sunVisibilityAt` (frame/math.ts). Unit test
 `tests/unit/render-core/ringsResource.test.ts`.
 
+### 8.2 Ringshine: the rings light their own body's night side (request `core-18`, round picture-stability 7)
+
+A ringed body's deck written into the G-buffer (the giants' deck: `MATERIAL_TERRAIN`) is lit by the deferred lighting with
+the light of the body's own rings, where the sun is under the point's horizon (none where it stands 3 degrees over it,
+`RINGSHINE_DAY_SIN`, a smoothstep between: the day side does not change). The core computes, on the CPU from the
+definitions (`lighting/ringshine.ts` `ringshineTable`: the annulus of `BodyDef.rings[0]` in 32 radial bins of
+`RingRenderDef.litIF` and `opticalDepth` x 48 sectors, the rings' own law as the giants' shader has it - lit face single
+scattering, unlit face diffuse transmission, the two Henyey-Greenstein lobes, the planet's shadow on the ring), a table over
+the latitude and the longitude from the sun's meridian (24 x 16, the body's sphere space): the irradiance on a face up per
+unit of the sun's, per channel, and the light's mean direction. It is computed when the body enters the frame and again
+when the sun's elevation over the ring plane has moved by a tenth of a degree (6 to 31 ms for Saturn, on the main thread);
+the lighting samples it for a pixel of a ringed body within 2 % of its radius of its sphere (`ringshineLight`). A frame
+without a ringed body computes, writes and runs none of it. You send nothing: what the core reads is `litIF`,
+`opticalDepth`, `phase` and the ring's radii. Measured on the table (unit `tests/unit/render-core/ringshine.test.ts`, Saturn
+at ring openings of 5 to 20 degrees, a Lambert deck of its geometric albedo 0.47): on the night hemisphere that faces the
+lit face, 20 degrees from the equator, I/F 0.003 to 0.01 between the terminator and 140 degrees from the sun's meridian,
+under a third of that at the midnight meridian under the rings the planet shadows; the unlit face's side gets the light the
+rings pass. Not lit by it: a craft near the rings (the table is the deck's) and the environment probe. The A/B on one page:
+`__core.setStages({ ringshine: false })` (a page with `coredebug=1`).
+
 ## 9. Transparents
 
 Everything drawn in `drawTransparent` is drawn after the atmosphere and cloud composite, so it must apply
@@ -707,6 +727,16 @@ return vec4f(writeHdr(c.rgb), c.a);        // blend: src one, dst one-minus-src-
 - With the default resources `applyAtmosphere` returns its input bit-exactly.
 - Volumes: call it per march sample with the sample's distance, or once with the distance of the volume's
   centre when the volume is small against the atmosphere.
+- BEYOND THE VOLUME'S RANGE (3,277 km; request `core-19`, round picture-stability 7): a transparent far behind a body's
+  limb - a ring behind a giant - gets nothing from `applyAtmosphere` there. `#include "far_atmosphere"` (it includes
+  `atmosphere_common`; add the scene binding set `'atmosphereLuts'` for `transmittanceLut`) and multiply your colour by
+  `farShellTransmittance(transmittanceLut, posRelCam, bodyIndex)`: per channel the frame body's shell along the eye's ray
+  up to a point OUTSIDE the shell, exact from the transmittance table (the whole crossing where the ray's closest approach
+  to the body comes between the eye and the point under the shell's top; the whole way out from an eye inside the shell;
+  1 elsewhere and for a body without an atmosphere table). The crossing's in-scatter S, which a ring behind the haze must
+  add (source alpha x (T x ring + S), so that the haze's glow is not darker where the ring stands), is the atmosphere
+  feature's to publish: request `atmosphere-clouds-16`. The chunk was compiled on a page
+  (`tests/browser/render-core/ringshine.spec.ts`); no pipeline of the game includes it yet.
 
 Half-resolution volumes (plumes, smoke, plasma): render in `preTransparent` into
 `core.createTarget(label, 'rgba16float', 0.5)` (same size as `'scene.depthHalf'`), marching each ray to

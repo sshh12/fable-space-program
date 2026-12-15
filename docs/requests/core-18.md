@@ -48,3 +48,33 @@ is near a craft. What the core will offer:
 - THE CPU TWIN: `planetshineAt` gains the same sum for the exposure prior and the probe.
 Not built: the round went to the display curve and the requests 17 and 15 first, and the I/F table is not in yet. The
 lead has this section; the next core round takes it.
+
+## 2026-12-15, core (round picture-stability 7, item 2): BUILT - what the core now offers, what to send and read
+
+THE CORE LIGHTS A RINGED BODY'S NIGHT SIDE WITH ITS RINGS (commit in the core's hand-off, docs/handoff/picture-stability.md
+ROUND 7; RENDER_API section 8.2). For the giants' builder:
+- YOU SEND NOTHING NEW. The core reads, from the definitions, `BodyDef.rings[0]` (radii, opticalDepthScale), and from
+  `RingRenderDef`: `litIF` (your generator's table, 3fc199f5), `opticalDepth`, `phase`. A change of those tables changes
+  the light at the next frame body change (the table is computed when the body enters the frame).
+- WHAT IS COMPUTED: src/render/core/lighting/ringshine.ts `ringshineTable` - on the CPU, a table over the deck's latitude
+  and its longitude from the sun's meridian (24 x 16; the body's sphere space), each texel the sum over the annulus (32
+  radial bins of your tables x 48 sectors) of the rings' radiance by YOUR law (rings.ts `ringsHint`: lit face single
+  scattering, unlit face diffuse transmission, the two Henyey-Greenstein lobes over opposition x 2 / pi, x litIF, x the
+  planet's cylinder shadow on the ring) x cos at the deck x cos at the ring x dA / d^2: the irradiance on a face up per
+  unit of the sun's, per channel, and its mean direction. Again when the sun's elevation over the ring plane moves by 0.1
+  degree; 6 to 31 ms on the main thread for Saturn.
+- WHERE IT LIGHTS: the deferred lighting (`ringshineLight`), on your deck's G-buffer pixels (within 2 % of the radius of
+  the sphere), through your deck's BRDF (MATERIAL_TERRAIN), x the baked occlusion, where the sun is under the local
+  horizon (a smoothstep to none 3 degrees up): THE DAY SIDE IS UNCHANGED, and no body without rings runs any of it (the
+  image gate compared: the Earth's and the Moon's every view - see the hand-off for the job and its count).
+- WHAT IT GIVES (the unit case, tests/unit/render-core/ringshine.test.ts, a Lambert deck of Saturn's geometric albedo 0.47):
+  at ring openings of 5, 10, 15 and 20 degrees, on the night hemisphere that faces the lit face, 20 degrees from the
+  equator, the deck's I/F reaches 0.003 to 0.01 between the terminator and 140 degrees from the sun's meridian (opening 15:
+  6.8e-3 at 120 degrees), and at the midnight meridian - under the rings the planet shadows, the dark band - under a third
+  of that (opening 15: 1.0e-3); the unlit face's hemisphere 1e-3 or less. Pictures: the giants' lab, Saturn from 15 radii
+  over the lit face at 180 and 150 degrees from the sun, the light off | on and their difference as I/F
+  (tests/browser/render-core/ringshine.spec.ts; out/screens/picture-stability-7/ringshine/).
+- NOT DONE: a craft near the rings (the table is the deck's, not a point's in space) and the environment probe
+  (`planetshineAt` knows bodies only, as before); the sphere-space approximation for an oblate body (Saturn's ring radii
+  and distances scaled by R / a: of the order of ten per cent in the light). A/B on one page: `__core.setStages({ ringshine:
+  false })` with `coredebug=1`.

@@ -6,7 +6,11 @@
  */
 import { RENDER_FORMATS, type RenderContext } from '@/core/contracts/render';
 import type { DefLibrary } from '@/core/contracts/defs';
+import type { SimSnapshot } from '@/core/contracts/sim';
+import { quat, v3 } from '@/core/math';
+import { bodyToSphere } from '../frame/math';
 import { createSceneBindings, type SceneBindings } from '../sceneBindings';
+import { RINGSHINE_DAY_SIN, RINGSHINE_LAT, RINGSHINE_LON, RINGSHINE_NIGHT_SIN, RINGSHINE_RECOMPUTE_SIN, ringshineGeometryOf, ringshineTable, type RingshineTable } from './ringshine';
 import { MAX_BODIES } from '../shaders/chunksFrame';
 import { SPOT_SHADOW_MAX, SPOT_SHADOW_SIZE } from '../shadows/spotShadows';
 import type { CoreShaderLibrary, Tracked } from '../shaders/library';
@@ -163,6 +167,19 @@ export function ringDepthLevels(opticalDepth: readonly number[]): Float32Array[]
   return levels;
 }
 
+/**
+ * The rings' light on their own body's deck (request core-18; `ringshineLight`): only for a pixel of a ringed frame body's
+ * deck (BodyUniform.rings.w > 0, within 2 % of its radius of its sphere), where the sun is under the horizon. Every other
+ * pixel - every view without a ringed body - runs none of it.
+ */
+const RINGSHINE_BLOCK = /* wgsl */ `
+  // ---- ringshine (request core-18): the rings' light on their own body's deck, where the sun is under the horizon
+  if (bi >= 0 && frame.bodies[bi].rings.w > 0.0 && s.altitude < 0.02 * bodyRadius) {
+    let rs = ringshineLight(u32(bi), pos, muS);
+    if (rs.e.r + rs.e.g + rs.e.b > 0.0) { lit += brdfDirect(s, rs.dir) * rs.e * g.ao; }
+  }
+`;
+
 /** The sun, the ambient term, the planetshine and the local lights with the direct BRDF called at each of them. */
 const lightsAtSites = (): string => /* wgsl */ `
   // ---- sun
@@ -204,7 +221,7 @@ const lightsAtSites = (): string => /* wgsl */ `
 
 ${AMBIENT_INPUT}
   lit += brdfAmbient(s, amb);
-
+${RINGSHINE_BLOCK}
   // ---- planetshine (directional fills computed on the CPU from the snapshot)
   var receiver = MAX_BODIES;
   if (bi >= 0 && s.altitude < 0.5 * bodyRadius) { receiver = u32(bi); }
@@ -328,7 +345,7 @@ ${AMBIENT_INPUT}
       lit += brdfAmbient(s, amb);
     }
   }
-`;
+${RINGSHINE_BLOCK}`;
 
 /**
  * TWO SITES of the direct BRDF (first-frame round, the lead's follow-up): the sun and the ambient term exactly as at
@@ -455,7 +472,44 @@ ${bindings}
 @group(2) @binding(6) var aoDepthTex: texture_2d<f32>;   // half resolution: the reversed-Z depth the AO was computed at
 @group(2) @binding(7) var hapkeLut: texture_2d<f32>;
 @group(2) @binding(8) var ringDepthTex: texture_2d_array<f32>;   // r = the normal optical depth of frame body i's rings by radius (layer i; mips)
+@group(2) @binding(9) var ringshineTex: texture_2d_array<f32>;   // frame body i's ringshine: layer 2i the irradiance on a face up over the sun's, 2i + 1 its direction (east, north, up)
 #include "rings"
+/// The rings' light on frame body i's deck (request core-18; lighting/ringshine.ts): from the body's table over the latitude
+/// and the longitude from the sun's meridian (its sphere space; the table holds 0 to 180 degrees, the other half its
+/// mirror), as a direction and an illuminance on a face toward it; where the sun stands ${RINGSHINE_DAY_SIN} (its sine) over
+/// the point's horizon none, a smoothstep down to ${RINGSHINE_NIGHT_SIN} (muS: the sun's sine there, sphere space).
+struct RingshineLight { dir: vec3f, e: vec3f }
+fn ringshineLight(i: u32, pos: vec3f, muS: f32) -> RingshineLight {
+  var out: RingshineLight;
+  out.dir = vec3f(0.0, 0.0, 1.0);
+  out.e = vec3f(0.0);
+  let night = 1.0 - smoothstep(${RINGSHINE_NIGHT_SIN.toFixed(4)}, ${RINGSHINE_DAY_SIN.toFixed(4)}, muS);
+  if (night <= 0.0) { return out; }
+  let b = frame.bodies[i];
+  let axis = b.fixedZ.xyz;
+  let up = normalize(bodyToSphere(i, pos - b.center.xyz));
+  let sunS = normalize(bodyToSphere(i, b.sunDir.xyz));
+  let meridian = sunS - axis * dot(sunS, axis);
+  if (dot(meridian, meridian) < 1e-12) { return out; }
+  let sx = normalize(meridian);
+  let sy = cross(axis, sx);
+  let lat = asin(clamp(dot(up, axis), -1.0, 1.0));
+  let lon = atan2(dot(up, sy), dot(up, sx));
+  let uv = vec2f(abs(lon) / PI, (lat + 0.5 * PI) / PI);
+  let e = textureSampleLevel(ringshineTex, linearClamp, uv, 2u * i, 0.0).rgb;
+  if (e.r + e.g + e.b <= 0.0) { return out; }
+  var d = textureSampleLevel(ringshineTex, linearClamp, uv, 2u * i + 1u, 0.0).xyz;
+  if (lon < 0.0) { d.x = -d.x; }
+  let eastRaw = cross(axis, up);
+  if (dot(eastRaw, eastRaw) < 1e-12) { return out; }
+  let east = normalize(eastRaw);
+  let north = cross(up, east);
+  let dir = normalize(east * d.x + north * d.y + up * max(d.z, 1e-3));
+  out.dir = dir;
+  // The table's irradiance is on a face up: on a face toward the light it is that over the cosine.
+  out.e = frame.sunIlluminance.rgb * e * (night / max(dot(dir, up), 0.05));
+  return out;
+}
 // Shadow maps of spot lights (request vehicle-pad-2): a light whose endKind.w is 3 + k has map k.
 struct SpotShadowU { viewProj: array<mat4x4f, ${SPOT_SHADOW_MAX}>, params: array<vec4f, ${SPOT_SHADOW_MAX}> }   // params: tan(half fov), near, far
 @group(3) @binding(0) var spotShadowTex: texture_depth_2d_array;
@@ -645,6 +699,10 @@ export class DeferredLighting {
   private readonly hapkeView: GPUTextureView;
   private readonly ringDepth: GPUTexture;
   private readonly ringView: GPUTextureView;
+  private readonly ringshine: GPUTexture;
+  private readonly ringshineView: GPUTextureView;
+  /** Per frame body index: the body and the sun's elevation over its ring plane its ringshine table was computed for. */
+  private readonly ringshineOf: ({ id: string; sunSin: number } | null)[] = new Array(MAX_BODIES).fill(null);
   private readonly spotLayout: GPUBindGroupLayout;
   private spotGroup: GPUBindGroup | null = null;
   private sceneGroup: GPUBindGroup | null = null;
@@ -662,12 +720,17 @@ export class DeferredLighting {
     this.sceneLayout = device.createBindGroupLayout({ label: 'lighting.scene', entries: this.bindings.layoutEntries });
     this.gbufferLayout = device.createBindGroupLayout({
       label: 'lighting.gbuffer',
-      entries: [0, 1, 2, 3, 4, 5, 6, 7, 8].map((binding) => ({
+      entries: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((binding) => ({
         binding,
         visibility: GPUShaderStage.FRAGMENT,
-        texture: { sampleType: binding === 6 ? ('unfilterable-float' as const) : ('float' as const), viewDimension: binding === 8 ? ('2d-array' as const) : ('2d' as const) },
+        texture: { sampleType: binding === 6 ? ('unfilterable-float' as const) : ('float' as const), viewDimension: binding >= 8 ? ('2d-array' as const) : ('2d' as const) },
       })),
     });
+    // The rings' light on their body's deck (request core-18; lighting/ringshine.ts): two layers per frame body - the
+    // irradiance on a face up over the sun's (rgb), and the light's mean direction in (east, north, up) - zero for a body
+    // without rings. Written by updateRingshine.
+    this.ringshine = device.createTexture({ label: 'lighting.ringshine', format: 'rgba16float', size: [RINGSHINE_LON, RINGSHINE_LAT, 2 * MAX_BODIES], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    this.ringshineView = this.ringshine.createView({ dimension: '2d-array' });
     // The rings' optical depth by radius, one layer per frame body (request core-15): written by setBodies with the
     // Hapke rows; 0 (no ring) for a body without rings.
     this.ringDepth = device.createTexture({ label: 'lighting.ringDepth', format: 'r16float', size: [RING_DEPTH_WIDTH, 1, MAX_BODIES], mipLevelCount: RING_DEPTH_LEVELS, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
@@ -746,6 +809,50 @@ export class DeferredLighting {
   }
 
   /**
+   * The rings' light on their body's deck (request core-18; lighting/ringshine.ts): for each frame body with rings and their
+   * tables, its table is computed (on the CPU: 6 to 31 ms for Saturn) and written when the body comes into the frame and
+   * whenever the sun's elevation over its ring plane (in its sphere space) has moved by RINGSHINE_RECOMPUTE_SIN since; a
+   * layer whose body has no rings is zero. A frame without a ringed body computes and writes nothing.
+   */
+  updateRingshine(defs: DefLibrary, bodyIds: readonly string[], snapshot: SimSnapshot, on = true): void {
+    const star = snapshot.bodies.find((b) => b.id === snapshot.starId);
+    for (let i = 0; i < MAX_BODIES; i++) {
+      const id = bodyIds[i] ?? '';
+      const def = defs.bodies[id];
+      const body = snapshot.bodies.find((b) => b.id === id);
+      let sunSin: number | null = null;
+      // (`on` false: the measurement stage `ringshine` off - every table zero, computed again when it is on.)
+      if (on && def?.rings?.length && def.render.rings?.litIF?.length && body && star) {
+        const axis = quat.rotate(body.qFixedToRoot, { x: 0, y: 0, z: 1 });
+        const toSun = bodyToSphere(def, body, v3.normalize(v3.sub(star.rRoot, body.rRoot)));
+        sunSin = v3.dot(v3.normalize(toSun), axis);
+      }
+      const had = this.ringshineOf[i] ?? null;
+      if (sunSin === null) {
+        if (had !== null) this.writeRingshine(i, null);
+        this.ringshineOf[i] = null;
+        continue;
+      }
+      if (had && had.id === id && Math.abs(had.sunSin - sunSin) < RINGSHINE_RECOMPUTE_SIN) continue;
+      const geometry = ringshineGeometryOf(def!, sunSin);
+      this.writeRingshine(i, geometry ? ringshineTable(geometry) : null);
+      this.ringshineOf[i] = { id, sunSin };
+    }
+  }
+
+  private writeRingshine(i: number, table: RingshineTable | null): void {
+    const texels = RINGSHINE_LON * RINGSHINE_LAT;
+    for (let layer = 0; layer < 2; layer++) {
+      const data = new Uint16Array(texels * 4);
+      if (table) {
+        const src = layer === 0 ? table.e : table.d;
+        for (let t = 0; t < texels; t++) for (let c = 0; c < 3; c++) data[t * 4 + c] = f32ToF16(src[t * 3 + c]!);
+      }
+      this.ctx.device.queue.writeTexture({ texture: this.ringshine, origin: [0, 0, 2 * i + layer] }, data, { bytesPerRow: RINGSHINE_LON * 8 }, [RINGSHINE_LON, RINGSHINE_LAT, 1]);
+    }
+  }
+
+  /**
    * The stage's tracked pipeline, for `shaders.warm`. It includes chunks that features replace in their
    * `init` (the water, terrain and regolith BRDFs), so it is final only when the last feature was added.
    */
@@ -766,7 +873,7 @@ export class DeferredLighting {
       this.gbufferGroup = device.createBindGroup({
         label: 'lighting.gbuffer',
         layout: this.gbufferLayout,
-        entries: [i.albedo, i.normal, i.material, i.extra, i.emissive, i.ao, i.aoDepth, this.hapkeView, this.ringView].map((resource, binding) => ({ binding, resource })),
+        entries: [i.albedo, i.normal, i.material, i.extra, i.emissive, i.ao, i.aoDepth, this.hapkeView, this.ringView, this.ringshineView].map((resource, binding) => ({ binding, resource })),
       });
     }
     pass.setPipeline(this.pipeline.get());

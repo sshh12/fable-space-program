@@ -44,7 +44,7 @@ import { DEFAULT_LOOK, displayLinear, srgbEncode, Tonemap, type Look } from './p
 import { createSharedResources, type CoreSharedResources } from './resources';
 import { createSceneBindings } from './sceneBindings';
 import { BLUE_NOISE_SIZE, FRAME_WGSL, FULLSCREEN_WGSL, GBUFFER_WGSL, NOISE_WGSL } from './shaders/chunksFrame';
-import { ATMOSPHERE_COMMON_WGSL, BRDF_REGOLITH_WGSL, BRDF_TERRAIN_WGSL, BRDF_WATER_WGSL, BRDF_WGSL, CLOUD_SHADOW_WGSL, ECLIPSE_WGSL, LOCAL_LIGHTS_WGSL, SHADOWS_WGSL, TRANSPARENCY_WGSL, UPSAMPLE_WGSL } from './shaders/chunksLighting';
+import { ATMOSPHERE_COMMON_WGSL, BRDF_REGOLITH_WGSL, BRDF_TERRAIN_WGSL, BRDF_WATER_WGSL, BRDF_WGSL, CLOUD_SHADOW_WGSL, ECLIPSE_WGSL, FAR_ATMOSPHERE_WGSL, LOCAL_LIGHTS_WGSL, SHADOWS_WGSL, TRANSPARENCY_WGSL, UPSAMPLE_WGSL } from './shaders/chunksLighting';
 import { createShaderLibrary, type CoreShaderLibrary, type Tracked } from './shaders/library';
 import { SPOT_SHADOW_MAX, SpotShadowChooser, SpotShadows } from './shadows/spotShadows';
 import { ShadowSystem } from './shadows/shadowSystem';
@@ -235,6 +235,8 @@ export interface CoreStages {
    * for one that lights the scene, as the effects will say of the plume once request vfx-17 is built. Off in the game.
    */
   meterLightsAssumed: boolean;
+  /** The rings' light on their own body's deck (request core-18; lighting/ringshine.ts). On in the game; off for the A/B on one page. */
+  ringshine: boolean;
 }
 
 export interface HdrPixels {
@@ -259,6 +261,11 @@ export interface CoreDebugHandle {
   setStages(stages: Partial<CoreStages>): CoreStages;
   /** The meter's readback in the live loop (post/exposureMeter.ts MeterReadback: its cadence and the delay of its map), from the next frame on; returns the knobs. */
   setMeterReadback(r: Partial<MeterReadback>): MeterReadback;
+  /**
+   * The errors of a module of `wgsl` with the library's `#include`s expanded, compiled on this page's device and not used
+   * (round picture-stability 7: a chunk that no pipeline of the game includes yet - 'far_atmosphere' - checked on a page).
+   */
+  compileErrors(wgsl: string): Promise<string[]>;
 }
 
 export interface ExposureInfo {
@@ -581,6 +588,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   shaders.register('rings', RINGS_WGSL);
   shaders.register('local_lights', LOCAL_LIGHTS_WGSL);
   shaders.register('atmosphere_common', ATMOSPHERE_COMMON_WGSL);
+  // The shell between the eye and a point beyond the aerial volume (request core-19): for a transparent of your own.
+  shaders.register('far_atmosphere', FAR_ATMOSPHERE_WGSL);
   shaders.register('shadows', shadowSwitches ? shadowsWithSwitches(SHADOWS_WGSL, reportError) : SHADOWS_WGSL);
   shaders.register('shadow_pass', SHADOW_PASS_WGSL);
   shaders.register('cloud_shadow', CLOUD_SHADOW_WGSL);
@@ -929,7 +938,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   let disposed = false;
   let historyReset = true;
   // Stages a measurement page has switched off (CoreDebugHandle.setStages); all on in the game.
-  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true, bloomClip: true, meterSunFromPicture: true, meterDisc: true, meterHistogram: true, meterDrawn: true, meterReadback: true, meterEmitterAim: true, meterCabinTenth: true, meterEmitterLights: true, meterLightsAssumed: false };
+  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true, bloomClip: true, meterSunFromPicture: true, meterDisc: true, meterHistogram: true, meterDrawn: true, meterReadback: true, meterEmitterAim: true, meterCabinTenth: true, meterEmitterLights: true, meterLightsAssumed: false, ringshine: true };
   let jitterEnabled = true;
   /** The gain on what an interior view shows beyond its cabin (1 = none), following its target as the exposure does. */
   let farGain = 1;
@@ -1138,6 +1147,9 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       hapkeBodyIds = frameIds;
       lighting.setBodies(defs, frameIds);
     }
+    // The rings' light on their body's deck (request core-18): each ringed frame body's table, computed again when the sun's
+    // elevation over its ring plane has moved (lighting/ringshine.ts). Nothing for a frame without a ringed body.
+    lighting.updateRingshine(defs, frameIds, snapshot, stages.ringshine);
 
     // The resolution limits follow the view: the cockpit has a minimum of its own (quality.ts resolutionLimits).
     if ((camera.kind === 'interior') !== limitsInterior) {
@@ -1911,6 +1923,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
         if (s.meterCabinTenth !== undefined) stages.meterCabinTenth = s.meterCabinTenth;
         if (s.meterEmitterLights !== undefined) stages.meterEmitterLights = s.meterEmitterLights;
         if (s.meterLightsAssumed !== undefined) stages.meterLightsAssumed = s.meterLightsAssumed;
+        if (s.ringshine !== undefined) stages.ringshine = s.ringshine;
         if (s.meterReadback !== undefined) {
           stages.meterReadback = s.meterReadback;
           meter.setReadback({ on: s.meterReadback });
@@ -1918,6 +1931,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
         return { ...stages };
       },
       setMeterReadback: (r) => meter.setReadback(r),
+      compileErrors: async (wgsl) => {
+        const info = await device.createShaderModule({ label: 'core.compileCheck', code: shaders.expand('core.compileCheck', wgsl).code }).getCompilationInfo();
+        return info.messages.filter((m) => m.type === 'error').map((m) => `${m.lineNum}:${m.linePos} ${m.message}`);
+      },
     };
     (globalThis as unknown as { __core?: CoreDebugHandle }).__core = handle;
   }
