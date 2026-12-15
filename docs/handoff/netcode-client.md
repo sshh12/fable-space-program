@@ -6,6 +6,23 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 21 (2026-12-15): THE THREE REDS, FINDING 2 RED-THEN-GREEN ON A COMMIT, F9, EVERY LINE AGAIN, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 16:07Z ITEM 3 FLOWN ON c0ff4a8c's EXPORT (`b19/lines.sh c0ff4a8c flights rig rigdock landings`, logs and reports
+  `b19/logs/*-c0ff4a8c.*`; table `node out/scratch/netcode-client/b21/flightsTable.mjs acf72049 c0ff4a8c`), old = builder 20's
+  acf72049 under the same law | new. THE 18 SOLO FLIGHTS, UNEXPLAINED: 1 tick in 11 of 36 runs | 0 IN EVERY RUN, BOTH STREAMS (all
+  F8's kind, as builder 20 said). ASCENT and TOUCHDOWN GREEN each stream (corrections beyond tolerance inside the stalls as before:
+  ascent 47 / 447 | 47 / 447, touchdown stalls 7 / 64 | 9 / 72). THE ENTRY RED EACH STREAM - A NEW FINDING, NOT EXPLAINED HERE, THE
+  SAME ON BOTH STREAMS: rtt0 1 resync | was 0 ("something arrived for tick ..396028, older than the replica's ring", asked at
+  ..398030), rtt50 and rtt150 one correction beyond tolerance outside a stall (15.1 mm, 27.5 mm) | was 0, rtt300-stalls NOT
+  COMPLETED ("splashdown: the active vessel is gone"; 43,755 ticks compared, 8 corrections beyond tolerance inside stalls) | was
+  completed; the rig's entry 2 corrections beyond tolerance | 1. Between acf72049 and c0ff4a8c lie my two commits AND other lanes'
+  (the universe's f82c6ce7, the work bound's weights; server 5cbd4c6a; contact 7d197a60): THE BISECT IS RUNNING
+  (`b21/entryBisect.sh 4a998369 7bbfad8b`: my first commit, and c0ff4a8c's parent). THE RIG's SOLO FLIGHTS: ascent 1 | 0, entry 0 |
+  0, touchdown 0 | 0 unexplained each stream (70,177 / 128,639 / 58,736 settled ticks). THE RIG's DOCKING LINES (docking, seatSweep,
+  relaunch): 2 RED | GREEN, each stream (F7 and relaunch's F8 tick gone); what stays unexplained there is F2 (contact, 170-520 a
+  flight) and F5 (a seat's `reference` "orbit" | "surface", 16 ticks Bob, 1 Ann, at every offset of the undock sweep: OPEN, item 4).
+  THE LANDINGS 7 of 7 | 7 of 7 each stream, on today's HEAD's contact (06b35ea5, eea6fa04 and since). NOTED from the lead: the
+  universe resolved request universe-directory-54 in 80270d6b (in HEAD, not in c0ff4a8c) - commandAddress is flown on it with my
+  next commit and the counts said then.
 - 15:26Z (first written 15:31Z without reading the clock: a slip, corrected) FOR THE BISECT OF tests/unit/net/wreckStream.test.ts's TWO NEW REDS (the lead's word; the server's builder 21): I DO NOT
   KNOW THE CAUSE, BUT BOTH ASSERTIONS READ MY HARNESS's COMPARISON - `comparisons(f, ...).different` is `bot.hashes.different`
   (wreckStream.test.ts:693 "expected 555 to be 0", :805 "expected 1756 to be 0"), and BUILDER 19's 529bd4a1 (RULING 4, THE
