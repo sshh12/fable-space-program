@@ -292,9 +292,23 @@ export interface VfxData {
     /**
      * The crown sheet: its rim rises at `rise` x the droplet speed; its foot spreads by `spread` body radii;
      * `thickness` in body radii at the foot; optical depth across the sheet at the foot; how far it tears
-     * apart by the time it has fallen back (0..1); march steps.
+     * apart by the time it has fallen back (0..1); march steps. The light of all of it: sprayLight.ts.
      */
-    crown: { albedo: Vec3Tuple; rise: number; spread: number; thickness: number; opticalDepth: number; breakup: number; steps: number; /** Optical depth across the body of mist the crown leaves in the air. */ mist: number };
+    crown: {
+      albedo: Vec3Tuple;
+      rise: number;
+      spread: number;
+      thickness: number;
+      opticalDepth: number;
+      breakup: number;
+      steps: number;
+      /** Optical depth across the body of mist the crown leaves in the air. */
+      mist: number;
+      /** Asymmetry g of the sheet's water (Henyey-Greenstein, 0..1: how far it throws the sun's light forward). */
+      asymmetry: number;
+      /** The same of the fine spray: the crown's mist, its drops and the mist particles (smaller drops, more forward). */
+      sprayAsymmetry: number;
+    };
   };
 }
 
@@ -460,7 +474,7 @@ const ROOT: Schema = {
     foamAlbedo: 'c',
     foamSwell: 'p',
     foamDecal: 'u',
-    crown: { albedo: 'c', rise: 'p', spread: 'n', thickness: 'p', opticalDepth: 'n', breakup: 'u', steps: 'i', mist: 'n' },
+    crown: { albedo: 'c', rise: 'p', spread: 'n', thickness: 'p', opticalDepth: 'n', breakup: 'u', steps: 'i', mist: 'n', asymmetry: 'u', sprayAsymmetry: 'u' },
   },
 };
 

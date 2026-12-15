@@ -29,6 +29,7 @@ import { PlumeRenderer, type PlacedCluster, type PlumeSlice } from './plumes';
 import { SceneClock } from './scene';
 import { SmokeSystem } from './smoke';
 import { FoamRenderer } from './splash';
+import { SPRAY_VIEWS, type SprayView } from './sprayLight';
 import { TrailSystem } from './trail';
 import { VFX_CABIN_REACH, VolumePass, type EmitterHint, type VolumeItem } from './volumes';
 
@@ -76,6 +77,14 @@ export interface VfxDebug {
    * picture-stability 4, item 5).
    */
   setVolumeDenoise(on: boolean): void;
+  /**
+   * The spray's measuring view from the next frame on (sprayLight.ts; request vfx-14): 'none' the picture; 'whiteCard'
+   * the lit white reference (a white Lambertian card square to the sun in this light), 'radiance' the crown's own
+   * radiance (its opacity divided out), 'coverage' its coverage, 'ratio' the two in one frame (red the crown's
+   * luminance over the card's, green its coverage, blue SPRAY_RATIO_MARK) - each opaque wherever the crown's sheet or
+   * mist covers the pixel by more than 0.02, without the aerial perspective; the spray's particles are not drawn in them.
+   */
+  setSprayView(view: SprayView): void;
   /** Density slice of a drawn cluster (see PlumeRenderer.slice). */
   plumeSlice(instance: number, nozzle: number, x0: number, x1: number, rMax: number, width?: number, height?: number): Promise<PlumeSlice>;
   /** The whole particle pool (PARTICLE_FLOATS floats per particle). */
@@ -223,6 +232,8 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
   const shutdowns = new ShutdownClock();
   /** The measure's switch (VfxDebug.setLightMemory): off = the choice as it was before round 3. */
   let lightMemory = true;
+  /** The spray's measuring view (VfxDebug.setSprayView; 'none' = the picture). */
+  let sprayView: SprayView = 'none';
   let dom: DomainFrame | null = null;
   /** Velocity of the effect domain's origin relative to the eye, ROOT axes, m per simulated second (null: not yet measured in this domain). */
   let domainVelocity: Vec3 | null = null;
@@ -665,6 +676,9 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
       g[G.misc + 1] = depthUsable ? 1 : 0;
       // (The eye in a cabin: no volume on the cabin's own surfaces; volumes.ts VFX_CABIN_REACH, round picture-stability 4.)
       g[G.misc + 2] = frame.camera.kind === 'interior' ? VFX_CABIN_REACH : 0;
+      // The spray's measuring view (0 = the picture) and its drops' asymmetry (sprayLight.ts; request vfx-14).
+      g[G.spray] = SPRAY_VIEWS[sprayView];
+      g[G.spray + 1] = data.splash.crown.sprayAsymmetry;
       const focusPose = focus ? frame.vesselPose(focus.id) : undefined;
       common.setProbe(PROBE_FOCUS, focusPose ? focusPose.originRelCam : v3.zero());
       common.upload();
@@ -773,6 +787,10 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
       },
       setVolumeDenoise: (on) => {
         volumes.denoised = on;
+      },
+      setSprayView: (view) => {
+        if (!(view in SPRAY_VIEWS)) throw new Error(`vfx: no spray view "${view}" (${Object.keys(SPRAY_VIEWS).join(', ')})`);
+        sprayView = view;
       },
       plumeSlice: (instance, nozzle, x0, x1, rMax, width, height) => {
         if (!lastFrame) throw new Error('vfx: nothing has been rendered yet');

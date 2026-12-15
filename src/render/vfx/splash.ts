@@ -1,11 +1,12 @@
 /**
  * What a splashdown does to the water.
  *
- *  - The crown: a sheet of white water thrown up around the body, leaning outwards, that rises on the
- *    speed of the impact, thins, tears from its rim downwards into ligaments and falls back. The sheet is
- *    drawn at full resolution in the transparent pass (a surface with a thickness, integrated in closed form
- *    along the view ray); the fine spray it leaves in the air is a volume in the half-resolution pass. The
- *    droplets that leave its rim are particles (director.ts).
+ *  - The crown: a sheet of water thrown up around the body, leaning outwards, that rises on the speed of the
+ *    impact, thins, tears from its rim downwards into ligaments and falls back. The sheet is drawn at full
+ *    resolution in the transparent pass (a surface with a thickness, integrated in closed form along the view
+ *    ray); the fine spray it leaves in the air is a volume in the half-resolution pass. The droplets that leave
+ *    its rim are particles (director.ts). All of it is TRANSLUCENT WATER LIT BY THE SKY AND THE SUN, NEVER
+ *    BRIGHTER THAN A WHITE CARD IN THE SAME LIGHT (sprayLight.ts; request vfx-14).
  *  - The foam: a patch of white water at the entry point that spreads as a ring and breaks up over half a
  *    minute. A decal on the water surface in the transparent pass: on whatever water the scene holds there
  *    (the far sheet of the G-buffer or the forward-drawn sea in front of the opaque scene), so it rides the
@@ -18,6 +19,7 @@ import type { VfxCommon } from './common';
 import type { VfxData } from './data';
 import type { SplashSpawn } from './director';
 import { applyRebase, type DomainFrame, type DomainRebase } from './domain';
+import { SPRAY_LIGHT_WGSL } from './sprayLight';
 import { createVolumePipeline, type VolumeItem } from './volumes';
 
 export const MAX_FOAM = 8;
@@ -130,7 +132,7 @@ struct Crown {
   bound: vec4f,    // x = radius of the mist's proxy (m), y = its height (m), z = time of flight of the rim (s), w = the height the rim reaches (m)
   mist: vec4f,     // x = radius of the body that fell in (m), y = optical depth across the body of mist (0 = none), z = radius of the sheet's proxy (m), w = its height (m)
 }
-struct CrownU { albedo: vec4f }
+struct CrownU { albedo: vec4f }   // rgb = single-scattering albedo of the water, a = asymmetry g of the sheet's water (sprayLight.ts)
 @group(2) @binding(0) var<uniform> crownU: CrownU;
 @group(2) @binding(1) var<storage, read> crowns: array<Crown, ${MAX_FOAM}>;
 
@@ -151,6 +153,7 @@ fn crownFrame(C: Crown) -> CrownFrame {
 const CROWN_WGSL = /* wgsl */ `
 #include "vfx_common"
 #include "vfx_volume"
+${SPRAY_LIGHT_WGSL}
 ${CROWN_SHARED_WGSL}
 
 struct VOut { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) inst: u32 }
@@ -181,14 +184,12 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) ins
   let steps = max(10.0, floor(C.look.w * vfx.time.w + 0.5));
   let dt = (R.t1 - R.t0) / steps;
   let jitter = blueNoise(vec2u(in.pos.xy)).g;
-  let probe = vfxProbes[0];
   let sunL = vec3f(dot(frame.sunDir.xyz, f.X), dot(frame.sunDir.xyz, f.Y), dot(frame.sunDir.xyz, f.Z));
-  let sunH = sunL.xz / max(length(sunL.xz), 1e-3);
-  let low = saturate(1.0 - 1.4 * sunL.y);
-  let amb = vfxProbeAmbient(0u);
   let fp = 2.0 * frame.cameraUp.w * vfx.half.w;
-  // Looking towards the sun through spray: the drops throw its light forward.
-  let forward = pow(saturate(dot(R.rd, sunL)), 6.0);
+  // Fine spray is lit by the law of spray (sprayLight.ts): its drops throw the sun's light forward, so the mist glows
+  // only where the eye looks towards the sun through it (never brighter than the white card), and across and down-sun
+  // it takes the light of the sky and the sea about it. Along one ray that is one source radiance.
+  let J = spraySource(crownU.albedo.rgb, dot(R.rd, sunL), vfx.spray.y, 0.0, 1.0, vec3f(0.0));
   // The body of mist: a ring of fine spray that the sheet leaves in the air, wider and higher with time,
   // settling and thinning long after the sheet has fallen back.
   let mistR = foot + 0.5 * lean * peak * (1.0 - exp(-age / (0.5 * flight)));
@@ -222,12 +223,6 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) ins
     let total = mist;
     if (total <= 0.0) { continue; }
     let stepT = exp(-total * dt);
-    // White water: sunlight that has come through little of it is bright, the lee of a thick wall is grey; what
-    // is scattered about inside keeps a floor under it. Never brighter than a sunlit white surface, except
-    // against the sun, where thin spray shines.
-    let lit = 1.0;
-    let glare = 1.0 + 1.6 * forward;
-    let J = crownU.albedo.rgb * (probe.sun.rgb * (lit * glare) + amb) * (1.0 / PI);
     let c = J * (1.0 - stepT);
     let lw = T * luminance(c) + 1e-12;
     L += T * c;
@@ -237,7 +232,17 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) ins
     if (T < 0.01) { break; }
   }
   if (T > 0.999) { return volumeNone(); }
-  return volumeOut(R.uv, L, T, clamp(tsum / max(wsum, 1e-20), R.t0, R.t1));
+  let tMean = clamp(tsum / max(wsum, 1e-20), R.t0, R.t1);
+  let measuring = u32(vfx.spray.x + 0.5);
+  if (measuring != 0u) {
+    // A measuring view (sprayLight.ts): opaque where the mist covers the pixel, no aerial perspective.
+    if (1.0 - T <= SPRAY_VIEW_MIN) { return volumeNone(); }
+    var o: VolumeOut;
+    o.color = vec4f(writeHdr(sprayViewValue(measuring, L, 1.0 - T) * frame.exposure.x), 1.0);
+    o.moment = vec4f(log2(max(tMean, 1e-3)), 1.0, 0.0, 0.0);
+    return o;
+  }
+  return volumeOut(R.uv, L, T, tMean);
 }
 `;
 
@@ -251,6 +256,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) ins
  */
 const SHEET_WGSL = /* wgsl */ `
 #include "vfx_common"
+${SPRAY_LIGHT_WGSL}
 ${CROWN_SHARED_WGSL}
 const SHEET_CUBE = array<u32, 36>(0u, 2u, 3u, 0u, 3u, 1u, 4u, 5u, 7u, 4u, 7u, 6u, 0u, 1u, 5u, 0u, 5u, 4u, 2u, 6u, 7u, 2u, 7u, 3u, 0u, 4u, 6u, 0u, 6u, 2u, 1u, 3u, 7u, 1u, 7u, 5u);
 struct VOut { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) inst: u32 }
@@ -317,13 +323,11 @@ fn sheetGeom(C: Crown, p: vec3f, lod: f32) -> SheetGeom {
   let age = C.shape.w;
   let breakup = C.look.y;
   let seed = C.look.z;
-  let probe = vfxProbes[0];
   let sunL = vec3f(dot(frame.sunDir.xyz, f.X), dot(frame.sunDir.xyz, f.Y), dot(frame.sunDir.xyz, f.Z));
   let sunH = sunL.xz / max(length(sunL.xz), 1e-3);
   let low = saturate(1.0 - 1.4 * sunL.y);
-  let amb = vfxProbeAmbient(0u);
-  // Looking towards the sun through spray: the drops throw its light forward.
-  let forward = pow(saturate(dot(rd, sunL)), 6.0);
+  // The angle between the eye's ray and the sun: the sheet's water throws the sun's light forward (sprayLight.ts).
+  let cosT = dot(rd, sunL);
   // Size of a pixel at one metre.
   let fp = 2.0 * frame.cameraUp.w * frame.renderSize.w;
   const STEPS = 36.0;
@@ -357,15 +361,17 @@ fn sheetGeom(C: Crown, p: vec3f, lod: f32) -> SheetGeom {
       let rim = H * (0.28 + 1.1 * slow.r + 0.55 * (mid.r - 0.5) + 0.8 * (fast.g - 0.5));
       let s = p.y / max(rim, 0.05);
       if (s < 1.0 && p.y >= 0.0) {
-        // The sheet is a wall of water with lumps, drawn out along its flight: thick at its root, thin between
-        // the lumps, torn from the rim downwards into ligaments (holes where the noise is low, more with time).
+        // The sheet is a wall of water with lumps, drawn out along its flight: thicker at its root, thin between
+        // the lumps and towards the rim, torn from the rim downwards into ligaments (holes where the noise is low,
+        // more with time). Its edges are as soft as its thinning: the tears and the rim fade over a fifth of the
+        // noise's range and half the rim's height (request vfx-14: never a solid fill with a hard outline).
         let lump = vfxNoiseLod(vec3f(ang * 3.1, p.y / foot * 1.3 - age * 0.3 + seed * 5.1), lod * 1.5);
         let fine = vfxNoiseLod(vec3f(ang * 8.0, p.y / foot * 1.4 - age * 0.7 + seed * 1.3), lod * 4.0);
         let grain = vfxNoiseLod(vec3f(ang * 21.0, p.y / foot * 2.6 - age * 1.3 + seed * 2.9), lod * 10.0);
         let hold = 0.5 * lump.g + 0.32 * fine.b + 0.18 * grain.g;
         let cut = breakup * (0.2 + 1.1 * s) - 0.1;
-        let whole = smoothstep(cut, cut + 0.07, hold) * (1.0 - smoothstep(0.85, 1.0, s));
-        let body = (0.25 + 1.6 * (1.0 - s) * (1.0 - s) + 0.6 * lump.g) * (0.45 + 1.3 * lump.r) * (0.75 + 0.5 * grain.r);
+        let whole = smoothstep(cut - 0.06, cut + 0.16, hold) * (1.0 - smoothstep(0.5, 1.0, s));
+        let body = (0.35 + 1.1 * (1.0 - s) * (1.0 - s) + 0.4 * lump.g) * (0.6 + 0.8 * lump.r) * (0.85 + 0.3 * grain.r);
         let sigma = C.look.x / thick * whole * body;
         let tau = sigma * mean * dt;
         if (tau > 1e-4) {
@@ -375,11 +381,12 @@ fn sheetGeom(C: Crown, p: vec3f, lod: f32) -> SheetGeom {
           let side = dot(ang, sunH);
           let litFace = (a > b) == (side > 0.0);
           let toSun = across * select(1.0, 0.12, litFace) + C.look.x * low * saturate(-side) * (1.0 - s);
-          // The lumps stand out of the wall and shade the water between them: white water is never one flat white.
-          let relief = 0.6 + 0.55 * smoothstep(0.2, 0.8, lump.g) + 0.4 * (grain.b - 0.5);
-          let lit = (0.42 + 0.58 * exp(-toSun)) * relief;
-          let glare = 1.0 + 1.6 * forward * exp(-1.5 * toSun);
-          let J = crownU.albedo.rgb * (probe.sun.rgb * (lit * glare) + amb) * (1.0 / PI);
+          // The lumps stand out of the wall and shade the water between them - and no lump takes more light than
+          // falls on it.
+          let relief = min(1.0, 0.72 + 0.28 * smoothstep(0.2, 0.8, lump.g) + 0.2 * (grain.b - 0.5));
+          // Translucent water lit by the sun and the sky, under the white card (sprayLight.ts): the sun's beam as far
+          // as it gets through the water, thrown forward by the drops, sent back by what the sheet scatters inside.
+          let J = spraySource(crownU.albedo.rgb, cosT, crownU.albedo.w, across, exp(-toSun) * relief, vec3f(0.0));
           let al = 1.0 - exp(-tau);
           L += T * J * al;
           T *= 1.0 - al;
@@ -390,6 +397,12 @@ fn sheetGeom(C: Crown, p: vec3f, lod: f32) -> SheetGeom {
     prev = cur;
   }
   if (T > 0.997) { discard; }
+  let measuring = u32(vfx.spray.x + 0.5);
+  if (measuring != 0u) {
+    // A measuring view (sprayLight.ts): opaque where the sheet covers the pixel, no aerial perspective.
+    if (1.0 - T <= SPRAY_VIEW_MIN) { discard; }
+    return vec4f(writeHdr(sprayViewValue(measuring, L, 1.0 - T) * frame.exposure.x), 1.0);
+  }
   let c = vfxAtmosphere(uv, length(f.origin), L * frame.exposure.x, 1.0 - T);
   return vec4f(writeHdr(c.rgb), saturate(c.a));
 }
@@ -462,7 +475,7 @@ export class FoamRenderer {
 
     this.crownBuffer = device.createBuffer({ label: 'vfx.crown', size: this.crownData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     const crownUniform = device.createBuffer({ label: 'vfx.crown.u', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    device.queue.writeBuffer(crownUniform, 0, new Float32Array([...S.crown.albedo, 0]));
+    device.queue.writeBuffer(crownUniform, 0, new Float32Array([...S.crown.albedo, S.crown.asymmetry]));
     const crownLayout = device.createBindGroupLayout({
       label: 'vfx.crown',
       entries: [

@@ -16,6 +16,7 @@ import type { Vec3, Vec3Tuple } from '@/core/math';
 import { lensShiftOf, type Tracked } from '@/render/core';
 import type { VfxCommon } from './common';
 import type { DomainRebase } from './domain';
+import { SPRAY_LIGHT_WGSL } from './sprayLight';
 
 export const PARTICLE_KIND = { dust: 0, ice: 1, gas: 2, spark: 3, chip: 4, droplet: 5, mist: 6 } as const;
 export type ParticleKind = keyof typeof PARTICLE_KIND;
@@ -111,6 +112,7 @@ const COMPUTE_WGSL = /* wgsl */ `
 #include "vfx_common"
 #include "hash"
 ${PARTICLE_WGSL}
+${SPRAY_LIGHT_WGSL}
 struct Emitter {
   pos: vec4f,      // xyz = centre (domain), w = radius
   axis: vec4f,     // xyz = unit axis, w = shape (0 sphere, 1 ring, 2 cylinder, 3 disc)
@@ -338,13 +340,15 @@ fn glow(T: f32) -> vec3f {
       lum += probe.sun.rgb * (lit * glint * select(0.12, 12.0, kind == KIND_ICE));
     }
     if (kind == KIND_DROPLET) {
-      // White water: as bright as the sheet it was torn from (a sunlit white surface), and every drop is a lens
-      // that flashes when it lines up with the sun.
-      // A drop is clear water: it shows the sky and the sea through itself, a good deal darker than the white
-      // sheet it was torn from, and flashes when it lines up with the sun.
-      lum = p.color.rgb * (probe.sun.rgb * (0.35 * lit) + vfxLocalLights(rel) * 0.35 + vfxProbeAmbient(0u) * 0.7) * (1.0 / PI);
+      // A drop is clear water (request vfx-14, the law of spray: sprayLight.ts): it throws the sun's light forward,
+      // takes the sky's and the sea's light about it, and flashes when it lines up with the sun - NEVER BRIGHTER
+      // THAN A WHITE CARD IN THAT LIGHT (a lens that brings the sun to the eye is held at the card, not above it).
       let glint = pow(saturate(sin(p.seed * 113.0 + p.age * (14.0 + 45.0 * p.seed))), 16.0);
-      lum += probe.sun.rgb * (lit * glint * 3.0);
+      lum = spraySource(p.color.rgb, cosT, vfx.spray.y, 0.0, lit * (1.0 + 6.0 * glint), vfxLocalLights(rel) * 0.35);
+    }
+    if (kind == KIND_MIST) {
+      // The fine spray of the crown: the same law, its drops smaller still.
+      lum = spraySource(p.color.rgb, cosT, vfx.spray.y, 0.0, lit, vfxLocalLights(rel) * 0.5);
     }
     if (kind == KIND_GAS) { alpha *= sq(p.aux.z / max(p.size, 1e-3)); }
   }
@@ -375,6 +379,8 @@ struct VOut {
   let n = u32(pu.flags.z);
   let p = particles[(pu.counts.x + n - 1u - ii) % n];
   if (p.life <= 0.0 || p.lum.a <= 0.0005) { return o; }
+  // (The spray's measuring views draw the crown alone: its drops obey the white card by construction, sprayLight.ts.)
+  if (vfx.spray.x > 0.5 && (p.kind == KIND_DROPLET || p.kind == KIND_MIST)) { return o; }
   let c = vfxDomainToRel(p.pos);
   let dist = length(c);
   let viewZ = dot(c, frame.cameraForward.xyz);

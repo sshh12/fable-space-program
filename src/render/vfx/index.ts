@@ -23,5 +23,6 @@ export {
 } from './plumeModel';
 export { MAX_CLUSTER_NOZZLES, MAX_RCS_PER_VESSEL, gatherPlumeClusters, type NozzleInstance, type PlumeCluster, type ShutdownAgeOf } from './clusters';
 export { appliesForce, drawnPlumeClusters, ShutdownClock, statesWouldDraw } from './actuation';
+export { SPRAY_VIEWS, type SprayView } from './sprayLight';
 export type { PlumeSlice } from './plumes';
 export { plasmaColor, plasmaLuminance, plasmaWindowRadiance } from './plasma';

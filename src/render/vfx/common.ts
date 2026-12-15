@@ -42,6 +42,7 @@ export const G = {
   windDom: 48,
   misc: 52,
   domVel: 56,
+  spray: 60,
 } as const;
 
 const GLOBALS_WGSL = /* wgsl */ `
@@ -61,7 +62,7 @@ struct VfxGlobals {
   windDom: vec4f,       // xyz = velocity of the air in domain axes (m/s)
   misc: vec4f,          // x = count of frames in which simulated time advanced (staggered work), y = 1 when the scene depth copy holds a usable previous frame, z = the cabin's reach in an interior view (m; 0 = an exterior view: volumes.ts VFX_CABIN_REACH)
   domVel: vec4f,        // xyz = velocity of the domain origin relative to the eye (ROOT axes, m per simulated second; held while the clock stands still)
-  reserved1: vec4f,
+  spray: vec4f,         // x = the spray's measuring view (sprayLight.ts: 0 the picture, 1 the white card, 2 the spray's radiance, 3 its coverage), y = asymmetry g of the fine spray's drops (plumes.json splash.crown.sprayAsymmetry)
 }
 struct VfxProbe {
   sun: vec4f,           // rgb = sun illuminance at the probe (lux; eclipses and atmosphere applied), w = visibility 0..1
