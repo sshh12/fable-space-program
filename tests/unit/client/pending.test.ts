@@ -2,8 +2,9 @@
  * THE CLOCK'S PENDING CHANGE AT THE REPLICA (protocol 11, `ClockState.pending`; request lead-20 and the lead's answer of
  * 2026-12-08: "in a shared universe a change of a clock's rate takes effect a stated lead after it is decided"). The server
  * decides a change of rate at or below the physics warp, states it in the clock's word as PENDING `rules.time.rateChangeLead`
- * ahead (0.25 s, 30 ticks at 1x), and queues the island's `rate` input at the decision, stamped at the change's tick and
- * carried when it is queued (`ahead` 30). The client's session tells the replica the word with its pending change
+ * ahead (0.4 s, 48 ticks at 1x, since the lead's contract line of 2026-12-15 in universe-directory's 87f85248; 0.25 s and 30
+ * ticks when builder 17 wrote this case - the counts of 30 below are of then), and queues the island's `rate` input at the
+ * decision, stamped at the change's tick and carried when it is queued (`ahead` the lead). The client's session tells the replica the word with its pending change
  * (`PredictingReplica.clockWord`): the announcement of the input stamped there - the replica takes the change AT THAT TICK.
  *
  * THE SCENE: a capsule on its orbit under the canonical cut (unframed.test's: the server is the island itself, its stream
@@ -54,7 +55,7 @@ const TAIL_S = 6;
  */
 const NEAR = { way: 9, lead: 18 };
 const LINES = { way: 26, lead: 18 };
-/** The decision (1 s in), the rate change's lead in ticks at 1x (the rules' 0.25 s), and the second decision of 'superseded' (10 ticks of real time later). */
+/** The decision (1 s in), the rate change's lead in ticks at 1x (the rules' `time.rateChangeLead`), and the second decision of 'superseded' (10 ticks of real time later). */
 const DECIDE_AT = REAL;
 const CHANGE_LEAD = Math.round(DEFAULT_UNIVERSE_RULES.time.rateChangeLead * REAL);
 const SECOND_AT = DECIDE_AT + 3 * PASS;
@@ -238,7 +239,8 @@ describe('the clock\'s pending change: the replica takes the change at its tick,
     const f = fly('pending');
     const line = lineOf('pending', f);
     console.log(line);
-    expect(f.change - f.decided, line).toBe(30);
+    // (The rules' lead: 30 ticks until the lead's contract line of 2026-12-15 made it 0.4 s, 48 ticks - universe-directory's 87f85248.)
+    expect(f.change - f.decided, line).toBe(CHANGE_LEAD);
     expect(f.finalRate, line).toBe(4);
     expect(f.compared, line).toBeGreaterThan(80);
     expect(f.inQueue, line).toBeGreaterThan(0);

@@ -2502,6 +2502,34 @@ export class PredictingReplica {
     return this.enteredTick > tick;
   }
 
+  /**
+   * THE NEWEST SEAT THE ISLAND WAS GIVEN FOR `accountId` (its `seat` input, aboard): in the island's queue (an island sent, or a
+   * carried input queued, before its stamp: the island applies it at the head of the advance from its stamp), or carried in the
+   * log (protocol 10: applied in the call at its stamp). Its stamp and the vessel it names; null: the replica holds none. What
+   * the island made of it is the island's own: a seat of the account after the stamp (applied), none (refused - the vessel it
+   * names was no member at its stamp: `NetSession.seatState`).
+   */
+  seatInput(accountId: string): { tick: number; vesselId: string } | null {
+    const island = this.island;
+    if (!island) return null;
+    let best: { tick: number; vesselId: string } | null = null;
+    const take = (i: IslandInput | undefined): void => {
+      if (i === undefined || i.kind !== 'seat' || i.accountId !== accountId || !i.aboard) return;
+      if (best === null || i.tick >= best.tick) best = { tick: i.tick, vesselId: i.vesselId };
+    };
+    // (THE ISLAND'S QUEUE IS ITS STATE - the codec carries it, an island sent before a seat's stamp holds the seat there - and the
+    // `Island` interface offers no reader of it: the island's own field is read, as it stands; request contact-docking-22 asks
+    // for the reader.)
+    for (const i of (island as unknown as { readonly queue?: readonly IslandInput[] }).queue ?? []) take(i);
+    for (const m of this.ops) if (m.body.op === 'input') take(this.inputOf.get(m));
+    return best;
+  }
+
+  /** The newest tick of which a frame of the server has arrived (every operation of the ticks up to it stood before it in the stream); -Infinity: none since the island was sent. */
+  get heardTick(): number {
+    return this.heard;
+  }
+
   /** True when the log holds an operation of the server stamped with `tick` (the ring's state of that tick is of before it: `bytesAt`). */
   opAt(tick: number): boolean {
     for (const m of this.ops) if (m.tick === tick) return true;

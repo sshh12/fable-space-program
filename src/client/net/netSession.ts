@@ -23,13 +23,13 @@
  */
 import { NEUTRAL_CONTROLS, SAS_MODES, SAS_TARGET_MODES, type CommandResult, type ControlInputs, type NavballMode, type NodeEdit, type PlayerCommands, type SasMode } from '@/core/contracts/controls';
 import { MAX_PHYSICS_WARP_INDEX, WARP_LEVELS, type DefLibrary } from '@/core/contracts/defs';
-import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, WIRE_CONSTANTS, type ClockMessage, type ClockState, type FeedEvent, type IslandEnterMessage, type LinkState, type ServerMessage, type TargetRef, type TimeRequest, type TimeView, type UniverseRules, type WireCommand, type WireControls } from '@/core/contracts/net';
+import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, WIRE_CONSTANTS, type ClientMessage, type ClockMessage, type ClockState, type FeedEvent, type IslandEnterMessage, type LinkState, type ServerMessage, type TargetRef, type TimeRequest, type TimeView, type UniverseRules, type WireCommand, type WireControls } from '@/core/contracts/net';
 import type { ClientStores, FlightSession, LaunchQueueEntry, SeatResult, SpawnRequest, Subscriptions, UniverseCommands } from '@/core/contracts/session';
 import { CONTROL_TICK_STEPS, type SimEvent, type SimSnapshot, type SurfaceTarget } from '@/core/contracts/sim';
 import { terrainRefusalText, type TerrainLoadResult, type TerrainProvider, type TerrainRefusal } from '@/core/contracts/terrain';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { ClientDriver, ClientSession, deltaMatchesKey, dequantizePose, encodeMessage, initialLead, leadParams, makePose, nextLead, type LeadParams, type Scheduler, type Transport } from '@/net';
+import { ClientDriver, ClientSession, deltaMatchesKey, dequantizePose, encodeMessage, initialLead, leadParams, makePose, nextLead, RateWindow, type LeadParams, type Scheduler, type Transport } from '@/net';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { utOfTick } from '@/sim/clock';
 import { BodyFrames, FarSet, TerrainPolicy, type Departure, type InputReceipt, type Island, type IslandDeps, type IslandInput } from '@/sim/island';
@@ -147,6 +147,12 @@ export interface NetStats {
   /** Times the server was asked for its island again (the replica could not be reconciled from what it held), with the first reasons. */
   resyncsAsked: number;
   resyncReasons: readonly string[];
+  /**
+   * A NEED IS ASKED UNTIL IT IS ANSWERED (`NetSession.askResync`): the needs raised, those folded into a request that stood,
+   * those kept while the link was down, the requests sent again after their deadline, those held until the gateway's seat
+   * window had room, and whether one stands now. `resyncsAsked` counts every request sent (a request sent again included).
+   */
+  resync: { needs: number; folded: number; kept: number; reasked: number; windowed: number; standing: boolean };
   /** Bytes received by tier ('island', 'near', 'relevant', 'other'); zeros unless `countBytes`. */
   bytes: Record<'island' | 'near' | 'relevant' | 'other', number>;
   messages: Readonly<Record<string, number>>;
@@ -169,7 +175,39 @@ export interface NetStats {
   ended: { state: 'takenOver' | 'incompatible'; reason: string } | null;
   /** Times the replica could not be reconciled from what arrived after the pilot's own craft was gone (no island is asked for there: she is in none). */
   unfitAfterGone: number;
+  /** THE SEAT (`SeatState`), and the seats the server answered that the island refused at their stamp (settled: the server's frames had passed it), each said once. */
+  seat: SeatState;
+  seatsRefused: number;
 }
+
+/**
+ * THE SEAT AS THE SESSION HOLDS IT (the lead's ruling 1 on review 2's finding 1: a seat whose vessel is not in the replica's
+ * island at the tick the seat is applied is A STATE OF THE SEAT WITH A NAME, and every reader of the seat's vessel takes it).
+ * A seat the server answered (an attach, a spawn) is an INPUT of the island that holds the craft, stamped where the universe
+ * gave it; the island makes the seat when it comes to the stamp, IF THE VESSEL IT NAMES IS A MEMBER THERE (another pilot's
+ * undock or a hard dock a frame or two away gives the craft another vessel id, and the island refuses the seat 'No vessel').
+ *   'none'      nothing was answered and the island holds no seat of hers: NOTHING IS IN VIEW (`active` null).
+ *   'awaiting'  answered for `vesselId`, NOT YET APPLIED: the island holds no seat of hers and has not come past the seat's
+ *               stamp (`stamp`; null: no seat input of hers has reached the replica yet - the island that holds the craft
+ *               is still to be sent). The view shows the vessel answered while the island holds it, and nothing otherwise
+ *               (never "lost": no craft of hers ended).
+ *   'seated'    the island holds her seat, in `vesselId`.
+ *   'refused'   answered for `vesselId`, and the island came past the seat's stamp without making it: the vessel was no
+ *               member there. SHE SITS IN NO VESSEL (`seated` false, nothing in view, no command or lever is given), said
+ *               once by a line of the feed when the server's frames have passed the stamp (it is then settled); a spawn or
+ *               an attach that the island applies seats her again.
+ *   'gone'      her craft ended (the view keeps what is left of it: `NetSession.syncRoster`, review 1's finding 6).
+ *   'detached'  she left her seat and the server answered (between ships).
+ *   'ended'     the session ended (taken over, an island it cannot read).
+ */
+export type SeatState =
+  | { kind: 'none' }
+  | { kind: 'awaiting'; vesselId: string; stamp: number | null }
+  | { kind: 'seated'; vesselId: string }
+  | { kind: 'refused'; vesselId: string; stamp: number }
+  | { kind: 'gone'; vesselId: string }
+  | { kind: 'detached' }
+  | { kind: 'ended' };
 
 /** Events a predicting replica may show before the server's (none is a threshold outcome). */
 const PREDICTABLE: ReadonlySet<SimEvent['type']> = new Set<SimEvent['type']>(['stageFired', 'engineIgnition', 'engineShutdown', 'clampsReleased', 'decoupled', 'fairingJettisoned', 'lesFired', 'legsToggled', 'chuteDeployed', 'chuteInflated', 'chuteCut', 'rcsPulse', 'soiChange']);
@@ -219,6 +257,17 @@ const LOST_HOLD_AFTER_MS = 1000;
 const HIDDEN_MS = 4000;
 /** How many corrections `NetSession.correctionLog` keeps. */
 const CORRECTION_LOG = 512;
+/**
+ * A REQUEST FOR THE ISLAND THAT STANDS IS SENT AGAIN WHEN NO ISLAND HAS COME this long after it (and a round trip), ms; the
+ * wait doubles at every try, to the largest (`NetSession.resyncDue`). The answer is the island of the shard's next pass,
+ * deflated, behind the downstream budget: a second is ample on every link the lines fly but a narrow one, and one request a
+ * second at most keeps inside the gateway's seat window (`limits.seatRequestsPerSecond`, two a second).
+ */
+const RESYNC_DEADLINE_MS = 1000;
+const RESYNC_DEADLINE_MAX_MS = 8000;
+
+/** Why the island was asked for, as the wire says it (`ClientMessage` 'resync'). */
+type ResyncReason = Extract<ClientMessage, { type: 'resync' }>['reason'];
 /** The highest rate at which a vessel is still integrated in an island (above it: rails, held by the directory). */
 const PHYSICS_WARP_RATE = WARP_LEVELS[MAX_PHYSICS_WARP_INDEX]!;
 /** Most ticks one `advance` steps (a frame that came very late catches up over several). */
@@ -325,7 +374,13 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   /** How many of the roster's first entries are members of the pilot's island (the rest are the near tier's). */
   private rosterMembers = 0;
   readonly gone = new Set<Vessel>();
-  active!: Vessel;
+  /**
+   * The pilot's vessel as the view reads it (`PresentedHost.active`). NULL WHILE NOTHING OF HERS IS IN VIEW: before her first
+   * seat is in the island, and while a seat the server answered is not applied there and the vessel it names is no member
+   * (`SeatState` 'awaiting', 'refused'). Never "undefined": the view's `present` reads null as "no vessel" (review 2, finding
+   * 1: unset, it read a vessel that was not there, and every frame threw).
+   */
+  active: Vessel | null = null;
   revision = 0;
   stepCount = 0;
   stateSerial = 0;
@@ -358,6 +413,15 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private readonly absorbed = new Set<string>();
   private readonly undockedInto = new Set<string>();
   private seatTaken = false;
+  /**
+   * THE SEAT THE SERVER ANSWERED THAT IS NOT SETTLED YET (`SeatState`): the vessel the answer named, and the stamp of its seat
+   * input once the replica holds it (`PredictingReplica.seatInput`). Let go when the server's frames have passed the stamp
+   * (`syncSeat`): what the island made of it then is the server's word.
+   */
+  private seatAsked: { vesselId: string; stamp: number | null; fromIsland: string | null } | null = null;
+  /** A seat the island refused, settled (`SeatState` 'refused'), until another is asked or the island seats her. */
+  private seatRefused: { vesselId: string; stamp: number } | null = null;
+  private seatsRefused = 0;
   private activeChangedAtMs: number | null = null;
   /** The revision of the pilot's vessel as the island last stated it (`syncRoster`: what is kept in view of a craft that is gone carries it). */
   private activeRevision = 0;
@@ -427,8 +491,25 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   /** Vessels the server told were removed, each with the tick it said so at (the server's stream tells an owner aboard the island twice; a vessel born after that tick under the same id is another: `wasRemoved`). */
   private readonly removed = new Map<string, number>();
   private resyncsAsked = 0;
-  /** The server was asked for its island and has not sent it yet. */
-  private resyncWaiting = false;
+  /**
+   * A REQUEST FOR THE ISLAND THAT STANDS (the lead's ruling 2 on review 2's finding 3: a need is asked until it is answered):
+   * the island it was asked of, its reason, when it was last sent and by when an island must have come (`deadlineMs`), and how
+   * many times it was sent. AT MOST ONE STANDS; an island that enters answers it (`entered`); its deadline passed, it is sent
+   * again with a back-off that doubles to `RESYNC_DEADLINE_MAX_MS` (`resyncDue`); a `rateLimited` of the gateway's seat window
+   * moves the deadline to when the window lets it be sent again. Null: none stands.
+   */
+  private resyncStanding: { reason: ResyncReason; why: string; atMs: number; deadlineMs: number; tries: number } | null = null;
+  /** A NEED OF THE ISLAND NOT YET SENT: one that arose while the link was not up (asked when it is, `resyncDue`). Needs that arise while a request stands are folded into it (its answer is a fresh island: it serves them). */
+  private resyncKept: { reason: ResyncReason; why: string } | null = null;
+  /** Needs of the island (every one the replica or the session raised), those folded into a request that stood, those kept while the link was down, the requests sent again after their deadline, and those held for the seat window (`seatSends`). */
+  private readonly resyncCounts = { needs: 0, folded: 0, kept: 0, reasked: 0, windowed: 0 };
+  /**
+   * THE GATEWAY'S SEAT WINDOW, AS THIS SESSION FILLS IT (src/net/session/server.ts: a `resync`, an attach, a spawn, a detach and
+   * a spawn's withdrawal each take a place of `limits.seatRequestsPerSecond` in any second): a request for the island is sent
+   * only where the window has room, and otherwise when it has (`sendResync`), so that no request of the session's own is
+   * dropped by it.
+   */
+  private readonly seatSends: RateWindow;
   private readonly resyncReasons: string[] = [];
   private readonly bytes: NetStats['bytes'] = { island: 0, near: 0, relevant: 0, other: 0 };
   private readonly messageCounts: Record<string, number> = {};
@@ -536,6 +617,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.seat = new PilotSeat(this, this.accountId);
     this.inputs = { applyInput: (input) => this.seatInput(input) };
     this.lead = leadParams(this.rules);
+    this.seatSends = new RateWindow(this.rules.limits.seatRequestsPerSecond, 1000);
     this.net = createNetStores(this.rules);
     this.stores = this.net;
     this.ready = new Promise<void>((resolve) => (this.resolveReady = resolve));
@@ -733,6 +815,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   }
 
   refresh(): void {
+    // (Nothing of hers in view - her first seat not applied yet, a seat the island refused: `SeatState` - has no subject.)
+    if (this.view.empty) return;
     this.plan.ensurePatches(this.view.subject());
   }
 
@@ -1066,13 +1150,15 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     const nowMs = this.scheduler.now();
     const away = this.lastAdvanceMs !== null ? nowMs - this.lastAdvanceMs : 0;
     this.lastAdvanceMs = nowMs;
-    if (away > HIDDEN_MS && !this.cruising() && this.client.phase === 'online' && !this.resyncWaiting) {
-      this.replica.needsResync = `no frame for ${(away / 1000).toFixed(1)} s (the tab was hidden): older than the replica's ring`;
-      this.askResync();
-      this.awaitingIsland = this.resyncWaiting;
+    if (away > HIDDEN_MS && !this.cruising() && this.client.phase === 'online') {
+      // (Folded into a request that stands: its island answers this need too, and the frames wait for it.)
+      this.askResync(`no frame for ${(away / 1000).toFixed(1)} s (the tab was hidden): older than the replica's ring`);
+      this.awaitingIsland = this.resyncStanding !== null;
     }
+    // (A request that stands is sent again past its deadline; a need kept while the link was down is asked now: `resyncDue`.)
+    this.resyncDue();
     if (this.awaitingIsland) {
-      if (this.resyncWaiting && this.client.phase === 'online') return;
+      if (this.resyncStanding !== null && this.client.phase === 'online') return;
       this.awaitingIsland = false;
     }
     // (The picture stands before a foreseen outcome only while the server can say what became of it.)
@@ -1320,6 +1406,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     for (const d of departures) if (d.reason === 'left' && d.vesselId !== this.activeId) this.near.know(d.vessel, d.bodyId, Math.round(d.ut * TICKS_PER_SECOND), this.scheduler.now());
     // (Between ships the view stays with the craft that was left: a seat the held island still states is not taken.)
     const seat = this.detached ? null : island.seatOf(this.accountId);
+    this.syncSeat(island, seat);
     const id = seat ? seat.vesselId : this.activeId;
     if (id !== this.activeId && id !== null) {
       // (Another vessel: the mission time starts again with its lift-off. The first seat keeps what the app gave.)
@@ -1360,7 +1447,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     // another seat: a spawn or an attach that is answered with one is aboard again.
     const held = this.activeId !== null ? island.member(this.activeId) : null;
     const m = held !== null && this.wasRemoved(held) ? null : held;
-    if (m) {
+    const unapplied = seat === null && (this.seatAsked !== null || this.seatRefused !== null);
+    if (m && !(unapplied && this.seatRefused !== null)) {
       if (this.active !== m.vessel) {
         this.active = m.vessel;
         this.touch();
@@ -1368,7 +1456,17 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       this.activeRevision = m.revision;
       this.ownGone = false;
       if (!this.view.present) this.view.regain();
-    } else if (this.view.present && this.activeId !== null) {
+    } else if (unapplied) {
+      // A SEAT THE SERVER ANSWERED THAT THE ISLAND HAS NOT APPLIED (`SeatState` 'awaiting', 'refused'): NO CRAFT OF HERS ENDED,
+      // and nothing is told the view as lost. She sits in no vessel the island holds: nothing of hers is in view (a vessel
+      // she sat in before stays in view only while the island holds it as she left it).
+      const was = this.active !== null ? island.member(this.active.id) : null;
+      const keep = was !== null && this.seatRefused === null ? was.vessel : null;
+      if (this.active !== keep) {
+        this.active = keep;
+        this.touch();
+      }
+    } else if (this.view.present && this.activeId !== null && this.active !== null) {
       this.view.lose(departures.find((x) => x.vesselId === this.activeId) ?? this.departureOfOwn(island, held !== null ? held.vessel : this.active));
       this.view.keepWreck();
       this.ownGone = true;
@@ -1396,6 +1494,74 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       this.rosterMembers = drawn.length;
       this.touch();
     }
+  }
+
+  /**
+   * THE SEAT THE SERVER ANSWERED, FOLLOWED TO WHAT THE ISLAND MADE OF IT (`SeatState`; the lead's ruling 1 on review 2's
+   * finding 1). Its stamp once the replica holds its seat input (`PredictingReplica.seatInput`: in the island's queue, or
+   * carried). While the server's frames have not passed the stamp the seat is the replica's prediction like everything it
+   * holds there (a replay may apply it or refuse it), and the view follows the island as it stands; once they have, IT IS
+   * SETTLED: a seat of hers in the island is the server's word, and none is A REFUSAL - she sits in no vessel (`activeId`
+   * null: nothing of hers is in view, no lever or command is given), said once by a line of the feed and counted
+   * (`NetStats.seatsRefused`), until a spawn or an attach that the island applies seats her again. A seat the island holds
+   * for the vessel answered, with no seat input of it in hand, came with the island's bytes (the server's word at its tick).
+   */
+  private syncSeat(island: Island, seat: ReturnType<Island['seatOf']>): void {
+    if (seat !== null) this.seatRefused = null;
+    const asked = this.seatAsked;
+    if (asked === null) return;
+    if (asked.stamp === null) {
+      const s = this.replica.seatInput(this.accountId);
+      if (s !== null && s.vesselId === asked.vesselId) asked.stamp = s.tick;
+      else if (seat !== null && seat.vesselId === asked.vesselId) {
+        this.seatAsked = null;
+        return;
+      }
+    }
+    if (asked.stamp === null || this.replica.heardTick <= asked.stamp || island.tick <= asked.stamp) return;
+    this.seatAsked = null;
+    if (seat !== null) return;
+    this.refuseSeat(asked.vesselId, asked.stamp);
+  }
+
+  /** A SEAT THE ISLAND REFUSED, SETTLED (`syncSeat`): she sits in no vessel, said once by a line of the feed, counted. */
+  private refuseSeat(vesselId: string, tick: number): void {
+    this.seatAsked = null;
+    this.seatRefused = { vesselId, stamp: tick };
+    this.seatsRefused++;
+    if (this.activeId === vesselId) this.activeId = null;
+    this.feedLine(`Your seat was not taken: the craft you asked for (${vesselId}) had become another vessel (an undock or a dock) before your seat was applied (by tick ${tick}). You sit in no vessel; take a seat again.`, [vesselId], tick);
+    this.touch();
+  }
+
+  /**
+   * AN ISLAND SENT AFTER THE SEAT WAS ANSWERED, OF ANOTHER ISLAND THAN THE ONE SHE HELD THEN (the island of the craft she asked
+   * for, which the server sends her because she is aboard by its directory), THAT HOLDS NEITHER HER SEAT NOR ITS INPUT: its island
+   * came past the seat's stamp and refused it before its bytes were written, and the bytes are the server's word at their tick -
+   * the refusal is settled at once (`refuseSeat`). (Found by seatSweep.test's undock sweep at +66.7 ms: Bob's first island came
+   * after its island had refused his seat, and no stamp of it ever reached his replica.)
+   */
+  private seatOnEnter(m: IslandEnterMessage): void {
+    const asked = this.seatAsked;
+    const island = this.replica.island;
+    if (asked === null || asked.stamp !== null || island === null || m.islandId === asked.fromIsland) return;
+    if (island.seatOf(this.accountId) !== null || this.replica.seatInput(this.accountId) !== null) return;
+    this.refuseSeat(asked.vesselId, m.tick);
+    this.syncRoster();
+  }
+
+  /** THE SEAT AS THE SESSION HOLDS IT NOW (`SeatState`): the island's word where it holds her seat, else the seat answered and what became of it. */
+  get seatState(): SeatState {
+    if (this.ended !== null) return { kind: 'ended' };
+    if (this.detached) return { kind: 'detached' };
+    if (this.ownGone && this.activeId !== null) return { kind: 'gone', vesselId: this.activeId };
+    const island = this.replica.island;
+    const seat = island !== null ? island.seatOf(this.accountId) : null;
+    if (seat !== null) return { kind: 'seated', vesselId: seat.vesselId };
+    const asked = this.seatAsked;
+    if (asked !== null) return asked.stamp !== null && island !== null && island.tick > asked.stamp ? { kind: 'refused', vesselId: asked.vesselId, stamp: asked.stamp } : { kind: 'awaiting', vesselId: asked.vesselId, stamp: asked.stamp };
+    if (this.seatRefused !== null) return { kind: 'refused', ...this.seatRefused };
+    return { kind: 'none' };
   }
 
   /**
@@ -1496,33 +1662,82 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     }
   }
 
-  /** The replica cannot be reconciled from what it holds: the server is asked for its island (`resync`, protocol 7). */
-  private askResync(): void {
+  /**
+   * The replica cannot be reconciled from what it holds: the server is asked for its island (`resync`, protocol 7). A NEED IS
+   * ASKED UNTIL IT IS ANSWERED (the lead's ruling 2 on review 2's finding 3): sent at once when none stands and the link is up;
+   * FOLDED into the request that stands (the island that answers it is a fresh one, and serves every need of the replica it
+   * replaces); KEPT while the link is not up and asked when it is (`resyncDue`). Never dropped uncounted.
+   */
+  private askResync(why: string = this.replica.needsResync ?? ''): void {
+    this.replica.needsResync = null;
     // A PILOT WHOSE CRAFT IS GONE IS IN NO ISLAND: there is none to ask for (the server drops a `resync` of a session
     // that is no longer in the island it names), and what the replica still holds of the wreck is the session's own
     // prediction. What did not fit it is counted (`NetStats.unfitAfterGone`: the tail the stream hands after the
     // craft's end is the stream's to keep whole).
     if (this.ownGone) {
-      this.replica.needsResync = null;
       this.unfitAfterGone++;
       return;
     }
-    // Asked once: until the island has arrived nothing more can be mended, and nothing is asked again.
-    if (this.resyncWaiting || this.client.phase !== 'online') {
-      this.replica.needsResync = null;
+    this.resyncCounts.needs++;
+    const reason: ResyncReason = why.startsWith('checksum') ? 'checksum' : why.includes("older than the replica's ring") ? 'ring' : why.startsWith('a pose out of the correction bounds') ? 'bound' : 'operation';
+    if (this.resyncStanding !== null) {
+      this.resyncCounts.folded++;
       return;
     }
-    this.resyncWaiting = true;
-    this.resyncsAsked++;
-    const why = this.replica.needsResync ?? '';
-    if (this.resyncReasons.length < 16) this.resyncReasons.push(`tick ${this.replica.tick}: ${why}`);
-    this.replica.needsResync = null;
-    // PROTOCOL 7: the `resync` message (the answer is the `islandEnter` of the session's next frame; one for an
-    // island or an epoch the session is no longer in is dropped by the shard, the enter of the new one being on
-    // its way). The socket stays, and so do the time sync and the subscriptions.
-    const reason = why.startsWith('checksum') ? 'checksum' : why.includes("older than the replica's ring") ? 'ring' : why.startsWith('a pose out of the correction bounds') ? 'bound' : 'operation';
+    if (this.client.phase !== 'online' || this.replica.islandNumber === null) {
+      this.resyncCounts.kept++;
+      this.resyncKept ??= { reason, why };
+      return;
+    }
+    this.sendResync(reason, why, 1);
+  }
+
+  /**
+   * PROTOCOL 7: the `resync` message (the answer is the `islandEnter` of the session's next frame; one for an island or an epoch
+   * the session is no longer in is dropped by the shard, the enter of the new one being on its way). The socket stays, and so do
+   * the time sync and the subscriptions. The request stands until an island enters or its deadline passes (`resyncDue`): one
+   * round trip and `RESYNC_DEADLINE_MS`, doubled at every try to `RESYNC_DEADLINE_MAX_MS` - the gateway admits a `resync`
+   * through the account's seat window (two a second), and a request at most every second is inside it.
+   */
+  private sendResync(reason: ResyncReason, why: string, tries: number): void {
     const island = this.replica.islandNumber;
-    if (island !== null) this.driver.enter((s) => s.resync(island, this.replica.epoch, this.replica.tick, reason));
+    if (island === null) return;
+    const now = this.scheduler.now();
+    // (The seat window is full: the request stands unsent, and is sent when the window has room - `resyncDue` at its deadline.)
+    const free = this.seatSends.nextFreeAt(now);
+    if (free > now) {
+      this.resyncCounts.windowed++;
+      this.resyncStanding = { reason, why, atMs: now, deadlineMs: free + 1, tries: tries - 1 };
+      return;
+    }
+    this.seatSends.admit(now);
+    const wait = Math.min(RESYNC_DEADLINE_MAX_MS, RESYNC_DEADLINE_MS * 2 ** (tries - 1)) + (this.client.clock ? this.client.clock.rttMs : 0);
+    this.resyncStanding = { reason, why, atMs: now, deadlineMs: now + wait, tries };
+    this.resyncsAsked++;
+    if (this.resyncReasons.length < 16) this.resyncReasons.push(`tick ${this.replica.tick}: ${tries > 1 ? `(asked again, try ${tries}) ` : ''}${why}`);
+    this.driver.enter((s) => s.resync(island, this.replica.epoch, this.replica.tick, reason));
+  }
+
+  /**
+   * THE REQUEST THAT STANDS AND THE NEED THAT WAS KEPT, LOOKED AT IN EVERY FRAME (`advance`): a request whose deadline has
+   * passed with the link up is sent again (`resyncCounts.reasked`; the back-off doubles); a need kept while the link was down
+   * is asked once it is up. A request that stood when the link went is sent again when it is back (the session layer's resume
+   * sends the island anyway when the server kept the session: its enter answers it first).
+   */
+  private resyncDue(): void {
+    if (this.ownGone || this.client.phase !== 'online' || this.replica.islandNumber === null) return;
+    const s = this.resyncStanding;
+    if (s !== null) {
+      if (this.scheduler.now() < s.deadlineMs) return;
+      // (One that stood unsent for the seat window, `tries` 0, is sent now for the first time.)
+      if (s.tries > 0) this.resyncCounts.reasked++;
+      this.sendResync(s.reason, s.why, s.tries + 1);
+      return;
+    }
+    const kept = this.resyncKept;
+    if (kept === null) return;
+    this.resyncKept = null;
+    this.sendResync(kept.reason, kept.why, 1);
   }
 
   // -------------------------------------------------------------------------------------- events
@@ -1826,14 +2041,19 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private unreadable(m: IslandEnterMessage, e: unknown): void {
     const why = e instanceof Error ? e.message || `${e.name}: the blob does not inflate` : String(e);
     this.unreadEnters++;
-    this.resyncWaiting = false;
+    this.resyncStanding = null;
     if (this.unreadEnters > 1 || this.client.phase !== 'online') {
       this.end('incompatible', `The server sent an island this client cannot read (${why}). Reload the game.`);
       return;
     }
-    this.resyncWaiting = true;
+    // (Asked like every need: it stands until an island enters, and is sent again past its deadline, `resyncDue`.)
+    const reason = `the island the server sent could not be read (${why})`;
+    this.resyncCounts.needs++;
+    const now = this.scheduler.now();
+    this.resyncStanding = { reason: 'operation', why: reason, atMs: now, deadlineMs: now + RESYNC_DEADLINE_MS + (this.client.clock ? this.client.clock.rttMs : 0), tries: 1 };
+    this.seatSends.admit(now);
     this.resyncsAsked++;
-    if (this.resyncReasons.length < 16) this.resyncReasons.push(`tick ${m.tick}: the island the server sent could not be read (${why})`);
+    if (this.resyncReasons.length < 16) this.resyncReasons.push(`tick ${m.tick}: ${reason}`);
     this.driver.enter((s) => s.resync(m.island, m.epoch, m.tick, 'operation'));
   }
 
@@ -1861,7 +2081,10 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   }
 
   private entered(m: IslandEnterMessage, bytes: Uint8Array): void {
-    this.resyncWaiting = false;
+    // (The answer to the request that stood, and to every need folded into it: a fresh island. A need kept while the link was
+    // down is served by it as well - the replica it was about is replaced.)
+    this.resyncStanding = null;
+    this.resyncKept = null;
     // (What the server said provisionally of ticks this island has not come to is taken back first: `takeBack`.)
     const back = this.takeBack(m.tick);
     const saidBefore = this.resynced;
@@ -1873,6 +2096,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.tellRate();
     this.sentControls = null;
     this.syncRoster();
+    // (A seat answered before this island, which holds neither it nor its input: refused before the bytes were written.)
+    this.seatOnEnter(m);
     if (back.length > 0) {
       // WHAT WAS SHOWN AND IS TAKEN BACK IS SAID, NEVER SILENT (the lead's rule on the universe's 39fdadd1): a craft that
       // was shown destroyed and is whole in the island the server sends is on screen again in this frame, its
@@ -2001,6 +2226,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         this.rules = m.rules;
         this.deps.rules = m.rules;
         this.lead = leadParams(m.rules);
+        this.seatSends.max = m.rules.limits.seatRequestsPerSecond;
         this.near.rates(m.rules.limits);
         this.net.rules.set(m.rules);
         return;
@@ -2107,6 +2333,9 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
           // (A seat in another vessel than the one she sat in: the view is told when its island holds it, `syncRoster`.)
           if (m.result.vesselId !== this.activeId) this.seatTaken = true;
           this.activeId = m.result.vesselId;
+          // (THE SEAT IS AN INPUT OF THE ISLAND, NOT YET APPLIED: followed to what the island makes of it, `syncSeat`.)
+          this.seatAsked = { vesselId: m.result.vesselId, stamp: null, fromIsland: this.replica.islandId };
+          this.seatRefused = null;
           // (A seat: the pilot is aboard again.)
           this.detached = false;
           this.touch();
@@ -2122,6 +2351,13 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         return;
       case 'bye':
         this.failWaits('The session ended');
+        return;
+      case 'rateLimited':
+        // THE GATEWAY'S SEAT WINDOW DROPPED A REQUEST (a `resync` is admitted through it: src/net/session/server.ts). The answer
+        // names no resync; a request that stands is one more reason to wait and ask again: it is sent again when the window
+        // lets it (`retryAfterMs`), unless its own deadline comes first (`resyncDue`).
+        if (m.what === 'seat' && this.resyncStanding !== null) this.resyncStanding.deadlineMs = Math.min(this.resyncStanding.deadlineMs, this.scheduler.now() + m.retryAfterMs);
+        applyStoreMessage(this.net, m);
         return;
       default:
         applyStoreMessage(this.net, m);
@@ -2376,10 +2612,13 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
 
   private makeUniverse(): UniverseCommands {
     const result = (cmdId: number): Promise<CommandResult> => new Promise((resolve) => this.resultWaits.set(cmdId, resolve));
+    // (Each takes a place of the gateway's seat window, as a request for the island does: `seatSends`.)
+    const seatRequest = (): void => void this.seatSends.admit(this.scheduler.now());
     return {
       spawn: (request) =>
         new Promise<SeatResult>((resolve) => {
           let reqId = 0;
+          seatRequest();
           this.driver.enter((s) => (reqId = s.spawn(request)));
           this.spawnReq = { reqId, request, resolve };
           this.seatWaits.set(reqId, resolve);
@@ -2389,6 +2628,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         if (!waiting) return Promise.resolve(refused('No launch request is waiting'));
         this.spawnReq = null;
         this.seatWaits.delete(waiting.reqId);
+        seatRequest();
         this.driver.enter((s) => s.cancelSpawn(waiting.reqId));
         this.net.launchQueue.set(null);
         waiting.resolve({ ok: false, reason: 'The launch request was withdrawn', alternative: null });
@@ -2397,11 +2637,13 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       attach: (vesselId, clockId) =>
         new Promise<SeatResult>((resolve) => {
           let reqId = 0;
+          seatRequest();
           this.driver.enter((s) => (reqId = s.attach(vesselId, clockId ?? null)));
           this.seatWaits.set(reqId, resolve);
         }),
       detach: () => {
         let reqId = 0;
+        seatRequest();
         this.driver.enter((s) => (reqId = s.detach()));
         // A DETACHED PILOT STAYS BETWEEN SHIPS (the lead's word of 2026-12-03): from the server's answer on the
         // session sits in no vessel (`seated`), whatever the island it still holds says of a seat, until a spawn or
@@ -2458,6 +2700,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       enters: r.enters,
       resyncsAsked: this.resyncsAsked,
       resyncReasons: this.resyncReasons,
+      resync: { ...this.resyncCounts, standing: this.resyncStanding !== null || this.resyncKept !== null },
       bytes: { ...this.bytes },
       messages: this.messageCounts,
       predictedTick: this.replica.tick,
@@ -2468,6 +2711,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       foreseen: { stands: this.stands.count, stoodMs: this.stands.totalMs + (this.standTick !== null ? this.scheduler.now() - this.standSinceMs : 0), longestMs: Math.max(this.stands.longestMs, this.standTick !== null ? this.scheduler.now() - this.standSinceMs : 0), looks: r.foresight.looks, heard: r.foresight.heard, letGo: r.foresight.letGo, replayed: r.foresight.replayed, standing: this.standTick !== null },
       ended: this.ended,
       unfitAfterGone: this.unfitAfterGone,
+      seat: this.seatState,
+      seatsRefused: this.seatsRefused,
     };
   }
 
@@ -2526,7 +2771,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
    * craft she left, what is left of the one that broke), or null before the first seat.
    */
   private follow(s: SimSnapshot): SimSnapshot {
-    (s as SimSnapshot & { followedVesselId: string | null }).followedVesselId = s.activeVesselId ?? this.activeId;
+    // (Nothing of hers in view - before her first seat is applied, a seat the island refused: `SeatState` - follows nothing.)
+    (s as SimSnapshot & { followedVesselId: string | null }).followedVesselId = s.activeVesselId ?? (this.view.empty ? null : this.activeId);
     return s;
   }
 }

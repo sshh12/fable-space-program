@@ -40,28 +40,15 @@ import { deflateRawSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import type { DockingPortState, SimEvent, SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
-import { quat } from '@/core/math/quat';
-import { DEG } from '@/core/math/scalar';
-import { v3 } from '@/core/math/vec3';
 import { createDockingPilot } from '@/pilot';
 import { TOLERANCE } from '@/client/net/replica';
 import { decodeIsland } from '@/sim/island';
 import { UNCARRIED } from '@/universe/messages';
-import { armTargetPort, FERRY_PORT, STATION_PORT, tandemLibrary } from '../docking/dockSession';
+import { FERRY_PORT, STATION_PORT } from '../docking/dockSession';
 import { islandAt, orbiter, PILOT, setup } from '../sim-island/helpers';
-import { carrierSetting, contactSettings, type InProcessServer } from '../../net/client/harness/server';
-import { makeShardRig } from '../../net/client/harness/shard';
-import { library, profileOf, World, type Bot, type WorldServer } from '../../net/client/harness/world';
-
-/**
- * `NET_SERVER=rig` (builder 16, the lead's item 3): every scene of this file is flown against THE PRODUCT'S SHARD BEHIND THE
- * PRODUCT'S GATEWAY (tests/net/client/harness/shard.ts) instead of the harness's own server; unset, the harness's, as every
- * line of this package was flown.
- */
-const ON_RIG = process.env['NET_SERVER'] === 'rig';
-/** What this file reads of a server, beside what every world reads: the harness's own and the rig both are one. */
-type DockServer = WorldServer & Pick<InProcessServer, 'addScenarioCraft' | 'host' | 'u' | 'events'> & { feed: Pick<InProcessServer['feed'], 'entersOf'> };
-type DockWorld = World<DockServer>;
+import { carrierSetting, contactSettings } from '../../net/client/harness/server';
+import { library, profileOf, type Bot } from '../../net/client/harness/world';
+import { dockAgainPilot, keyOf, matedPair, type DockFlight, type DockWorld } from './dockScene';
 
 /** The contact stream the harness flies (`NET_CONTACT`): the two pilots' case states one count per stream. */
 const COMPACT = contactSettings().compact;
@@ -88,31 +75,11 @@ beforeAll(async () => {
 
 const DOCKING: ReadonlySet<SimEvent['type']> = new Set<SimEvent['type']>(['undocked', 'dockCapture', 'docked', 'activeVesselChanged']);
 const active = (s: SimSnapshot): VesselSnapshot => s.vessels.find((v) => v.id === s.activeVesselId)!;
-const keyOf = (v: VesselSnapshot, instanceId: string): string => {
-  const p = v.parts.find((x) => x.instanceId === instanceId)!;
-  return `${p.craftId}/${p.instanceId}`;
-};
 const portOf = (v: VesselSnapshot, instanceId: string): DockingPortState => v.parts.find((x) => x.instanceId === instanceId)!.modules.find((m): m is DockingPortState => m.type === 'dockingPort')!;
 
-/** The mated pair flown by Ann behind 150 ms; `owners`: of each craft of the pair (the ferry, then its target), Ann's where not named. */
-async function mated(target: 'buoy' | 'station', owners?: readonly string[]): Promise<{ world: DockWorld; bot: Bot; lib: DefLibrary; scenario: ScenarioDef; vesselId: string }> {
-  const tandem = tandemLibrary(defs, target);
-  const scenario = tandem.scenario;
-  const lib: DefLibrary = { ...tandem.lib, scenarios: { ...tandem.lib.scenarios, [scenario.id]: scenario } };
-  let world: DockWorld;
-  if (ON_RIG) {
-    const rig = await World.on({ scenario: scenario.id, defs: lib }, makeShardRig);
-    await rig.server.start();
-    world = rig;
-  } else world = await World.create({ scenario: scenario.id, defs: lib });
-  const craft = await world.server.addScenarioCraft(scenario.id, 'ann', { seated: false, ...(owners ? { owners } : {}) });
-  // THE TARGET'S PORT IS ARMED IN THE START, ITS OWNER'S ACT (request netcode-client-7; contact-docking's c5b034cf, craft
-  // sovereignty: a pilot arms only a port of the craft her seat sits in, and the ferry's pilot sits in the ferry):
-  // `armTargetPort` on the vessel as it is entered, before anything steps or is sent.
-  armTargetPort({ island: { members: [{ vessel: craft.vessel }] } });
-  const bot = world.addBot('ann', profileOf('rtt150', 3));
-  await world.seat(bot, craft.vesselId);
-  return { world, bot, lib, scenario, vesselId: craft.vesselId };
+/** The mated pair flown by Ann behind 150 ms (`matedPair` of ./dockScene.ts); `owners`: of each craft of the pair (the ferry, then its target), Ann's where not named. */
+function mated(target: 'buoy' | 'station', owners?: readonly string[]): Promise<{ world: DockWorld; bot: Bot; lib: DefLibrary; scenario: ScenarioDef; vesselId: string }> {
+  return matedPair(defs, target, owners);
 }
 
 describe('the three docking commands of a NetSession, behind a 150 ms link', () => {
@@ -179,94 +146,7 @@ describe('the three docking commands of a NetSession, behind a 150 ms link', () 
   }, 300_000);
 });
 
-/**
- * THE HARD DOCK, FLOWN BY A SCRIPTED PILOT WITH NO TARGET SAS MODE (request contact-docking-3 keeps the docking
- * pilot's flight skipped): the SAS holds the ferry's attitude and the thrusters' translation levers alone fly it.
- * The ferry undocks from the mated pair (the ports' spring pushes the two apart along the ports' axis, which the
- * mated pair's axis is: nothing turns them), lets the two ports drift apart until their cooldown is over and
- * their origins are `OPEN` apart, comes back along its nose at `CLOSING` (inside the type C band of 0.03 to
- * 0.30 m/s), held there by the levers until the latches take it; at the hard dock it lets go, `STAY` seconds
- * later it undocks again and stands off.
- */
-const OPEN = 1.5;
-const CLOSING = 0.08;
-const STAY = 2;
-
-interface DockFlight {
-  phase: 'mated' | 'away' | 'back' | 'captured' | 'docked' | 'stayed' | 'left';
-  phases: string[];
-  undocks: { ok: boolean; reason?: string }[];
-  /** At the capture: the distance between the two ports' origins, m, the closing speed, m/s, and the instrument's roll, degrees. */
-  atCapture: { gap: number; closing: number; rollDeg: number | null } | null;
-}
-
-/** The point of the part of that instance id (its origin) about the body, in a snapshot's vessel. */
-const pointOf = (v: VesselSnapshot, instanceId: string): { x: number; y: number; z: number } | null => {
-  const p = v.parts.find((x) => x.instanceId === instanceId);
-  return p ? v3.add(v.r, quat.rotate(v.q, p.localPos)) : null;
-};
-
-function dockAgainPilot(flight: DockFlight): NonNullable<Bot['pilot']> {
-  let stayed = 0;
-  const go = (p: DockFlight['phase']): void => {
-    flight.phase = p;
-    flight.phases.push(p);
-  };
-  return (s, commands) => {
-    const still = { pitch: 0, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle: 0 };
-    const own = s.vessels.find((v) => v.id === s.activeVesselId);
-    if (!own) return still;
-    const state = own.parts.find((p) => p.instanceId === FERRY_PORT)?.modules.find((m): m is DockingPortState => m.type === 'dockingPort')?.state;
-    if (flight.phase === 'mated') {
-      commands.setRcsEnabled(true);
-      commands.setSasEnabled(true);
-      const key = keyOf(own, FERRY_PORT);
-      // (Control from the port: the docking instrument reads the roll to the nearest step of the pair, which the mated pair is not at.)
-      commands.setControlPoint!(key);
-      // (Her own port only: the target's is its owner's, armed in the start, `mated`.)
-      commands.armPort!(key, true);
-      flight.undocks.push(commands.undock!(key));
-      go('away');
-      return still;
-    }
-    if (flight.phase === 'captured' || flight.phase === 'docked') {
-      if (state === 'hard' && flight.phase === 'captured') go('docked');
-      // (The undock after the stay is the helm's: `undockAgain`.)
-      if (flight.phase === 'docked' && (stayed += 1 / 30) >= STAY) go('stayed');
-      return still;
-    }
-    if (flight.phase === 'stayed' || flight.phase === 'left') return still;
-    const other = s.vessels.find((v) => v.id !== own.id && v.parts.some((p) => p.instanceId === STATION_PORT));
-    const mine = pointOf(own, FERRY_PORT);
-    const theirs = other ? pointOf(other, STATION_PORT) : null;
-    if (!other || !mine || !theirs) return still;
-    const gap = v3.dist(mine, theirs);
-    const n = v3.normalize(v3.sub(theirs, mine));
-    const closing = v3.dot(v3.sub(own.v, other.v), n);
-    // THE ROLL TO THE NEAREST STEP OF THE PAIR (a capture outside it is refused, 'roll'): by the docking instrument, the station's port targeted.
-    const peer = keyOf(other, STATION_PORT);
-    const t = s.readouts.target?.ref;
-    if (t?.kind !== 'port' || t.portId !== peer || t.vesselId !== other.id) commands.setTarget({ kind: 'port', vesselId: other.id, portId: peer });
-    const dk = s.readouts.docking;
-    const rollRate = own.w.y;
-    const roll = dk ? (Math.abs(dk.rollDeg) < 0.3 && Math.abs(rollRate) < 0.05 * DEG ? 0 : clamp((clamp(ROLL_GAIN * dk.rollDeg * DEG, -ROLL_RATE_MAX, ROLL_RATE_MAX) - rollRate) / ROLL_LEVER_FULL)) : 0;
-    const rolled = dk !== null && Math.abs(dk.rollDeg) < 1 && Math.abs(rollRate) < 0.1 * DEG;
-    if (flight.phase === 'away') {
-      // (The ports cool down after an undock: neither captures for the rules' cooldown time or until the faces are the cooldown distance apart.)
-      if (gap > OPEN && state !== 'cooldown' && rolled) go('back');
-      return { ...still, roll };
-    }
-    // 'back': along the nose at the closing speed wanted, held there by the levers; the latches end it.
-    if (state === 'soft' || state === 'hard') {
-      flight.atCapture ??= { gap, closing, rollDeg: dk?.rollDeg ?? null };
-      commands.setSasEnabled(false);
-      go('captured');
-      return still;
-    }
-    const error = CLOSING - closing;
-    return { ...still, roll, translate: { x: 0, y: Math.abs(error) < 0.005 ? 0 : clamp(error / 0.04), z: 0 } };
-  };
-}
+/** (The hard dock's scripted pilot, `dockAgainPilot`, and the scene are ./dockScene.ts': the seat sweep flies them too.) */
 
 /** What an island the server sent cost the session that entered it: the frame and the island's tick, its bytes (as the codec writes it, and deflated as the wire carries it), how far it moved the pilot's own craft and any member in the picture, m, and the levers lost so far. */
 interface EnterCost {
@@ -317,12 +197,6 @@ function undockAgain(world: DockWorld, flight: DockFlight, bots: Record<string, 
   flight.phase = 'left';
   flight.phases.push('left');
 }
-
-const clamp = (x: number, lo = -1, hi = 1): number => (x < lo ? lo : x > hi ? hi : x);
-/** The docking pilot's roll (src/pilot/dockingPilot.ts): the rate asked per radian of error, the largest rate, rad/s, and the rate error that is full lever. */
-const ROLL_GAIN = 0.4;
-const ROLL_RATE_MAX = 4 * DEG;
-const ROLL_LEVER_FULL = 2 * DEG;
 
 describe('a hard dock and an undock over the wire, flown with no target SAS mode, behind a 150 ms link', () => {
   it("THE PILOT'S FERRY IS ABSORBED BY THE STATION: undocked from the mated pair she is in her own ferry, unsaid; at the hard dock she is aboard the assembly, told by `activeVesselChanged` after the `docked`; at the undock in her own ferry again, told again; no island is asked for, nothing is reversed, the replica is the server's island at every settled control tick", async () => {
