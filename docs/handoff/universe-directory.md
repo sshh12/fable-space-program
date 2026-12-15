@@ -10,12 +10,30 @@ state now: the rule of a replica, the remaining messages, the pressure rule's no
 pass on a grid, the rules fields; and what is NOT done: 0.F), and 3D (SECTION 0.00, which is the state now:
 the four adversarial cases written whole, the fuzzer's lane on real islands with the overlap invariant, the
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
-fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F22, FOLLOW NEWEST FIRST: SECTION F22 IS THE STATE NOW, F21's,
-F20's, F19's, F18's, F17's and F16's under it hold what F22 did not touch (F15 was
+fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F23, FOLLOW NEWEST FIRST: SECTION F23 IS THE STATE NOW, F22's, F21's,
+F20's, F19's, F18's, F17's and F16's under it hold what F23 did not touch (F15 was
 cut off at its start by the account's spend limit and left nothing); section 0.00000000000000000 (F14) holds the state
 it builds on; section 0.000000000000000 (F12) holds THE TRANSPORT CONTRACT of the directory seam for the server's
 builder (F13's and F14's sections say what they add to it); THE DIRECTORY SEAM after F8's section is the answer to
 the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
+
+## F23 (2026-12-15): THE WORK BOUND's WEIGHTS BY THE LEAD's ANSWER IN lead-26 (THREE FITS, THE MEDIANS), B TURNED ON (THE PENDING CHANGE A DECISION AT ONCE WITHDRAWS), SEED 1696, REQUEST -45, THE RESTORE LANE. A RUNNING STATE: READ THIS FIRST
+
+**STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **ITEM 1 UNDER WAY: the pad scene is in tools/sim/pileCost.ts (73b13ee4, tool only, by the lead's leave: a craft at rest on
+  its pad in its clamps - the island of a `lunar-direct` session taken as its bytes, 1 member, held by its clamps, stepped 10 s).
+  A FIRST LOOK AT IT, NOT A FIGURE OF THE FIT (the working tree, no gate, other builders' jobs running): its every count 0 a
+  step (no counter names a held craft's step) and 18.6 us a step - more than the lander's 8.8 with its free steps. Under F22's
+  one-run fit (a step 8.41) it would be predicted at 0.45 of its cost: IF THE THREE RUNS SAY THE SAME, NO NON-NEGATIVE WEIGHTING
+  OF THE FIVE TERMS HOLDS BOTH LINES (the pad needs a step >= 0.8 x its cost; the lander, a step + 0.99 free steps <= 1.5 x
+  its cost) and the tables come to the lead. THE THREE FITS: `bash out/scratch/universe-directory/f23/fit3.sh 73b13ee4` (each
+  job alone in its cpu slot, one after the other, on 73b13ee4's export; f23/fit-1.log to fit-3.log; the gate's slots written
+  before and after each), then `node out/scratch/universe-directory/f22/fit.mjs f23/fit-<k>.log` on each.**
+- AT THE START (2026-12-15 08:03Z, HEAD 4cd36e38): src/universe, tests/universe clean against HEAD; src/core/contracts/net.test.ts
+  modified in the working tree BY THE LEAD (lines 68 and 73: 833 and 0.4, request lead-26 answer 1) - not committed; my
+  weights' commit carries that file whole and says so. Scratch: out/scratch/universe-directory/f23/ (F22's chain.sh, gate.mjs
+  and fit.mjs are used from f22/). Contact's builder 25 at work in src/sim (an island codec step coming: section 30 of
+  docs/handoff/contact-docking.md).
 
 ## F22 (2026-12-15): PROTOCOL 11's UNIVERSE HALF (REQUEST -49: C THE BOUND IN COST, A `ahead`, B THE RATE CHANGE's LEAD), SEED 1696, REQUEST -45. A RUNNING STATE: READ THIS FIRST
 
