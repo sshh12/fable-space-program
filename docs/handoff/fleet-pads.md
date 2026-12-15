@@ -26,8 +26,9 @@ THE LAW COMMITTED (f823d98b; THE DEFINITIONS' HASH MOVES 321784b8dee7e19c -> afd
 files, no simulation field): a nozzle's heat from its wall's data, the same at x1, physics warp and rails; pictured
 before | after for five engines. ITEM 4: the previous craft dithered round the new one on the turntable - CURED
 (21ce2912, unit-proven and pictured on the pages of 54fcde69); the Azimuth on LC-1's heavy mount - the app's
-(app-integration-42). ITEM 5 PICTURED (the faces 1.8e-15 m apart). ITEM 3 RESOLVED (6836bc95; the legs' picture NOT
-flown). ITEM 2 MEASURED, NOT CURED (a miss): the site's p99 on the pad 0.51 ms at Ka Lae LC-1's chase view, 0.41 at LC-4's,
+(app-integration-42). ITEM 5 PICTURED (the faces 1.8e-15 m apart). ITEM 3 RESOLVED (6836bc95; THE LEGS FLOWN on 9731ca88: the site's
+writes named in the frames' one budget, none over it; the legs' line still fails in the first leg, its slowest frames
+the site's arrival steps on the main thread, `site.prepare` up to 11.7 ms - section Item 3). ITEM 2 MEASURED, NOT CURED (a miss): the site's p99 on the pad 0.51 ms at Ka Lae LC-1's chase view, 0.41 at LC-4's,
 1.32 at Madrakah LC-1's (class gpu, pages of 80493038; log out/scratch/fleet-pads/b4/jobD.log); the time is the near
 pad's own items and draws, the neighbours culled - a merged far pad would not cure the chase view (section Item 2).
 THE IMAGE GATE (compare only, never recorded; pages of 54fcde69, which hold every commit of mine; actuals
@@ -175,7 +176,18 @@ real TextureLoads, two 2048 maps asked while LC-1 comes in at 300 m): 31 frames,
 one write alone (2 frames: a 4 MiB mip level), the site and the maps in one frame 10 times, the site's next structure
 waiting behind a frame the maps filled 14 times, the pad placed in frame 20 and drawn whole in every frame after it.
 A frame of the site alone now writes up to the whole budget (2 MiB) where it wrote 1 MiB; a frame of both writes at
-most 2 MiB where it could write 3. The legs' picture: see the STATE (not flown yet).
+most 2 MiB where it could write 3.
+THE LEGS (tests/browser/app/legs.perf.spec.ts, dev server, class gpu, LEGS_CRAFT=meridian-lunar to lc-1, pages of
+9731ca88; log out/scratch/fleet-pads/b4/jobF-legs.log, record out/app-integration-1/legs-dev-fleet-pads-b4.json): THE
+SITE'S GEOMETRY IS IN THE FRAMES' ONE BUDGET BY NAME - every long interval's read-out lists it with the store's
+writes: "the store wrote 0.33 MiB (budget 2.00): site.ka-lae.lc-2.structure0 0.01 MiB; ... structure3 0.29 MiB", 0.40
+MiB, 0.12 MiB; no frame over the budget. THE LEGS' LINE FAILS AS IT DID BEFORE THIS ROUND, NOW BY THE SITE'S STEPS:
+title to "Choose a craft" 5 intervals of 33 ms or more (the longest 50 ms at 0.64 s: 28 height answers and the site's
+0.33 MiB in it), "Choose a craft" to "Choose a pad" 1 (33.3 ms: the launch's rehearsal); the three slowest frames of
+the first leg are the SITE'S MAIN THREAD - `site.prepare` 11.7 ms (frame 597, 32.1 ms in all), 7.0 and 5.0 ms - while
+LC-1's and LC-2's structures arrive (a step runs one structure's generator for its functions, or writes its models:
+`ModelSource.step` runs the frame's first step whatever it costs). The bytes are not the cost; the step is. NOT
+CURED; not run before item 3 (whether the shared budget changed it is not shown). Every later leg: 0 of 33 ms.
 
 ## Builder 3 (from 2026-12-08; the lead's items 1 to 5)
 
