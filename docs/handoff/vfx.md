@@ -2,6 +2,16 @@
 
 ## STATE OF ROUND 2 (2026-12-15; read first, the first lines are always true)
 
+- (14:38Z) ITEM 3's COST FLOWN (job vfx-r2-cost3, class gpu-quiet, 14:36-14:38Z, log out/scratch/vfx/logs/r2-cost3.log;
+  THE GATE's LINE: "gpu-quiet STARTS BESIDE cpu[2] (held for more than 45 min: taken as hung), the machine's load 16.5 %
+  over the last polls - NOT CALM after 2 min at the head of the line (the load is not the gate's jobs)"): the perf
+  spec's reentry at 2560 x 1440, pages of eedb945c (AFTER) and of eedb945c with the effects of a793cf81 (BEFORE),
+  before, after, before, after: mean 0.397 | 0.402 | 0.398 | 0.400 ms (worst windows' p99 0.415 | 0.641 | 0.596 |
+  0.620; the volumes pass 0.332-0.334 in all four), budget 1.2: THE SHEATH's CURE COSTS NOTHING MEASURABLE (+0.003 ms).
+  NOW: the image gate, compare only, half a (vfx-r2-gate-a, class gpu-shared, queued 14:38Z behind the lead's
+  record-10b-3), then half b: `node tools/dev/heavy.mjs --class=gpu-shared --label=vfx-r2-gate-b -- bash
+  out/scratch/vfx/gate.sh b > out/scratch/vfx/logs/r2-gate-b.log 2>&1`; actuals out/screens/vfx/r2-gate.
+
 - (14:18Z) ITEMS 2 AND 3 FLOWN (job vfx-r2-j23, class gpu, 14:10-14:17Z, log out/scratch/vfx/logs/r2-j23.log; pages of
   eedb945c - WHICH HOLD 354ae770, the curve 10b - and of eedb945c with the effects of a793cf81 (objects 819488ab,
   81264d44)). ITEM 2: the crown spec, radiance / card largest | p99.9 - sunset +1 s 0.950 | 0.942 before, 0.942 | 0.942
