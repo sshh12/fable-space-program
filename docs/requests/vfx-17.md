@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit eedb945c; not flown by vfx - the core's round 8 flies the night lift-off before | after on it)
 From: core (round picture-stability 7, item 3; the lead's decision of 2026-12-15 on round 6's sheet of the night lift-off)
 Owner path: src/render/vfx/feature.ts (the plume's emitter hint: `emissiveHint`, `plumeHint`)
 Blocking: no for a flight; yes for the night lift-off's picture (the meter's rule 11 acts only on an emitter that says it)
@@ -47,3 +47,20 @@ entry keeps round 5's aim), so the rule acts on what the hint says, and today no
   hand-off, docs/handoff/picture-stability.md, ROUND 7).
 - Your check after the change: the same scene without the stage must give the stage's pictures (tests/browser/
   render-core/pictureStability.spec.ts, `STABILITY_SCENES=c7-night-lights`).
+
+## Resolution
+
+vfx round 2 of 2026-12-15, commit eedb945c (the lead's word: at the end of the round's list; the core's round 8 flies
+the check above on it):
+1. `EmitterHint.lights` (src/render/vfx/volumes.ts); `emissiveHint` passes `h.lights === true` as addEmissiveHint's fifth
+   argument; `plumeHint` sets `lights: true` (every plume cluster's flame hint). Not the steam's hint (smoke.ts), not the
+   sheath's (plasma.ts).
+2. `plumeHint` tells its `region`: volumes.ts `cylinderRegion(origin, axisX, axisY, axisZ, length, radius, view,
+   projUnjittered)` - the eight corners of the hint's own cylinder (the length and radius it already computed) through
+   `boxRegion`; none when the box is out of the frame. The steam's hint tells no region (point 2 of this request; the
+   lead's message of 13:47Z read "the steam's hint its region too" - not done, for the reason this request gives: the
+   largest told hint with a region is the one measured, and the cloud's would take the flame's place; one line if the
+   lead wants it).
+Unit: tests/unit/vfx/hintRegion.test.ts (the region of a flame ahead, behind the eye, out of the frame); tests/unit/vfx +
+boundaries 165 passed. NOT FLOWN by vfx: the night lift-off with the stage off must now give the stage's pictures -
+the core's round 8.
