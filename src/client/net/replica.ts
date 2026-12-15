@@ -1896,6 +1896,12 @@ export class PredictingReplica {
     this.mark(late === null ? e.queuedAt : at, 'late');
   }
 
+  /** True while the own input `id` was given NOT SHOWN BEFORE THE SERVER (`ownPending`) and is not shown yet: unanswered, or answered and waiting for the server's stream to come to its tick. False once it is shown, refused, or let go. */
+  waitsToShow(id: string): boolean {
+    for (const e of this.own) if (e.id === id) return e.pending;
+    return false;
+  }
+
   /** True: an input the server answered waits for the server's stream to come to its tick (`confirm`, `streamed`). */
   get answeredWaiting(): boolean {
     for (const e of this.own) if (e.pending && e.answered !== null) return true;

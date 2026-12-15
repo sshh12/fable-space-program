@@ -132,6 +132,8 @@ export interface NetStats {
   inputsDropped: number;
   /** Commands of the seat the server answered "applied" and then answered once more, not ok (never applied: the craft left its island before the stamp); judged at the settled stamp (`PredictingReplica.ownDropped`): taken out of the replica where its island did not apply them either or where the island's stream ended for her before it, counted in `ownInputs.differs` where it did. */
   commandsDropped: number;
+  /** Presses of a stage, an abort or the legs given while the same command was on its way and not shown (`NetSession.wayOf`): answered as that one, not sent (builder 22: the entry at rtt300-stalls lost its capsule to a second stage nobody meant). */
+  structuralFolded: number;
   /**
    * RULING 3(c) OF REQUEST netcode-client-17 - WHAT HER REPLICA's ISLAND DID WITH THE INPUTS (`PredictingReplica.islandInputs`, the
    * island's own counters of request contact-docking-23 over every island object the replica ran): `rebound` applications of an
@@ -479,6 +481,10 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private sending: SentCommand | null = null;
   /** The settings on their way, by their wire form: the command, its stamp, and whether the server has answered it. */
   private readonly settings = new Map<string, { cmdId: number; stamp: number; answered: boolean }>();
+  /** THE STRUCTURAL COMMANDS ON THEIR WAY (`wayOf`), by kind: one given not shown before the server that the picture does not show yet - its id and the replica's entry. */
+  private readonly onItsWay = new Map<string, { cmdId: number; own: string }>();
+  /** Presses of a structural command given while the same command was on its way and not shown: answered as that one, not sent (`wayOf`). */
+  private structuralFolded = 0;
   private readonly seatWaits = new Map<number, (r: SeatResult) => void>();
   private readonly resultWaits = new Map<number, (r: CommandResult) => void>();
   private spawnReq: { reqId: number; request: SpawnRequest; resolve: (r: SeatResult) => void } | null = null;
@@ -1609,13 +1615,13 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.syncRoster();
     const s = this.view.snapshot(this.lag);
     this.applyOffsets(s);
-    return this.follow(s);
+    return this.lockedWhileOnItsWay(this.follow(s));
   }
 
   peek(): SimSnapshot {
     this.live();
     this.syncRoster();
-    return this.follow(this.view.peek());
+    return this.lockedWhileOnItsWay(this.follow(this.view.peek()));
   }
 
   setControls(inputs: ControlInputs): void {
@@ -2435,6 +2441,21 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       const same = this.settings.get(setting);
       if (same && (!same.answered || same.stamp > island.tick)) return { ok: true, pending: true, cmdId: same.cmdId };
     }
+    // A STRUCTURAL COMMAND ON ITS WAY IS NOT GIVEN AGAIN (builder 22; the entry at rtt300-stalls, which lost its capsule). One
+    // that may not be shown before the server (`mayPredict`: a threshold watch, a margin the link took away) changes nothing in
+    // the picture until the server's answer and its frame of the tick have come, a round trip and more: the stage panel still
+    // offers the stage it fired. A pilot who presses again presses for the same stage - the scripted pilot pressed fifteen times
+    // in 0.6 s for its drogues (stamps ..505181 to ..505253); the server fired the drogues at the first and THE MAINS at the
+    // fifteenth, applied at ..505263 past the first's lockout, at 7.4 km and 130 m/s: they failed, and the capsule hit the
+    // ground. So a press of a stage, an abort or the legs while the same command is on its way is answered as that one and
+    // not sent (`structuralFolded`), and the picture says the stage stack is locked out meanwhile (`lockedWhileOnItsWay`).
+    if (structural) {
+      const way = this.wayOf(wire.kind);
+      if (way !== null) {
+        this.structuralFolded++;
+        return { ok: true, pending: true, cmdId: way.cmdId };
+      }
+    }
     const ahead = this.stampAhead();
     const stamp = (own && ownId ? (show ? this.replica.ownInput(ownId, own, ahead) : this.replica.ownPending(ownId, own, ahead)) : null) ?? island.tick + ahead;
     if (show) this.queuedAt = island.tick;
@@ -2448,8 +2469,30 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       this.commandOwn.set(cmdId, entry);
       if (setting !== null) this.settings.set(setting, { cmdId, stamp, answered: false });
     }
+    // (On its way while the replica holds it not shown; one the session layer refused inside the send is out of the replica already.)
+    if (structural && !show && ownId !== null && this.replica.waitsToShow(ownId)) this.onItsWay.set(wire.kind, { cmdId, own: ownId });
     this.touch();
     return { ok: true, pending: true, cmdId };
+  }
+
+  /** The structural command of this kind on its way (`onItsWay`): given not shown and not shown yet - not answered, or answered and waiting for the server's frame of its tick. Null once it is shown, refused or let go. */
+  private wayOf(kind: string): { cmdId: number; own: string } | null {
+    const way = this.onItsWay.get(kind);
+    if (way === undefined) return null;
+    if (this.replica.waitsToShow(way.own)) return way;
+    this.onItsWay.delete(kind);
+    return null;
+  }
+
+  /**
+   * THE STAGE STACK IS LOCKED OUT WHILE A STAGE IS ON ITS WAY (`wayOf`): the snapshot's staging and the helm craft's in the active
+   * vessel say so, as a stage that fired says so for its lockout - a press there is not given (`sendCommand`). A copy: the
+   * presenter's snapshot is cached between frames (`Presenter.peek`) and is not written.
+   */
+  private lockedWhileOnItsWay(s: SimSnapshot): SimSnapshot {
+    if (s.activeVesselId === null || this.wayOf('stage') === null) return s;
+    const vessels = s.vessels.map((v) => (v.id !== s.activeVesselId ? v : { ...v, crafts: v.crafts.map((c) => (c.id !== v.helm.craftId ? c : { ...c, staging: { ...c.staging, lockout: true } })) }));
+    return { ...s, staging: { ...s.staging, lockout: true }, vessels };
   }
 
   private commandResult(cmdId: number, ok: boolean, appliedTick: number | null, reason: string | null): void {
@@ -2736,6 +2779,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       inputsLost: this.inputsLost,
       inputsDropped: this.inputsDropped,
       commandsDropped: this.commandsDropped,
+      structuralFolded: this.structuralFolded,
       ownInputs: { ...this.replica.islandInputs(), differs: r.ownDiffers.count, differWords: [...r.ownDiffers.words] },
       reversals: this.reversals,
       reversalKeys: this.reversalKeys,

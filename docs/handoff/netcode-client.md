@@ -6,6 +6,18 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 22 (2026-12-15): THE ENTRY THAT DOES NOT COMPLETE, FINDING 11, THE COMPARISON's REMAINING KINDS - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 17:45Z COMMITTING ITEM 1's CURE (netSession.ts, replica.ts, tests/unit/client/stageOnItsWay.test.ts). ITS OVERLAY ON 5f13c42f
+  (not a proof; `b22/chain1*.out`, `b22/i1unit.out`, logs `b22/logs/ov-i1*`): THE CASE's TWIN RED (the case alone over 5f13c42f,
+  each stream): margin -591.7 ms at the press, 26 presses for the drogues while the first was on its way, 51 frames with the stage
+  stack open, the server fired TWO stages and the mains it opened at ..506853 FAILED - the flight's fault in six seconds; WITH THE
+  CURE each stream: one press, 51 frames locked out, one stage fired (the drogues), nothing failed; a player who hammers: 25 of 26
+  presses folded, one stage. THE ENTRY AT rtt300-stalls ON THE CURE's OVERLAY, EACH STREAM: COMPLETED in 1,341 s, 0 resyncs, 0
+  corrections beyond tolerance outside a stall's second (7 inside, the largest 1,107 mm), 0 of 65,357 settled ticks unexplained,
+  reversals 0. THE UNIT SUITE ON THE OVERLAY: 50 files, 408 passed, 2 skipped, 0 red, EACH STREAM. typecheck:paths CLEAN. Next:
+  the proof on the commit's export (`b20/proof.sh <sha> unit rig`), the entry's whole row on it; ITEM 2 (finding 11) is written
+  and saved aside (`b22/i2/`): the replica's tick stands where it stood when a replay or an island sent leaves the island empty
+  (`emptyAt`, `standEmpty`), the session's picture clock and its loop read it; its cases tests/unit/client/pictureClock.test.ts
+  (seeds 1023 and 231) and replica.test.ts's sweep at every offset of the ring.
 - 17:33Z ITEM 1 TRACED (probes `b22/probes/i1gone.test.ts`, `i1chute.test.ts` on 5f13c42f's export, stated; logs
   `b22/logs/probe-i1*-5f13c42f.log`): HER CAPSULE IS GONE ON THE SERVER TOO - its main chute opened at ..505323 (7.35 km, 130 m/s)
   outside its envelope and FAILED that tick; the drogues had been cut by the mains' stage at ..505263; the capsule hit the ground
