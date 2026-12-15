@@ -6,6 +6,17 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 19 (2026-12-15): THE COMPARISON's LAW (ruling 4, request netcode-client-16), WHAT THE ISLAND NOW TELLS, FINDING 2 ON THE ISLAND's COMMIT - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
+- 11:35Z STOP (context spent). 529bd4a1's PROOF ON ITS EXPORT (`b19/logs/unit-{stated,compact}-529bd4a1.log`): THE UNIT SUITE
+  47 FILES - STATED 395 PASSED, 1 RED (docking.test's two pilots: "afterMerge above 0" no longer holds under the law - the
+  assembly's ticks are `inContact` / `outcomeReplaced`; the assertion went, 33a9aa2f); COMPACT 391 PASSED, 5 RED, all by measure:
+  OPEN_DOCK's 75 too low (Ann 146-147, Bob 100-101 on the compact stream: F2) and hardFall's atOperation (85, 41) - raised to
+  the compact measure in acf72049. NOT PROVEN: 33a9aa2f and acf72049 on their own export (both test-only edits of a bound or an
+  assertion). NOT FLOWN under the law: the 18 solo flights, seeds 0-99, the landings, the rig's solo flights, the tick-by-tick
+  set, the rig's docking lines on 529bd4a1, the browser batch. NEXT JOB, IN ORDER: (1) `bash out/scratch/netcode-client/b19/
+  lines.sh acf72049 unit rigdock flights rev landings rig` (each job gated; flights split by flight); (2) item 0's trace with
+  `byWhat` on the rig compact (`chain.sh <sha> ov-sweep-rig-compact` or rigdock's log): which category Ann's excess 114 is;
+  (3) item 3 on 0b2e11a2 (the island resolves): the reviewer's `dockAwk` toggle/both into the suite, 3(c)'s counters
+  (`Island.counters.inputs`) into `NetStats` - `seatInput` already reads `Island.queued()`; (4) finding 11; (5) the browser batch.
 - 11:26Z COMMITTED 529bd4a1: RULING 4, THE COMPARISON's LAW (tests/net/client/harness/compare.ts; its header is the law), with
   request -16's "not settled", the kinds `outcomeReplaced` and `outcomeDue`, every kind's ceiling per flight (`holdComparison`),
   and the cases hardFall, lostOps, relaunch, edges5a; `PredictingReplica.appliedAt` / `entryTick` (reads); `seatInput` reads
