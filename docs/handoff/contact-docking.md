@@ -8,6 +8,16 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-15, builder 24, RUNNING (section 29; context: about 560k tokens used): **ITEM 1 COMMITTED (9e1b56ec) AND PROVEN ON
+  ITS EXPORT (the gate: 2,627 passed, 3 red - the known transport proxy, wreckStream link case, headSnapshot). ITEM 2 COMMITTED
+  (33ecf8e6: `PairWorkCounters`, pairWork.test.ts, pileCost `PILE_SCENES=work`): THE GOLDEN FLIGHT ON ITS EXPORT UNMOVED (38 of
+  39, :524 and :525 green - 596,915 steps, d534fd6218d2189d - :526 the tile line; `mission-33ecf8e6.log`); the fit in 29.2
+  (piece measures and contact points: the lead's scenes within 0.84 to 1.22).** ITEM 3 IN THE TREE, NOT COMMITTED: the carried
+  block adopted by the step, and a find of its case - a read wrote three more things into the bytes (`shielded`, the ports'
+  states, an antenna's `deployed`: rebuildStructure made them true), now made true where the part set or the hold changes
+  (`settleStored`) so a read finds them so. Running: item 3's red-before on 33ecf8e6's export and the package's suites on the
+  tree; then the gate on 33ecf8e6.
+
 - 2026-12-14, builder 24, RUNNING (section 29; context: about 470k tokens used): **THE ACCOUNT WAS CUT AT ABOUT 21:52Z ON
   2026-12-08; RESUMED.** WHAT WAS HALF-MADE AT THE CUT (all uncommitted, in the tree as left): item 1 whole (the case, the
   request's resolution, netcode-client-16, this section 29.1) - its rerun `followed-2.log` had finished 52 of 52; ITEM 2's
@@ -4742,3 +4752,55 @@ whose state an outcome stamped at or before it, still in the session's budget, w
 the member) is not; such ticks are a kind of their own, read from the session's own record (server-persistence's budget has
 `outcomeWaits` and the replaced counts). The scene's rules set the burst to 0 (no loan): the wait is the budget's design under
 that rate, not a loss. NOT DONE: the client's pile flown again with such a kind (the owner's).
+PROVEN ON THE EXPORT OF 9e1b56ec (the case's commit; src/sim as 4848b971's): the gate 2,627 passed, 3 red, 7 skipped - the
+known ones only (transport's stand-alone proxy, wreckStream's link case, headSnapshot); followedEnds green (`gate-9e1b56ec.log`).
+
+### 29.2 Item 2, request contact-docking-18: THE PAIR WORK OF A STEP, COUNTED (33ecf8e6; no behaviour, no byte, no state)
+
+WHAT A PILE'S STEP SPENDS ITS TIME ON, BY COUNTS. Builder 12's profile (17.2) had it by functions: the narrow phase of the
+pieces whose spheres meet (the overlap measure and GJK, 67 % of a pile of 200 launched craft) and the time of impact (17 %).
+The counts that name it now (`PairWorkCounters`, src/sim/island/api.ts, beside `IslandCounters` in `Island.counters`; counted by
+island.ts `markWork`/`countWork` around the step's pair work and a rails advance's upkeep, from the pass's own counters and the
+colliders' query counters - one synchronous call, so every query between the two is the island's; not state, deterministic):
+`pairSweeps` (pairs of Full-tier members the broad phase swept), `pairAdvances` (of them, advanced over the tick), `pieceTests`
+(pairs of part pieces the queries took within reach), `pieceMeasures` (of them, measured - not parted by the pre-test's axis),
+`contactPoints` (points the solver took, over pairs and sub-steps). A type of its own because src/session/local.ts writes a
+literal of `IslandCounters` (the session's sums take the older fields; nothing breaks). Case tests/unit/docking/pairWork.test.ts.
+
+THE MEASURE (tools/sim/pileCost.ts `PILE_SCENES=work`; the tree of 2026-12-15 = 9e1b56ec + these counters and item 3's then
+uncommitted cure, which moves no count and no arithmetic; one run, a shared machine, provisional by PACKAGE_RULES 16;
+`b24/work-1.log`, `work-1.json`): per scene the counts a step and the wall time a step (mean of the middle 80 % by time):
+
+| scene | free | pair sub | pairs | pieceTests | pieceMeasures | contactPoints | us a step |
+|---|---|---|---|---|---|---|---|
+| free flight, a station and 3 ferries | 4.00 | 0 | 0 | 0 | 0 | 0 | 35.5 |
+| docking, 1 at one station | 0 | 2.00 | 1.00 | 6.0 | 0.9 | 0 | 93.2 |
+| docking, 2 | 0 | 2.67 | 1.67 | 10.0 | 1.6 | 0 | 114.6 |
+| docking, 3 | 0 | 3.70 | 2.70 | 16.2 | 2.6 | 0 | 154.3 |
+| docking, 4 | 0 | 5.00 | 4.00 | 24.0 | 4.0 | 0 | 229.7 |
+| a collision of two ferries at 150 m/s, 30 s (a wreck of 14) | 12.09 | 0 | 0 | 0.1 | 0 | 0 | 36.3 |
+| a bump of two ferries at 3 m/s | 2.00 | 0 | 0 | 0.3 | 0 | 0 | 13.9 |
+| a lander on the Moon from 30 m to rest | 0.99 | 0 | 0 | 0 | 0 | 0 | 15.0 |
+| the wreck of tens of outcomes coming to rest (35 members) | 30.27 | 4.73 | 2.36 | 594.0 | 42.7 | 22.5 | 310.8 |
+| the review's lattice, 8 craft | 6.00 | 2.00 | 1.00 | 99.0 | 72.0 | 144.0 | 555.7 |
+| 10 craft | 6.00 | 4.00 | 2.00 | 296.6 | 252.0 | 288.0 | 1,422.4 |
+| 20 craft | 13.38 | 6.62 | 3.62 | 565.3 | 453.5 | 443.7 | 2,936.4 |
+| 30 craft | 17.82 | 12.18 | 7.41 | 1,040.5 | 767.3 | 668.1 | 4,784.6 |
+| 60 craft | 32.57 | 27.43 | 17.60 | 2,322.4 | 1,743.0 | 1,417.7 | 10,362.4 |
+| 100 craft | 49.65 | 50.35 | 33.34 | 4,503.2 | 3,384.7 | 2,765.7 | 19,354.3 |
+| 200 craft | 78.17 | 121.83 | 98.16 | 14,023.4 | 7,262.9 | 5,734.5 | 45,383.1 |
+
+WHERE A PILE'S TIME GOES, BY THESE: a lattice member is MEASURED against 9 (8 craft) to 36 (200) pieces a step and its pairs
+solve 18 to 29 contact points a member, where a docking ferry is measured against one; a piece test the pre-test parts is
+cheap (the wreck of tens: 594 tests, 43 measured, 311 us), a measured one costs some 4 us on this machine (most lattice pairs
+stand in each other: the overlap measure). THE FIT, ONE SET OF NON-NEGATIVE WEIGHTS (relative least squares, `fit-work.mjs`,
+the tool's own default): terms a step, a free vessel step, a pair sub-step, a piece measure and a contact point; FITTED TO THE
+LEAD'S SCENES (the lattices of 8 to 200, the four docking scenes, the two wrecks): step 35.8 us, free step 0, pair sub-step
+28.0, piece measure 4.31, contact point 1.15 - EVERY ONE OF THEM WITHIN 0.84 TO 1.22 of its cost (docking 1 to 4: 1.03, 1.02,
+0.98, 0.84; the collision 0.99; the wreck of tens 1.22; the lattice of 8, 10, 20, 30, 60, 100, 200: 1.02, 1.10, 0.91, 0.93,
+0.96, 0.99, 0.91). With ONE pile term (the rules' draft has one, `workPerPairPass`): the piece measure alone, step 36.2, pair
+26.9, piece measure 5.44: 0.84 to 1.27 (the wreck of tens 1.27). The ordinary scenes outside the lead's list (free flight, the
+bump, the lander) are what these weights know least: the free step's weight comes out 0 (the collision's step is the constant),
+so the bump and the lander are over-predicted 2.6 and 2.4 times (a bound conservative there), free flight 1.01; the table with
+the fitted costs is in request contact-docking-18's Resolution, for the universe's builder; fitted to all sixteen the same five terms give 0.57 (free
+flight: a station's free step costs three ferries' - the parts a free step integrates are no count) to 1.36 (the wreck of tens).

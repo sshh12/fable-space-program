@@ -192,10 +192,11 @@ if (process.env.PILE_SCENES === 'ident') {
  * universe's F20 probe made them so), one to four ferries docking at one station, two ferries colliding at 150 m/s (30 s), a
  * bump at 3 m/s, a lander from 30 m to rest, the wreck of tens of outcomes coming to rest, free flight - and gives per scene the
  * counts a step and the wall time a step (the mean of the middle 80 % of the steps by time), then ONE SET OF NON-NEGATIVE
- * WEIGHTS of the terms `PILE_TERMS` names (default `step,free,pair,pieceTests`: a constant a step and the counters of
- * `IslandCounters` and `PairWorkCounters`) fitted to the costs by least squares RELATIVE to each scene's cost, with each scene's
- * fitted / measured. `PILE_WORK=<substring,...>`: those scenes alone. The times are this machine's with whatever else runs on
- * it (PACKAGE_RULES 16); the counts are not.
+ * WEIGHTS of the terms `PILE_TERMS` names (default `step,free,pair,pieceMeasures,contactPoints`: a constant a step and the
+ * counters of `IslandCounters` and `PairWorkCounters`) fitted by least squares RELATIVE to each scene's cost to the scenes
+ * `PILE_FIT` names (default the lead's: the lattices, the docking scenes, the two wrecks), with every scene's fitted / measured.
+ * `PILE_WORK=<substring,...>`: those scenes alone. The times are this machine's with whatever else runs on it (PACKAGE_RULES
+ * 16); the counts are not.
  */
 if (process.env.PILE_SCENES === 'work') {
   const COUNTS = ['free', 'probe', 'pair', 'pairs', 'pairSweeps', 'pairAdvances', 'pieceTests', 'pieceMeasures', 'contactPoints'] as const;
@@ -306,13 +307,17 @@ if (process.env.PILE_SCENES === 'work') {
   }
   // ONE SET OF NON-NEGATIVE WEIGHTS: least squares relative to each scene's cost (every scene weighs alike, cheap or dear),
   // an active set for the signs (a term whose weight comes out negative is dropped and the rest fitted again; bounded).
-  const terms = (process.env.PILE_TERMS ?? 'step,free,pair,pieceTests').split(',');
+  // (`PILE_FIT=<substring,...>`: the scenes the weights are fitted to - by default the lead's: the lattices, the docking
+  // scenes and the wrecks; every scene's ratio is printed.)
+  const terms = (process.env.PILE_TERMS ?? 'step,free,pair,pieceMeasures,contactPoints').split(',');
+  const fitTo = (process.env.PILE_FIT ?? "the review's lattice,docking,a collision,the wreck").split(',');
+  const fitted = scenes.filter((sc) => fitTo.some((f) => sc.name.includes(f)));
   const xOf = (sc: Scene): number[] => terms.map((t) => (t === 'step' ? 1 : sc.counts[t as keyof Counts] ?? 0));
   const solve = (active: number[]): number[] => {
     const n = active.length;
     const A = Array.from({ length: n }, () => new Array<number>(n).fill(0));
     const b = new Array<number>(n).fill(0);
-    for (const sc of scenes) {
+    for (const sc of fitted) {
       const x = xOf(sc);
       const w2 = 1 / (sc.us * sc.us);
       for (let i = 0; i < n; i++) {
@@ -351,17 +356,19 @@ if (process.env.PILE_SCENES === 'work') {
     }
     active = active.filter((_, i) => i !== neg);
   }
-  console.log(`THE WEIGHTS (us of this machine's step a count): ${terms.map((t, i) => `${t} ${weights[i]!.toPrecision(4)}`).join(', ')}`);
+  console.log(`THE WEIGHTS (us of this machine's step a count), fitted to the ${fitted.length} scenes marked *: ${terms.map((t, i) => `${t} ${weights[i]!.toPrecision(4)}`).join(', ')}`);
   console.log(`| scene | steps | members | ${COUNTS.join(' | ')} | us a step (middle 80 %) | fitted | fitted / measured |`);
   let lo = Infinity;
   let hi = 0;
   for (const sc of scenes) {
     const fit = xOf(sc).reduce((n, v, i) => n + v * weights[i]!, 0);
-    lo = Math.min(lo, fit / sc.us);
-    hi = Math.max(hi, fit / sc.us);
-    console.log(`| ${sc.name} | ${sc.steps} | ${sc.members} | ${COUNTS.map((k) => sc.counts[k].toFixed(k === 'pieceTests' || k === 'pieceMeasures' || k === 'contactPoints' ? 1 : 2)).join(' | ')} | ${sc.us.toFixed(1)} | ${fit.toFixed(1)} | ${(fit / sc.us).toFixed(2)} |`);
+    if (fitted.includes(sc)) {
+      lo = Math.min(lo, fit / sc.us);
+      hi = Math.max(hi, fit / sc.us);
+    }
+    console.log(`| ${fitted.includes(sc) ? '* ' : ''}${sc.name} | ${sc.steps} | ${sc.members} | ${COUNTS.map((k) => sc.counts[k].toFixed(k === 'pieceTests' || k === 'pieceMeasures' || k === 'contactPoints' ? 1 : 2)).join(' | ')} | ${sc.us.toFixed(1)} | ${fit.toFixed(1)} | ${(fit / sc.us).toFixed(2)} |`);
   }
-  console.log(`fitted / measured: ${lo.toFixed(2)} to ${hi.toFixed(2)} over ${scenes.length} scenes`);
+  console.log(`fitted / measured: ${lo.toFixed(2)} to ${hi.toFixed(2)} over the ${fitted.length} scenes the weights are fitted to`);
   process.exit(0);
 }
 
