@@ -6,6 +6,10 @@ import type { SasMode } from '@/core/contracts/controls';
 import type { DefLibrary, MilestoneRuleDef, ParachuteEnvelope } from '@/core/contracts/defs';
 import type { SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
 import { activeVesselOf, craftIdOf, craftOf, craftsOf, followedVesselOf, targetBodyOf, targetNameOf } from '@/core/access/snapshotAccess';
+import { padLocationOf, padsOf } from '@/core/defs/sites';
+import { latLonToDir } from '@/core/geo/cubeSphere';
+import { quat } from '@/core/math/quat';
+import { v3 } from '@/core/math/vec3';
 import {
   formatAltitude,
   formatApsis,
@@ -58,10 +62,65 @@ export function altitudeSource(s: SimSnapshot, mode: AltitudeMode = 'auto'): 'ra
   return s.readouts.altitudeRadar < RADAR_ALTITUDE_SWITCH ? 'radar' : 'asl';
 }
 
-/** The altitude an altimeter source reads: radar altitude never below 0 (a vessel afloat or settling on its gear). */
-export function altitudeValue(s: SimSnapshot, src: 'radar' | 'asl'): number {
-  return src === 'radar' ? Math.max(0, s.readouts.altitudeRadar) : s.readouts.altitudeAsl;
+/**
+ * The altitude an altimeter source reads: radar altitude never below 0 (a vessel afloat or settling on its gear); with
+ * the definitions, the radar altitude over what is under the craft (`shownRadarAltitude`: the launch mount included).
+ */
+export function altitudeValue(s: SimSnapshot, src: 'radar' | 'asl', defs?: DefLibrary): number {
+  if (src !== 'radar') return s.readouts.altitudeAsl;
+  return defs ? shownRadarAltitude(s, defs) : Math.max(0, s.readouts.altitudeRadar);
 }
+
+/**
+ * THE RADAR ALTITUDE SHOWN IS THE HEIGHT OF THE CRAFT's LOWEST POINT OVER WHAT IS UNDER IT - the ground, the sea, or the
+ * launch mount it stands on (the lead's item 4(c) of 2026-12-15; mission-pictures review 1, fault 24(b): "19.1 m" for a
+ * rocket standing on its pad, 0.0 m landed and afloat).
+ *
+ * What the simulation reads out (`Readouts.altitudeRadar`, src/sim/vessel/facade.ts `shownRadarAltitude`) is the height
+ * of the craft's lowest contact probe over the terrain or the sea under it: its lowest point, not its origin. Landed it
+ * is the feet's clearance (0 to the depth they have settled), afloat the hull's lowest point below the water line (shown
+ * as 0); ON THE PAD the terrain does not hold the launch mount the stack stands on (18 m at Ka Lae's LC-1), so the
+ * reading was the mount's height and the gap of the lowest probe over the stage's foot (19.1 m). So: while the clamps
+ * hold the craft it stands on its mount and reads 0, and the reading it had is remembered as the mount's top under it
+ * (per craft, for the page: the HUD and the cockpit's pages read the same); after the release that height is taken off
+ * while the craft is over the mount - from the first metre of the climb, no jump - and faded out with the craft's
+ * distance from where it stood, from half the pad's flat radius to the whole (`PadDef.flatRadius`).
+ */
+export function shownRadarAltitude(s: SimSnapshot, defs: DefLibrary): number {
+  const r = s.readouts.altitudeRadar;
+  const v = activeVesselOf(s);
+  if (!v) return Math.max(0, r);
+  const dir = latLonToDir(s.readouts.latitude, s.readouts.longitude);
+  const radius = defs.bodies[v.bodyId]?.radius ?? 0;
+  if (v.situation === 'prelaunch') {
+    let flat = MOUNT_FADE_DEFAULT;
+    let best = Infinity;
+    for (const site of Object.values(defs.sites)) {
+      if (site.bodyId !== v.bodyId) continue;
+      for (const pad of padsOf(site)) {
+        const at = padLocationOf(site, pad.id);
+        const d = Math.acos(Math.max(-1, Math.min(1, v3.dot(dir, latLonToDir((at.latDeg * Math.PI) / 180, (at.lonDeg * Math.PI) / 180))))) * radius;
+        if (d < best && d < pad.flatRadius) {
+          best = d;
+          flat = pad.flatRadius;
+        }
+      }
+    }
+    if (!MOUNT_UNDER.has(v.id) && MOUNT_UNDER.size >= 16) MOUNT_UNDER.clear();
+    MOUNT_UNDER.set(v.id, { top: Math.max(0, r), dir, from: 0.5 * flat, to: flat });
+    return 0;
+  }
+  const m = MOUNT_UNDER.get(v.id);
+  if (!m) return Math.max(0, r);
+  const d = Math.acos(Math.max(-1, Math.min(1, v3.dot(dir, m.dir)))) * radius;
+  const t = Math.min(1, Math.max(0, (d - m.from) / (m.to - m.from)));
+  return Math.max(0, r - m.top * (1 - t * t * (3 - 2 * t)));
+}
+
+/** The mount's top under a craft that stood on a pad (`shownRadarAltitude`), per craft id: the height and where it stood. */
+const MOUNT_UNDER = new Map<string, { top: number; dir: { x: number; y: number; z: number }; from: number; to: number }>();
+/** The mount's fade (m) where no pad is found under a held craft. */
+const MOUNT_FADE_DEFAULT = 100;
 
 /**
  * Name of the altitude reference of the body under the vessel: "sea level" on a body with an ocean, "datum"
@@ -116,14 +175,14 @@ export interface FlightView {
  */
 export const orbitalHorizontalSpeed = (speedOrbital: number, verticalSpeed: number): number => Math.sqrt(Math.max(0, speedOrbital * speedOrbital - verticalSpeed * verticalSpeed));
 
-/** Primary flight data, the same strings on the HUD and the MFD flight / landing pages. */
-export function describeFlight(s: SimSnapshot, mode: AltitudeMode = 'auto'): FlightView {
+/** Primary flight data, the same strings on the HUD and the MFD flight / landing pages (`defs`: the radar over the mount too). */
+export function describeFlight(s: SimSnapshot, mode: AltitudeMode = 'auto', defs?: DefLibrary): FlightView {
   const r = s.readouts;
   const src = altitudeSource(s, mode);
   const speedMode = s.navball.mode === 'surface' ? 'surface' : 'orbit';
   return {
     altitudeSource: src,
-    altitude: formatAltitude(altitudeValue(s, src)),
+    altitude: formatAltitude(altitudeValue(s, src, defs)),
     verticalSpeed: formatVerticalSpeed(r.verticalSpeed),
     verticalTrend: verticalTrend(r.verticalSpeed),
     horizontalSpeed: formatSpeed(speedMode === 'surface' ? r.horizontalSpeed : orbitalHorizontalSpeed(r.speedOrbital, r.verticalSpeed)),
@@ -167,6 +226,8 @@ export interface LandingTargetView {
   predicted: { label: 'Impact' | 'Entry interface'; miss: string; missBearing: string; countdown: string; where: string } | null;
   /** Shown instead of `predicted` when it is null (an em dash: nothing predicted). */
   noPrediction: string;
+  /** "12 s ago" when the prediction shown is a held one (`LandingTargetHold`); null when it is the moment's own. */
+  predictedAge: string | null;
   /** Raw numbers for graphics (m), +down = ahead, +cross = right. */
   raw: { distance: number; downRange: number; crossRange: number; bearingDeg: number; missDistance: number | null; missBearingDeg: number | null };
 }
@@ -187,7 +248,14 @@ export function hasGroundTrack(horizontalSpeed: number, verticalSpeed: number): 
   return horizontalSpeed >= TRACK_MIN_SPEED && Math.atan2(Math.abs(verticalSpeed), horizontalSpeed) <= (TRACK_MAX_CLIMB_DEG * Math.PI) / 180;
 }
 
-export function describeLandingTarget(s: SimSnapshot): LandingTargetView | null {
+/** "12 s ago", "2 min 05 s ago": the age of a held prediction. */
+export function formatAge(seconds: number): string {
+  const t = Math.max(0, Math.round(seconds));
+  return t < 60 ? `${t} s ago` : `${Math.floor(t / 60)} min ${String(t % 60).padStart(2, '0')} s ago`;
+}
+
+/** `age`: the held prediction's age in seconds (`LandingTargetHold.age`), null for the moment's own. */
+export function describeLandingTarget(s: SimSnapshot, age: number | null = null): LandingTargetView | null {
   const lt = s.readouts.landingTarget;
   if (!lt) return null;
   const target = s.surfaceTargets.find((t) => t.id === lt.targetId);
@@ -219,6 +287,7 @@ export function describeLandingTarget(s: SimSnapshot): LandingTargetView | null 
         }
       : null,
     noPrediction: '—',
+    predictedAge: p && age !== null ? formatAge(age) : null,
     raw: {
       distance: lt.distance,
       downRange: lt.downRange,
@@ -245,8 +314,11 @@ export function landingTargetRows(v: LandingTargetView): [string, string][] {
   else if (v.predicted) rows.push(['Ground track', 'vertical']);
   // An impact is where the vessel comes down; the entry interface only where it meets the atmosphere (its
   // miss from the target centre says nothing about the splash point), so the row is named for what it is.
-  if (v.predicted) rows.push([v.predicted.label === 'Impact' ? 'Impact miss' : 'Entry point', `${v.predicted.miss} · ${v.predicted.missBearing}`]);
-  else if (v.tracked) rows.push(['Predicted arrival', v.noPrediction]);
+  if (v.predicted) {
+    rows.push([v.predicted.label === 'Impact' ? 'Impact miss' : 'Entry point', `${v.predicted.miss} · ${v.predicted.missBearing}`]);
+    // A held prediction says how old it is (LandingTargetHold: the moment's would name another ocean).
+    if (v.predictedAge) rows.push(['Predicted', v.predictedAge]);
+  } else if (v.tracked) rows.push(['Predicted arrival', v.noPrediction]);
   else rows.push(['Track · arrival', v.noPrediction]);
   return rows;
 }
@@ -315,6 +387,81 @@ export function landingScope(v: LandingTargetView): LandingScope {
     trackDeg = ((t % 360) + 360) % 360;
   }
   return { east, north, trackDeg };
+}
+
+// --------------------------------------------------------------- the landing target held through an entry (B18)
+
+/**
+ * THE RECOVERY PANEL HOLDS ITS TARGET THROUGH AN ENTRY (the project's B18; mission-pictures review 1, fault 20:
+ * "Central Pacific 3 871 km", then "Central Atlantic 13.92 Mm, down-range 18.27 Mm", then "Central Pacific 2 678 km"
+ * within two minutes of one entry).
+ *
+ * THE CAUSE (src/sim/nav/landingTarget.ts, not the HUD's): the readout's target is the zone nearest the first arrival
+ * marker of the VACUUM conic, and its prediction is that marker. Inside the air a lifting capsule at 10 km/s flies a
+ * conic that often does not meet the ground (lift up, the speed above circular): its first arrival is then the NEXT
+ * ATMOSPHERE ENTRY after a vacuum skip most of the way round the world - an 'entry' prediction 10 Mm on (the panel's
+ * own "Entry point 10.02 Mm") - and the zone nearest that point is another ocean; with the lift turned down the conic
+ * meets the ground again and the readout comes back. Neither that marker nor the target chosen from it says where a
+ * craft coming down through the air comes down (request sim: an atmospheric prediction).
+ *
+ * THE RULE: while the craft comes down through its body's atmosphere (inside the simulated top, not on the ground, no
+ * thrust; `comingDownThroughAir`) a readout whose prediction is an atmosphere entry, or none, is not news: the panel
+ * keeps the LAST GOOD readout's target - its distance, bearing, down-range and cross-range recomputed from where the
+ * craft is now, along its ground track now - and the last good prediction, with its age (`age`, simulation seconds).
+ * Every other readout is good and is shown as it is. A prediction that jumps is never shown as another ocean.
+ */
+export function comingDownThroughAir(s: SimSnapshot, defs: DefLibrary): boolean {
+  const v = activeVesselOf(s);
+  if (!v || isLanded(v) || !inAtmosphere(s, defs)) return false;
+  return s.readouts.thrust <= 0 && (s.readouts.verticalSpeed < 0 || isEntering(s, defs));
+}
+
+export class LandingTargetHold {
+  private good: { vesselId: string; lt: NonNullable<SimSnapshot['readouts']['landingTarget']>; ut: number } | null = null;
+  /** Simulation seconds since the shown prediction was taken; null while the readout shown is the moment's own. */
+  age: number | null = null;
+
+  /** The snapshot with the landing-target readout to show (the moment's, or the held one). */
+  apply(s: SimSnapshot, defs: DefLibrary): SimSnapshot {
+    this.age = null;
+    const v = activeVesselOf(s);
+    const lt = s.readouts.landingTarget;
+    if (!v || !lt) return s;
+    const unsteady = comingDownThroughAir(s, defs) && (lt.predicted === null || lt.predicted.kind === 'entry');
+    if (!unsteady) {
+      this.good = { vesselId: v.id, lt, ut: s.ut };
+      return s;
+    }
+    const g = this.good;
+    const target = g && g.vesselId === v.id ? s.surfaceTargets.find((t) => t.id === g.lt.targetId) : undefined;
+    const body = s.bodies.find((b) => b.id === v.bodyId);
+    const radius = defs.bodies[v.bodyId]?.radius;
+    if (!g || !target || target.bodyId !== v.bodyId || !body || !(radius !== undefined && radius > 0)) return s;
+    // Where the held target lies from the craft now, along its ground track now (ROOT axes at the sub-point).
+    const up = v3.normalize(v3.sub(v.rRoot, body.rRoot));
+    const pole = quat.rotate(body.qFixedToRoot, v3.unitZ());
+    let east = v3.cross(pole, up);
+    if (v3.len(east) < 1e-9) east = v3.cross(quat.rotate(body.qFixedToRoot, v3.unitX()), up);
+    east = v3.normalize(east);
+    const north = v3.cross(up, east);
+    const t = quat.rotate(body.qFixedToRoot, latLonToDir(target.latitude, target.longitude));
+    const delta = Math.acos(Math.max(-1, Math.min(1, v3.dot(up, t))));
+    const th = v3.reject(t, up);
+    const bearing = v3.len(th) > 1e-12 ? Math.atan2(v3.dot(th, east), v3.dot(th, north)) : 0;
+    const rel = v3.sub(v3.sub(v.vRoot, body.vRoot), v3.cross(body.spinRoot, v3.sub(v.rRoot, body.rRoot)));
+    const h = v3.reject(rel, up);
+    let downRange = 0;
+    let crossRange = 0;
+    if (v3.len(h) >= 0.1 && delta > 0) {
+      const D = bearing - Math.atan2(v3.dot(h, east), v3.dot(h, north));
+      crossRange = radius * Math.asin(Math.max(-1, Math.min(1, Math.sin(delta) * Math.sin(D))));
+      downRange = radius * Math.atan2(Math.sin(delta) * Math.cos(D), Math.cos(delta));
+    }
+    const deg = (bearing * 180) / Math.PI;
+    this.age = g.lt.predicted ? Math.max(0, s.ut - g.ut) : null;
+    const held = { targetId: target.id, distance: delta * radius, bearingDeg: ((deg % 360) + 360) % 360, downRange, crossRange, predicted: g.lt.predicted };
+    return { ...s, readouts: { ...s.readouts, landingTarget: held } };
+  }
 }
 
 // --------------------------------------------------------------------------------------------- orbit
@@ -974,6 +1121,45 @@ export function describeWarp(s: SimSnapshot, levels: readonly number[]): WarpVie
     onRails: w.onRails,
     limit: capped && w.limitedBy && w.index >= w.maxIndex ? `Limited to ${formatWarp(levels[w.maxIndex] ?? 1)}: ${w.limitedBy.charAt(0).toLowerCase()}${w.limitedBy.slice(1)}` : null,
   };
+}
+
+/** Seconds of real time the warp's note stands after what it answers (time to read three short lines). */
+export const WARP_NOTE_SECONDS = 5;
+
+/**
+ * THE WARP's LIMIT IS A NOTICE, NOT A PANEL (the lead's item 4(d) of 2026-12-15; mission-pictures review 1, fault 24(c):
+ * "Limited to ×4: cannot warp on rails while under acceleration, in an atmosphere or near terrain" stood in 37 of the
+ * 40 pictures, from the pad to the splash). It stood whenever the warp stood at the cap (`WarpView.limit`), and the
+ * test pilot asks the session for its highest warp in every phase it may warp in - so the pilot's own requests kept it
+ * up, and a player at the cap had it for as long as she stayed there. It now ANSWERS something: the warp coming to the
+ * cap (a step up to it, or the cap coming down on the warp), the cap's reason changing, or a request refused at the cap
+ * (`refused`, the HUD's own button; a key's refusal is the controller's toast). It stands WARP_NOTE_SECONDS of real
+ * time - read - or until its reason ends (the cap lifted, or the warp below it); the clock's amber edge still says
+ * the cap is there.
+ */
+export class WarpNote {
+  private key = '';
+  private shown = Infinity;
+
+  /** A warp request was refused at the cap: say why again. */
+  refused(): void {
+    this.shown = 0;
+  }
+
+  /** The note to show after `dt` seconds of real time for the warp `w` (null: none). */
+  step(w: WarpView, s: SimSnapshot, dt: number): string | null {
+    if (w.limit === null) {
+      this.key = '';
+      this.shown = Infinity;
+      return null;
+    }
+    const key = `${w.maxIndex}|${s.warp.limitedBy}`;
+    if (key !== this.key) {
+      this.key = key;
+      this.shown = 0;
+    } else this.shown += Math.max(0, dt);
+    return this.shown < WARP_NOTE_SECONDS ? w.limit : null;
+  }
 }
 
 /**

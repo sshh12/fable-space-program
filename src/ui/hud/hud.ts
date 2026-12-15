@@ -66,7 +66,9 @@ import {
   landingTargetExpanded,
   landingTargetRows,
   launchPanelView,
+  LandingTargetHold,
   nodeBurnPhase,
+  WarpNote,
   TERRAIN_NOTICE_DELAY,
   terrainPendingFor,
   LAUNCH_HINT,
@@ -429,7 +431,10 @@ export function createHud(opts: HudOptions): HudImpl {
       // Step arrows are drawn chevrons at the label's cap height (a font's angle quote is a 3 px speck at 720p).
       hudButton([svgIcon(WARP_STEP_DOWN, { className: 'step' })], 'warpdown', 'Slower time warp (,)', () => dispatch('warpDown')),
       chevSvg,
-      hudButton([svgIcon(WARP_STEP_UP, { className: 'step' })], 'warpup', 'Faster time warp (.)', () => dispatch('warpUp')),
+      hudButton([svgIcon(WARP_STEP_UP, { className: 'step' })], 'warpup', 'Faster time warp (.)', () => {
+        warpAsked = true;
+        dispatch('warpUp');
+      }),
     ]),
     warpLimitEl,
   ]);
@@ -973,6 +978,11 @@ export function createHud(opts: HudOptions): HudImpl {
   let textClock = 0;
   let forceText = true;
   let lastSig = '';
+  // The landing target held through an entry (B18) and the warp's note (shown after a change or a request, then gone).
+  const ltHold = new LandingTargetHold();
+  const warpNote = new WarpNote();
+  let warpNoteText: string | null = null;
+  let warpAsked = false;
   const sasCaptionOn = new Flag((on) => sasCaption.node.parentElement?.classList.toggle('t-good', on));
 
   function setKind(kind: ViewKind): void {
@@ -1253,7 +1263,7 @@ export function createHud(opts: HudOptions): HudImpl {
     const lt = r.landingTarget;
     const st = s.staging;
     const activeStage = describeActiveStage(s);
-    const sig = `${kind}|${altMode}|${altSrc}|${landed}|${s.navball.mode}|${r.sasEnabled}|${r.sasMode}|${w.index}|${w.maxIndex}|${w.onRails}|${w.limitedBy}|${v?.bodyId}|${showOrbit}|${phase.periapsisTone}|${phase.suborbital}|${shownApsides(s).periapsis < 0}|${inAir}|${showEntry}|${heating}|${r.ablatorFraction !== null}|${r.gDose > 0}|${liftRelevant && r.liftVectorUp}|${r.chuteEnvelope}|${lt?.targetId}|${lt?.predicted?.kind}|${ltExpanded}|${hasGroundTrack(r.horizontalSpeed, r.verticalSpeed)}|${launch === null ? '-' : `${launch.chip}|${launch.none}|${launch.hint}|${launch.name}`}|${r.launchWindow !== null}|${burnPhase}|${nb?.insufficientDeltaV}|${st.nextStage}|${st.lockout}|${st.stages.length}|${activeStage}|${s.mission.failed}`;
+    const sig = `${kind}|${altMode}|${altSrc}|${landed}|${s.navball.mode}|${r.sasEnabled}|${r.sasMode}|${w.index}|${w.maxIndex}|${w.onRails}|${w.limitedBy}|${v?.bodyId}|${showOrbit}|${phase.periapsisTone}|${phase.suborbital}|${shownApsides(s).periapsis < 0}|${inAir}|${showEntry}|${heating}|${r.ablatorFraction !== null}|${r.gDose > 0}|${liftRelevant && r.liftVectorUp}|${r.chuteEnvelope}|${lt?.targetId}|${lt?.predicted?.kind}|${ltHold.age !== null}|${warpNoteText !== null}|${ltExpanded}|${hasGroundTrack(r.horizontalSpeed, r.verticalSpeed)}|${launch === null ? '-' : `${launch.chip}|${launch.none}|${launch.hint}|${launch.name}`}|${r.launchWindow !== null}|${burnPhase}|${nb?.insufficientDeltaV}|${st.nextStage}|${st.lockout}|${st.stages.length}|${activeStage}|${s.mission.failed}`;
     textClock += dt;
     const due = textClock >= TEXT_PERIOD - 1e-4;
     if (forceText || due || sig !== lastSig) {
@@ -1280,7 +1290,7 @@ export function createHud(opts: HudOptions): HudImpl {
     const r = s.readouts;
     const v = activeVesselOf(s);
     const bodyDef = v ? defs.bodies[v.bodyId] : undefined;
-    const f = describeFlight(s, altMode);
+    const f = describeFlight(s, altMode, defs);
 
     // Clock and warp.
     met.set(formatMet(r.met));
@@ -1288,8 +1298,8 @@ export function createHud(opts: HudOptions): HudImpl {
     const w = describeWarp(s, WARP_LEVELS);
     warpFactor.set(w.factor);
     railsLabel.set(w.index > 0 ? (w.onRails ? 'rails' : 'physics') : '');
-    warpLimit.set(w.limit ?? '');
-    warpLimitShow.set(w.limit !== null);
+    warpLimit.set(warpNoteText ?? '');
+    warpLimitShow.set(warpNoteText !== null);
 
     // Altitude: the reference is named (radar, or sea level where there is an ocean, the datum elsewhere); standing
     // on a surface the title says so in place of the AUTO tag.
@@ -1351,7 +1361,7 @@ export function createHud(opts: HudOptions): HudImpl {
     }
 
     // Landing target.
-    const lt = describeLandingTarget(s);
+    const lt = describeLandingTarget(s, ltHold.age);
     if (lt) {
       ltName.set(lt.name);
       ltKind.set(lt.kindLabel === 'Recovery zone' ? 'Recovery' : 'Target');
@@ -1640,7 +1650,13 @@ export function createHud(opts: HudOptions): HudImpl {
       renderNavball(s, visible && (kind === 'external' || kind === 'map'));
       eventToasts(s);
       updateToasts(dt);
-      if (visible) updateFrame(s, kind, dt);
+      // The warp's note answers a change or a request and then goes (WarpNote); a request at the cap is answered.
+      const wv = describeWarp(s, WARP_LEVELS);
+      if (warpAsked && wv.limit !== null) warpNote.refused();
+      warpAsked = false;
+      warpNoteText = warpNote.step(wv, s, dt);
+      // The panels read the landing target held through an entry (LandingTargetHold, B18).
+      if (visible) updateFrame(ltHold.apply(s, defs), kind, dt);
       frameNo++;
       record(t0);
     },

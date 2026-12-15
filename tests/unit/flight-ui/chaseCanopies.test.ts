@@ -5,7 +5,7 @@
  * and its canopies as drawn (bounded from the effects' canopy style), eased in as they open, across from the drogues
  * to the mains, and back at the splash; it is fitted into the free area the page states (the HUD's rectangle between
  * its top plates and its bottom housing) with CHASE_FREE_MARGIN; the pilot's zoom stays a factor on the default
- * distance; the craft alone keeps its framing (no lens shift, the default distance) whatever the free area.
+ * distance. Since THE FLIGHT's LAW (2026-12-15, chaseLaw.test.ts) the craft alone is framed in the free area as well.
  *
  * The canopies checked are the canopies AS THE EFFECTS DRAW THEM: src/render/vfx/canopyModel.ts' meridian at the
  * inflation, placed as src/render/vfx/chutes.ts places a cluster (its cluster angle, its slack), every point of
@@ -186,20 +186,21 @@ describe('the chase view frames the craft and its canopies in the free area of t
     }
   }
 
-  it('the craft alone keeps its framing of always: no lens shift, the same camera with or without a free area', () => {
+  it('THE FLIGHT\'S LAW (2026-12-15): the craft alone is framed in the free area too (the view axis at its centre); a rig without a free area keeps no lens shift', () => {
     const area = AREAS['2560x1440']!;
     const a = createChaseRig({ defs, freeArea: () => area });
     const b = createChaseRig({ defs });
     a.activate(null, capsule({}, 0));
     b.activate(null, capsule({}, 0));
+    const f = ndcOf(area);
+    let ca: CameraState | null = null;
     for (let i = 0; i < 120; i++) {
       const s = capsule({}, i * DT);
-      const ca = a.update(s, IDLE, DT);
-      const cb = b.update(s, IDLE, DT);
-      expect(ca.lensShift).toBeUndefined();
-      expect(ca.positionRoot).toEqual(cb.positionRoot);
-      expect(ca.qViewToRoot).toEqual(cb.qViewToRoot);
+      ca = a.update(s, IDLE, DT);
+      expect(b.update(s, IDLE, DT).lensShift).toBeUndefined();
     }
+    expect(ca!.lensShift![0]).toBeCloseTo((f.left + f.right) / 2, 6);
+    expect(ca!.lensShift![1]).toBeCloseTo((f.top + f.bottom) / 2, 6);
   });
 
   it('eased in without a jump and back at the splash; her zoom stays a factor', () => {
@@ -235,7 +236,8 @@ describe('the chase view frames the craft and its canopies in the free area of t
     run(3, (t) => capsule({ main: { state: 'full', inflation: 1 } }, t, 'splashed'));
     expect(rig.subject.factor).toBeLessThan(1.1);
     expect(v3.len(rig.subject.offset)).toBeLessThan(1);
-    expect(Math.hypot(...(seq[seq.length - 1]!.c.lensShift ?? [0, 0])), 'the lens shift back to (nearly) none').toBeLessThan(0.03);
+    const f = ndcOf(area);
+    expect(seq[seq.length - 1]!.c.lensShift![1], 'the view axis at the free area\'s centre (the law)').toBeCloseTo((f.top + f.bottom) / 2, 6);
     // No jump anywhere: the eye relative to the capsule moves smoothly (no frame's step beyond 2.2 times its
     // neighbours' plus a centimetre), and the first frame after the deploy barely moves.
     const rel = (i: number): Vec3 => v3.sub(seq[i]!.c.positionRoot, vesselComRoot(seq[i]!.s.vessels[0]!));

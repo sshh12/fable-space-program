@@ -72,7 +72,7 @@ import { DEG } from '@/core/math/scalar';
 import { craftsOf } from '@/core/access/snapshotAccess';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { approach, bodyById, bodyDef, enuAt, followedVessel, lookRotation, slerpDir, smoothBlend, vesselComRoot, type FlightCameraRig } from './cameraMath';
-import { chaseFitDistance, chaseFreeFrame, chaseFreeWeight, chaseSubject, SubjectSpring, type ChaseFreeArea } from './chaseSubject';
+import { chaseEntryTarget, chaseExtent, chaseFit, chaseFitDistance, chaseFreeFrame, chaseFreeRect, chaseFreeWeight, chaseSubject, SubjectSpring, type ChaseFreeArea } from './chaseSubject';
 
 export interface ChaseRigOptions {
   defs: DefLibrary;
@@ -105,13 +105,29 @@ export interface ChaseRigOptions {
   startBehindPreviousView?: boolean;
   /**
    * The free area of the picture now (chaseSubject.ts `ChaseFreeArea`): where the page's flight display leaves the
-   * picture free (the HUD: `HudImpl.freeArea`). Asked every frame; null, or no function: the whole picture is free.
+   * picture free (the HUD: `HudImpl.freeArea`). Asked every frame; null: the whole picture is free. A rig GIVEN this
+   * function frames by THE FLIGHT's LAW (chaseSubject.ts): the craft's box with what it is doing, fitted in the free
+   * area at every moment, and in an entry from outside its wake; a rig without it frames as before the law (the
+   * craft alone at its default distance, canopies in the whole picture) - the labs' and the calibration's rigs.
    */
   freeArea?: () => ChaseFreeArea | null;
 }
 
 /** Seconds over which the framing follows a change of the free area (a resize, the HUD shown or hidden). */
 export const CHASE_FREE_SECONDS = 0.4;
+/**
+ * THE ENTRY's VIEW (the lead's item 3 of 2026-12-15; mission-pictures review 1, fault 2: at peak g the default camera
+ * stood in the capsule's wake and the frame was the trail's white). While the craft has an entry's sheath (its
+ * `aero.plasmaIntensity`, the effects' own driver of it: `chaseEntryTarget`) the default view stands AHEAD OF IT AND
+ * TO THE SIDE: CHASE_ENTRY_ANGLE off its air-relative velocity, on the sun's side, CHASE_ENTRY_RISE above the plane of
+ * the velocity and the horizontal - the heat shield's glow and the first lengths of the trail both in frame, the
+ * ground under them, as a tracking camera takes an entry. The share of that view eases in and out over
+ * CHASE_ENTRY_SECONDS (a smooth step on an eased share: no cut, no kink). The player's turn of the camera stays hers:
+ * the view she takes hold of is the one on screen.
+ */
+export const CHASE_ENTRY_ANGLE = 65 * DEG;
+export const CHASE_ENTRY_RISE = 20 * DEG;
+export const CHASE_ENTRY_SECONDS = 2.5;
 
 /**
  * Footage (`&fov=`, `&chasemax=`, `window.__test.setCinema`): the chase view's lens and the farthest distance (in
@@ -336,7 +352,10 @@ export interface ChaseRig extends FlightCameraRig {
   readonly autoAzimuth: boolean;
   /** Roll of the view about its axis now, rad (0 once the player has turned or tilted the camera). */
   readonly roll: number;
-  /** The framed subject now (chaseSubject.ts, eased): the look point's offset from the centre of mass (ROOT axes) and the factor on the default distance. */
+  /**
+   * The framed subject now (eased): the look point's offset from the centre of mass (ROOT axes) and the factor on the
+   * default distance (under the law: the default distance over that of the craft's box alone).
+   */
   readonly subject: { offset: Vec3; factor: number };
   /** Footage: change the field of view and the farthest distance during a take (a camera beyond a lowered limit travels inside it). */
   setCinema(c: ChaseCinema): void;
@@ -393,9 +412,23 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
   const subject = new SubjectSpring();
   // The craft's own radius the subject's factor multiplies (chaseSubject's `vesselRadius`).
   let subjectBase = 1;
-  // The free area's framing (lens shift and the fitting tangent), eased over CHASE_FREE_SECONDS; null before the first frame.
-  let free: { sx: number; sy: number; tan: number } | null = null;
+  // The free area's framing (lens shift and the fitting tangent; under the law the rectangle's centre and half-extents),
+  // eased over CHASE_FREE_SECONDS; null before the first frame.
+  let free: { sx: number; sy: number; tan: number; cx: number; cy: number; hw: number; hh: number } | null = null;
   const radiusOf = (v: VesselSnapshot): number => vesselRadiusAboutCom(defs, v) ?? v.boundingRadius;
+  // THE FLIGHT's LAW (chaseSubject.ts): a rig given the free area fits the craft's box with what it is doing in it.
+  const law = opts.freeArea !== undefined;
+  // The fit, eased: the look point's move in the picture's plane (offset.x right, offset.y up, m) and the distance (factor).
+  const fit = new SubjectSpring();
+  // The look point's offset from the centre of mass under the law (ROOT), as last framed; null otherwise.
+  let lawOffset: Vec3 | null = null;
+  // The picture's aspect (from the last free area stated; a hidden HUD states none).
+  let aspect = 16 / 9;
+  // The entry's share of the default view (eased) and the side it is taken from (chosen as it begins).
+  let entryShare = 0;
+  let entrySide = 0;
+  // The fit of the craft's box alone, for `subject.factor` under the law.
+  let aloneDistance = 1;
   // Swing from a placement that was (direction to the eye and frame, ROOT, frozen) to the current one, progress 0..1.
   let swing: { dir: Vec3; frame: Quat; t: number; seconds: number } | null = null;
   let pendingOrbit: { azimuth: number; elevation: number; distance: number } | null = null;
@@ -484,13 +517,69 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
 
   /** The free area's framing now, eased (`snap`: at once). */
   const stepFree = (realDt: number, snap: boolean): void => {
-    const f = chaseFreeFrame(opts.freeArea?.() ?? null, fovY);
+    const area = opts.freeArea?.() ?? null;
+    if (area && area.width > 0 && area.height > 0) aspect = area.width / area.height;
+    const f = chaseFreeFrame(area, fovY);
+    const r = chaseFreeRect(area);
     if (!free || snap) {
-      free = { sx: f.shift[0], sy: f.shift[1], tan: f.tan };
+      free = { sx: f.shift[0], sy: f.shift[1], tan: f.tan, cx: r.cx, cy: r.cy, hw: r.hw, hh: r.hh };
       return;
     }
     const k = approach(realDt, CHASE_FREE_SECONDS);
-    free = { sx: free.sx + (f.shift[0] - free.sx) * k, sy: free.sy + (f.shift[1] - free.sy) * k, tan: free.tan + (f.tan - free.tan) * k };
+    const e = (a: number, b: number): number => a + (b - a) * k;
+    free = { sx: e(free.sx, f.shift[0]), sy: e(free.sy, f.shift[1]), tan: e(free.tan, f.tan), cx: e(free.cx, r.cx), cy: e(free.cy, r.cy), hw: e(free.hw, r.hw), hh: e(free.hh, r.hh) };
+  };
+
+  /**
+   * The entry's view (CHASE_ENTRY_ANGLE ahead of the air-relative velocity, to the side `entrySide`, CHASE_ENTRY_RISE
+   * up), ROOT, from the craft to the eye; null without an air-relative velocity.
+   */
+  const entryDir = (s: SimSnapshot, v: VesselSnapshot, frame: Quat): Vec3 | null => {
+    const air = v.aero?.airVelocity;
+    const speed = air ? v3.len(air) : 0;
+    if (!air || !(speed > 1)) return null;
+    const ahead = v3.scale(air, 1 / speed);
+    const up = quat.rotate(frame, v3.unitZ());
+    let side = v3.cross(up, ahead);
+    if (v3.len(side) < 1e-3) side = v3.reject(quat.rotate(frame, v3.unitX()), ahead);
+    side = v3.normalize(side);
+    if (entrySide === 0) {
+      const sun = v3.dot(bodyById(s, v.bodyId).sunDir, side);
+      entrySide = sun < 0 ? -1 : 1;
+    }
+    side = v3.scale(side, entrySide);
+    // Up, square to the velocity (the side is square to both).
+    let lift = v3.reject(up, ahead);
+    lift = v3.len(lift) > 1e-6 ? v3.normalize(lift) : v3.cross(ahead, side);
+    const lateral = v3.add(v3.scale(side, Math.cos(CHASE_ENTRY_RISE)), v3.scale(lift, Math.sin(CHASE_ENTRY_RISE)));
+    return v3.normalize(v3.add(v3.scale(ahead, Math.cos(CHASE_ENTRY_ANGLE)), v3.scale(lateral, Math.sin(CHASE_ENTRY_ANGLE))));
+  };
+
+  /** The default view's direction under the law: the orbit's direction, with the entry's view blended in by its share. */
+  const lawDir = (s: SimSnapshot, v: VesselSnapshot, frame: Quat, orbitDir: Vec3): Vec3 => {
+    if (!(entryShare > 0) || !autoAzimuth || pitch !== 0) return orbitDir;
+    const e = entryDir(s, v, frame);
+    return e ? slerpDir(orbitDir, e, smoothBlend(entryShare)) : orbitDir;
+  };
+
+  /** The orientation of a view along `dir` (from the look point to the eye) with the frame's vertical and the roll. */
+  const viewOf = (dir: Vec3, frame: Quat, rollNow: number): Quat => {
+    const level = lookRotation(v3.neg(dir), quat.rotate(frame, v3.unitZ()));
+    return rollNow === 0 ? level : quat.normalize(quat.mul(level, quat.fromAxisAngle(v3.unitZ(), rollNow)));
+  };
+
+  /** The law's fit for a view `q` now (chaseSubject.ts `chaseExtent`, `chaseFit`), and the fit of the craft alone. */
+  const fitNow = (s: SimSnapshot, v: VesselSnapshot, frame: Quat, q: Quat): { tx: number; ty: number; d: number } => {
+    const active = v.id === s.activeVesselId;
+    const ext = chaseExtent(defs, v, {
+      radarAltitude: active ? s.readouts.altitudeRadar : null,
+      up: quat.rotate(frame, v3.unitZ()),
+      entryShare,
+      airDir: v.aero && v3.len(v.aero.airVelocity) > 1 ? v3.normalize(v.aero.airVelocity) : null,
+    });
+    const rect = { cx: free?.cx ?? 0, cy: free?.cy ?? 0, hw: free?.hw ?? 1, hh: free?.hh ?? 1 };
+    aloneDistance = chaseFit(ext.points.slice(0, 8), [], q, fovY, aspect, rect, ext.size).d;
+    return chaseFit(ext.points, ext.spheres, q, fovY, aspect, rect, ext.size);
   };
   /**
    * The default distance for the subject as it is eased now: the craft alone at `autoDist` (its framing of always),
@@ -524,6 +613,16 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
     stepFree(0, true);
     distance = defaultDistance(autoDistance);
     azimuth = defaultAzimuth(s, v, chaseReferenceFrame(s, v, refMode));
+    if (law) {
+      // A craft first seen is framed by the law at once (in an entry, from the entry's view).
+      entrySide = 0;
+      entryShare = chaseEntryTarget(v);
+      const frame = chaseReferenceFrame(s, v, refMode);
+      const dir = lawDir(s, v, frame, offsetDir(frame, azimuth, referenceElevation(s, v)));
+      const f = fitNow(s, v, frame, viewOf(dir, frame, roll));
+      fit.reset({ offset: { x: f.tx, y: f.ty, z: 0 }, factor: f.d });
+      distance = Math.max(f.d, chaseDistanceLimits(defs, v).min);
+    }
     initialised = true;
   };
 
@@ -604,6 +703,8 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
       return roll;
     },
     get subject() {
+      // Under the law: the look point's offset and the default distance over the fit of the craft's box alone.
+      if (law) return { offset: lawOffset ?? v3.zero(), factor: fit.factor / Math.max(1e-6, aloneDistance) };
       return { offset: subject.offset, factor: subject.factor };
     },
     get fovY() {
@@ -658,9 +759,28 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
       subject.step(cs, realDt);
       subjectBase = cs.vesselRadius;
       stepFree(realDt, false);
-      const auto = defaultDistance(autoDistance);
+      // (Under the law the default distance is the eased fit, taken anew below once the view's direction is known.)
+      let auto = law ? fit.factor : defaultDistance(autoDistance);
       const lim0 = limitsOf(v);
-      const lim = subject.factor > 1 ? { ...lim0, max: Math.max(lim0.max * subject.factor, auto) } : lim0;
+      const limitsFor = (a: number): { def: number; min: number; max: number } =>
+        law ? { ...lim0, max: Math.max(lim0.max, 2 * a) } : subject.factor > 1 ? { ...lim0, max: Math.max(lim0.max * subject.factor, a) } : lim0;
+      let lim = limitsFor(auto);
+      if (law) {
+        // The entry's share of the default view, eased (its side is chosen anew at each entry).
+        const want = chaseEntryTarget(v);
+        entryShare += (want - entryShare) * approach(realDt, CHASE_ENTRY_SECONDS);
+        if (Math.abs(want - entryShare) < 1e-4) entryShare = want;
+        if (entryShare === 0) entrySide = 0;
+        // The player takes hold of the view on screen: an entry's view becomes her placement, without a jump.
+        if ((input.yaw !== 0 || input.pitch !== 0) && entryShare > 0 && autoAzimuth && pitch === 0 && lastDir && lastFrame) {
+          const a = anglesOf(chaseReferenceFrame(s, v, refMode), lastDir);
+          azimuth = a.azimuth;
+          autoAzimuth = false;
+          autoRoll = false;
+          roll = 0;
+          pitch = clamp(a.elevation, -MAX_ELEVATION, MAX_ELEVATION) - referenceElevation(s, v);
+        }
+      }
 
       // Navball-mode change: the two frames share their vertical; the azimuth is re-expressed and nothing moves.
       if (refModeOf(s.navball.mode) !== refMode && v.bodyId === refBody) {
@@ -725,6 +845,32 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
         pendingOrbit = null;
       }
       const elevation = clamp(ref + pitch, -MAX_ELEVATION, MAX_ELEVATION);
+
+      let frame = chaseReferenceFrame(s, v, refMode);
+      let dir = offsetDir(frame, azimuth, elevation);
+      // Under the law the default view takes an entry from outside its wake (CHASE_ENTRY_ANGLE).
+      if (law) dir = lawDir(s, v, frame, dir);
+      if (swing) {
+        swing.t = Math.min(1, swing.t + Math.max(0, realDt) / swing.seconds);
+        const k = smoothBlend(swing.t);
+        frame = quat.normalize(quat.slerp(swing.frame, frame, k));
+        dir = slerpDir(swing.dir, dir, k);
+        if (swing.t >= 1) swing = null;
+      }
+      lastDir = dir;
+      lastFrame = frame;
+
+      // THE LAW's FIT for this view, eased: the default distance is the eased fit, the look point moved in the
+      // picture's plane to centre the craft with what it is doing.
+      lawOffset = null;
+      if (law) {
+        const qView = viewOf(dir, frame, roll);
+        const f = fitNow(s, v, frame, qView);
+        fit.step({ offset: { x: f.tx, y: f.ty, z: 0 }, factor: f.d }, realDt);
+        auto = fit.factor;
+        lim = limitsFor(auto);
+        lawOffset = v3.add(v3.scale(quat.rotate(qView, v3.unitX()), fit.offset.x), v3.scale(quat.rotate(qView, v3.unitY()), fit.offset.y));
+      }
       const distanceTarget = clamp(auto * zoom, lim.min, lim.max);
       if (snap || !(distance > 0)) distance = distanceTarget;
       else {
@@ -738,20 +884,8 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
         else distance = clamp(Math.exp(Math.log(distance) + gap * approach(realDt, outside ? CHASE_AUTO_SECONDS : 0.12)), Math.min(lim.min, distance), Math.max(lim.max, distance));
       }
 
-      let frame = chaseReferenceFrame(s, v, refMode);
-      let dir = offsetDir(frame, azimuth, elevation);
-      if (swing) {
-        swing.t = Math.min(1, swing.t + Math.max(0, realDt) / swing.seconds);
-        const k = smoothBlend(swing.t);
-        frame = quat.normalize(quat.slerp(swing.frame, frame, k));
-        dir = slerpDir(swing.dir, dir, k);
-        if (swing.t >= 1) swing = null;
-      }
-      lastDir = dir;
-      lastFrame = frame;
-
-      // The look point: the subject's centre (the centre of mass, unless canopies are out).
-      const target = v3.add(vesselComRoot(v), subject.offset);
+      // The look point: under the law the fit's; else the subject's centre (the centre of mass, unless canopies are out).
+      const target = v3.add(vesselComRoot(v), lawOffset ?? subject.offset);
       let eye = v3.addScaled(target, dir, distance);
       // Never below the ground: lift the eye radially to `clearance` above the surface under it.
       const g = groundRadius(s, v, eye);
@@ -764,9 +898,10 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
       const level = lookRotation(v3.sub(target, eye), up);
       // Footage: a ground camera in place of the orbit (absent: nothing here runs).
       const anchored = anchor ? anchoredView(s, v, anchor, realDt) : null;
-      // A subject larger than the craft (its canopies out) stands in the middle of the free area (the craft alone: none).
-      const w = anchored || !free ? 0 : chaseFreeWeight(subject.factor);
-      const shift: [number, number] = [w * (free?.sx ?? 0), w * (free?.sy ?? 0)];
+      // Under the law the view axis stands at the free rectangle's centre. Else a subject larger than the craft (its
+      // canopies out) stands in the middle of the free area (the craft alone: none).
+      const w = anchored || !free ? 0 : law ? 1 : chaseFreeWeight(subject.factor);
+      const shift: [number, number] = law ? [w * (free?.cx ?? 0), w * (free?.cy ?? 0)] : [w * (free?.sx ?? 0), w * (free?.sy ?? 0)];
       return {
         ...(Math.abs(shift[0]) > 1e-6 || Math.abs(shift[1]) > 1e-6 ? { lensShift: shift } : {}),
         mode: 'chase',
