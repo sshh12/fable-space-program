@@ -72,6 +72,8 @@ import {
   landingTargetRows,
   shownApsides,
   zoneStatus,
+  type ResourceBarView,
+  type ResourceGroupView,
 } from '../model';
 
 export const MFD_PAGES: readonly MfdPage[] = ['flight', 'orbit', 'systems', 'staging', 'entry', 'landing'];
@@ -1069,6 +1071,9 @@ export interface MfdPainterOptions {
 /** Default per-paint shading budget of the ORB page's body graphic, ms (request cockpit-17: a paint under 1 ms). */
 export const SHADE_BUDGET_MS = 0.45;
 
+/** Radius (px) of the coarse body graphic the ORB page shows from a body's first paint until the full one is shaded. */
+const COARSE_DISC_RADIUS = 28;
+
 /** Linear albedo of the cloud tops on the ORB page's body graphic. */
 const CLOUD_ALBEDO = 0.62;
 
@@ -1276,6 +1281,13 @@ function drawBodyDisc(ctx: Ctx, env: PaintEnv, bodyId: string, x: number, y: num
     const key = `${Rq}|${map ? `${map.width}x${map.height}` : 'mean'}|${clouds ? 'c' : ''}|${atmosphere}|${qv(P)}|${qv(Q)}|${sunDir ? qv({ x: dot3(sunDir, canon.axes.P), y: dot3(sunDir, canon.axes.Q), z: dot3(sunDir, canon.axes.W) }) : '-'}`;
     let disc = env.discs.get(bodyId);
     if (!disc) env.discs.set(bodyId, (disc = { done: null, job: null }));
+    if (!disc.done) {
+      // The first paint of a body: a coarse graphic at once (its lit side, its terminator, its colours; some
+      // thousands of pixels, a tenth of a millisecond), drawn scaled until the full one is shaded. The page never
+      // shows a blank disc of the mean colour (the mission critic's fault 6: the orbit page's Earth and Moon).
+      const coarse = shadeDiscJob(`${key}|coarse`, Math.min(Rq, COARSE_DISC_RADIUS), bodyId, mc, air, sunDir, canon.axes, qFixed, map, clouds);
+      disc.done = { key: coarse.key, R: coarse.R, canvas: advanceDiscJob(coarse, Infinity)! };
+    }
     // A job once started runs to its end (a key that keeps changing - a planet turning at high warp - would
     // otherwise never finish one); the next starts from the latest key.
     if (!disc.job && disc.done?.key !== key) disc.job = shadeDiscJob(key, Rq, bodyId, mc, air, sunDir, canon.axes, qFixed, map, clouds);
@@ -1360,26 +1372,114 @@ function paintSystems(ctx: Ctx, f: Frame, s: SimSnapshot, defs: DefLibrary, mode
     paintTanks(ctx, f, groups, x, w);
     return;
   }
-  // The resource blocks take the column's whole height (bars grow when there are few of them).
-  const lines = 0.9 + groups.reduce((acc, g) => acc + 1.2 + g.bars.length * 1.25, 0);
-  const lh = Math.min(f.h * 0.14, (f.bottom - f.top) / Math.max(1, lines));
-  let y = f.top;
-  sectionHeading(ctx, f, 'Resources', x, y + lh * 0.4, w);
-  y += lh * 0.9;
-  for (const g of groups) {
-    setFont(ctx, 700, px(f, 0.032));
-    text(ctx, g.label.toUpperCase(), x, y + lh * 0.45, 'left', 'middle', '#c9d5e4', w);
-    y += lh * 0.9;
-    for (const b of g.bars) {
-      setFont(ctx, 500, px(f, 0.032));
-      text(ctx, b.name, x + lh * 0.2, y + lh * 0.3, 'left', 'middle', LABEL, w * 0.6);
-      setFont(ctx, 700, px(f, 0.034));
-      text(ctx, b.amount, x + w, y + lh * 0.3, 'right', 'middle', b.fraction < RESOURCE_LOW ? COLORS.caution : COLORS.normal);
-      bar(ctx, x + lh * 0.2, y + lh * 0.62, w - lh * 0.2, lh * 0.32, b.fraction, b.fraction < RESOURCE_LOW ? COLORS.caution : COLORS.good);
-      y += lh * 1.25;
+  // The column laid out in boxes that never overlap (layoutResources): every bar when they all fit at the page's
+  // text size, else one line per stage group.
+  const layout = layoutResources(groups, x, f.top, w, f.bottom, px(f, RESOURCE_TEXT), (s, size, weight) => {
+    setFont(ctx, weight, size);
+    return ctx.measureText(s).width;
+  });
+  for (const b of layout.boxes) {
+    if (b.kind === 'bar') {
+      bar(ctx, b.x, b.y, b.w, b.h, b.fraction, b.low ? COLORS.caution : COLORS.good);
+      continue;
     }
-    y += lh * 0.3;
+    setFont(ctx, b.weight, b.size);
+    const color = b.kind === 'heading' ? COLORS.accent : b.kind === 'group' ? '#c9d5e4' : b.kind === 'name' ? LABEL : b.kind === 'more' ? COLORS.dim : b.low ? COLORS.caution : COLORS.normal;
+    text(ctx, b.text, b.kind === 'amount' ? b.x + b.w : b.x, b.y + b.h / 2, b.kind === 'amount' ? 'right' : 'left', 'middle', color);
   }
+}
+
+/** The text size of the systems page's resource column, share of the page height. */
+const RESOURCE_TEXT = 0.032;
+
+/** A text or a bar of the systems page's resource column, page pixels. A text's box is its em box: `h` = its size. */
+export interface ResourceBox {
+  kind: 'heading' | 'group' | 'name' | 'amount' | 'bar' | 'more';
+  /** The text as drawn (fitted to `w`: shortened with an ellipsis, never squeezed); '' for a bar. */
+  text: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Text: its size (px) and weight; a bar: 0. */
+  size: number;
+  weight: number;
+  /** A bar: its fill; a name, an amount, a bar: under RESOURCE_LOW. */
+  fraction: number;
+  low: boolean;
+}
+
+/** How a resource is named on the column: its name without a parenthesis at its end ("RCS propellant"). */
+export function resourceShortName(name: string): string {
+  return name.replace(/\s*\([^)]*\)\s*$/, '');
+}
+
+/** `s` fitted to `width` at a size: whole, or shortened with an ellipsis (a text is never squeezed). */
+export function fitText(s: string, width: number, measure: (s: string) => number): string {
+  if (measure(s) <= width) return s;
+  for (let n = s.length - 1; n > 0; n--) {
+    const t = `${s.slice(0, n).trimEnd()}…`;
+    if (measure(t) <= width) return t;
+  }
+  return '';
+}
+
+/**
+ * The resource column of the systems page (MFD 3) as boxes that never overlap one another or leave the column (the
+ * mission critic's fault 6: the stage names over the propellant rows; tests/unit/cockpit/mfdLayout.test.ts holds every
+ * vehicle of the library to it). Every text at `textPx` (the page's text size: it is never shrunk under it).
+ *  - 'bars': the heading, then per stage group its name and one row per resource: name left, amount right, a bar
+ *    under them; when all of it fits between `top` and `bottom`;
+ *  - 'groups' otherwise: one row per stage group - its name, the lowest fraction of its main supply (what its main
+ *    engines burn: ResourceBarView.primary) and its bar - as many as fit, the rest counted on a last line.
+ */
+export function layoutResources(groups: readonly ResourceGroupView[], x: number, top: number, w: number, bottom: number, textPx: number, measure: (s: string, size: number, weight: number) => number): { mode: 'bars' | 'groups'; boxes: ResourceBox[] } {
+  const t = textPx;
+  const row = 1.75 * t;
+  const indent = 0.4 * t;
+  const gap = 0.6 * t;
+  const textBox = (kind: ResourceBox['kind'], s: string, bx: number, by: number, width: number, weight: number, fraction = 1): ResourceBox => {
+    const fitted = fitText(s, width, (u) => measure(u, t, weight));
+    return { kind, text: fitted, x: bx, y: by, w: kind === 'amount' ? width : Math.min(width, measure(fitted, t, weight)), h: t, size: t, weight, fraction, low: fraction < RESOURCE_LOW };
+  };
+  // (The widest amount: a full tank.)
+  const amountW = measure(formatPercent(1), t, 700) * 1.05;
+  /** One row: a name, an amount at the right, the bar under them. */
+  const barRow = (boxes: ResourceBox[], name: string, amount: string, fraction: number, kind: 'name' | 'group', y: number, left: number): void => {
+    const amountBox = textBox('amount', amount, x + w - amountW, y, amountW, 700, fraction);
+    boxes.push(textBox(kind, name, left, y, x + w - amountW - gap - left, kind === 'group' ? 700 : 500, fraction), amountBox);
+    boxes.push({ kind: 'bar', text: '', x: left, y: y + 1.12 * t, w: x + w - left, h: 0.28 * t, size: 0, weight: 0, fraction, low: fraction < RESOURCE_LOW });
+  };
+  const heading = (boxes: ResourceBox[]): number => {
+    boxes.push(textBox('heading', 'RESOURCES', x, top, w, 700));
+    return top + 1.35 * t;
+  };
+  // Every bar.
+  const bars: ResourceBox[] = [];
+  let y = heading(bars);
+  for (const g of groups) {
+    bars.push(textBox('group', g.label.toUpperCase(), x, y, w, 700));
+    y += 1.25 * t;
+    for (const b of g.bars) {
+      barRow(bars, resourceShortName(b.name), b.amount, b.fraction, 'name', y, x + indent);
+      y += row;
+    }
+    y += 0.25 * t;
+  }
+  if (y - 0.25 * t <= bottom) return { mode: 'bars', boxes: bars };
+  // One line per stage group.
+  const boxes: ResourceBox[] = [];
+  y = heading(boxes);
+  const fits = Math.max(0, Math.floor((bottom - y + (row - 1.4 * t)) / row));
+  const shown = groups.length <= fits ? groups.length : Math.max(0, fits - 1);
+  for (const g of groups.slice(0, shown)) {
+    const main = g.bars.filter((b) => b.primary);
+    const low = (main.length > 0 ? main : g.bars).reduce<ResourceBarView | null>((a, b) => (!a || b.fraction < a.fraction ? b : a), null);
+    barRow(boxes, g.label.toUpperCase(), low?.amount ?? '—', low?.fraction ?? 0, 'group', y, x);
+    y += row;
+  }
+  if (shown < groups.length) boxes.push(textBox('more', `+ ${groups.length - shown} MORE STAGE${groups.length - shown === 1 ? '' : 'S'}`, x, y, w, 500));
+  return { mode: 'groups', boxes };
 }
 
 /** Up to this many resources the systems page draws them as full-height tank gauges side by side. */
@@ -1435,7 +1535,9 @@ function paintTanks(ctx: Ctx, f: Frame, groups: ReturnType<typeof describeResour
       const cx = gx + slot * (i + 0.5) + bw * 0.25;
       const low = b.fraction < RESOURCE_LOW;
       drawBarGauge(ctx, f, cx - bw / 2, tubeTop, bw, tubeBottom - tubeTop, {
-        label: b.name.toUpperCase(),
+        label: resourceShortName(b.name).toUpperCase(),
+        // (Within its own slot: a long name never runs under its neighbour's.)
+        labelWidth: slot * 0.94,
         value: b.amount,
         frac: b.fraction,
         zones: [
@@ -1550,6 +1652,8 @@ export interface GaugeSpec {
    * Otherwise (g, dose, temperature: high is bad) the fill shows each zone it passes in that zone's colour.
    */
   lowIsBad?: boolean;
+  /** The width the label under the gauge may take (px): a longer one is shortened with an ellipsis. Default: none. */
+  labelWidth?: number;
 }
 
 /** The ablator gauge of the entry page: green above the 30 % redline, red only below it. */
@@ -1627,7 +1731,8 @@ export function drawBarGauge(ctx: Ctx, f: Frame, x: number, y: number, bw: numbe
   setFont(ctx, 700, px(f, 0.036));
   text(ctx, g.value, x + bw / 2, y - f.h * 0.03, 'center', 'middle', COLORS[g.tone]);
   setFont(ctx, 600, px(f, MIN_TEXT));
-  text(ctx, g.label, x + bw / 2, y + bh + f.h * 0.03, 'center', 'middle', LABEL);
+  const label = g.labelWidth === undefined ? g.label : fitText(g.label, g.labelWidth, (s) => ctx.measureText(s).width);
+  text(ctx, label, x + bw / 2, y + bh + f.h * 0.03, 'center', 'middle', LABEL);
 }
 
 function paintEntry(ctx: Ctx, f: Frame, s: SimSnapshot, model: MfdPageModel): void {

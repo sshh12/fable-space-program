@@ -36,7 +36,7 @@ export const CONTROL_FLOATS = 24;
 /** vec4s of one occlusion record as the shaders unpack it (occlusion.ts: 24 bytes per vertex). */
 export const OCC_VEC4 = 6;
 /** vec4s of the cabin uniform's header (CabinFrame in CABIN_CHUNK, before `polys`). */
-export const CABIN_HEADER_VEC4 = 24 + OCC_VEC4 + 7 * MAX_WINDOWS + 6 * MAX_FLOODS;
+export const CABIN_HEADER_VEC4 = 25 + OCC_VEC4 + 7 * MAX_WINDOWS + 6 * MAX_FLOODS;
 export const CABIN_HEADER_FLOATS = 4 * CABIN_HEADER_VEC4;
 export const CABIN_POLY_FLOATS = 4 * 6;
 export const CABIN_UNIFORM_FLOATS = CABIN_HEADER_FLOATS + MAX_CABIN_POLYS * CABIN_POLY_FLOATS;
@@ -67,12 +67,30 @@ export const CABIN = {
   view: 21,
   glare: 22,
   glassSun: 23,
-  ballOcc: 24,
-  apertures: 24 + OCC_VEC4,
-  sunTiles: 24 + OCC_VEC4 + 4 * MAX_WINDOWS,
-  lamps: 24 + OCC_VEC4 + 7 * MAX_WINDOWS,
-  pools: 24 + OCC_VEC4 + 7 * MAX_WINDOWS + 4 * MAX_FLOODS,
+  expo: 24,
+  ballOcc: 25,
+  apertures: 25 + OCC_VEC4,
+  sunTiles: 25 + OCC_VEC4 + 4 * MAX_WINDOWS,
+  lamps: 25 + OCC_VEC4 + 7 * MAX_WINDOWS,
+  pools: 25 + OCC_VEC4 + 7 * MAX_WINDOWS + 4 * MAX_FLOODS,
 } as const;
+
+/**
+ * The layers a window pane draws (CockpitFeature.setGlassLayers; the cabin uniform's expo.y). The picture
+ * has transmit, reflection and film; the rest are for looking at one layer alone. The displays' and the
+ * attitude indicator's cover glasses always draw everything.
+ */
+export const GLASS = {
+  /** The pane's transmittance (tint and Fresnel loss) on what lies behind it. */
+  transmit: 1,
+  /** The pane's image of the cabin (the cabin probe, the screens and the lamps). */
+  reflection: 2,
+  /** The film of dust and the hairline scratches on its cabin side, lit by the sun that shines through them. */
+  film: 4,
+  /** What lies behind the pane is hidden (written black): the pane's own light alone. */
+  hideOutside: 8,
+} as const;
+export const GLASS_ALL = GLASS.transmit | GLASS.reflection | GLASS.film;
 
 /** Declarations of group 1 (prefix of every cabin module); `scene` is the createSceneBindings WGSL. */
 export const CABIN_DECLS = (scene: string): string => /* wgsl */ `
@@ -197,9 +215,12 @@ var<workgroup> wShared: vec4f;
     let cloudT = cabinCloudTransmittance();
     var total = cabin.bounce.y * sunT * cloudT * cabin.sunColor.rgb + vec3f(cabin.bounce.z);
     for (var k = 0u; k < ${MAX_CABIN_POLYS}u; k++) { total += wFlux[k]; }
-    // Display brightness follows the light the cabin receives (ambient sensor), never below the night floor.
+    // Display brightness follows the light the cabin receives (ambient sensor), never below the night floor, and
+    // a display's white never stands over a white card (albedo 0.9) in the cabin's light (request cockpit-25: a
+    // real display is dimmed to its surround; the square root alone kept it a third bright at a tenth of the light).
     let eCabin = luminance(total) * cabin.bounce.x / max(cabin.bounce.w, 1e-3);
-    let brightness = clamp(sqrt(eCabin / cabin.display.z), cabin.display.y, 1.0);
+    let card = 0.9 * eCabin / PI;
+    let brightness = clamp(min(sqrt(eCabin / cabin.display.z), card / cabin.display.x), cabin.display.y, 1.0);
     outAmb[1] = vec4f(sunT, cloudT);
     wShared = vec4f(total, brightness);
   }
@@ -297,6 +318,11 @@ const FLOOD_BEAM_GAIN = 1.66;
 fn floodBeam(c: f32) -> f32 { return FLOOD_BEAM_GAIN * (FLOOD_SKIRT * smoothstep(-0.35, 0.1, c) + (1.0 - FLOOD_SKIRT) * smoothstep(0.45, 0.95, c)); }
 /// Squared radius (m^2) of a lamp's pool as a source of bounce light: nearer than this its light does not grow.
 const POOL_MIN2 = 0.1;
+/// A lit annunciator's cap (INTERIOR_WGSL's emitters): the coloured plate at this share of the lamp's stated
+/// luminance, and the share of the plate's light its painted lettering blocks.
+const LEGEND_PLATE = 0.3;
+const LEGEND_INK_BLOCK = 0.94;
+
 const POLY_WINDOW = 0u;
 const POLY_PATCH = 1u;
 const POLY_FLOOD = 2u;
@@ -307,7 +333,7 @@ struct Control {
   rot: vec4f,         // rotation quaternion about the pivot, this frame
   offset: vec4f,      // xyz = translation (part frame), w = bitcast u32 segment mask
   prevRot: vec4f,
-  prevOffset: vec4f,
+  prevOffset: vec4f,  // w = 1: an instrument's light (lamp, readout), dimmed with the displays (cockpit-25)
   emit: vec4f,        // rgb = emitted luminance (cd/m^2, not pre-exposed), w = 1 when lit
 }
 struct Material {
@@ -343,6 +369,7 @@ struct CabinFrame {
   view: vec4f,                         // xyz = camera position in the part frame, w = 1 when the camera is inside the cabin
   glare: vec4f,                        // x = display cover glass reflectance (relative to bare glass), y = its anti-glare roughness, z = screen px per texel where the pixel structure is resolved, w = diagnostic view (0 = none)
   glassSun: vec4f,                     // rgb = the glazing's transmittance at normal incidence (all panes), w = panes
+  expo: vec4f,                         // x = the cabin's gain (cabin exposure / frame exposure: the cabin's own light is written at the cabin's exposure), y = the window panes' layers (GLASS bits; 7 = all), z = the window panes' reflectance relative to bare glass (their coating), w = 0
   ballOcc: array<vec4f, ${OCC_VEC4}>,  // the occlusion record (occlusion.ts) at the front of the attitude ball
   apertures: array<vec4f, ${4 * MAX_WINDOWS}>,  // per window (WindowMeta.aperture): outer-end centre + half width, inward normal + half height, tangent + corner radius, generator + prism length
   sunTiles: array<vec4f, ${3 * MAX_WINDOWS}>,   // per window, its tile of the cabin sun map: atlas u = dot(xyz, p_part) + w; atlas v likewise; x, y = metres per unit of atlas u, v (0 = the sun does not enter here), z, w = the tile's first atlas u, v
@@ -1408,11 +1435,19 @@ fn shade(in: VOut, eye: vec3f, decal: bool, probe: bool) -> Shaded {
       let mask = bitcast<u32>(C.offset.w);
       lit = f32((mask >> in.ctl.y) & 1u) * C.emit.w;
     }
-    let legend = select(1.0, 0.3 + 0.7 * ink, isLabel);
-    emissive += C.emit.rgb * lit * legend;
+    // A lit lamp with a legend is an annunciator's lit cap: the coloured plate glows (at LEGEND_PLATE of the lamp's
+    // stated luminance), its lettering is opaque paint and stays dark, so the legend reads whatever the exposure
+    // does to the plate (the mission critic's fault 6: lit lamps whose bright letters on a lit field clipped
+    // together into a glowing blank). A lamp without a legend (a lens alone) glows whole.
+    let legend = select(1.0, LEGEND_PLATE * (1.0 - LEGEND_INK_BLOCK * ink), isLabel);
+    // An instrument's light (a lamp, a readout; not a flood) is dimmed with the displays, to the panel's light
+    // (request cockpit-25: never over a white card beside it, never under the night floor).
+    let dim = select(1.0, cabinAmbient().brightness, C.prevOffset.w > 0.5);
+    emissive += C.emit.rgb * lit * legend * dim;
     if (isLabel) {
-      // Unlit legend: light grey lettering on the dark lens.
+      // Unlit legend: light grey lettering on the dark lens; lit: the lettering's paint, dark, in the cabin's light.
       albedo = mix(albedo, vec3f(0.42), ink * (1.0 - lit));
+      albedo = mix(albedo, vec3f(0.03), ink * lit);
     }
   }
 
@@ -1562,8 +1597,9 @@ fn shade(in: VOut, eye: vec3f, decal: bool, probe: bool) -> Shaded {
 /// f0 = 0: about 1/1000 of a dielectric's specular, none at all head-on), and never the cloth path, whose
 /// shadow lookup turns the normal toward the sun and so steps out of the shell (it lit the blankets' rims).
 fn pack(in: VOut, s: Shaded, decal: bool) -> GBufferOut {
+  // (At the cabin's exposure: the frame's times the cabin's gain, cabin.expo.x.)
   var o = gbufferPack(vec3f(0.0), 0.0, s.n, 1.0, 1.0, MATERIAL_STANDARD, 0.0,
-                      velocityFromClip(in.currClip, in.prevClip), s.luminance * frame.exposure.x);
+                      velocityFromClip(in.currClip, in.prevClip), s.luminance * (frame.exposure.x * cabin.expo.x));
   o.extra = gbufferExtra(s.n, s.t, 0.0, 0.0, 0.08);
   if (decal) {
     o.albedo.a = s.ink;
@@ -1713,7 +1749,7 @@ const PANEL_ALBEDO = vec3f(0.012, 0.013, 0.015);
   let toEye = 1.0 - pow5(1.0 - saturate(dot(n, normalize(-toRoot(cabin.m0, cabin.m1, cabin.m2, in.part)))));
   let luminance = img * (cabin.display.x * amb.brightness * toEye) + sunLit;
   return gbufferPack(vec3f(0.0), 0.0, n, 1.0, 1.0, MATERIAL_STANDARD, 0.0,
-                     velocityFromClip(in.currClip, in.prevClip), luminance * frame.exposure.x);
+                     velocityFromClip(in.currClip, in.prevClip), luminance * (frame.exposure.x * cabin.expo.x));
 }
 
 // The same screens in the cabin probe: emitters (alpha 0: their light reaches surfaces as polygon sources).
@@ -1783,7 +1819,7 @@ fn srgbToLinear(c: vec3f) -> vec3f { return select(pow((c + 0.055) / 1.055, vec3
   let sunVis = cabinSun(in.part, nP, false);
   emissive += sunShoulder(albedo / PI * max(dot(n, cabin.sun.xyz), 0.0) * cabinSunIlluminance(amb) * sunVis);
   // (A black, rough record: the light is all in the emission, as for the rest of the interior; see pack.)
-  return gbufferPack(vec3f(0.0), 0.0, n, 1.0, 1.0, MATERIAL_STANDARD, 0.0, velocityFromClip(in.currClip, in.prevClip), emissive * frame.exposure.x);
+  return gbufferPack(vec3f(0.0), 0.0, n, 1.0, 1.0, MATERIAL_STANDARD, 0.0, velocityFromClip(in.currClip, in.prevClip), emissive * (frame.exposure.x * cabin.expo.x));
 }
 `;
 
@@ -1894,7 +1930,9 @@ fn grime(uv: vec2f) -> f32 {
   return clamp(smudge + speck * 0.5 + scratch * 0.3, 0.0, 1.0);
 }
 
-struct GlassOut { transmit: vec3f, add: vec3f }
+/// What a pane does: its transmittance on what lies behind it, what it sends to the eye of the cabin's light
+/// (its reflection: at the cabin's exposure, x cabin.expo.x) and of the sun's (its film: at the frame's).
+struct GlassOut { transmit: vec3f, add: vec3f, addSun: vec3f }
 
 
 fn glass(in: VOut) -> GlassOut {
@@ -1933,22 +1971,29 @@ fn glass(in: VOut) -> GlassOut {
     // apart (the doubled reflection of a real window).
     refl = cabinRadianceAlong(in.world + nv * 0.002, in.part + nvPart * 0.002, reflect(-v, nv), amb);
   }
-  // info.y: reflectance of the pane relative to bare glass (the displays' coated cover glass is lower).
-  var add = refl * (2.0 * F * in.info.y);
+  // A window pane draws the layers asked for (CockpitFeature.setGlassLayers; the picture: all three).
+  let isWindow = !coverGlass && !instrument;
+  let layers = select(${GLASS_ALL}u, u32(cabin.expo.y + 0.5), isWindow);
+  // info.y: reflectance of the pane relative to bare glass (the displays' coated cover glass is lower); a
+  // window pane's coating, cabin.expo.z.
+  let reflectance = in.info.y * select(1.0, cabin.expo.z, isWindow);
+  var add = refl * (2.0 * F * reflectance) * f32((layers & ${GLASS.reflection}u) != 0u);
   // The film of dust on the cabin side scatters the sun that shines through it toward the eye.
+  var addSun = vec3f(0.0);
   let sunN = dot(frame.sunDir.xyz, -n);
-  if (sunN > 0.0 && cabin.sun.w > 0.0) {
+  if (sunN > 0.0 && cabin.sun.w > 0.0 && (layers & ${GLASS.film}u) != 0u) {
     // The pane lies in its window's aperture: only the windows clip the light that reaches it.
     let lit = sunThroughWindows(in.part).rgb;
     let g = grime(in.uv) * lit;
     let cosTh = dot(-v, frame.sunDir.xyz);
     let hg = (1.0 - 0.49) / pow(1.0 + 0.49 - 1.4 * cosTh, 1.5) / (4.0 * PI);
     let grazing = 1.0 / max(sunN, 0.15);
-    add += cabinSunIlluminance(amb) * g * hg * grazing * 0.004;
+    addSun = cabinSunIlluminance(amb) * g * hg * grazing * 0.004;
   }
   var o: GlassOut;
-  o.transmit = T;
+  o.transmit = select(select(vec3f(1.0), T, (layers & ${GLASS.transmit}u) != 0u), vec3f(0.0), (layers & ${GLASS.hideOutside}u) != 0u);
   o.add = add;
+  o.addSun = addSun;
   return o;
 }
 
@@ -1962,7 +2007,8 @@ fn glass(in: VOut) -> GlassOut {
 @fragment fn fsAdd(in: VOut) -> @location(0) vec4f {
   let g = glass(in);
   let uv = in.clip.xy * frame.renderSize.zw;
-  let c = applyAtmosphere(uv, length(in.world), g.add * frame.exposure.x, 0.0);
+  // The reflection is the cabin's light (at the cabin's exposure), the film's the sun's (at the frame's).
+  let c = applyAtmosphere(uv, length(in.world), (g.add * cabin.expo.x + g.addSun) * frame.exposure.x, 0.0);
   return vec4f(writeHdr(c.rgb), 0.0);
 }
 `;

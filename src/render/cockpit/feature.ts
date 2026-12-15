@@ -57,6 +57,7 @@ import {
   CABIN_UNIFORM_FLOATS,
   CONTROL_FLOATS,
   DISPLAY_WGSL,
+  GLASS_ALL,
   GLASS_WGSL,
   INTERIOR_DECAL_ENTRY,
   INTERIOR_DEPTH_ENTRY,
@@ -125,6 +126,8 @@ export interface CockpitFrameStats {
    */
   shake: { fps: number; weights: number[]; scale: number; turnPixels: number } | null;
   displayBrightness: number;
+  /** The cabin's gain this frame (cabin exposure / frame exposure; 1: the cabin at the frame's exposure). */
+  cabinGain: number;
   prepareMs: number;
   /**
    * The steps of the last cabin's upload so far, a frame each (request cockpit-24, upload.ts): what each did,
@@ -166,6 +169,26 @@ export interface CockpitFeature extends RenderFeature, TemporalFeature {
    * named families (the part of MeshBuilder.group names before the first ':'). 0 and no families = the picture.
    */
   setAblation(mask: number, families?: readonly string[]): void;
+  /**
+   * The layers the WINDOW panes draw (GLASS bits of shaders.ts: transmit, reflection, film, hideOutside; the
+   * picture is GLASS_ALL; 0 = no window glass, the outside alone): for looking at what a window shows one layer
+   * at a time. The cover glasses of the displays and of the attitude indicator are not affected.
+   */
+  setGlassLayers(mask: number): void;
+  /**
+   * THE CABIN AT ITS OWN EXPOSURE (request core-22; a lab switch until the core's side lands). With an EV100 the
+   * cabin's own light - every interior surface, the screens, the attitude ball and the panes' image of the
+   * cabin - is written at that exposure, by the gain 2^(frame EV100 - this) on the frame's; the sun's light on
+   * the panes' film stays at the frame's. null (the default, the game) = gain 1: the cabin at the frame's
+   * exposure, as before. A stand-in for the cabin's exposure the core will state with the frame.
+   */
+  setCabinExposure(ev100: number | null): void;
+  /**
+   * The windows shut in the G-buffer (their openings drawn at the inner wall as depth with the G-buffer's
+   * clear record: black, unlit): what is outside is neither drawn nor metered, so the core's interior meter
+   * meters the cabin alone (the stand-in's cabin EV100). The picture: false.
+   */
+  setWindowsShut(on: boolean): void;
 }
 
 /** Bits of CockpitFeature.setAblation: the low eight are read by the interior's shader (cabin.tint.w). */
@@ -364,7 +387,11 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
   let lastLod: LodName | null = null;
   let lastStates: ControlState[] = [];
   let debugView = 0;
-  const st: CockpitFrameStats = { cabin: 'none', pipelines: false, detailMaps: 'none', active: false, layout: null, vesselId: null, vesselActive: false, lod: null, inside: false, triangles: 0, shadowTriangles: 0, drawnTriangles: 0, polys: 0, patches: 0, sunLit: false, covered: [], tunnel: 0, vibration: 0, shake: null, displayBrightness: 0, prepareMs: 0, upload: [] };
+  let glassLayers: number = GLASS_ALL;
+  /** The stand-in for the cabin's exposure (setCabinExposure), EV100; null: the frame's. */
+  let cabinEv: number | null = null;
+  let windowsShut = false;
+  const st: CockpitFrameStats = { cabin: 'none', pipelines: false, detailMaps: 'none', active: false, layout: null, vesselId: null, vesselActive: false, lod: null, inside: false, triangles: 0, shadowTriangles: 0, drawnTriangles: 0, polys: 0, patches: 0, sunLit: false, covered: [], tunnel: 0, vibration: 0, shake: null, displayBrightness: 0, cabinGain: 1, prepareMs: 0, upload: [] };
   /** The layout whose upload `st.upload` records. */
   let uploadOf: string | null = null;
 
@@ -512,6 +539,15 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
     setAblation(mask, families = []) {
       ablation = mask;
       ablatedFamilies = families;
+    },
+    setGlassLayers(mask) {
+      glassLayers = mask;
+    },
+    setCabinExposure(ev100) {
+      cabinEv = ev100;
+    },
+    setWindowsShut(on) {
+      windowsShut = on;
     },
 
     async init(c) {
@@ -855,6 +891,10 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
           mu = v3.dot(v3.scale(rel, 1 / rBody), frame.sun.dirRoot);
         }
       }
+      // The cabin at its own exposure (request core-22): its light written at the cabin's exposure, the frame's
+      // times this gain. Until the core states the cabin's exposure, a lab's stand-in (setCabinExposure) or 1.
+      const cabinGain = cabinEv !== null && interiorView ? 2 ** (frame.ev100 - cabinEv) : 1;
+      st.cabinGain = cabinGain;
       writeCabin(gm, {
         origin,
         q,
@@ -879,6 +919,8 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
         camPart,
         inside,
         debugView,
+        cabinGain,
+        glassLayers,
         // (Until the detail maps are in, the cabin is shaded with its detail layers off.)
         ablation: st.detailMaps === 'ready' ? ablation : ablation | ABLATE.detailTextures,
         covered,
@@ -960,7 +1002,8 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       const viewProj = mat4.mul(frame.proj, frame.view);
       // ---- the entry sheath in the panes, for the exposure meter (it cannot see the sheath, which is drawn in
       // the transparent pass; request cockpit-19): what the panes show of it and the share of the frame they cover.
-      if (interiorView && vessel.aero.plasmaIntensity > 0) {
+      // (Not while the windows are shut: then nothing of the outside is seen.)
+      if (interiorView && vessel.aero.plasmaIntensity > 0 && !windowsShut) {
         const rm = mat3.fromQuat(q);
         const toRootP = (p: Vec3): Vec3 => ({ x: rm[0] * p.x + rm[1] * p.y + rm[2] * p.z + origin.x, y: rm[3] * p.x + rm[4] * p.y + rm[5] * p.z + origin.y, z: rm[6] * p.x + rm[7] * p.y + rm[8] * p.z + origin.z });
         const open = model.windows.filter((_, i) => !covered[i]).map((w) => w.outline.map(toRootP));
@@ -1100,6 +1143,13 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       if ((ablation & ABLATE.shadeDraw) === 0) {
         pass.setPipeline(prepass ? interior.get() : interiorSingle.get());
         for (const r of active.runs) pass.drawIndexed(r.count, 1, r.start);
+      }
+      if (windowsShut) {
+        // (The openings plugged at the inner wall, as depth alone: the G-buffer's clear record there, black and
+        // unlit, in front of whatever is outside.)
+        const plugs = gm.model.mesh.ranges.plugs!;
+        pass.setPipeline(interiorDepth.get());
+        pass.drawIndexed(plugs.count, 1, plugs.start);
       }
       const labels = gm.model.mesh.ranges.labels!;
       if (active.lod === 'lod0' && labels.count > 0 && (ablation & (ABLATE.decals | ABLATE.shadeDraw)) === 0) {
@@ -1613,7 +1663,9 @@ function writeControls(ctx: RenderContext, gm: GpuModel, states: ControlState[])
     const o = i * CONTROL_FLOATS;
     d.set([c.pivot.x, c.pivot.y, c.pivot.z, 0, s.rot.x, s.rot.y, s.rot.z, s.rot.w, s.offset.x, s.offset.y, s.offset.z, 0], o);
     u[o + 11] = s.mask >>> 0;
-    d.set([p.rot.x, p.rot.y, p.rot.z, p.rot.w, p.offset.x, p.offset.y, p.offset.z, 0, s.emit[0], s.emit[1], s.emit[2], s.lit], o + 12);
+    // (prevOffset.w: 1 = an instrument's light - a lamp's cap, a readout's segments - dimmed with the displays to
+    // the panel's light, request cockpit-25; 0 = a light source of the cabin, the floods.)
+    d.set([p.rot.x, p.rot.y, p.rot.z, p.rot.w, p.offset.x, p.offset.y, p.offset.z, c.kind === 'lamp' || c.kind === 'digit' ? 1 : 0, s.emit[0], s.emit[1], s.emit[2], s.lit], o + 12);
   });
   gm.prevControls = states;
   if (gm.model.controls.length > 0) ctx.device.queue.writeBuffer(gm.controls, 0, d);
@@ -1646,6 +1698,10 @@ interface CabinFrameInput {
   camPart: Vec3;
   inside: boolean;
   debugView: number;
+  /** The cabin's gain (cabin exposure / frame exposure). */
+  cabinGain: number;
+  /** The window panes' layers (GLASS bits). */
+  glassLayers: number;
   /** CockpitFeature.setAblation's mask (its low eight bits reach the shader). */
   ablation: number;
   /** Per window: covered by another part of the vessel (lets nothing in). */
@@ -1698,6 +1754,7 @@ function writeCabin(gm: GpuModel, f: CabinFrameInput): void {
   at(CABIN.glare, [L.windows.coverGlass.reflectance, L.windows.coverGlass.roughness, L.displays.pixelStructure[1], f.debugView]);
   at(CABIN.ballOcc, gm.ballOcc);
   at(CABIN.glassSun, [T[0], T[1], T[2], n]);
+  at(CABIN.expo, [f.cabinGain, f.glassLayers, 1, 0]);
   at(CABIN.apertures, gm.apertures);
   // A covered window's aperture is shut (half height 0: the shaders skip it).
   f.covered.forEach((c, i) => {

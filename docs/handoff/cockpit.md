@@ -1,5 +1,23 @@
 # Hand-off: cockpit (capsule interior, MFDs, crew view)
 
+## ROUND STATE (round of 2026-12-15, after the mission critic's faults 1 and 6; the lead's list: item 1 the windows, item 2 the panel)
+
+- NOW (2026-12-15 16:55Z): request core-22 WRITTEN AND COMMITTED (373b4c3f): an interior view has two exposures, the
+  frame's for the outside, `FrameContext.cabinExposure` for MATERIAL_INTERIOR pixels. COMMIT C1 (this commit): the
+  cockpit's side behind lab switches (the cabin uniform's `expo` slot, `setGlassLayers`, `setCabinExposure`,
+  `setWindowsShut`; section 14), the window diagnostic tests/browser/cockpit/windows.spec.ts, item 2(a) the lit
+  annunciator caps, a first cut of 2(f) (cockpit-25: the displays capped at the white card; lamps and readouts
+  dimmed with the displays - TOO DIM in the shader check's lab picture, replaced in C2), 2(b) MFD 3's resource
+  column as boxes (src/ui/mfd/mfdPainter.ts `layoutResources`, tests/unit/cockpit/mfdLayout.test.ts) and 2(c) the
+  orbit page's body shaded coarse from its first paint. The shaders were loaded on this tree before the commit
+  (views.spec closeup-mfd and leo-sun-patch-console, HARNESS_SERVE=worktree, 2 passed: a check, not evidence).
+  SAVED, NOT COMMITTED: kestrel.json's new panel hardware (2(d)). Nothing flown on a commit yet.
+- NEXT: the unit suite on C1's export, then
+  `WINDOWS_MOMENTS=orbit-game,orbit-day,moon,moon-window node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/cockpit/windows.spec.ts --project=functional --workers=1`.
+- What the mission's window drew (read from the pictures before any run; to be proven by the layers): 06-earth-orbit-
+  cockpit's panes look into black space; the milky grey is the panes' REFLECTION of an over-exposed sunlit cabin (the
+  quilting's stripes are in it, soft as the 128^2 cabin probe), with the dust film's scratches lit by the sun on top.
+
 Package `cockpit`: the Kestrel capsule's interior as scene geometry in the deferred renderer, its three MFDs,
 the physical attitude indicator, the window glass, the cabin light and the crew-view effects.
 
@@ -1102,3 +1120,35 @@ lunar surface every cabin window looks above the horizon (the cone leans inward)
 shows sky; the cockpit's own picture of the Moon through a window places the eye at the pane and looks down
 along the well (`world-moon-horizon` in tests/browser/cockpit/world.ts: eye (-0.84, 1.13, 0.0), look at
 (-11, -0.45, 0.6) in the part frame).
+
+## 14. The windows and the panel (round of 2026-12-15, after the mission critic's faults 1 and 6)
+
+The round's running state is the ROUND STATE at the head of this file; this section is what is built.
+
+### 14.1 The cabin at its own exposure (request core-22)
+- THE LAW (the lead's): in the cockpit the eye sees both - the world through the windows exposed as the chase view
+  of the same moment exposes it, the cabin as rule 9 exposes it. The core's side (two exposures, the frame's for
+  the outside and `FrameContext.cabinExposure` for MATERIAL_INTERIOR pixels) is request core-22, open.
+- The cockpit's side: the cabin uniform's `expo` slot (x = the cabin's GAIN, cabin exposure / frame exposure;
+  y = the window panes' layers; z = the window panes' reflectance relative to bare glass). Everything the cabin
+  emits is written at `frame.exposure x gain`: the interior (pack), the labels, the screens, the attitude ball,
+  and the panes' image of the cabin (the glass's `add`); the panes' film lit by the sun (`addSun`) and their
+  transmittance stay at the frame's. The sun's own light on the cabin's surfaces is carried with the gain AFTER
+  the shoulder that bounds it against the cabin's own white (`sunShoulder`, section 13): a sun patch stays a few
+  times the cabin's white card at the cabin's exposure, never a white plate.
+- `CockpitFeature.setCabinExposure(ev100 | null)`: THE STAND-IN until core-22 lands (a lab switch; the game: null,
+  gain 1, the picture to the bit as before). `setWindowsShut(on)`: the window openings drawn as depth at the inner
+  wall, so the core's interior meter meters the cabin alone (the stand-in's cabin EV100). `stats().cabinGain`.
+- `setGlassLayers(mask)` with the `GLASS` bits of shaders.ts (`transmit` 1, `reflection` 2, `film` 4,
+  `hideOutside` 8; `GLASS_ALL` = 7, the picture): what a WINDOW pane draws, for looking at one layer alone.
+- tests/browser/cockpit/windows.spec.ts: per moment the chase view, the seat's view, each layer alone, the outside
+  at the chase view's EV, the cabin metered with its windows shut, and the two exposures with stand-ins; sheets
+  out/screens/cockpit/windows/sheet-layers.png and sheet-two-exposures.png.
+
+### 14.2 The panel
+- Lit annunciator caps (`LEGEND_PLATE` 0.3 of the lamp's luminance, `LEGEND_INK_BLOCK` 0.94): the coloured plate
+  glows, its painted lettering stays dark (it was lit lettering at 1.0 on a lit field at 0.3: both clipped).
+- Request cockpit-25: a display's white never over a white card (0.9) in the cabin's light (the ambient pass:
+  brightness = clamp(min(sqrt(E / displayFullAmbient), 0.9 E / pi / displayLuminance), displayMinBrightness, 1));
+  the lamps' caps and the readouts' segments are dimmed with the displays (the control's `prevOffset.w` = 1); the
+  floods are not.
