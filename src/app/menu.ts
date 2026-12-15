@@ -21,7 +21,7 @@
  */
 import { presentableVehicles } from '@/core/access/presentable';
 import type { DefLibrary, LaunchSiteDef, VehicleDef } from '@/core/contracts/defs';
-import type { UniverseRules } from '@/core/contracts/net';
+import type { PadClass, UniverseRules } from '@/core/contracts/net';
 import type { CameraState } from '@/core/contracts/render';
 import type { SpawnRequest } from '@/core/contracts/session';
 import type { BodySnapshot, SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
@@ -486,16 +486,21 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
   /**
    * THE PAD OF THE HOME SITE THE DISPLAY CRAFT STANDS ON, OF THE CRAFT'S OWN CLASS (request app-integration-42, the
    * lead's rule of 2026-12-15): a pad's mount - its deck, its opening, its clamp seats - is built to its class, so the
-   * craft stands on the first pad of its `padInterface.class` that no craft of the universe stands on or is bound for
-   * (the pads store's word); when every pad of its class is taken, on the first pad of its class all the same (the
-   * craft that stands there is not drawn while the display craft does: `present`); never on a pad of another class.
-   * A vehicle that states no class stands on the first free pad of any class, as before. Null when the site has no pad
-   * for it (the vehicle is then listed over the planet).
+   * craft stands on the first pad of ITS CLASS - the class the menu's own analysis states of it (`capabilities`:
+   * fleet-data's `padClass`, the cards' "Light pads"; made ahead behind the title, `warmAnalyses`) - that no craft of
+   * the universe stands on or is bound for (the pads store's word); when every pad of its class is taken, on the first
+   * pad of its class all the same (the craft that stands there is not drawn while the display craft does: `present`);
+   * never on a pad of another class. Null for a craft the menu does not show, or when the site has no pad of its class
+   * (the vehicle is then listed over the planet).
    */
+  const classOf = (vehicleId: string): PadClass | null => {
+    const vehicle = shown.get(vehicleId);
+    return vehicle ? capabilities(vehicle, stores.rules.get()).padClass : null;
+  };
   const displayPad = (vehicleId: string): string | null => {
-    const cls = defs.vehicles[vehicleId]?.padInterface?.class ?? null;
+    const cls = classOf(vehicleId);
+    if (cls === null) return null;
     const taken = new Set(stores.pads.get().filter((p) => p.siteId === site.id && p.state !== 'free').map((p) => p.padId));
-    if (cls === null) return padsOf(site).find((p) => !taken.has(p.id))?.id ?? null;
     const ofClass = padsOf(site).filter((p) => p.class === cls);
     return (ofClass.find((p) => !taken.has(p.id)) ?? ofClass[0])?.id ?? null;
   };
@@ -1265,7 +1270,7 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       // (A stage under cover is still arriving: what is seen is the frame the cover holds.)
       hero: { ...hero, lens, gliding: glide !== null, arriving: (arriving || cover !== null) && !transit && owns },
       // (With the classes of the craft and of its pad: a craft stands on a pad of its own class, request app-integration-42.)
-      display: display ? { ...display, craftClass: defs.vehicles[display.vehicleId]?.padInterface?.class ?? null, padClass: padsOf(site).find((p) => p.id === display!.padId)?.class ?? null, occupantHidden: occupantOf(display.padId) } : null,
+      display: display ? { ...display, craftClass: classOf(display.vehicleId), padClass: padsOf(site).find((p) => p.id === display!.padId)?.class ?? null, occupantHidden: occupantOf(display.padId) } : null,
       // What the stage draws (the shell's `heroShown`) and the stage's cross-fades (request app-integration-41).
       heroShown: drawnStage(),
       stageFade: deps.fadeStats?.() ?? null,
