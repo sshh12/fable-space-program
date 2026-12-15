@@ -6,7 +6,7 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 20 (2026-12-15): THE PACKAGE's LINES UNDER THE COMPARISON's LAW ON A COMMIT, FINDING 2 ON THE ISLAND's COMMIT, THE FINDINGS TRACED - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth; times `date -u` at the moment of writing):
-- 13:05Z ITEM 1, THE 18 SOLO FLIGHTS UNDER THE LAW ON acf72049's EXPORT (`b19/logs/flights-*-acf72049.log`; old | new: builder
+- 12:50Z (first written 13:05Z without reading the clock: a slip, corrected) ITEM 1, THE 18 SOLO FLIGHTS UNDER THE LAW ON acf72049's EXPORT (`b19/logs/flights-*-acf72049.log`; old | new: builder
   18's 0 unexplained of 419,991 under the old comparison on 9979c243). EVERY FLIGHT COMPLETED, 0 resyncs, 0 corrections beyond
   tolerance; UNEXPLAINED - THE ASCENT, each stream: 1 tick in 3 of 6 (rtt0 `i2@112588899112`, rtt150 `i2@112588968892`, rtt300
   `i2@112588899224`), "meridian-lunar" `crafts[].nextStage 0 | 1`, `stageLockout`, `pending` - her stage command already in the
