@@ -2,6 +2,15 @@
 
 ## ROUND 3 STATE (2026-12-15; read first, the first lines are always true)
 
+- (18:44Z) ITEM 2 COMMITTED: 6068a766 (plasma.ts; unit case plasmaLaw.test.ts; moments.spec.ts) - loaded before as c1b5e8d3;
+  ITS UNIT SUITE ON ITS EXPORT 219 of 219 (vfx-r3-unit-6068a766, class cpu, at-head). ITEM 1 FOLLOW-UP COMMITTED: 674db825
+  (in air the dust's work falls to none at particles.dust.airReachRe = 110 exit radii, as before the round: the vacuum's
+  pressure law would have thrown grains from the ground under a 37 MN booster 1.5 km up; TS and data only, no shader;
+  its unit export to run after the GPU job). QUEUED 18:41Z: `bash out/scratch/vfx/r3-j1b.sh 674db825 b3df5e47` (vfx-r3-j1b,
+  class gpu-shared, log out/scratch/vfx/logs/r3-j1b.log): item 1's before arm (moon, strip, lift-off), the after arm's
+  lift-off, lunar.spec. NEXT: `bash out/scratch/vfx/r3-j2.sh 674db825 b3df5e47 98788878` (item 2's judge by day and night
+  + items 3-4 iteration on WIP 98788878), the image gate (out/scratch/vfx/r3-gate.sh), the cost pair
+  (out/scratch/vfx/r3-cost.sh 674db825 b3df5e47, class gpu-quiet).
 - (18:33Z) ITEM 1's JUDGE, AFTER ARM, FLOWN (vfx-r3-judge1-after, class gpu-shared, 18:04-18:20Z, log
   out/scratch/vfx/logs/r3-judge1-after.log; PAGES OF 8c5bfa98; pictures out/screens/vfx/r3/8c5bfa98/, sheet
   out/scratch/vfx/r3-j1-after-sheet.png). THE MISSION's OWN DESCENT in the game's chase camera (qa-powered-descent, the
@@ -1567,8 +1576,21 @@ What changed in code, data and specs, for the next owner (the STATE says what wa
   AIRLESS GROUND: a `decoupled` event in a surface domain without air, its plane within `particles.foil.maxHeight` of
   the ground, flings gold and silver foil (chips whose `EmitterDesc.aux` is their glint: `particles.ts`) and dust flat
   outward; data `particles.foil`. Unit cases `tests/unit/vfx/dust.test.ts`, `liftoff.test.ts`.
+- Follow-up 674db825: in air a jet raises dust only within `particles.dust.airReachRe` (110) exit radii, as before the
+  round (the vacuum's pressure law would have raised dust under a booster 1.5 km up).
+- ITEM 2, THE ENTRY's GAS SATURATES AT ITS SOURCE (commit 6068a766; the lead's law: an emitting volume is never brighter
+  seen from inside than its brightest part seen from outside). `plasma.ts` `plasmaSources(reentry, lumC, k)`: one source
+  brightness for each part (shock layer, skirt, wake's core) - what its hottest gas shows straight across over
+  `reentry.opticalDepth` (0.75) - passed to the shader as `PlasmaInst.sat` (1 / S of each part, and `lineShare`); the
+  march gives each stretch its source times (1 - e^-kd) with kap = j / S (the depth goes with the emission: cold gas is
+  thin), the faint envelope and base flow stay thin; the volume's transmittance is e^(-lineShare x the depth) (it was 1).
+  The sheath's light along the flanks: a 'capsule' light on the body's axis from the shoulder past the back cover, radius
+  1.15 shoulder radii, `reentry.light.sheath` (0.24) of the layer's light (was a point behind the body at 0.15).
+  `INST_FLOATS` 36 -> 40. Unit case `tests/unit/vfx/plasmaLaw.test.ts` (the march never passes the source; across the
+  hottest gas the thin glow less the depth's loss; cold gas thin).
 - THE JUDGE's SPEC `tests/browser/vfx/moments.spec.ts` (skipped unless `VFX_MOMENTS` names its parts): `moon` (the game,
-  qa-powered-descent, the mission's pilot and picture stops), `strip` (the lab's FakeSim lander at 10 m, twelve
-  frames), `entry` (qa-entry-day, or `VFX_ENTRY_SCENARIO=qa-entry` by night: the core's three chase cameras and the eye
-  behind the capsule - 'prograde' - and on the wake's axis - 'surfacePrograde'). Run through out/scratch/vfx/at.mjs on
-  the pages of named commits; pictures out/screens/vfx/r3/<sha8>/.
+  qa-powered-descent, the mission's pilot and picture stops), `liftoff` (qa-lunar-surface, staged by the test), `strip`
+  (the lab's FakeSim lander at 10 m, twelve frames), `entry` (qa-entry-day, or `VFX_ENTRY_SCENARIO=qa-entry` by night:
+  the core's three chase cameras and the eye behind the capsule - 'prograde' - and on the wake's axis -
+  'surfacePrograde'). Run through out/scratch/vfx/at.mjs on the pages of named commits; pictures
+  out/screens/vfx/r3/<sha8>/.
